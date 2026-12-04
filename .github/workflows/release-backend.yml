@@ -11,8 +11,10 @@ permissions:
   packages: write
 
 jobs:
-  build-and-release:
+  release-ota:
     runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -45,6 +47,30 @@ jobs:
           }
           EOF
 
+      - name: Publish GitHub Release with OTA assets
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="v${{ steps.meta.outputs.version }}"
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" \
+              --target "${{ github.sha }}" \
+              --title "MyServer Backend v${{ steps.meta.outputs.version }}" \
+              --generate-notes
+          fi
+          gh release upload "$TAG" \
+            backend_manifest.json \
+            MyServer-Backend-ZimaOS.zip \
+            MyServer-Backend-ZimaOS.tar.gz \
+            --clobber
+
+  docker-image:
+    needs: release-ota
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
       - name: Set up QEMU
         uses: docker/setup-qemu-action@v3
 
@@ -66,24 +92,7 @@ jobs:
           platforms: linux/amd64,linux/arm64
           push: true
           tags: |
-            ghcr.io/gibranibang/myserver-backend:latest
-            ghcr.io/gibranibang/myserver-backend:${{ steps.meta.outputs.version }}
+            ghcr.io/gibranibang/my-server-backend:latest
+            ghcr.io/gibranibang/my-server-backend:${{ needs.release-ota.outputs.version }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
-
-      - name: Publish GitHub Release with OTA assets
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          TAG="v${{ steps.meta.outputs.version }}"
-          if ! gh release view "$TAG" >/dev/null 2>&1; then
-            gh release create "$TAG" \
-              --target "${{ github.sha }}" \
-              --title "MyServer Backend v${{ steps.meta.outputs.version }}" \
-              --generate-notes
-          fi
-          gh release upload "$TAG" \
-            backend_manifest.json \
-            MyServer-Backend-ZimaOS.zip \
-            MyServer-Backend-ZimaOS.tar.gz \
-            --clobber

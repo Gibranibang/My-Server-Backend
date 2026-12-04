@@ -219,7 +219,7 @@ def verify_zimaos_token(zimaos_token: Optional[str]) -> Tuple[bool, Optional[str
 
     headers = {
         "Authorization": f"Bearer {tok}",
-        "User-Agent": "MyServer-Backend-Gateway/2.5.0",
+        "User-Agent": "MyServer-Backend-Gateway/2.5.1",
     }
     for url in _ordered_zimaos_urls(ZIMAOS_CURRENT_USER_CANDIDATES):
         req = urllib.request.Request(url, headers=headers, method="GET")

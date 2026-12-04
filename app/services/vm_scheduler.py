@@ -1,5 +1,5 @@
 """
-Background VM Scheduler Daemon for MyServer Native Backend (v2.5.0)
+Background VM Scheduler Daemon for MyServer Native Backend (v2.5.1)
 Executes 24/7 automations on ZimaOS even when laptop/client devices are shut down:
 1. Always-On (Anti-Sleep for InstaBox Cloud VMs) with live cloud polling
 2. Smart Reset 8h (Prevents InstaBox cooldown before runtime limit)
@@ -103,7 +103,7 @@ def _make_http_request(url: str, method: str = "GET", headers: Optional[dict] = 
         return None
 
     req_headers = {
-        "User-Agent": "MyServer-Daemon/2.5.0",
+        "User-Agent": "MyServer-Daemon/2.5.1",
     }
     if headers:
         req_headers.update(headers)
@@ -890,7 +890,7 @@ async def _process_single_vm_cycle(
 async def vm_scheduler_worker_loop():
     """Worker loop utama yang mem-poll seluruh VM secara paralel (asyncio.Semaphore) setiap 25 detik."""
     global _scheduler_running
-    logger.info("[vm_scheduler] Background Daemon 24/7 MyServer VM Scheduler aktif (v2.5.0 Parallel + Circuit Breaker).")
+    logger.info("[vm_scheduler] Background Daemon 24/7 MyServer VM Scheduler aktif (v2.5.1 Parallel + Circuit Breaker).")
     poll_sem = asyncio.Semaphore(4)
 
     while _scheduler_running:

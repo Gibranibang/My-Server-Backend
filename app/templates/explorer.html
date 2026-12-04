@@ -5902,7 +5902,7 @@
                   <h2 class="t-heading" id="lblUpdateCardTitle">Backend Update</h2>
                   <p class="t-meta" id="updateStatusDetailText">Checking server version...</p>
                 </div>
-                <span class="chip" id="updateVersionChip">v2.5.0</span>
+                <span class="chip" id="updateVersionChip">v2.5.1</span>
               </div>
               <div class="alert-inline" id="updateErrorBanner" role="alert"></div>
               <div class="alert-warn" id="updateRebuildNotice" style="display: none;"></div>
@@ -14793,6 +14793,7 @@
     function closeMediaViewer() {
       closeFloatingMediaPill();
       pauseActiveViewerMedia();
+      if (typeof resetViewerVertSwipeStyles === 'function') resetViewerVertSwipeStyles();
       resetViewerState();
       activeViewerItem = null;
       document.getElementById('mediaViewerModal').classList.remove('active');
@@ -14805,6 +14806,7 @@
 
     function openLightbox(item) {
       closeFloatingMediaPill();
+      if (typeof resetViewerVertSwipeStyles === 'function') resetViewerVertSwipeStyles();
       resetViewerState();
       activeViewerItem = item;
       if (!viewerMediaList.length && galleryImages.length) {
@@ -16433,7 +16435,7 @@
         }
         const data = await res.json();
         lastUpdateBootId = data.boot_id || '';
-        const curVer = data.current_version || '2.5.0';
+        const curVer = data.current_version || '2.5.1';
         if (chipEl) {
           chipEl.textContent = `v${curVer}`;
           chipEl.className = 'chip ' + (data.update_available ? 'chip-ok' : '');
@@ -17447,7 +17449,7 @@
         device_id: devId,
         device_name: `${browser} (${osName})`,
         device_type: devType,
-        app_version: '2.5.0',
+        app_version: '2.5.1',
         channel: 'web_session',
       };
     }
@@ -18090,6 +18092,123 @@
       }
     }
 
+    function getViewerSwipeChromeElements() {
+      const vm = document.getElementById('mediaViewerModal');
+      return {
+        vm,
+        topbar: vm ? vm.querySelector('.viewer-topbar') : null,
+        filmstrip: document.getElementById('viewerFilmstrip'),
+        navBtns: vm ? vm.querySelectorAll('.viewer-nav-btn') : [],
+        prevSlide: document.getElementById('viewerSlidePrev'),
+        nextSlide: document.getElementById('viewerSlideNext'),
+      };
+    }
+
+    function applyViewerSwipeChrome(absDy, mode) {
+      const { vm, topbar, filmstrip, navBtns, prevSlide, nextSlide } = getViewerSwipeChromeElements();
+      const isImmersive = Boolean(vm && vm.classList.contains('viewer-immersive'));
+      if (mode === 'drag') {
+        closeFloatingMediaPill();
+        const chromeProgress = Math.min(1, Math.max(0, absDy / 115));
+        const chromeOpacity = isImmersive ? 0 : Math.max(0, 1 - chromeProgress);
+        if (topbar) {
+          topbar.style.transition = 'none';
+          topbar.style.opacity = String(chromeOpacity.toFixed(3));
+          if (!isImmersive) topbar.style.transform = `translate3d(0, ${(-18 * chromeProgress).toFixed(1)}px, 0)`;
+          topbar.style.pointerEvents = 'none';
+        }
+        if (filmstrip) {
+          filmstrip.style.transition = 'none';
+          filmstrip.style.opacity = String(chromeOpacity.toFixed(3));
+          if (!isImmersive) filmstrip.style.transform = `translate3d(0, ${(18 * chromeProgress).toFixed(1)}px, 0)`;
+          filmstrip.style.pointerEvents = 'none';
+        }
+        navBtns.forEach((btn) => {
+          btn.style.transition = 'none';
+          btn.style.opacity = String(chromeOpacity.toFixed(3));
+          btn.style.pointerEvents = 'none';
+        });
+        if (prevSlide) prevSlide.style.opacity = '0';
+        if (nextSlide) nextSlide.style.opacity = '0';
+      } else if (mode === 'dismiss') {
+        if (topbar) {
+          topbar.style.transition = 'opacity 160ms ease-out, transform 180ms ease-out';
+          topbar.style.opacity = '0';
+          topbar.style.transform = 'translate3d(0, -24px, 0)';
+          topbar.style.pointerEvents = 'none';
+        }
+        if (filmstrip) {
+          filmstrip.style.transition = 'opacity 160ms ease-out, transform 180ms ease-out';
+          filmstrip.style.opacity = '0';
+          filmstrip.style.transform = 'translate3d(0, 24px, 0)';
+          filmstrip.style.pointerEvents = 'none';
+        }
+        navBtns.forEach((btn) => {
+          btn.style.transition = 'opacity 140ms ease-out';
+          btn.style.opacity = '0';
+          btn.style.pointerEvents = 'none';
+        });
+        if (prevSlide) prevSlide.style.opacity = '0';
+        if (nextSlide) nextSlide.style.opacity = '0';
+      } else if (mode === 'restore') {
+        if (!isImmersive) {
+          if (topbar) {
+            topbar.style.transition = 'opacity 220ms ease, transform 240ms cubic-bezier(0.22, 1, 0.36, 1)';
+            topbar.style.opacity = '';
+            topbar.style.transform = '';
+            topbar.style.pointerEvents = '';
+          }
+          if (filmstrip) {
+            filmstrip.style.transition = 'opacity 220ms ease, transform 240ms cubic-bezier(0.22, 1, 0.36, 1)';
+            filmstrip.style.opacity = '';
+            filmstrip.style.transform = '';
+            filmstrip.style.pointerEvents = '';
+          }
+          navBtns.forEach((btn) => {
+            btn.style.transition = 'opacity 220ms ease';
+            btn.style.opacity = '';
+            btn.style.pointerEvents = '';
+          });
+        }
+        if (prevSlide) prevSlide.style.opacity = '';
+        if (nextSlide) nextSlide.style.opacity = '';
+      }
+    }
+
+    function resetViewerVertSwipeStyles() {
+      const vc = document.getElementById('viewerContent');
+      const { vm, topbar, filmstrip, navBtns, prevSlide, nextSlide } = getViewerSwipeChromeElements();
+      if (vc) {
+        vc.style.transition = '';
+        vc.style.transform = '';
+        vc.style.opacity = '';
+        vc.style.borderRadius = '';
+      }
+      if (vm) {
+        vm.style.transition = '';
+        vm.style.backgroundColor = '';
+      }
+      if (topbar) {
+        topbar.style.transition = '';
+        topbar.style.opacity = '';
+        topbar.style.transform = '';
+        topbar.style.pointerEvents = '';
+      }
+      if (filmstrip) {
+        filmstrip.style.transition = '';
+        filmstrip.style.opacity = '';
+        filmstrip.style.transform = '';
+        filmstrip.style.pointerEvents = '';
+      }
+      navBtns.forEach((btn) => {
+        btn.style.transition = '';
+        btn.style.opacity = '';
+        btn.style.pointerEvents = '';
+      });
+      if (prevSlide) prevSlide.style.opacity = '';
+      if (nextSlide) nextSlide.style.opacity = '';
+    }
+
     viewerStageEl.addEventListener('touchstart', (e) => {
       if (!e.touches) return;
       if (e.touches.length === 2) {
@@ -18197,6 +18316,7 @@
             vm.style.transition = 'none';
             vm.style.backgroundColor = `rgba(0, 0, 0, ${(0.92 * bgAlpha).toFixed(3)})`;
           }
+          applyViewerSwipeChrome(absDy, 'drag');
         } else if (swipeLockedAxis === 'x' && viewerCarouselDragging) {
           e.preventDefault();
           let renderDx = dx;
@@ -18259,12 +18379,12 @@
             vm.style.transition = 'background-color 210ms ease-out';
             vm.style.backgroundColor = 'rgba(0, 0, 0, 0)';
           }
+          applyViewerSwipeChrome(Math.abs(finalDy), 'dismiss');
           setTimeout(() => {
             if (vm) vm.style.transition = 'none';
             closeMediaViewer();
             requestAnimationFrame(() => {
-              if (vc) { vc.style.transition = ''; vc.style.transform = ''; vc.style.opacity = ''; vc.style.borderRadius = ''; }
-              if (vm) { vm.style.transition = ''; vm.style.backgroundColor = ''; }
+              resetViewerVertSwipeStyles();
             });
           }, 220);
         } else {
@@ -18278,9 +18398,9 @@
             vm.style.transition = 'background-color 240ms ease';
             vm.style.backgroundColor = '';
           }
+          applyViewerSwipeChrome(0, 'restore');
           setTimeout(() => {
-            if (vc) { vc.style.transition = ''; vc.style.transform = ''; vc.style.opacity = ''; vc.style.borderRadius = ''; }
-            if (vm) { vm.style.transition = ''; vm.style.backgroundColor = ''; }
+            resetViewerVertSwipeStyles();
           }, 280);
         }
         return;
@@ -18352,6 +18472,21 @@
           }, 230);
         }
       }
+    }, { passive: true });
+
+    viewerStageEl.addEventListener('touchcancel', () => {
+      if (viewerVertDismissDragging) {
+        viewerVertDismissDragging = false;
+        viewerCanVertSwipe = false;
+        swipeLockedAxis = '';
+        viewerVertLastDy = 0;
+        viewerVertVelocityY = 0;
+        applyViewerSwipeChrome(0, 'restore');
+        resetViewerVertSwipeStyles();
+      }
+      swipeTrackActive = false;
+      viewerCarouselDragging = false;
+      panDragging = false;
     }, { passive: true });
 
     viewerStageEl.addEventListener('click', (e) => {
@@ -18649,6 +18784,8 @@
 
         const resetStageSnap = () => {
           const modal = document.getElementById('memoriesStoryModal');
+          const storyHdr = modal ? modal.querySelector('.story-header') : null;
+          const storyProg = document.getElementById('storyProgressBars');
           storyStageEl.classList.remove('is-swiping');
           storyStageEl.classList.add('is-snap-anim');
           storyStageEl.style.transition = 'transform 270ms cubic-bezier(0.22, 1.15, 0.36, 1), opacity 240ms ease, border-radius 240ms ease';
@@ -18659,6 +18796,8 @@
             modal.style.transition = 'background-color 240ms ease';
             modal.style.backgroundColor = '';
           }
+          if (storyHdr) { storyHdr.style.transition = 'opacity 220ms ease'; storyHdr.style.opacity = ''; }
+          if (storyProg) { storyProg.style.transition = 'opacity 220ms ease'; storyProg.style.opacity = ''; }
           setTimeout(() => {
             storyStageEl.classList.remove('is-snap-anim');
             storyStageEl.style.transition = '';
@@ -18666,6 +18805,8 @@
             storyStageEl.style.opacity = '';
             storyStageEl.style.borderRadius = '';
             if (modal) { modal.style.transition = ''; modal.style.backgroundColor = ''; }
+            if (storyHdr) { storyHdr.style.transition = ''; storyHdr.style.opacity = ''; }
+            if (storyProg) { storyProg.style.transition = ''; storyProg.style.opacity = ''; }
           }, 280);
         };
 
@@ -18706,6 +18847,11 @@
             if (modal) {
               modal.style.transition = 'none';
               modal.style.backgroundColor = `rgba(0, 0, 0, ${(0.95 * bgAlpha).toFixed(3)})`;
+              const chromeOp = String(Math.max(0, 1 - absDy / 115).toFixed(3));
+              const storyHdr = modal.querySelector('.story-header');
+              const storyProg = document.getElementById('storyProgressBars');
+              if (storyHdr) { storyHdr.style.transition = 'none'; storyHdr.style.opacity = chromeOp; }
+              if (storyProg) { storyProg.style.transition = 'none'; storyProg.style.opacity = chromeOp; }
             }
           }
         };
@@ -18745,13 +18891,24 @@
             if (modal) {
               modal.style.transition = 'background-color 210ms ease-out';
               modal.style.backgroundColor = 'rgba(0, 0, 0, 0)';
+              const storyHdr = modal.querySelector('.story-header');
+              const storyProg = document.getElementById('storyProgressBars');
+              if (storyHdr) { storyHdr.style.transition = 'opacity 160ms ease-out'; storyHdr.style.opacity = '0'; }
+              if (storyProg) { storyProg.style.transition = 'opacity 160ms ease-out'; storyProg.style.opacity = '0'; }
             }
             setTimeout(() => {
               storyStageEl.style.transition = '';
               storyStageEl.style.transform = '';
               storyStageEl.style.opacity = '';
               storyStageEl.style.borderRadius = '';
-              if (modal) { modal.style.transition = ''; modal.style.backgroundColor = ''; }
+              if (modal) {
+                modal.style.transition = '';
+                modal.style.backgroundColor = '';
+                const storyHdr = modal.querySelector('.story-header');
+                const storyProg = document.getElementById('storyProgressBars');
+                if (storyHdr) { storyHdr.style.transition = ''; storyHdr.style.opacity = ''; }
+                if (storyProg) { storyProg.style.transition = ''; storyProg.style.opacity = ''; }
+              }
               closeMemoriesStory();
             }, 220);
             return;

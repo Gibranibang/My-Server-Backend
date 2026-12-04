@@ -185,7 +185,7 @@ def record_authenticated_client_device(
             user_id=int(user_id),
             device_name=dev_name,
             device_type=dev_type,
-            app_version=str(SERVER_VERSION or "2.5.0"),
+            app_version=str(SERVER_VERSION or "2.5.1"),
             db_path=db_path or _current_db_path(),
             ip_address=client_ip,
             mac_address=mac_addr,

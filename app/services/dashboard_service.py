@@ -575,7 +575,7 @@ def build_pwa_manifest() -> Dict[str, Any]:
 
 def build_service_worker_js(version: Optional[str] = None) -> str:
     """Return canonical Service Worker script with strict network-only bypass on /api/* and /s/* (except versioned thumbnail cache)."""
-    ver = str(version or getattr(_app_config, "SERVER_VERSION", SERVER_VERSION) or "2.5.0").strip()
+    ver = str(version or getattr(_app_config, "SERVER_VERSION", SERVER_VERSION) or "2.5.1").strip()
     cache_name = f"myserver-shell-v{ver}"
     thumb_cache_name = "myserver-thumbs-v4"
     return (

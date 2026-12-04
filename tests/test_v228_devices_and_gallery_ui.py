@@ -92,6 +92,9 @@ class TestV228DevicesAndGalleryUi(unittest.TestCase):
         self.assertIn("#galleryFilterFolder {", src)
         self.assertIn("grid-template-columns: repeat(2, minmax(0, 1fr));", src)
         self.assertIn("segs.length > 2 ? `${segs[0]}/…/${segs[segs.length - 1]}`", src)
+        self.assertIn("function applyViewerSwipeChrome(", src)
+        self.assertIn("applyViewerSwipeChrome(absDy, 'drag')", src)
+        self.assertIn("applyViewerSwipeChrome(Math.abs(finalDy), 'dismiss')", src)
 
     def test_heic_thumbnail_never_falls_back_to_corrupt_ffmpeg_gain_map_or_tile(self):
         from unittest.mock import patch
