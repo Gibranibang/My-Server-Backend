@@ -85,7 +85,7 @@ class TestPhase45UnifiedEcosystem(unittest.TestCase):
             known_ips=["10.144.0.5"],
         )
 
-        devs = list_devices(caller=caller)
+        devs = list_devices(username=None, caller=caller)
         self.assertEqual(len(devs), 1)
         d = devs[0]
         self.assertEqual(d.device_id, "desktop-aabbcc112233")
@@ -118,7 +118,7 @@ class TestPhase45UnifiedEcosystem(unittest.TestCase):
         req = OpenOnDesktopRequest(path="DATA/Docs/notes.txt", device_id="desktop-aabbcc112233")
 
         with mock.patch("app.routers.storage.publish_realtime_event", return_value=1) as pub_mock:
-            res = open_item_on_desktop(req, current_user=current_user)
+            res = open_item_on_desktop(req, username=None, allowed_disks=None, current_user=current_user)
 
         self.assertTrue(res["success"])
         self.assertEqual(res["delivered"], 1)

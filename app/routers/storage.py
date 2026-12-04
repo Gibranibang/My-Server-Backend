@@ -2952,8 +2952,10 @@ def copy_files_or_folders(
         raise HTTPException(status_code=400, detail="conflict_mode tidak valid (gunakan rename, overwrite, atau skip).")
 
     storage_root = _storage_dir()
+    eff_req_user = (username if isinstance(username, str) else None) or req.username
+    eff_allowed = allowed_disks if isinstance(allowed_disks, str) else None
     eff_user, allowed_list, is_admin = _resolve_authenticated_acl(
-        current_user, username or req.username, allowed_disks
+        current_user, eff_req_user, eff_allowed
     )
     user_rec = _resolve_caller_user_record(current_user, eff_user)
     db_path = _db_path()
@@ -3061,8 +3063,10 @@ def copy_to_desktop_clipboard(
         raise HTTPException(status_code=400, detail="Daftar paths tidak boleh kosong.")
 
     storage_root = _storage_dir()
+    eff_req_user = (username if isinstance(username, str) else None) or req.username
+    eff_allowed = allowed_disks if isinstance(allowed_disks, str) else None
     eff_user, allowed_list, is_admin = _resolve_authenticated_acl(
-        current_user, username or req.username, allowed_disks
+        current_user, eff_req_user, eff_allowed
     )
     user_rec = _resolve_caller_user_record(current_user, eff_user)
     db_path = _db_path()
@@ -3116,8 +3120,10 @@ def open_item_on_desktop(
         raise HTTPException(status_code=400, detail="Path tidak boleh kosong.")
 
     storage_root = _storage_dir()
+    eff_req_user = (username if isinstance(username, str) else None) or req.username
+    eff_allowed = allowed_disks if isinstance(allowed_disks, str) else None
     eff_user, allowed_list, is_admin = _resolve_authenticated_acl(
-        current_user, username or req.username, allowed_disks
+        current_user, eff_req_user, eff_allowed
     )
     user_rec = _resolve_caller_user_record(current_user, eff_user)
     db_path = _db_path()
@@ -3162,8 +3168,10 @@ def move_files_or_folders(
         raise HTTPException(status_code=400, detail="Daftar berkas sumber tidak boleh kosong")
 
     storage_root = _storage_dir()
+    eff_req_user = (username if isinstance(username, str) else None) or req.username
+    eff_allowed = allowed_disks if isinstance(allowed_disks, str) else None
     eff_user, allowed_list, is_admin = _resolve_authenticated_acl(
-        current_user, username or req.username, allowed_disks
+        current_user, eff_req_user, eff_allowed
     )
     user_rec = _resolve_caller_user_record(current_user, eff_user)
     db_path = _db_path()

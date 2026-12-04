@@ -421,7 +421,7 @@ def list_devices(
                 """,
                 (caller_uid,),
             ).fetchall()
-        elif username and username.strip():
+        elif isinstance(username, str) and username.strip():
             rows = conn.execute(
                 """
                 SELECT d.*, u.username
