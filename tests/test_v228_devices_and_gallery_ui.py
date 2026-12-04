@@ -131,7 +131,15 @@ class TestV228DevicesAndGalleryUi(unittest.TestCase):
                 patch("subprocess.run", side_effect=AssertionError("Must never invoke ffmpeg on HEIC")),
             ):
                 with self.assertRaises(HTTPException) as ctx:
-                    get_file_thumbnail(path="Photos/IMG_2008.HEIC", size=256, current_user=caller)
+                    get_file_thumbnail(
+                        path="Photos/IMG_2008.HEIC",
+                        size=256,
+                        v=None,
+                        m=None,
+                        username=None,
+                        allowed_disks=None,
+                        current_user=caller,
+                    )
                 self.assertEqual(ctx.exception.status_code, 415)
         finally:
             app_config.STORAGE_DIR = orig_storage_dir

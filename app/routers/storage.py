@@ -436,6 +436,8 @@ def _resolve_authenticated_acl(
     - Bila current_user berupa payload dict JWT (FastAPI DI): akun aktif, role & allowed_disks wajib ada di SQLite.
     - Bila current_user bukan dict (pemanggilan langsung dari unit test Python): fallback kompatibel ke argumen.
     """
+    username = username if isinstance(username, str) else None
+    allowed_disks = allowed_disks if isinstance(allowed_disks, str) else None
     if isinstance(current_user, dict):
         user_rec = verify_active_jwt_user(
             current_user,
@@ -2802,7 +2804,7 @@ def get_file_thumbnail(
         raise HTTPException(status_code=415, detail=f"Pembuatan thumbnail tidak didukung untuk tipe berkas {ext}")
 
     thumb_dir = _thumb_cache_dir()
-    if m is not None and int(m) > 0:
+    if isinstance(m, (int, str)) and not isinstance(m, bool) and int(m) > 0:
         fast_key = _thumb_cache_key(canonical_rel, int(m), size)
         fast_etag = f'"{fast_key}"'
         fast_headers = {
