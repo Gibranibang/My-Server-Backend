@@ -1,0 +1,485 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "meta": {
+    "document_title": "MyServer Native Backend & Desktop Ecosystem — Master UI/UX Specification for Figma Agent",
+    "schema_version": "1.0.0",
+    "generated_at": "2026-12-01",
+    "target_consumer": "Figma AI / Figma Agent / UI-UX Designer",
+    "ecosystem_name": "Project Algitha — MyServer",
+    "supported_ui_languages": ["id", "en"],
+    "default_language": "en",
+    "default_theme": "light",
+    "supported_themes": ["light", "dark"]
+  },
+  "application_overview": {
+    "backend": {
+      "name": "MyServer Native Backend Engine",
+      "brand_display": "MyServer",
+      "version": "2.3.8",
+      "deployment_target": "ZimaOS / Linux Docker Container (default HTTP port 8080)",
+      "tech_stack": {
+        "api_framework": "FastAPI (Python 3, ASGI, Uvicorn)",
+        "database": "SQLite3 in WAL (Write-Ahead Logging) mode (backup_meta.db)",
+        "web_ui": "Self-hosted Single-Page Application (PWA-enabled with manifest.webmanifest & sw.js)",
+        "realtime": "Server-Sent Events (SSE) at /api/v1/events/stream",
+        "media_and_utilities": [
+          "Self-hosted Mozilla PDF.js (/static/pdfjs/)",
+          "Self-hosted QR Generator uqr.mjs (/static/vendor/uqr.mjs)",
+          "Embedded Samba SMBD Engine (managed port 445 switcher & watchdog)",
+          "Background Thumbnail & EXIF/GPS Metadata Prewarm Cache",
+          "24/7 Virtual Machine Automation Scheduler"
+        ]
+      },
+      "core_purpose": "Layanan server penyimpanan, manajemen berkas, galeri media, backup deduplikasi SHA-256, berbagi tautan publik/internal, manajemen SMB, dan otomasi VM 24/7 yang 100% mandiri (Zero Third-Party) untuk ekosistem Project Algitha.",
+      "core_principles": [
+        "100% Bebas Pihak Ketiga (tanpa ketergantungan Nextcloud, Syncthing cloud, FileBrowser, atau Immich)",
+        "Self-Hosted PWA (dapat diinstal di desktop & mobile, aset font/ikon/PDF.js/QR disajikan lokal)",
+        "Role-Based Access Control (RBAC) dengan isolasi disk/folder per akun pengguna",
+        "High-density utilitarian UI yang tetap cepat di LAN maupun WAN/Cloudflare Tunnel"
+      ]
+    },
+    "desktop_companion": {
+      "name": "MyServer Desktop Companion",
+      "version": "4.9.6 Beta",
+      "platform": "Windows x64 (Tauri Native Shell + React 18 + Vite + Tailwind CSS + Python Headless Core Service)",
+      "form_factor": {
+        "primary_window": "Compact Tray Dock (70px) + Flyout Panel (286.26px), total native companion footprint 370x412px",
+        "auxiliary_windows": [
+          "Setup Wizard (Connection -> Zima Login -> Backend -> WAN/Domain -> Syncthing/VM -> Finish Hub)",
+          "Share Window (tautan publik + QR code + proteksi password/expiry)",
+          "Transfer Window (antrean unggah/unduh & progres transfer real-time)"
+        ],
+        "views": [
+          "HomeView (Server-Rack LED Matrix Telemetry + 5 CRT Retro Cards: Backup, File Manager, Apps, Options, VM Manager)",
+          "FilesView (Samba SMB Network Storage auto-mount Drive Z:/Y: + Quick Open Explorer)",
+          "BackupView (Atomic SHA-256 Backup & Syncthing Core)",
+          "AppsView (Docker / ZimaOS Containers)",
+          "VmManagerView (InstaBox & Manual SSH VM Manager + migrasi jadwal ke Backend)",
+          "ServerView (Access Routes LAN/EasyTier/ZeroTier/WAN, Accounts, SSH Terminal)",
+          "PowerView (Reboot, Shutdown, Wake-on-LAN)",
+          "SettingsView (Accordion Settings: Sistem & Startup, Bahasa & DPAPI Vault, Storage & Jaringan, Diagnostik & Log)"
+        ]
+      },
+      "visual_signature": "Tactile Retro-Hardware / CRT Electronics Suite — matriks LED rak server, kartu CRT dengan scanline/vignette halus, housing metalik, font dot-matrix 'Doto Black', aksen hijau neon #7BC504 saat Online yang berubah menyeluruh menjadi merah #E60004 saat Offline."
+    },
+    "ecosystem_relationship": {
+      "summary": "MyServer Backend adalah otak & pusat data yang berjalan 24/7 di server ZimaOS/Linux, sedangkan MyServer Desktop adalah pendamping native Windows (orchestrator harian di system tray) yang terhubung ke Backend via REST API, SSE real-time, dan SMB.",
+      "integration_pillars": [
+        {
+          "pillar": "Autentikasi & Kredensial Terpadu",
+          "how_it_works": "Desktop login ke Backend via /api/v1/auth/verify atau /login-app, menyimpan JWT HS256 & Refresh Token di Windows DPAPI Vault. Perubahan password, profil, atau logout-all di Backend langsung menyinkronkan sesi Desktop."
+        },
+        {
+          "pillar": "Konektivitas Multi-Jalur & Real-Time SSE",
+          "how_it_works": "Desktop secara otomatis berpindah rute terbaik (LAN Fisik -> EasyTier SDN Mesh -> ZeroTier -> WAN/Cloudflare Tunnel) menuju Backend port 8080. Backend menyediakan stream SSE (/api/v1/events/stream) untuk push status SMB, VM, dan background job tanpa polling berat."
+        },
+        {
+          "pillar": "Koordinasi Storage & Mesin SMB (Port 445)",
+          "how_it_works": "Backend mengelola kepemilikan Samba SMB (mode 'zimaos' vs 'backend' smbd) serta izin disk per user (allowed_disks ACL). Desktop membaca daftar disk & share dari /api/v1/storage/disks dan /api/v1/smb/shares lalu me-mount otomatis sebagai drive Windows (Z:, Y:) ke Windows File Explorer."
+        },
+        {
+          "pillar": "Mesin Backup Deduplikasi SHA-256 & Chunked Upload",
+          "how_it_works": "Desktop mendaftarkan perangkat (/api/v1/devices/register + heartbeat) dan tugas backup (/api/v1/tasks), menghitung hash SHA-256 lokal, memanggil /api/v1/backup/check-hashes untuk melewati berkas identik (hemat bandwidth hingga 90%), lalu mengunggah potongan 4MB/8MB (/init-upload -> /upload-chunk -> /commit-file) dengan dukungan resume otomatis."
+        },
+        {
+          "pillar": "Otomasi Virtual Machine 24/7 (Hand-off Desktop ke Server)",
+          "how_it_works": "Pengguna dapat mengonfigurasi VM (InstaBox atau Manual SSH) dari Desktop lalu memigrasikannya ke Backend (/api/v1/vms). Scheduler 24/7 di Backend menjalankan Keep-Alive anti-sleep, jadwal Auto-On, Auto-Restart, dan Smart Reset Cycle (sleep_2s / full_reboot) meskipun PC Windows pengguna dimatikan."
+        },
+        {
+          "pillar": "Berbagi Berkas Lintas Platform (Public & Internal)",
+          "how_it_works": "ShareWindow di Desktop dan Share Modal di Web UI menggunakan endpoint yang sama (/api/v1/storage/shares & /api/v1/storage/account-shares). Tautan publik /s/{token} dapat dibuka penerima di browser mana pun tanpa instalasi aplikasi."
+        },
+        {
+          "pillar": "Kontrol Daya, Telemetri & Update OTA",
+          "how_it_works": "Desktop membaca telemetri server (/api/v1/system/vitals & /api/v1/dashboard/summary), mengirim perintah Reboot/Shutdown (/api/v1/system/power), Wake-on-LAN lokal, serta dapat memicu pengecekan/pembaruan OTA Backend (/api/v1/system/update/check & /remote)."
+        }
+      ],
+      "feature_ownership_matrix": {
+        "backend_web_ui_exclusive": [
+          "Web File Explorer penuh (browse, multi-select, drag-drop resumable upload, ZIP download, clipboard copy/move/rename/trash)",
+          "Photo & Video Gallery (Photos/Albums, Timeline Scrubber, Memories Story, Favorites, EXIF/GPS Info, Media Lightbox + PDF.js Viewer)",
+          "Public Share Portal (/s/{token}) untuk tamu eksternal (viewer & editor)",
+          "Admin Panel Web: Manajemen User & Disk ACL, SMB Engine Switcher, Thumbnail Cache & Metadata Index Control, OTA Update Upload",
+          "Customizable Bento Dashboard (14 widget + inline network speedtest)",
+          "Multi-Account Switcher di browser & PWA installable di Android/iOS/Desktop"
+        ],
+        "desktop_companion_exclusive": [
+          "Auto-mount Windows Network Drive (Z:, Y:) & integrasi klik-kanan Windows Explorer",
+          "System Tray Dock & Mini-Tray Drag-and-Drop Upload",
+          "EasyTier / ZeroTier SDN Mesh local daemon & auto route switching",
+          "Wake-on-LAN (magic packet) saat server fisik mati",
+          "Windows DPAPI Hardware Credential Vault & Setup Wizard lokal",
+          "Local Syncthing Core orchestration & SSH Terminal launcher"
+        ],
+        "shared_across_both": [
+          "System Vitals (CPU, RAM, Storage, Disks, Online/Offline status)",
+          "Public & Internal File Sharing + QR Code",
+          "VM Manager (status, wake, sleep, smart-reset, schedules)",
+          "Backup Tasks & Connected Devices monitoring",
+          "Power Control (Restart / Shutdown) & OTA Version Check",
+          "Theme (Light/Dark) & Language (ID/EN) consistency"
+        ]
+      }
+    }
+  },
+  "user_roles_and_personas": [
+    {
+      "role_id": "admin",
+      "label": "Administrator (Server Owner)",
+      "access_scope": "Akses penuh ke seluruh disk/mount (atau disk terpilih), Dashboard Admin Status widget, Panel Admin (SMB Engine, User CRUD & Disk ACL, Backend OTA Update, Thumbnail Cache, Media Index), serta modal Devices, Backups, dan VMs."
+    },
+    {
+      "role_id": "user",
+      "label": "Standard User (Anggota Keluarga / Tim)",
+      "access_scope": "Akses terbatas pada disk yang diizinkan (allowed_disks) serta folder yang dibagikan secara internal (Shared With Me dengan peran viewer/editor/administrator). Dapat memakai Dashboard, Files, Gallery, Shared Links pribadi, Trash, dan Account Settings."
+    },
+    {
+      "role_id": "public_guest",
+      "label": "Public Share Recipient (Tanpa Akun)",
+      "access_scope": "Hanya mengakses URL publik /s/{token}. Dapat diminta memasukkan password jika terproteksi. Peran 'viewer' (lihat, stream, unduh) atau 'editor' (tambah upload berkas hingga batas max_upload_mb, buat folder, hapus item)."
+    }
+  ],
+  "design_system": {
+    "visual_direction": {
+      "concept": "Organic Tech Utility — memadukan kebersihan aplikasi cloud storage/NAS modern (high legibility, bento cards, subtle borders) dengan identitas warna hijau lime/olive khas Project Algitha serta sentuhan presisi teknis (tabular monospace metrics, dot-matrix/CRT accent heritage dari MyServer Desktop).",
+      "harmony_with_desktop": "Backend Web UI menggunakan palet dasar yang seragam dengan MyServer Desktop (#65A30D / #7BC504 brand lime-green, #0B0E09/#11140C deep olive-charcoal dark mode, Plus Jakarta Sans + JetBrains Mono), namun menjaga permukaan web tetap bersih, lapang, dan fokus pada konten (file, foto, tabel, widget) tanpa efek CRT glitch yang mengganggu keterbacaan kerja jangka panjang. Sentuhan retro-tech Desktop dapat dihadirkan secara subtil pada logo wordmark, badge status, dan indikator metrik."
+    },
+    "brand_assets": {
+      "wordmark": "MyServer (dengan sub-label 'by algitha' pada lockup lengkap)",
+      "logo_composition_reference": "Teks skrip 'My' (Birthstone) + layar CRT mini bertuliskan 'Server' (gradient #7BC504 -> #FBEE75 saat online, #E60004 -> #FF001E saat offline) + pill 'by algitha'",
+      "icon_style": "Stroke-based clean vector icons (Lucide-style, 1.75px-2px stroke, rounded caps/joins), ukuran standar 16px, 18px, 20px, 24px"
+    },
+    "color_tokens": {
+      "light_mode": {
+        "bg_base": "#F5F7F4",
+        "bg_surface": "#FFFFFF",
+        "bg_card": "#FFFFFF",
+        "bg_hover": "#EDF4E6",
+        "sec_surface": "#EDF4E6",
+        "ink_primary": "#0F172A",
+        "ink_muted": "#334155",
+        "ink_subtle": "#475569",
+        "line": "rgba(15, 23, 42, 0.10)",
+        "line_strong": "rgba(15, 23, 42, 0.22)",
+        "accent": "#65A30D",
+        "accent_strong": "#46720C",
+        "accent_ink_text": "#3F6212",
+        "accent_soft": "rgba(101, 163, 13, 0.14)",
+        "accent_border": "rgba(101, 163, 13, 0.42)",
+        "btn_primary_bg": "linear-gradient(180deg, #46720C 0%, #365314 100%)",
+        "btn_primary_ink": "#FFFFFF",
+        "btn_primary_border": "#2D4610",
+        "sidebar_bg": "#324E14",
+        "sidebar_ink": "#FFFFFF",
+        "sidebar_muted": "rgba(255, 255, 255, 0.88)",
+        "sidebar_active_bg": "rgba(255, 255, 255, 0.16)",
+        "sidebar_indicator": "#D9F99D",
+        "input_bg": "#FFFFFF",
+        "input_border": "#CBD5E1",
+        "seg_track": "#E2E8F0",
+        "seg_active": "#FFFFFF"
+      },
+      "dark_mode": {
+        "bg_base": "#0B0E09",
+        "bg_surface": "#11150D",
+        "bg_card": "#171C12",
+        "bg_hover": "#1E2518",
+        "sec_surface": "#1C2316",
+        "ink_primary": "#F8FAFC",
+        "ink_muted": "#CBD5E1",
+        "ink_subtle": "#94A3B8",
+        "line": "rgba(255, 255, 255, 0.12)",
+        "line_strong": "rgba(255, 255, 255, 0.24)",
+        "accent": "#7BC504",
+        "accent_strong": "#65A30D",
+        "accent_ink_text": "#8CE012",
+        "accent_soft": "rgba(123, 197, 4, 0.16)",
+        "accent_border": "rgba(132, 204, 22, 0.44)",
+        "btn_primary_bg": "linear-gradient(180deg, #8CE012 0%, #6CB402 100%)",
+        "btn_primary_ink": "#081202",
+        "btn_primary_border": "rgba(217, 249, 157, 0.45)",
+        "sidebar_bg": "#11150D",
+        "sidebar_ink": "#F8FAFC",
+        "sidebar_muted": "#CBD5E1",
+        "sidebar_active_bg": "rgba(123, 197, 4, 0.16)",
+        "sidebar_indicator": "#7BC504",
+        "input_bg": "#0B0E09",
+        "input_border": "rgba(255, 255, 255, 0.18)",
+        "seg_track": "#0E120B",
+        "seg_active": "#202719"
+      },
+      "semantic": {
+        "success": { "light_bg": "#F7FEE7", "light_border": "#A3E635", "light_ink": "#365314", "dark_bg": "rgba(20, 38, 6, 0.90)", "dark_border": "rgba(132, 204, 22, 0.44)", "dark_ink": "#ECFCCB" },
+        "warning": { "light_bg": "#FFFBEB", "light_border": "#FCD34D", "light_ink": "#92400E", "dark_bg": "rgba(69, 26, 3, 0.90)", "dark_border": "rgba(251, 191, 36, 0.45)", "dark_ink": "#FEF3C7" },
+        "danger": { "light_solid": "#DC2626", "light_bg": "#FEF2F2", "light_border": "#FCA5A5", "light_ink": "#991B1B", "dark_solid": "#EF4444", "dark_bg": "rgba(69, 10, 10, 0.90)", "dark_border": "rgba(248, 113, 113, 0.48)", "dark_ink": "#FEE2E2" },
+        "info": { "light_bg": "#F0F9FF", "light_border": "#7DD3FC", "light_ink": "#075985", "dark_bg": "rgba(12, 74, 110, 0.72)", "dark_border": "rgba(56, 189, 248, 0.45)", "dark_ink": "#BAE6FD" },
+        "folder_tint": { "light": "#D97706", "dark": "#F59E0B" },
+        "secondary_chart_series": { "light": "#0284C7", "dark": "#38BDF8" },
+        "desktop_offline_alert_palette": {
+          "brand_offline": "#E60004",
+          "brand_offline_bright": "#FF001E",
+          "note": "Digunakan pada Desktop Companion saat server offline; di Web UI digunakan untuk banner disconnected/reconnecting."
+        }
+      }
+    },
+    "typography": {
+      "font_families": {
+        "sans_ui": "'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif",
+        "mono_data": "'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",
+        "brand_accents_from_desktop": {
+          "script_wordmark": "'Birthstone', cursive",
+          "matrix_led_display": "'Doto', monospace (weight 900, ROND 0)",
+          "badge_display": "'Fredoka One', sans-serif",
+          "signature": "'Montserrat', sans-serif (600 italic)"
+        }
+      },
+      "strict_web_ui_scale": [
+        { "token": "t-meta", "size_px": 12, "weight": 400, "line_height": 1.33, "usage": "Timestamps, file sizes, subtle hints, secondary metadata" },
+        { "token": "t-label", "size_px": 12, "weight": 600, "line_height": 1.33, "usage": "Form labels, chips, badges, table headers, small buttons" },
+        { "token": "t-body", "size_px": 14, "weight": 400, "line_height": 1.45, "usage": "Default UI body text, inputs, descriptions, file names" },
+        { "token": "t-body-strong", "size_px": 14, "weight": 600, "line_height": 1.45, "usage": "Primary buttons, emphasized titles, list item names" },
+        { "token": "t-heading", "size_px": 16, "weight": 600, "line_height": 1.25, "usage": "Card titles, modal headers, section headings" },
+        { "token": "t-display", "size_px": "20-24 (clamp)", "weight": 600, "line_height": 1.15, "usage": "Page titles, Auth headings, Hero KPI numbers" }
+      ],
+      "numeric_rule": "Semua angka metrik (CPU %, RAM GB, kapasitas disk, kecepatan Mbps, jumlah berkas, progres %) WAJIB menggunakan font-variant-numeric: tabular-nums dan/atau font-mono agar tidak bergeser saat live update."
+    },
+    "spacing_radius_elevation": {
+      "base_unit_px": 4,
+      "standard_spacings_px": [4, 8, 12, 16, 20, 24, 32],
+      "radii_px": {
+        "icon_badge": 6,
+        "control_button_input": 8,
+        "tile": 10,
+        "card_widget": 12,
+        "panel_modal_sheet": 16,
+        "pill_chip": 9999
+      },
+      "control_heights_px": {
+        "btn_default": 36,
+        "btn_small": 32,
+        "icon_btn": 32,
+        "input_default": 38,
+        "mobile_min_touch_target": 44
+      },
+      "elevation": {
+        "card_light": "0 1px 2px rgba(15,23,42,0.04), 0 8px 24px -12px rgba(15,23,42,0.12)",
+        "card_dark": "inset 0 1px 0 rgba(255,255,255,0.08), 0 1px 3px rgba(0,0,0,0.5)",
+        "primary_btn_light": "0 4px 12px rgba(54,83,20,0.24), inset 0 1px 0 rgba(255,255,255,0.22)",
+        "primary_btn_dark": "0 4px 14px rgba(123,197,4,0.28), inset 0 1px 0 rgba(255,255,255,0.42)",
+        "modal_scrim_light": "rgba(15, 23, 42, 0.42)",
+        "modal_scrim_dark": "rgba(0, 0, 0, 0.64)"
+      }
+    },
+    "responsive_breakpoints": [
+      { "name": "Desktop Wide", "query": ">= 1181px", "artboard_size": "1440x900", "layout_behavior": "Persistent left sidebar (collapsible), 4-column Bento Dashboard, full data tables & multi-column file grid." },
+      { "name": "Laptop / Compact Desktop", "query": "861px - 1180px", "artboard_size": "1024x768", "layout_behavior": "Persistent sidebar, 2-3 column Bento Dashboard, compact topbar controls." },
+      { "name": "Tablet / Drawer Threshold", "query": "<= 860px", "artboard_size": "834x1194", "layout_behavior": "Sidebar collapses into slide-out drawer with backdrop; mobile bottom tab bar activates; tables transform into stacked mobile cards." },
+      { "name": "Mobile Standard", "query": "<= 600px", "artboard_size": "390x844", "layout_behavior": "Single/2-column Bento grid, bottom sheet action menus replace hover/context popovers, compact topbar with search drawer." },
+      { "name": "Small Mobile", "query": "<= 420px & <= 340px", "artboard_size": "360x800", "layout_behavior": "Tight padding, truncated breadcrumbs, full-width modals/bottom-sheets." }
+    ],
+    "accessibility_and_motion": {
+      "focus_ring": "2px solid var(--accent-ink-text), offset 2px (:focus-visible)",
+      "reduced_motion": "Wajib menghormati @media (prefers-reduced-motion: reduce) — matikan animasi masuk view & marquee.",
+      "easing": "cubic-bezier(0.2, 0.8, 0.2, 1) (150ms micro-interactions, 240-320ms panel/view transitions)",
+      "contrast_standard": "WCAG 2.1 AA minimum (4.5:1 teks normal, 3:1 teks besar & komponen UI)",
+      "aria_and_keyboard": "Semua modal menggunakan role='dialog' aria-modal='true', tab menggunakan role='tablist'/aria-selected, Escape menutup modal/lightbox, panah kiri/kanan navigasi di Media Lightbox."
+    }
+  },
+  "ui_architecture_and_screens": {
+    "1_auth_and_bootstrap": {
+      "screen_id": "authOverlay",
+      "states": [
+        "Session Checking (spinner + 'Checking server session...')",
+        "First-Run Bootstrap Admin Form (Create Admin Account: username, password + show/hide eye, confirm password, inline error alert)",
+        "Sign In Form (username, password + show/hide eye, inline error alert, submit button)"
+      ],
+      "header_controls": ["Brand logo", "Theme toggle (Light/Dark)", "Language segmented control (ID / EN)"]
+    },
+    "2_app_shell_navigation": {
+      "desktop_sidebar": {
+        "style": "Deep Forest Green (#324E14) in Light Mode, Deep Olive Charcoal (#11150D) in Dark Mode; collapsible rail",
+        "elements": [
+          "Brand Header + Collapse Toggle",
+          "Global Quick Search Input (#search-input)",
+          "Primary Nav Items: Home (Dashboard), Files (Storage Explorer), Gallery (Photos & Albums), Shared (with unread/shared-with-me count badge), Trash, Admin Panel (admin-only slot)",
+          "Pinned / Quick Disks shortcut list",
+          "Footer: Theme Toggle, Language (ID/EN), Account Profile Pill (opens Account Switcher Popover & Account Settings)"
+        ]
+      },
+      "mobile_navigation": [
+        "Topbar with Hamburger Menu (opens Slide-out Drawer), Page Title/Breadcrumbs, Contextual Action Buttons",
+        "Fixed Bottom Navigation Bar (Home, Files, Gallery, Shared, More/Admin)",
+        "Bottom Sheets for contextual file/item actions"
+      ],
+      "global_overlays": [
+        "Floating Upload/Transfer Queue Bar (multi-file progress, speed, cancel confirmation)",
+        "Toast Notification Stack",
+        "SSE Reconnecting / Offline Status Banner"
+      ]
+    },
+    "3_dashboard_view": {
+      "screen_id": "dashboardView",
+      "layout": "Customizable Bento Grid (1x1 and 2x1 cards) with 'Customize / Add Widget' button opening #addWidgetModal",
+      "widgets": [
+        { "id": "cpu", "size": "1x1", "content": "Real-time CPU usage %, dot/bar meter, core/load metadata" },
+        { "id": "ram", "size": "1x1", "content": "RAM usage %, used/total GB" },
+        { "id": "storage", "size": "1x1", "content": "Aggregate storage capacity bar, used/free/total TB/GB" },
+        { "id": "disks", "size": "1x1", "content": "Mounted disks list with capacity micro-bars & remote/FUSE badge" },
+        { "id": "network", "size": "2x1", "clickable": true, "content": "Interactive Inline Network Speed Test (Download & Upload Mbps gauge/graph, klik untuk mulai tes)" },
+        { "id": "transfer", "size": "1x1", "content": "Active upload/download transfer summary" },
+        { "id": "role_slot", "size": "1x1", "content": "Dynamic contextual widget based on user role" },
+        { "id": "gallery_slideshow", "size": "1x1", "clickable": true, "content": "Auto-cycling photo preview card linking to Gallery" },
+        { "id": "shared_summary", "size": "1x1", "content": "Count of active public links & internal shared folders" },
+        { "id": "trash_summary", "size": "1x1", "content": "Trash item count & reclaimable space" },
+        { "id": "admin_status", "size": "2x1", "role": "admin", "content": "Server health summary: SMB mode & daemon badge, Connected Devices, Backup Tasks, Managed VMs (klik untuk buka modal detail)" },
+        { "id": "pinned_folders", "size": "1x1", "content": "Quick-jump chips/rows to user's pinned folders" },
+        { "id": "storage_breakdown", "size": "2x1", "content": "Categorized storage breakdown (Photos, Videos, Documents, Backups, Other)" },
+        { "id": "recent_activity", "size": "1x1", "content": "Timeline of recent uploads, shares, logins, and backups" }
+      ]
+    },
+    "4_files_explorer_view": {
+      "screen_id": "explorerView",
+      "sub_modes": ["Disk Storage Browser", "Shared With Me (with role badge: viewer/editor/admin)", "Trash / Recycle Bin"],
+      "toolbar_and_controls": [
+        "Disk Selector & Interactive Breadcrumb Trail",
+        "Search Filter Input (live filter + global backend search)",
+        "Sort selector (Name, Size, Modified Date, Type)",
+        "View Mode Segmented Toggle (Grid / List)",
+        "Primary Actions: Upload File/Folder (chunked resumable), New Folder",
+        "Multi-Select Contextual Action Bar: Download (single/ZIP), Copy, Move, Rename, Share, Delete / Restore"
+      ],
+      "interactions": [
+        "Drag-and-drop file upload zone overlay",
+        "Clipboard Copy/Move workflow with destination picker",
+        "Click file to open Media Lightbox / PDF.js / Text preview",
+        "Per-item 3-dot menu (Desktop popover / Mobile bottom sheet)",
+        "Empty state, Loading skeleton, Permission denied state"
+      ]
+    },
+    "5_gallery_view": {
+      "screen_id": "galleryView",
+      "tabs": ["Photos (chronological timeline)", "Albums (folder-based & Favorites)"],
+      "key_features": [
+        "Memories Strip at top -> opens full-screen Instagram-style Memories Story Modal (#memoriesStoryModal) with progress bars",
+        "Filter & More Popover (#galleryMorePopover): Media type (All/Photos/Videos), Favorites only, Sort, Grid density, Gallery Folder Setup (#gallerySetupModal)",
+        "Right-edge Timeline Scrubber (#galleryTimelineScrubber) with floating date pill",
+        "Infinite scroll with load-more indicator",
+        "Clicking media opens Media Lightbox (#mediaViewerModal) with Prev/Next arrows, Favorite toggle, Download, Share, Info (#mediaInfoModal showing EXIF camera/date/GPS location)"
+      ]
+    },
+    "6_shared_links_view": {
+      "screen_id": "sharedLinksView",
+      "features": [
+        "Header with active link count chip & Public Base URL configuration",
+        "Desktop Data Table + Mobile Card List showing: Target File/Folder, Role Badge (Viewer/Editor), Password Lock indicator, Expiry countdown, Max Upload limit, Access count",
+        "Row Actions: Copy Public Link, Show QR Code, Open Preview, Revoke/Delete Link",
+        "Empty state with guidance on how to share from Files Explorer"
+      ]
+    },
+    "7_admin_panel_view": {
+      "screen_id": "adminView",
+      "role_required": "admin",
+      "sections": [
+        {
+          "name": "SMB Engine Control Card",
+          "details": "Switch mode antara 'ZimaOS Native SMB' dan 'MyServer Backend SMBD', menampilkan status port 445 owner, status daemon running, daftar active shares, tombol Force Sync, dan error banner."
+        },
+        {
+          "name": "User Management & Disk ACL Card",
+          "details": "Daftar akun (Desktop Table + Mobile Cards), tombol Add User (#userFormModal: username, password, role admin/user, disk ACL checklist), Edit, Delete (#deleteUserConfirmModal), serta zero-disk guidance alert."
+        },
+        {
+          "name": "Backend OTA Update Card",
+          "details": "Versi saat ini (v2.3.8), tombol Check GitHub Releases, tombol Remote Auto-Update, atau Upload Paket ZIP/TAR.GZ manual dengan indikator restart/boot_id."
+        },
+        {
+          "name": "Gallery Thumbnail Cache Card",
+          "details": "Statistik jumlah & ukuran cache thumbnail, pengaturan kualitas/ukuran, tombol Prewarm Cache & Clear Cache."
+        },
+        {
+          "name": "Media Metadata Index Card",
+          "details": "Statistik indeks EXIF/GPS/waktu media, tombol Prewarm Metadata Index."
+        },
+        {
+          "name": "Infrastructure Modals (Accessible from Admin/Dashboard)",
+          "details": "Connected Devices Modal (#devicesModal), Backup Tasks Modal (#backupsModal), Managed VMs Modal (#vmsModal dengan status running/sleeping, Keep-Alive 24/7, Wake/Sleep/Smart-Reset)."
+        }
+      ]
+    },
+    "8_modals_and_overlays": [
+      "newFolderModal (Create folder)",
+      "renameModal (Rename file/folder)",
+      "deleteConfirmModal (Confirm delete / permanent delete)",
+      "cancelTransferModal (Confirm abort active upload)",
+      "userFormModal & deleteUserConfirmModal (Admin user CRUD + disk checklist)",
+      "shareModal (2 Tabs: 'Public Link' [viewer/editor, expiry, password, max upload MB, generated link + QR code] & 'Backend Accounts' [internal user picker + viewer/editor/administrator role])",
+      "accountSettingsModal (Profile username, Avatar upload/delete, Change password, Workspace preferences, Logout all sessions)",
+      "accountSwitcherPopover & addAccountModal (Multi-account switching in same browser)",
+      "gallerySetupModal (Select which disks/folders are indexed in Gallery)",
+      "uploadDestModal (Choose destination folder for quick upload)",
+      "addWidgetModal (Toggle/add Bento Dashboard widgets)",
+      "devicesModal, backupsModal, vmsModal (System & ecosystem overview modals)",
+      "mediaViewerModal (Full-screen Lightbox supporting Image, Video, Audio, PDF via PDF.js, Code/Text, with prev/next & toolbar)",
+      "mediaInfoModal (EXIF, resolution, GPS, file path, hash/size metadata)",
+      "memoriesStoryModal (Full-screen timed photo story viewer)"
+    ],
+    "9_public_share_portal": {
+      "route": "/s/{token}",
+      "source_file": "app/routers/share.py",
+      "states": [
+        "Password Gate (centered card, brand logo, password input, unlock button)",
+        "Viewer Mode (read-only file/folder browser, inline media preview/stream, single & ZIP download)",
+        "Editor Mode (includes Upload file button with max_upload_mb indicator, New Folder button, Delete item action)",
+        "Error 404 (Share link not found) & Error 410 (Share link expired or revoked)"
+      ]
+    }
+  },
+  "component_library_requirements": [
+    "Buttons: Primary (lime gradient), Secondary (surface + border), Accent Soft, Danger, Small (32px), Block, Icon Button (32x32)",
+    "Form Controls: Text Input, Password Input with Show/Hide Eye toggle, Search Input, Select Dropdown, Checkbox / Disk Checklist Row",
+    "Segmented Controls: 2-tab & 3-tab pill/track switcher (Light/Dark, ID/EN, Grid/List, Photos/Albums, Public/Accounts)",
+    "Badges & Chips: Status Pill (Online/Offline/Running/Sleeping), Role Badge (Admin/User/Viewer/Editor), Count Badge, Tabular Metric Chip",
+    "Cards & Containers: Bento Widget Card (1x1, 2x1), Panel Card (Admin sections), File Grid Card, File List Row, Gallery Media Tile, Mobile Data Card",
+    "Navigation: Sidebar Nav Item (default, hover, active with indicator bar, collapsed icon-only), Breadcrumb Bar, Bottom Tab Bar",
+    "Overlays: Modal Dialog (header, body, footer actions), Mobile Bottom Sheet (drag handle + action list), Popover Menu, Media Lightbox Chrome",
+    "Feedback: Inline Alert (error/warn/info/ok), Toast Notification, Progress Bar, Skeleton Loader, Empty State Block"
+  ],
+  "api_and_realtime_bindings": {
+    "rest_api_groups": [
+      "/api/v1/health, /system/info, /system/vitals, /dashboard/summary, /system/power, /system/speedtest/*, /system/update/*",
+      "/api/v1/auth/* (bootstrap, verify, refresh, logout-all, me, avatar, workspace-prefs, stream-token, users CRUD)",
+      "/api/v1/devices/* (register, heartbeat, list, delete)",
+      "/api/v1/tasks/* (backup tasks CRUD)",
+      "/api/v1/backup/* (check-hashes, init-upload, upload-chunk, commit-file, files, download-file)",
+      "/api/v1/storage/* (disks, browse-files, search, stream, player, download, download-zip, upload/chunk/commit, mkdir, copy, move, rename, delete, jobs/*, thumbnails/*, metadata/*, gallery/*, shares/*, account-shares/*, shared-with-me, cloud-accounts/*, activity-logs)",
+      "/api/v1/vms/* (CRUD, wake, sleep, smart-reset, sync)",
+      "/api/v1/smb/* (status, shares, mode, sync)",
+      "/s/{token} & /api/v1/share/{token}/* (public share portal)"
+    ],
+    "sse_realtime_endpoint": "/api/v1/events/stream (event types: connected, smb/vm/job/storage updates, keepalive every 15s)"
+  },
+  "figma_agent_instructions": {
+    "recommended_figma_page_structure": [
+      "00 — Foundations & Variables (Color Light/Dark, Typography, Spacing, Radius, Elevation, Icons)",
+      "01 — Component Library (Buttons, Inputs, Cards, Tables, Modals, Sheets, Widgets, Navigation)",
+      "02 — Auth & Onboarding (Session Check, Bootstrap Admin, Login — Desktop & Mobile)",
+      "03 — Core Workspace Desktop 1440px (Dashboard Bento, Files Explorer, Gallery + Lightbox/Stories, Shared Links, Trash, Admin Panel)",
+      "04 — Modals & Interactive States (Share Modal Public/Internal, User ACL Modal, VMs/Devices/Backups Modals, Account Settings, Upload Queue)",
+      "05 — Mobile PWA 390px (All core views + Drawer + Bottom Tab Bar + Bottom Sheets)",
+      "06 — Public Share Portal /s/{token} (Password Gate, Viewer, Editor, 404/410 States)",
+      "07 — Ecosystem Reference: MyServer Desktop Companion (side-by-side brand alignment reference)"
+    ],
+    "variable_collections_to_create": [
+      "Color Tokens (Modes: Light, Dark)",
+      "Typography & Spacing Tokens",
+      "Radius & Border Tokens"
+    ],
+    "design_rules": [
+      "Gunakan Auto Layout di seluruh frame dan komponen agar mudah diimplementasikan ulang ke HTML/CSS atau React.",
+      "Bind semua warna ke Figma Variables (Light & Dark modes) tanpa hex hardcoded pada layer komponen.",
+      "Pastikan semua tabel data memiliki pasangan komponen Mobile Card untuk viewport <= 860px.",
+      "Pertahankan konsistensi warna aksen hijau lime (#65A30D light / #7BC504 dark) dan sidebar hijau tua (#324E14 light / #11150D dark) agar menyatu dengan MyServer Desktop.",
+      "Sediakan minimal 3 state untuk setiap view utama: Populated (data realistis), Empty State, dan Loading/Error State."
+    ]
+  }
+}

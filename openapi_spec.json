@@ -1,0 +1,1259 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "MyServer Native Backup API",
+    "description": "API Service Backend Mandiri untuk Sinkronisasi & Pencadangan Berkas Project Algitha. 100% Bebas Pihak Ketiga.",
+    "version": "2.0.1"
+  },
+  "servers": [
+    {
+      "url": "http://zimaos.local:8080",
+      "description": "Server Rumah (LAN)"
+    },
+    {
+      "url": "http://localhost:8080",
+      "description": "Server Kantor (LAN)"
+    },
+    {
+      "url": "https://example.com/backup-api",
+      "description": "Server Kantor (Domain WAN)"
+    }
+  ],
+  "paths": {
+    "/health": {
+      "get": {
+        "tags": ["System"],
+        "summary": "Healthcheck",
+        "description": "Memeriksa status hidup server backend",
+        "responses": {
+          "200": {
+            "description": "Server sehat",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/HealthResponse" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/system/info": {
+      "get": {
+        "tags": ["System"],
+        "summary": "Informasi Sistem & Kapasitas Disk",
+        "responses": {
+          "200": {
+            "description": "Detail statistik sistem dan storage",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/SystemInfoResponse" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/verify": {
+      "post": {
+        "tags": ["Authentication"],
+        "summary": "Verifikasi Kredensial & Terbitkan Token",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/AuthVerifyRequest" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Token berhasil diterbitkan",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/AuthResponse" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/bootstrap-status": {
+      "get": {
+        "tags": ["Authentication"],
+        "summary": "Status Inisialisasi Admin Pertama",
+        "description": "Memeriksa apakah server memerlukan pembuatan akun administrator pertama (first-run bootstrap).",
+        "responses": {
+          "200": {
+            "description": "Status bootstrap server",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/BootstrapStatusResponse" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/bootstrap": {
+      "post": {
+        "tags": ["Authentication"],
+        "summary": "Inisialisasi Akun Administrator Pertama",
+        "description": "Membuat akun admin pertama saat belum ada pengguna ber-password di database; terkunci otomatis (403) setelahnya.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/BootstrapAdminRequest" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Admin pertama berhasil dibuat dan token JWT diterbitkan",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/AuthResponse" }
+              }
+            }
+          },
+          "403": { "description": "Bootstrap admin sudah terkunci karena akun telah terdaftar" }
+        }
+      }
+    },
+    "/api/v1/devices/register": {
+      "post": {
+        "tags": ["Devices"],
+        "summary": "Registrasi Perangkat Klien",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/DeviceRegisterRequest" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Perangkat berhasil terdaftar",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/DeviceResponse" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/devices/heartbeat": {
+      "post": {
+        "tags": ["Devices"],
+        "summary": "Detak Jantung (Heartbeat) Perangkat",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/DeviceHeartbeatRequest" }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Heartbeat diterima" }
+        }
+      }
+    },
+    "/api/v1/tasks": {
+      "post": {
+        "tags": ["Tasks"],
+        "summary": "Buat atau Perbarui Tugas Backup",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/TaskCreateRequest" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Tugas berhasil disimpan",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/TaskResponse" }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": ["Tasks"],
+        "summary": "Daftar Tugas Backup",
+        "parameters": [
+          {
+            "name": "device_id",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "string" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Daftar tugas",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": { "$ref": "#/components/schemas/TaskResponse" }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/backup/check-hashes": {
+      "post": {
+        "tags": ["Backup Engine"],
+        "summary": "Deduplikasi Cerdas Batch Hash SHA-256",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/CheckHashesRequest" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Hasil perbandingan hash",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/CheckHashesResponse" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/backup/init-upload": {
+      "post": {
+        "tags": ["Backup Engine"],
+        "summary": "Inisialisasi Sesi Unggah Potongan (Chunked Upload)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/InitUploadRequest" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Detail sesi unggah",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/InitUploadResponse" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/backup/upload-chunk": {
+      "post": {
+        "tags": ["Backup Engine"],
+        "summary": "Unggah Potongan Chunk (4MB)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "upload_id": { "type": "string" },
+                  "chunk_index": { "type": "integer" },
+                  "chunk_hash": { "type": "string" },
+                  "file": { "type": "string", "format": "binary" }
+                },
+                "required": ["upload_id", "chunk_index", "chunk_hash", "file"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Potongan chunk tersimpan",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/UploadChunkResponse" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/backup/commit-file": {
+      "post": {
+        "tags": ["Backup Engine"],
+        "summary": "Gabungkan Chunks & Komit Berkas ke Storage",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/CommitFileRequest" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Berkas utuh berhasil dikomit",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/CommitFileResponse" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/backup/files": {
+      "get": {
+        "tags": ["Backup Engine"],
+        "summary": "Daftar Berkas Terbackup",
+        "parameters": [
+          {
+            "name": "task_id",
+            "in": "query",
+            "required": true,
+            "schema": { "type": "string" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Daftar berkas aktif",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/FileListResponse" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/backup/download-file": {
+      "get": {
+        "tags": ["Backup Engine"],
+        "summary": "Unduh Berkas untuk Restore",
+        "parameters": [
+          {
+            "name": "file_id",
+            "in": "query",
+            "required": true,
+            "schema": { "type": "integer" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Berkas biner stream",
+            "content": {
+              "application/octet-stream": {}
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/smb/status": {
+      "get": {
+        "tags": ["SMB Management"],
+        "summary": "Status Layanan SMB (ZimaOS vs Backend)",
+        "description": "Mengambil status terkini layanan SMB, kepemilikan port 445, serta daftar share aktif.",
+        "security": [{ "BearerAuth": [] }],
+        "responses": {
+          "200": {
+            "description": "Status layanan SMB",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/SmbStatusResponse" }
+              }
+            }
+          },
+          "401": { "description": "Autentikasi JWT wajib disertakan" }
+        }
+      }
+    },
+    "/api/v1/smb/shares": {
+      "get": {
+        "tags": ["SMB Management"],
+        "summary": "Daftar Share SMB Sesuai Hak Akses Akun",
+        "description": "Mengambil daftar share SMB yang diizinkan untuk akun JWT yang sedang login.",
+        "security": [{ "BearerAuth": [] }],
+        "responses": {
+          "200": {
+            "description": "Daftar share SMB milik pengguna",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/SmbSharesResponse" }
+              }
+            }
+          },
+          "401": { "description": "Autentikasi JWT wajib disertakan" }
+        }
+      }
+    },
+    "/api/v1/smb/mode": {
+      "post": {
+        "tags": ["SMB Management"],
+        "summary": "Ubah Mode SMB Port 445 (ZimaOS vs Backend)",
+        "description": "Mengubah pemilik port 445 secara mutual-exclusive antara 'zimaos' dan 'backend'.",
+        "security": [{ "BearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/SmbModeRequest" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Status SMB terbaru setelah perubahan mode",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/SmbStatusResponse" }
+              }
+            }
+          },
+          "401": { "description": "Autentikasi JWT wajib disertakan" },
+          "403": { "description": "Kredensial tidak valid atau tidak berwenang" }
+        }
+      }
+    },
+    "/api/v1/smb/sync": {
+      "post": {
+        "tags": ["SMB Management"],
+        "summary": "Sinkronkan Ulang Konfigurasi Samba & Akun (Admin)",
+        "description": "Menyinkronkan ulang seluruh akun Samba dan smb.conf dari SQLite (hanya Administrator).",
+        "security": [{ "BearerAuth": [] }],
+        "responses": {
+          "200": {
+            "description": "Hasil sinkronisasi konfigurasi Samba",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/SmbSyncResponse" }
+              }
+            }
+          },
+          "401": { "description": "Autentikasi JWT wajib disertakan" },
+          "403": { "description": "Hanya administrator yang diizinkan" }
+        }
+      }
+    },
+    "/api/v1/auth/me": {
+      "get": {
+        "tags": ["Authentication"],
+        "summary": "Profil Pengguna Aktif",
+        "description": "Mengambil profil pengguna terverifikasi di SQLite berdasarkan JWT Bearer aktif.",
+        "security": [{ "BearerAuth": [] }],
+        "responses": {
+          "200": { "description": "Profil pengguna aktif dan disk terotorisasi" },
+          "401": { "description": "Token JWT tidak valid atau akun telah dihapus" }
+        }
+      }
+    },
+    "/api/v1/auth/stream-token": {
+      "post": {
+        "tags": ["Authentication"],
+        "summary": "Terbitkan Token Stream Berumur Pendek",
+        "description": "Menerbitkan token Bearer dengan scope='stream' berumur 300 detik untuk satu berkas target pada /storage/stream dan /storage/download.",
+        "security": [{ "BearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/StreamTokenRequest" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Token stream berumur pendek berhasil diterbitkan",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/StreamTokenResponse" }
+              }
+            }
+          },
+          "400": { "description": "Path berkas tidak valid" },
+          "401": { "description": "Autentikasi JWT wajib disertakan" },
+          "403": { "description": "Tidak berwenang mengakses berkas target" }
+        }
+      }
+    },
+    "/api/v1/auth/users": {
+      "get": {
+        "tags": ["Authentication"],
+        "summary": "Daftar Akun Pengguna (Admin)",
+        "security": [{ "BearerAuth": [] }],
+        "responses": {
+          "200": {
+            "description": "Daftar seluruh akun pengguna",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/UserListResponse" }
+              }
+            }
+          },
+          "401": { "description": "Autentikasi JWT wajib disertakan" },
+          "403": { "description": "Hanya administrator" }
+        }
+      },
+      "post": {
+        "tags": ["Authentication"],
+        "summary": "Buat Akun Pengguna Baru (Admin)",
+        "security": [{ "BearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/UserCreateRequest" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Akun berhasil dibuat",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/UserItemResponse" }
+              }
+            }
+          },
+          "400": { "description": "Input tidak valid (username/password/role)" },
+          "403": { "description": "Hanya administrator" }
+        }
+      }
+    },
+    "/api/v1/auth/users/{user_id}": {
+      "put": {
+        "tags": ["Authentication"],
+        "summary": "Perbarui Akun Pengguna (Admin)",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [
+          { "name": "user_id", "in": "path", "required": true, "schema": { "type": "integer" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/UserUpdateRequest" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Akun diperbarui",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/UserItemResponse" }
+              }
+            }
+          },
+          "400": { "description": "Role tidak valid atau menurunkan admin terakhir" },
+          "404": { "description": "Pengguna tidak ditemukan" }
+        }
+      },
+      "delete": {
+        "tags": ["Authentication"],
+        "summary": "Hapus Akun Pengguna (Admin)",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [
+          { "name": "user_id", "in": "path", "required": true, "schema": { "type": "integer" } }
+        ],
+        "responses": {
+          "200": { "description": "Akun dihapus" },
+          "400": { "description": "Admin utama/terakhir tidak dapat dihapus" },
+          "404": { "description": "Pengguna tidak ditemukan" }
+        }
+      }
+    },
+    "/api/v1/system/update": {
+      "post": {
+        "tags": ["System"],
+        "summary": "Pembaruan Sistem Backend via OTA ZIP (Admin)",
+        "description": "Mengunggah arsip ZIP pembaruan setelah otorisasi administrator terverifikasi (Bearer JWT admin, kredensial form admin, atau token ZimaOS terverifikasi).",
+        "security": [{ "BearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "file": { "type": "string", "format": "binary" },
+                  "username": { "type": "string" },
+                  "password": { "type": "string" },
+                  "zimaos_token": { "type": "string" }
+                },
+                "required": ["file"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Pembaruan OTA berhasil disinkronkan",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/SystemUpdateResponse" }
+              }
+            }
+          },
+          "400": { "description": "Arsip ZIP tidak valid" },
+          "401": { "description": "Kredensial administrator diperlukan" },
+          "403": { "description": "Hanya administrator yang diizinkan" }
+        }
+      }
+    },
+    "/api/v1/system/power": {
+      "post": {
+        "tags": ["System"],
+        "summary": "Kontrol Daya Server (Admin)",
+        "security": [{ "BearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/PowerControlRequest" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Perintah daya diteruskan",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/PowerControlResponse" }
+              }
+            }
+          },
+          "401": { "description": "Autentikasi JWT wajib disertakan" },
+          "403": { "description": "Hanya administrator yang diizinkan" }
+        }
+      }
+    },
+    "/api/v1/storage/disks": {
+      "get": {
+        "tags": ["Storage"],
+        "summary": "Daftar Disk Penyimpanan Terotorisasi",
+        "security": [{ "BearerAuth": [] }],
+        "responses": {
+          "200": { "description": "Daftar disk yang diizinkan untuk pengguna aktif" },
+          "401": { "description": "Autentikasi JWT wajib disertakan" }
+        }
+      }
+    },
+    "/api/v1/storage/browse": {
+      "get": {
+        "tags": ["Storage"],
+        "summary": "Jelajah Direktori Storage",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [
+          { "name": "path", "in": "query", "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": { "description": "Daftar subdirektori" },
+          "400": { "description": "Path traversal atau symlink escape ditolak" },
+          "403": { "description": "Akses direktori terlarang" }
+        }
+      }
+    },
+    "/api/v1/storage/browse-files": {
+      "get": {
+        "tags": ["Storage"],
+        "summary": "Jelajah Berkas & Folder Storage",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [
+          { "name": "path", "in": "query", "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": { "description": "Daftar item direktori beserta metadata" },
+          "400": { "description": "Path traversal atau symlink escape ditolak" },
+          "403": { "description": "Akses direktori terlarang" }
+        }
+      }
+    },
+    "/api/v1/storage/stream": {
+      "get": {
+        "tags": ["Storage"],
+        "summary": "Streaming Media (HTTP Range 206)",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [
+          { "name": "path", "in": "query", "required": true, "schema": { "type": "string" } },
+          { "name": "token", "in": "query", "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": { "description": "Isi berkas penuh dengan header keamanan (nosniff, sandbox CSP)" },
+          "206": { "description": "Partial Content Range stream" },
+          "400": { "description": "Path traversal atau symlink escape ditolak" },
+          "403": { "description": "Token atau ACL tidak mengizinkan berkas ini" }
+        }
+      }
+    },
+    "/api/v1/storage/player": {
+      "get": {
+        "tags": ["Storage"],
+        "summary": "Web Media Player HTML5",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [
+          { "name": "path", "in": "query", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": { "description": "Halaman HTML pemutar media ter-escape" },
+          "400": { "description": "Path tidak valid" },
+          "403": { "description": "Akses berkas terlarang" }
+        }
+      }
+    },
+    "/api/v1/storage/download": {
+      "get": {
+        "tags": ["Storage"],
+        "summary": "Unduh Berkas Storage",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [
+          { "name": "path", "in": "query", "required": true, "schema": { "type": "string" } },
+          { "name": "token", "in": "query", "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": { "description": "Unduhan attachment berkas dengan X-Content-Type-Options: nosniff" },
+          "400": { "description": "Path traversal ditolak" },
+          "403": { "description": "Akses berkas terlarang" }
+        }
+      }
+    },
+    "/api/v1/storage/thumbnail": {
+      "get": {
+        "tags": ["Storage"],
+        "summary": "Thumbnail Gambar Storage",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [
+          { "name": "path", "in": "query", "required": true, "schema": { "type": "string" } },
+          { "name": "size", "in": "query", "schema": { "type": "integer", "default": 256 } }
+        ],
+        "responses": {
+          "200": { "description": "Gambar thumbnail JPEG" },
+          "400": { "description": "Path tidak valid" },
+          "403": { "description": "Akses berkas terlarang" }
+        }
+      }
+    },
+    "/api/v1/storage/upload": {
+      "post": {
+        "tags": ["Storage"],
+        "summary": "Unggah Berkas ke Storage",
+        "security": [{ "BearerAuth": [] }],
+        "responses": {
+          "200": { "description": "Berkas berhasil diunggah" },
+          "400": { "description": "Path tidak valid" },
+          "403": { "description": "Akses direktori terlarang" }
+        }
+      }
+    },
+    "/api/v1/storage/mkdir": {
+      "post": {
+        "tags": ["Storage"],
+        "summary": "Buat Direktori Storage",
+        "security": [{ "BearerAuth": [] }],
+        "responses": {
+          "200": { "description": "Direktori dibuat" },
+          "400": { "description": "Path tidak valid" },
+          "403": { "description": "Akses direktori terlarang" }
+        }
+      }
+    },
+    "/api/v1/storage/touch": {
+      "post": {
+        "tags": ["Storage"],
+        "summary": "Buat Berkas Kosong Baru",
+        "security": [{ "BearerAuth": [] }],
+        "responses": {
+          "200": { "description": "Berkas kosong dibuat" },
+          "400": { "description": "Path tidak valid" },
+          "403": { "description": "Akses direktori terlarang" }
+        }
+      }
+    },
+    "/api/v1/storage/copy": {
+      "post": {
+        "tags": ["Storage"],
+        "summary": "Salin Berkas/Folder Storage",
+        "security": [{ "BearerAuth": [] }],
+        "responses": {
+          "200": { "description": "Item berhasil disalin" },
+          "400": { "description": "Path tidak valid" },
+          "403": { "description": "Akses direktori terlarang" }
+        }
+      }
+    },
+    "/api/v1/storage/move": {
+      "post": {
+        "tags": ["Storage"],
+        "summary": "Pindah/Ubah Nama Berkas/Folder Storage",
+        "security": [{ "BearerAuth": [] }],
+        "responses": {
+          "200": { "description": "Item berhasil dipindahkan" },
+          "400": { "description": "Path tidak valid" },
+          "403": { "description": "Akses direktori terlarang" }
+        }
+      }
+    },
+    "/api/v1/storage/delete": {
+      "post": {
+        "tags": ["Storage"],
+        "summary": "Hapus Berkas/Folder Storage",
+        "security": [{ "BearerAuth": [] }],
+        "responses": {
+          "200": { "description": "Target berhasil dihapus" },
+          "400": { "description": "Path tidak valid" },
+          "403": { "description": "Akses direktori terlarang" }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "HealthResponse": {
+        "type": "object",
+        "properties": {
+          "status": { "type": "string" },
+          "app": { "type": "string" },
+          "version": { "type": "string" },
+          "timestamp": { "type": "string" },
+          "boot_id": { "type": "string" }
+        },
+        "required": ["status", "app", "version", "timestamp"]
+      },
+      "StorageStats": {
+        "type": "object",
+        "properties": {
+          "total_bytes": { "type": "integer" },
+          "used_bytes": { "type": "integer" },
+          "free_bytes": { "type": "integer" },
+          "percent_used": { "type": "number" }
+        },
+        "required": ["total_bytes", "used_bytes", "free_bytes", "percent_used"]
+      },
+      "SystemInfoResponse": {
+        "type": "object",
+        "properties": {
+          "version": { "type": "string" },
+          "hostname": { "type": "string" },
+          "storage": { "$ref": "#/components/schemas/StorageStats" },
+          "total_devices": { "type": "integer" },
+          "total_tasks": { "type": "integer" },
+          "total_backed_up_files": { "type": "integer" },
+          "total_backed_up_bytes": { "type": "integer" }
+        },
+        "required": ["version", "hostname", "storage", "total_devices", "total_tasks", "total_backed_up_files", "total_backed_up_bytes"]
+      },
+      "AuthVerifyRequest": {
+        "type": "object",
+        "properties": {
+          "username": { "type": "string" },
+          "password": { "type": "string" },
+          "zimaos_token": { "type": "string" }
+        },
+        "required": ["username"]
+      },
+      "AuthResponse": {
+        "type": "object",
+        "properties": {
+          "success": { "type": "boolean" },
+          "access_token": { "type": "string" },
+          "token_type": { "type": "string" },
+          "user_id": { "type": "integer" },
+          "username": { "type": "string" },
+          "expires_in_hours": { "type": "integer" },
+          "role": { "type": "string" },
+          "allowed_disks": {
+            "type": "array",
+            "items": { "type": "string" }
+          }
+        },
+        "required": ["success", "access_token", "token_type", "user_id", "username", "expires_in_hours"]
+      },
+      "DeviceRegisterRequest": {
+        "type": "object",
+        "properties": {
+          "device_id": { "type": "string" },
+          "device_name": { "type": "string" },
+          "device_type": { "type": "string" },
+          "app_version": { "type": "string" }
+        },
+        "required": ["device_id", "device_name", "device_type", "app_version"]
+      },
+      "DeviceResponse": {
+        "type": "object",
+        "properties": {
+          "device_id": { "type": "string" },
+          "device_name": { "type": "string" },
+          "device_type": { "type": "string" },
+          "app_version": { "type": "string" },
+          "last_seen": { "type": "string" },
+          "created_at": { "type": "string" }
+        },
+        "required": ["device_id", "device_name", "device_type", "app_version"]
+      },
+      "DeviceHeartbeatRequest": {
+        "type": "object",
+        "properties": {
+          "device_id": { "type": "string" }
+        },
+        "required": ["device_id"]
+      },
+      "TaskCreateRequest": {
+        "type": "object",
+        "properties": {
+          "task_id": { "type": "string" },
+          "device_id": { "type": "string" },
+          "task_name": { "type": "string" },
+          "target_folder": { "type": "string" },
+          "sync_mode": { "type": "string" }
+        },
+        "required": ["task_id", "device_id", "task_name", "target_folder"]
+      },
+      "TaskResponse": {
+        "type": "object",
+        "properties": {
+          "task_id": { "type": "string" },
+          "device_id": { "type": "string" },
+          "task_name": { "type": "string" },
+          "target_folder": { "type": "string" },
+          "sync_mode": { "type": "string" },
+          "status": { "type": "string" },
+          "total_files": { "type": "integer" },
+          "total_bytes": { "type": "integer" },
+          "last_run": { "type": "string" },
+          "created_at": { "type": "string" }
+        },
+        "required": ["task_id", "device_id", "task_name", "target_folder", "sync_mode", "status", "total_files", "total_bytes"]
+      },
+      "FileHashItem": {
+        "type": "object",
+        "properties": {
+          "relative_path": { "type": "string" },
+          "file_hash": { "type": "string" },
+          "file_size": { "type": "integer" },
+          "modified_time": { "type": "integer" }
+        },
+        "required": ["relative_path", "file_hash", "file_size", "modified_time"]
+      },
+      "CheckHashesRequest": {
+        "type": "object",
+        "properties": {
+          "task_id": { "type": "string" },
+          "files": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/FileHashItem" }
+          }
+        },
+        "required": ["task_id", "files"]
+      },
+      "CheckHashesResponse": {
+        "type": "object",
+        "properties": {
+          "needed_files": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/FileHashItem" }
+          },
+          "existing_files": {
+            "type": "array",
+            "items": { "type": "string" }
+          },
+          "total_checked": { "type": "integer" },
+          "skipped_count": { "type": "integer" }
+        },
+        "required": ["needed_files", "existing_files", "total_checked", "skipped_count"]
+      },
+      "InitUploadRequest": {
+        "type": "object",
+        "properties": {
+          "task_id": { "type": "string" },
+          "relative_path": { "type": "string" },
+          "file_size": { "type": "integer" },
+          "file_hash": { "type": "string" },
+          "total_chunks": { "type": "integer" }
+        },
+        "required": ["task_id", "relative_path", "file_size", "file_hash", "total_chunks"]
+      },
+      "InitUploadResponse": {
+        "type": "object",
+        "properties": {
+          "upload_id": { "type": "string" },
+          "total_chunks": { "type": "integer" },
+          "uploaded_chunks": { "type": "array", "items": { "type": "integer" } },
+          "missing_chunks": { "type": "array", "items": { "type": "integer" } }
+        },
+        "required": ["upload_id", "total_chunks", "uploaded_chunks", "missing_chunks"]
+      },
+      "UploadChunkResponse": {
+        "type": "object",
+        "properties": {
+          "status": { "type": "string" },
+          "upload_id": { "type": "string" },
+          "chunk_index": { "type": "integer" },
+          "bytes_received": { "type": "integer" }
+        },
+        "required": ["status", "upload_id", "chunk_index", "bytes_received"]
+      },
+      "CommitFileRequest": {
+        "type": "object",
+        "properties": {
+          "upload_id": { "type": "string" },
+          "modified_time": { "type": "integer" }
+        },
+        "required": ["upload_id", "modified_time"]
+      },
+      "CommitFileResponse": {
+        "type": "object",
+        "properties": {
+          "status": { "type": "string" },
+          "file_id": { "type": "integer" },
+          "task_id": { "type": "string" },
+          "relative_path": { "type": "string" },
+          "file_size": { "type": "integer" },
+          "file_hash": { "type": "string" },
+          "storage_path": { "type": "string" },
+          "version": { "type": "integer" }
+        },
+        "required": ["status", "file_id", "task_id", "relative_path", "file_size", "file_hash", "storage_path", "version"]
+      },
+      "FileItemResponse": {
+        "type": "object",
+        "properties": {
+          "file_id": { "type": "integer" },
+          "task_id": { "type": "string" },
+          "relative_path": { "type": "string" },
+          "file_size": { "type": "integer" },
+          "file_hash": { "type": "string" },
+          "modified_time": { "type": "integer" },
+          "storage_path": { "type": "string" },
+          "status": { "type": "string" },
+          "version": { "type": "integer" },
+          "created_at": { "type": "string" },
+          "updated_at": { "type": "string" }
+        },
+        "required": ["file_id", "task_id", "relative_path", "file_size", "file_hash", "modified_time", "storage_path", "status", "version"]
+      },
+      "FileListResponse": {
+        "type": "object",
+        "properties": {
+          "task_id": { "type": "string" },
+          "total_files": { "type": "integer" },
+          "total_bytes": { "type": "integer" },
+          "files": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/FileItemResponse" }
+          }
+        },
+        "required": ["task_id", "total_files", "total_bytes", "files"]
+      },
+      "BootstrapStatusResponse": {
+        "type": "object",
+        "properties": {
+          "needs_bootstrap": { "type": "boolean" },
+          "total_users": { "type": "integer" }
+        },
+        "required": ["needs_bootstrap", "total_users"]
+      },
+      "BootstrapAdminRequest": {
+        "type": "object",
+        "properties": {
+          "username": { "type": "string" },
+          "password": { "type": "string" }
+        },
+        "required": ["username", "password"]
+      },
+      "SmbShareItem": {
+        "type": "object",
+        "properties": {
+          "name": { "type": "string" },
+          "path": { "type": "string" },
+          "valid_users": {
+            "type": "array",
+            "items": { "type": "string" }
+          },
+          "writable": { "type": "boolean" }
+        },
+        "required": ["name", "path", "valid_users", "writable"]
+      },
+      "SmbStatusResponse": {
+        "type": "object",
+        "properties": {
+          "mode": { "type": "string" },
+          "backend_smbd_running": { "type": "boolean" },
+          "zimaos_smbd_running": { "type": "boolean" },
+          "port_445_owner": { "type": "string" },
+          "simulation_mode": { "type": "boolean" },
+          "conf_path": { "type": "string" },
+          "shares_count": { "type": "integer" },
+          "shares": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/SmbShareItem" }
+          },
+          "users_count": { "type": "integer" },
+          "message": { "type": "string" }
+        },
+        "required": ["mode", "backend_smbd_running", "zimaos_smbd_running", "port_445_owner", "simulation_mode", "conf_path", "shares_count", "shares", "users_count"]
+      },
+      "SmbModeRequest": {
+        "type": "object",
+        "properties": {
+          "mode": { "type": "string" },
+          "username": { "type": "string" },
+          "password": { "type": "string" }
+        },
+        "required": ["mode"]
+      },
+      "SmbSharesResponse": {
+        "type": "object",
+        "properties": {
+          "mode": { "type": "string" },
+          "shares": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/SmbShareItem" }
+          },
+          "username": { "type": "string" },
+          "is_admin": { "type": "boolean" }
+        },
+        "required": ["mode", "shares", "username", "is_admin"]
+      },
+      "SmbSyncResponse": {
+        "type": "object",
+        "properties": {
+          "success": { "type": "boolean" },
+          "conf_path": { "type": "string" },
+          "synced_users": {
+            "type": "array",
+            "items": { "type": "string" }
+          },
+          "users_count": { "type": "integer" },
+          "skipped_users": {
+            "type": "array",
+            "items": { "type": "string" }
+          },
+          "failed_users": {
+            "type": "array",
+            "items": { "type": "object" }
+          },
+          "shares_count": { "type": "integer" },
+          "simulation_mode": { "type": "boolean" }
+        },
+        "required": ["success", "conf_path", "users_count", "shares_count"]
+      },
+      "StreamTokenRequest": {
+        "type": "object",
+        "properties": {
+          "path": { "type": "string" }
+        },
+        "required": ["path"]
+      },
+      "StreamTokenResponse": {
+        "type": "object",
+        "properties": {
+          "stream_token": { "type": "string" },
+          "token_type": { "type": "string" },
+          "scope": { "type": "string" },
+          "path": { "type": "string" },
+          "expires_in_seconds": { "type": "integer" }
+        },
+        "required": ["stream_token", "token_type", "scope", "path", "expires_in_seconds"]
+      },
+      "UserCreateRequest": {
+        "type": "object",
+        "properties": {
+          "username": { "type": "string" },
+          "password": { "type": "string", "minLength": 4 },
+          "role": { "type": "string", "enum": ["admin", "user"] },
+          "allowed_disks": {
+            "type": "array",
+            "items": { "type": "string" }
+          }
+        },
+        "required": ["username", "password"]
+      },
+      "UserUpdateRequest": {
+        "type": "object",
+        "properties": {
+          "role": { "type": "string", "enum": ["admin", "user"] },
+          "allowed_disks": {
+            "type": "array",
+            "items": { "type": "string" }
+          },
+          "password": { "type": "string", "minLength": 4 }
+        }
+      },
+      "UserItemResponse": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "integer" },
+          "username": { "type": "string" },
+          "role": { "type": "string" },
+          "allowed_disks": {
+            "type": "array",
+            "items": { "type": "string" }
+          },
+          "created_at": { "type": "string" }
+        },
+        "required": ["id", "username", "role", "allowed_disks", "created_at"]
+      },
+      "UserListResponse": {
+        "type": "object",
+        "properties": {
+          "users": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/UserItemResponse" }
+          }
+        },
+        "required": ["users"]
+      },
+      "SystemUpdateResponse": {
+        "type": "object",
+        "properties": {
+          "status": { "type": "string" },
+          "message": { "type": "string" },
+          "old_version": { "type": "string" },
+          "new_version": { "type": "string" },
+          "backup_dir": { "type": "string" },
+          "files_extracted": { "type": "integer" },
+          "files_removed": { "type": "integer" },
+          "rebuild_required": { "type": "boolean" },
+          "backups_pruned": { "type": "integer" },
+          "boot_id": { "type": "string" }
+        },
+        "required": ["status", "message", "old_version", "new_version"]
+      },
+      "PowerControlRequest": {
+        "type": "object",
+        "properties": {
+          "action": { "type": "string" }
+        },
+        "required": ["action"]
+      },
+      "PowerControlResponse": {
+        "type": "object",
+        "properties": {
+          "status": { "type": "string" },
+          "action": { "type": "string" },
+          "message": { "type": "string" }
+        },
+        "required": ["status", "action", "message"]
+      }
+    },
+    "securitySchemes": {
+      "BearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+      }
+    }
+  }
+}

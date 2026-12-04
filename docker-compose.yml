@@ -1,0 +1,118 @@
+name: myserver-backend
+
+services:
+  myserver-backend:
+    image: ghcr.io/gibranibang/myserver-backend:latest
+    pull_policy: if_not_present
+    container_name: myserver-backend
+    hostname: myserver-backend
+    restart: unless-stopped
+    network_mode: host
+    pid: host
+    privileged: true
+    mem_limit: 1g
+    stop_grace_period: 35s
+    ulimits:
+      nofile:
+        soft: 65535
+        hard: 65535
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "5"
+    environment:
+      - MALLOC_ARENA_MAX=2
+      - MYSERVER_PORT=8080
+      - MYSERVER_DATA_DIR=/app/data
+      - MYSERVER_STORAGE_DIR=/app/storage
+      - MYSERVER_JWT_SECRET=${MYSERVER_JWT_SECRET:-}
+      - MYSERVER_CHUNK_SIZE_MB=4
+      - MYSERVER_MAX_PARALLEL_CHUNKS=4
+    volumes:
+      - type: bind
+        source: /DATA/AppData/myserver-backend/data
+        target: /app/data
+      - type: bind
+        source: /DATA/AppData/myserver-backend/app
+        target: /app/app
+      - type: bind
+        source: /DATA/Backups
+        target: /app/storage/Disk_Sistem
+    healthcheck:
+      test: ["CMD", "sh", "-c", "curl -fsS http://localhost:8080/health/ready || curl -fsS http://localhost:8080/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    x-casaos:
+      envs:
+        - container: MYSERVER_PORT
+          description:
+            en_us: "Native Backup & Web UI Server Port"
+            en_US: "Native Backup & Web UI Server Port"
+            id_id: "Port Server Web UI & Native Backup"
+            id_ID: "Port Server Web UI & Native Backup"
+        - container: MYSERVER_JWT_SECRET
+          description:
+            en_us: "Secret JWT Token Key"
+            en_US: "Secret JWT Token Key"
+            id_id: "Kunci Rahasia JWT Token"
+            id_ID: "Kunci Rahasia JWT Token"
+      ports:
+        - container: "8080"
+          description:
+            en_us: "Web UI Explorer, Admin Panel & REST API Port"
+            en_US: "Web UI Explorer, Admin Panel & REST API Port"
+            id_id: "Port Web UI Explorer, Panel Admin & REST API"
+            id_ID: "Port Web UI Explorer, Panel Admin & REST API"
+      volumes:
+        - container: /app/data
+          description:
+            en_us: "Database metadata, Samba credentials and catalog (backup_meta.db)"
+            en_US: "Database metadata, Samba credentials and catalog (backup_meta.db)"
+            id_id: "Database metadata, kredensial Samba dan katalog (backup_meta.db)"
+            id_ID: "Database metadata, kredensial Samba dan katalog (backup_meta.db)"
+        - container: /app/app
+          description:
+            en_us: "Persistent application source directory for fast HTTP OTA updates"
+            en_US: "Persistent application source directory for fast HTTP OTA updates"
+            id_id: "Direktori kode aplikasi persisten untuk pembaruan cepat HTTP OTA"
+            id_ID: "Direktori kode aplikasi persisten untuk pembaruan cepat HTTP OTA"
+        - container: /app/storage/Disk_Sistem
+          description:
+            en_us: "Physical storage directory on HDD for shared disks & backups (add more under /app/storage/DiskName)"
+            en_US: "Physical storage directory on HDD for shared disks & backups (add more under /app/storage/DiskName)"
+            id_id: "Direktori penyimpanan fisik pada HDD untuk disk bersama & cadangan (tambahkan disk lain ke /app/storage/NamaDisk)"
+            id_ID: "Direktori penyimpanan fisik pada HDD untuk disk bersama & cadangan (tambahkan disk lain ke /app/storage/NamaDisk)"
+
+x-casaos:
+  id: myserver-backend
+  architectures:
+    - amd64
+    - arm64
+    - arm
+  main: myserver-backend
+  author: "Project Algitha"
+  developer: "Project Algitha"
+  category: "Utilities"
+  icon: "https://raw.githubusercontent.com/Gibranibang/My-Server-beta/main/assets/app_icon.png"
+  thumbnail: "https://raw.githubusercontent.com/Gibranibang/My-Server-beta/main/assets/app_icon.png"
+  title:
+    en_us: "MyServer Backend"
+    en_US: "MyServer Backend"
+    id_id: "MyServer Backend"
+    id_ID: "MyServer Backend"
+  tagline:
+    en_us: "Native Backup, Standalone SMB Engine & Storage Explorer for ZimaOS"
+    en_US: "Native Backup, Standalone SMB Engine & Storage Explorer for ZimaOS"
+    id_id: "Mesin Backup Mandiri, SMB Server & Storage Explorer untuk ZimaOS"
+    id_ID: "Mesin Backup Mandiri, SMB Server & Storage Explorer untuk ZimaOS"
+  description:
+    en_us: "Native backup daemon, standalone multi-user SMB server, and modern web storage explorer with per-user disk access control."
+    en_US: "Native backup daemon, standalone multi-user SMB server, and modern web storage explorer with per-user disk access control."
+    id_id: "Mesin server cadangan mandiri, server SMB multi-user, dan penjelajah penyimpanan web modern dengan kontrol akses partisi disk per akun."
+    id_ID: "Mesin server cadangan mandiri, server SMB multi-user, dan penjelajah penyimpanan web modern dengan kontrol akses partisi disk per akun."
+  scheme: http
+  port_map: "8080"
+  index: /

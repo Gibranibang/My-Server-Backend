@@ -1,0 +1,3547 @@
+"""
+Database Manager for MyServer Native Backend
+SQLite Schema & Data Access Layer (WAL mode enabled)
+"""
+
+import sqlite3
+import os
+import json
+import logging
+import threading
+import time
+import hashlib
+import hmac
+import secrets
+import base64
+from contextlib import contextmanager
+from datetime import datetime, timedelta, timezone
+from typing import List, Dict, Any, Optional, Tuple, Set
+import app.config as _app_config
+from app.config import DB_PATH
+
+_INITIAL_DB_PATH = DB_PATH
+logger = logging.getLogger("myserver.database")
+_USER_CACHE_LOCK = threading.RLock()
+_USER_CACHE_BY_ID: Dict[Tuple[str, int], Tuple[float, Dict[str, Any]]] = {}
+_USER_CACHE_BY_NAME: Dict[Tuple[str, str], Tuple[float, Dict[str, Any]]] = {}
+_USER_CACHE_TTL_SEC = 5.0
+
+SCHEMA_SQL = """
+PRAGMA journal_mode = WAL;
+PRAGMA synchronous = NORMAL;
+PRAGMA temp_store = MEMORY;
+PRAGMA cache_size = -16384;
+PRAGMA foreign_keys = ON;
+
+-- 1. Tabel Pengguna (Users)
+CREATE TABLE IF NOT EXISTS users (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    username TEXT UNIQUE NOT NULL,
+    password_hash TEXT DEFAULT '',
+    smb_password_enc TEXT DEFAULT '',
+    role TEXT DEFAULT 'user',
+    allowed_disks TEXT DEFAULT '[]',
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+-- 2. Tabel Perangkat Klien (Devices: Desktop Windows, Mobile Android/iOS)
+CREATE TABLE IF NOT EXISTS devices (
+    device_id TEXT PRIMARY KEY,
+    user_id INTEGER NOT NULL,
+    device_name TEXT NOT NULL,
+    device_type TEXT NOT NULL, -- 'windows', 'android', 'ios', 'linux'
+    app_version TEXT NOT NULL,
+    ip_address TEXT DEFAULT '',
+    mac_address TEXT DEFAULT '',
+    last_seen TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
+);
+
+-- 3. Tabel Tugas Cadangan (Backup Tasks)
+CREATE TABLE IF NOT EXISTS backup_tasks (
+    task_id TEXT PRIMARY KEY,
+    device_id TEXT NOT NULL,
+    task_name TEXT NOT NULL,
+    target_folder TEXT NOT NULL,
+    sync_mode TEXT DEFAULT 'one_way', -- 'one_way', 'mirror'
+    username TEXT DEFAULT 'admin',
+    status TEXT DEFAULT 'idle', -- 'idle', 'syncing', 'completed', 'error'
+    total_files INTEGER DEFAULT 0,
+    total_bytes INTEGER DEFAULT 0,
+    last_run TIMESTAMP,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (device_id) REFERENCES devices (device_id) ON DELETE CASCADE
+);
+
+-- 4. Tabel Berkas Tercatat (Files Registry)
+CREATE TABLE IF NOT EXISTS files (
+    file_id INTEGER PRIMARY KEY AUTOINCREMENT,
+    task_id TEXT NOT NULL,
+    relative_path TEXT NOT NULL,
+    file_size INTEGER NOT NULL,
+    file_hash TEXT NOT NULL, -- SHA-256 berkas utuh
+    modified_time INTEGER NOT NULL, -- Client timestamp (epoch seconds)
+    storage_path TEXT NOT NULL, -- Lokasi fisik relatif di HDD server
+    status TEXT DEFAULT 'active', -- 'active', 'deleted', 'archived'
+    version INTEGER DEFAULT 1,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (task_id) REFERENCES backup_tasks (task_id) ON DELETE CASCADE,
+    UNIQUE(task_id, relative_path)
+);
+
+-- 5. Tabel Sesi Unggah Potongan (Upload Sessions)
+CREATE TABLE IF NOT EXISTS upload_sessions (
+    upload_id TEXT PRIMARY KEY,
+    task_id TEXT NOT NULL,
+    relative_path TEXT NOT NULL,
+    file_size INTEGER NOT NULL,
+    file_hash TEXT NOT NULL,
+    total_chunks INTEGER NOT NULL,
+    chunks_received INTEGER DEFAULT 0,
+    status TEXT DEFAULT 'pending', -- 'pending', 'uploading', 'merging', 'completed', 'failed'
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (task_id) REFERENCES backup_tasks (task_id) ON DELETE CASCADE
+);
+
+-- 6. Tabel Potongan Berkas (Chunks)
+CREATE TABLE IF NOT EXISTS chunks (
+    chunk_id INTEGER PRIMARY KEY AUTOINCREMENT,
+    upload_id TEXT NOT NULL,
+    chunk_index INTEGER NOT NULL,
+    chunk_hash TEXT NOT NULL,
+    chunk_size INTEGER NOT NULL,
+    is_uploaded BOOLEAN DEFAULT 0,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (upload_id) REFERENCES upload_sessions (upload_id) ON DELETE CASCADE,
+    UNIQUE(upload_id, chunk_index)
+);
+
+-- 7. Tabel Log Aktivitas (Activity Logs)
+CREATE TABLE IF NOT EXISTS activity_logs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    device_id TEXT,
+    task_id TEXT,
+    action TEXT NOT NULL, -- 'DEVICE_REGISTERED', 'BACKUP_STARTED', 'FILE_UPLOADED', 'ERROR'
+    message TEXT NOT NULL,
+    details TEXT, -- JSON string
+    timestamp TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+-- 8. Tabel Multi-Akun Cloud Storage (Google Drive / OneDrive per Akun)
+CREATE TABLE IF NOT EXISTS cloud_accounts (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL,
+    provider TEXT DEFAULT 'gdrive', -- 'gdrive', 'onedrive', 'dropbox'
+    email TEXT NOT NULL,
+    display_name TEXT,
+    access_token TEXT,
+    refresh_token TEXT,
+    token_expiry TIMESTAMP,
+    quota_total INTEGER DEFAULT 0,
+    quota_used INTEGER DEFAULT 0,
+    status TEXT DEFAULT 'connected', -- 'connected', 'expired', 'disconnected'
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE,
+    UNIQUE(user_id, provider, email)
+);
+
+-- 9. Tabel Virtual Machine Terkelola (Managed VMs & 24/7 Server Automation - v1.2.0)
+CREATE TABLE IF NOT EXISTS managed_vms (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    provider TEXT NOT NULL DEFAULT 'instabox',
+    status TEXT NOT NULL DEFAULT 'sleeping',
+    ssh_host TEXT DEFAULT '',
+    ssh_port INTEGER DEFAULT 22,
+    ssh_user TEXT DEFAULT '',
+    token_expiry TEXT DEFAULT '',
+    web_port INTEGER,
+    web_url TEXT,
+    screen_url TEXT,
+    screen_target TEXT DEFAULT 'ask',
+    api_key TEXT,
+    machine_id TEXT,
+    keep_alive_enabled BOOLEAN DEFAULT 0,
+    auto_on_enabled BOOLEAN DEFAULT 0,
+    auto_on_mode TEXT DEFAULT 'clock',
+    auto_on_time TEXT DEFAULT '07:00',
+    auto_on_delay_min INTEGER DEFAULT 60,
+    auto_on_delay_unit TEXT DEFAULT 'minutes',
+    auto_on_days TEXT DEFAULT '["Mon","Tue","Wed","Thu","Fri","Sat","Sun"]',
+    auto_restart_enabled BOOLEAN DEFAULT 0,
+    auto_restart_mode TEXT DEFAULT 'interval',
+    auto_restart_val INTEGER DEFAULT 7,
+    auto_restart_unit TEXT DEFAULT 'hours',
+    auto_restart_time TEXT DEFAULT '03:00',
+    smart_reset_cycle TEXT DEFAULT 'sleep_2s',
+    runtime_limit_hours INTEGER DEFAULT 8,
+    max_runtime_minutes INTEGER,
+    runtime_minutes INTEGER DEFAULT 0,
+    schedule_timezone TEXT DEFAULT '',
+    tz_offset_minutes INTEGER,
+    last_runtime_check TIMESTAMP,
+    last_wake_time TIMESTAMP,
+    last_sleep_time TIMESTAMP,
+    last_reset_time TIMESTAMP,
+    telemetry TEXT,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+-- 10. Tabel Pengaturan Sistem (System Settings)
+CREATE TABLE IF NOT EXISTS system_settings (
+    key TEXT PRIMARY KEY,
+    value TEXT DEFAULT '',
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+-- 11. Tabel Tautan Berbagi Publik (Public Share Links)
+CREATE TABLE IF NOT EXISTS public_shares (
+    token TEXT PRIMARY KEY,
+    owner_user_id INTEGER,
+    owner_username TEXT NOT NULL,
+    target_path TEXT NOT NULL,
+    is_dir INTEGER DEFAULT 0,
+    label TEXT DEFAULT '',
+    expires_at TEXT,
+    password_hash TEXT,
+    revoked INTEGER DEFAULT 0,
+    download_count INTEGER DEFAULT 0,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+-- Indeks Performa Tinggi
+CREATE INDEX IF NOT EXISTS idx_devices_user ON devices(user_id);
+CREATE INDEX IF NOT EXISTS idx_tasks_device ON backup_tasks(device_id);
+CREATE INDEX IF NOT EXISTS idx_files_lookup ON files(task_id, relative_path);
+CREATE INDEX IF NOT EXISTS idx_files_hash ON files(file_hash);
+CREATE INDEX IF NOT EXISTS idx_upload_sessions_task ON upload_sessions(task_id);
+CREATE INDEX IF NOT EXISTS idx_chunks_session ON chunks(upload_id, chunk_index);
+CREATE INDEX IF NOT EXISTS idx_logs_timestamp ON activity_logs(timestamp);
+CREATE INDEX IF NOT EXISTS idx_cloud_accounts_user ON cloud_accounts(user_id);
+CREATE INDEX IF NOT EXISTS idx_managed_vms_provider ON managed_vms(provider);
+CREATE INDEX IF NOT EXISTS idx_managed_vms_status ON managed_vms(status);
+CREATE INDEX IF NOT EXISTS idx_public_shares_owner ON public_shares(owner_username);
+CREATE INDEX IF NOT EXISTS idx_public_shares_path ON public_shares(target_path);
+
+-- 12. Tabel Pelacakan Unggahan Sesi Publik (SHRL-01)
+CREATE TABLE IF NOT EXISTS public_share_uploads (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    share_token TEXT NOT NULL,
+    rel_path TEXT NOT NULL,
+    is_dir INTEGER DEFAULT 0,
+    uploader_session_id TEXT NOT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_public_share_uploads_token_path
+    ON public_share_uploads(share_token, rel_path);
+
+-- 13. Tabel Berbagi Akun Internal (SHRL-02)
+CREATE TABLE IF NOT EXISTS internal_shares (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    owner_user_id INTEGER,
+    owner_username TEXT NOT NULL,
+    target_path TEXT NOT NULL,
+    is_dir INTEGER DEFAULT 0,
+    grantee_user_id INTEGER NOT NULL,
+    grantee_username TEXT NOT NULL,
+    role TEXT NOT NULL DEFAULT 'viewer',
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE(target_path, grantee_user_id)
+);
+CREATE INDEX IF NOT EXISTS idx_internal_shares_grantee
+    ON internal_shares(grantee_user_id);
+CREATE INDEX IF NOT EXISTS idx_internal_shares_path
+    ON internal_shares(target_path);
+
+-- 14. Tabel Pelacakan Unggahan Berbagi Internal (SHRL-02)
+CREATE TABLE IF NOT EXISTS internal_share_uploads (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    rel_path TEXT NOT NULL UNIQUE,
+    is_dir INTEGER DEFAULT 0,
+    uploaded_by_user_id INTEGER NOT NULL,
+    uploaded_by_username TEXT NOT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_internal_share_uploads_user
+    ON internal_share_uploads(uploaded_by_user_id);
+
+-- 15. Tabel Preferensi Pengguna (Gallery folders, UI preferences, dll)
+CREATE TABLE IF NOT EXISTS user_preferences (
+    user_id INTEGER NOT NULL,
+    pref_key TEXT NOT NULL,
+    pref_value TEXT DEFAULT '',
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (user_id, pref_key),
+    FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
+);
+
+-- 16. Tabel Cache Metadata Media Gallery (EXIF / Creation Time / Lokasi GPS)
+CREATE TABLE IF NOT EXISTS media_metadata (
+    rel_path TEXT PRIMARY KEY,
+    mtime INTEGER NOT NULL,
+    file_size INTEGER NOT NULL,
+    taken_at INTEGER,
+    lat REAL,
+    lon REAL,
+    location_name TEXT,
+    meta_version INTEGER DEFAULT 1,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+-- 17. Tabel Favorit Media Gallery per Pengguna
+CREATE TABLE IF NOT EXISTS media_favorites (
+    user_id INTEGER NOT NULL,
+    rel_path TEXT NOT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (user_id, rel_path),
+    FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_media_favorites_user_created
+    ON media_favorites(user_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_media_favorites_path
+    ON media_favorites(rel_path);
+"""
+
+
+def _resolve_db_path(db_path: Optional[str] = None) -> str:
+    """Resolve active SQLite DB path dynamically when app.config.DB_PATH or app.database.DB_PATH is patched."""
+    if db_path and db_path != _INITIAL_DB_PATH:
+        return db_path
+    if DB_PATH != _INITIAL_DB_PATH:
+        return DB_PATH
+    cfg_db = getattr(_app_config, "DB_PATH", DB_PATH)
+    if cfg_db != _INITIAL_DB_PATH:
+        return str(cfg_db)
+    return str(db_path or DB_PATH)
+
+
+@contextmanager
+def get_db(db_path: str = DB_PATH):
+    """Context manager untuk koneksi SQLite yang thread-safe & auto-commit."""
+    resolved = _resolve_db_path(db_path)
+    conn = sqlite3.connect(resolved, timeout=15.0)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA foreign_keys = ON;")
+    conn.execute("PRAGMA busy_timeout = 10000;")
+    conn.execute("PRAGMA synchronous = NORMAL;")
+    conn.execute("PRAGMA temp_store = MEMORY;")
+    try:
+        yield conn
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
+def init_db(db_path: str = DB_PATH):
+    """Inisialisasi tabel dan indeks database jika belum ada."""
+    db_path = _resolve_db_path(db_path)
+    os.makedirs(os.path.dirname(os.path.abspath(db_path)), exist_ok=True)
+    with get_db(db_path) as conn:
+        conn.executescript(SCHEMA_SQL)
+        # Migrasi otomatis multi-user isolation
+        cols = [r["name"] for r in conn.execute("PRAGMA table_info(backup_tasks)").fetchall()]
+        if "username" not in cols:
+            conn.execute("ALTER TABLE backup_tasks ADD COLUMN username TEXT DEFAULT 'admin'")
+        
+        # Migrasi otomatis tabel users untuk custom account & RBAC
+        user_cols = [r["name"] for r in conn.execute("PRAGMA table_info(users)").fetchall()]
+        if "password_hash" not in user_cols:
+            conn.execute("ALTER TABLE users ADD COLUMN password_hash TEXT DEFAULT ''")
+        if "role" not in user_cols:
+            conn.execute("ALTER TABLE users ADD COLUMN role TEXT DEFAULT 'user'")
+        if "allowed_disks" not in user_cols:
+            conn.execute("ALTER TABLE users ADD COLUMN allowed_disks TEXT DEFAULT '[]'")
+        if "smb_password_enc" not in user_cols:
+            conn.execute("ALTER TABLE users ADD COLUMN smb_password_enc TEXT DEFAULT ''")
+        if "token_version" not in user_cols:
+            conn.execute("ALTER TABLE users ADD COLUMN token_version INTEGER DEFAULT 1")
+        if "avatar_path" not in user_cols:
+            conn.execute("ALTER TABLE users ADD COLUMN avatar_path TEXT DEFAULT ''")
+        conn.execute(
+            "UPDATE users SET role = 'user' WHERE role IS NULL OR LOWER(TRIM(role)) IN ('', 'staff')"
+        )
+        conn.execute("UPDATE users SET token_version = 1 WHERE token_version IS NULL")
+
+        # Migrasi otomatis tabel managed_vms untuk kolom jadwal & reset
+        vm_cols = [r["name"] for r in conn.execute("PRAGMA table_info(managed_vms)").fetchall()]
+        if "auto_on_delay_unit" not in vm_cols:
+            conn.execute("ALTER TABLE managed_vms ADD COLUMN auto_on_delay_unit TEXT DEFAULT 'minutes'")
+        if "last_reset_time" not in vm_cols:
+            conn.execute("ALTER TABLE managed_vms ADD COLUMN last_reset_time TIMESTAMP")
+        if "schedule_timezone" not in vm_cols:
+            conn.execute("ALTER TABLE managed_vms ADD COLUMN schedule_timezone TEXT DEFAULT ''")
+        if "tz_offset_minutes" not in vm_cols:
+            conn.execute("ALTER TABLE managed_vms ADD COLUMN tz_offset_minutes INTEGER")
+
+        dev_cols = [r["name"] for r in conn.execute("PRAGMA table_info(devices)").fetchall()]
+        if "ip_address" not in dev_cols:
+            conn.execute("ALTER TABLE devices ADD COLUMN ip_address TEXT DEFAULT ''")
+        if "mac_address" not in dev_cols:
+            conn.execute("ALTER TABLE devices ADD COLUMN mac_address TEXT DEFAULT ''")
+        if "known_ips" not in dev_cols:
+            conn.execute("ALTER TABLE devices ADD COLUMN known_ips TEXT DEFAULT '[]'")
+        if "channels" not in dev_cols:
+            conn.execute("ALTER TABLE devices ADD COLUMN channels TEXT DEFAULT '{}'")
+        if "max_runtime_minutes" not in vm_cols:
+            conn.execute("ALTER TABLE managed_vms ADD COLUMN max_runtime_minutes INTEGER")
+
+        # Migrasi otomatis tabel public_shares untuk role & max_upload_bytes (SHRL-01)
+        ps_cols = [r["name"] for r in conn.execute("PRAGMA table_info(public_shares)").fetchall()]
+        if "role" not in ps_cols:
+            conn.execute("ALTER TABLE public_shares ADD COLUMN role TEXT DEFAULT 'viewer'")
+        if "max_upload_bytes" not in ps_cols:
+            conn.execute("ALTER TABLE public_shares ADD COLUMN max_upload_bytes INTEGER")
+        conn.execute("UPDATE public_shares SET role = 'viewer' WHERE role IS NULL OR TRIM(role) = ''")
+
+        # Migrasi otomatis kolom lokasi GPS pada media_metadata
+        mm_cols = [r["name"] for r in conn.execute("PRAGMA table_info(media_metadata)").fetchall()]
+        if "lat" not in mm_cols:
+            conn.execute("ALTER TABLE media_metadata ADD COLUMN lat REAL")
+        if "lon" not in mm_cols:
+            conn.execute("ALTER TABLE media_metadata ADD COLUMN lon REAL")
+        if "location_name" not in mm_cols:
+            conn.execute("ALTER TABLE media_metadata ADD COLUMN location_name TEXT")
+        if "meta_version" not in mm_cols:
+            conn.execute("ALTER TABLE media_metadata ADD COLUMN meta_version INTEGER DEFAULT 1")
+    logger.info(f"Database initialized successfully at: {db_path}")
+
+
+# ==============================================================================
+# DATA ACCESS HELPERS: AUTH & USER MANAGEMENT
+# ==============================================================================
+
+def _derive_smb_master_key() -> bytes:
+    """Derive master secret bytes dynamically from app.config.JWT_SECRET."""
+    import app.config as _cfg
+    secret = str(getattr(_cfg, "JWT_SECRET", "") or "").strip()
+    if not secret:
+        raise RuntimeError("JWT_SECRET tidak tersedia untuk derivasi kunci enkripsi SMB.")
+    return hashlib.sha256(f"myserver-smb-enc-v1:{secret}".encode("utf-8")).digest()
+
+
+def _derive_smb_subkeys() -> Tuple[bytes, bytes]:
+    """Derive independent encryption and MAC subkeys via domain-separated KDF labels."""
+    master_key = _derive_smb_master_key()
+    enc_key = hashlib.sha256(master_key + b":enc").digest()
+    mac_key = hashlib.sha256(master_key + b":mac").digest()
+    return enc_key, mac_key
+
+
+def _smb_keystream(enc_key: bytes, nonce: bytes, length: int) -> bytes:
+    out = bytearray()
+    counter = 0
+    while len(out) < length:
+        block = hashlib.sha256(enc_key + nonce + counter.to_bytes(4, "big")).digest()
+        out.extend(block)
+        counter += 1
+    return bytes(out[:length])
+
+
+def encrypt_smb_password(plain: str) -> str:
+    """Encrypt SMB password using independent enc_key/mac_key + 16-byte nonce + HMAC tag (enc1:)."""
+    if not plain:
+        return ""
+    enc_key, mac_key = _derive_smb_subkeys()
+    nonce = secrets.token_bytes(16)
+    plain_bytes = plain.encode("utf-8")
+    stream = _smb_keystream(enc_key, nonce, len(plain_bytes))
+    cipher = bytes(a ^ b for a, b in zip(plain_bytes, stream))
+    mac = hmac.new(mac_key, nonce + cipher, hashlib.sha256).digest()[:16]
+    payload = base64.urlsafe_b64encode(nonce + mac + cipher).decode("ascii")
+    return f"enc1:{payload}"
+
+
+def decrypt_smb_password(stored: str) -> str:
+    """Decrypt enc1:-prefixed SMB password back to plaintext (supports legacy single-key payloads)."""
+    if not stored or not isinstance(stored, str) or not stored.startswith("enc1:"):
+        return ""
+    try:
+        raw = base64.urlsafe_b64decode(stored[5:].encode("ascii"))
+        if len(raw) < 32:
+            return ""
+        nonce = raw[:16]
+        mac = raw[16:32]
+        cipher = raw[32:]
+        enc_key, mac_key = _derive_smb_subkeys()
+        expected_mac = hmac.new(mac_key, nonce + cipher, hashlib.sha256).digest()[:16]
+        if hmac.compare_digest(mac, expected_mac):
+            stream = _smb_keystream(enc_key, nonce, len(cipher))
+            plain_bytes = bytes(a ^ b for a, b in zip(cipher, stream))
+            return plain_bytes.decode("utf-8")
+
+        legacy_key = _derive_smb_master_key()
+        legacy_mac = hmac.new(legacy_key, nonce + cipher, hashlib.sha256).digest()[:16]
+        if hmac.compare_digest(mac, legacy_mac):
+            stream = _smb_keystream(legacy_key, nonce, len(cipher))
+            plain_bytes = bytes(a ^ b for a, b in zip(cipher, stream))
+            return plain_bytes.decode("utf-8")
+        return ""
+    except Exception:
+        return ""
+
+
+def hash_password(password: str, salt: bytes = None) -> str:
+    """Hash password menggunakan PBKDF2-HMAC-SHA256 (100.000 iterasi)."""
+    if not salt:
+        salt = secrets.token_bytes(16)
+    key = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, 100000)
+    return f"{salt.hex()}:{key.hex()}"
+
+
+def verify_password(password: str, stored_hash: str) -> bool:
+    """Verifikasi kecocokan password dengan hash tersimpan (timing-attack resistant)."""
+    if not stored_hash or ":" not in stored_hash:
+        return False
+    try:
+        salt_hex, key_hex = stored_hash.split(":", 1)
+        salt = bytes.fromhex(salt_hex)
+        key = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, 100000)
+        return hmac.compare_digest(key.hex(), key_hex)
+    except Exception:
+        return False
+
+
+def normalize_user_role(role: Optional[str]) -> str:
+    """Menormalkan peran pengguna ke nilai kanonik ('admin', 'root', atau 'user')."""
+    cleaned = str(role or "").strip().lower()
+    if cleaned in ("admin", "root"):
+        return cleaned
+    return "user"
+
+
+def _invalidate_user_cache(db_path: Optional[str] = None, user_id: Optional[int] = None, username: Optional[str] = None) -> None:
+    resolved = _resolve_db_path(db_path)
+    with _USER_CACHE_LOCK:
+        if user_id is None and username is None:
+            _USER_CACHE_BY_ID.clear()
+            _USER_CACHE_BY_NAME.clear()
+            return
+        if user_id is not None:
+            cached = _USER_CACHE_BY_ID.pop((resolved, int(user_id)), None)
+            if cached and cached[1].get("username"):
+                _USER_CACHE_BY_NAME.pop((resolved, str(cached[1]["username"]).strip().lower()), None)
+        if username is not None:
+            uname_key = str(username).strip().lower()
+            cached = _USER_CACHE_BY_NAME.pop((resolved, uname_key), None)
+            if cached and cached[1].get("id") is not None:
+                _USER_CACHE_BY_ID.pop((resolved, int(cached[1]["id"])), None)
+
+
+def encrypt_sensitive_secret(plain: Optional[str]) -> Optional[str]:
+    """Mengenkripsi token/API key sensitif (idempoten jika sudah berprefix enc1:)."""
+    if plain is None:
+        return None
+    s = str(plain)
+    if not s or s.startswith("enc1:"):
+        return s
+    return encrypt_smb_password(s)
+
+
+def decrypt_sensitive_secret(stored: Optional[str]) -> Optional[str]:
+    """Mendekripsi token/API key berprefix enc1: atau mengembalikan plaintext legacy."""
+    if stored is None:
+        return None
+    s = str(stored)
+    if not s:
+        return s
+    if s.startswith("enc1:"):
+        return decrypt_smb_password(s)
+    return s
+
+
+def get_user_by_username(username: str, db_path: str = DB_PATH) -> Optional[Dict[str, Any]]:
+    """Mengambil data lengkap pengguna berdasarkan username."""
+    resolved = _resolve_db_path(db_path)
+    uname_clean = str(username or "").strip().lower()
+    if not uname_clean:
+        return None
+    with get_db(resolved) as conn:
+        row = conn.execute("SELECT * FROM users WHERE LOWER(username) = LOWER(?)", (uname_clean,)).fetchone()
+        if not row:
+            return None
+        res = dict(row)
+        res["role"] = normalize_user_role(res.get("role"))
+        res["token_version"] = int(res.get("token_version") or 1)
+    return res
+
+
+def get_user_by_id(user_id: int, db_path: str = DB_PATH) -> Optional[Dict[str, Any]]:
+    """Mengambil data lengkap pengguna berdasarkan user_id."""
+    resolved = _resolve_db_path(db_path)
+    with get_db(resolved) as conn:
+        row = conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
+        if not row:
+            return None
+        res = dict(row)
+        res["role"] = normalize_user_role(res.get("role"))
+        res["token_version"] = int(res.get("token_version") or 1)
+    return res
+
+
+def list_all_users(db_path: str = DB_PATH, include_unprovisioned: bool = False) -> List[Dict[str, Any]]:
+    """Daftar seluruh pengguna terdaftar untuk manajemen akun administrator."""
+    where_clause = (
+        ""
+        if include_unprovisioned
+        else "WHERE (COALESCE(password_hash, '') != '' OR COALESCE(smb_password_enc, '') != '') "
+    )
+    with get_db(db_path) as conn:
+        rows = conn.execute(
+            f"SELECT id, username, role, allowed_disks, created_at FROM users {where_clause}ORDER BY id ASC"
+        ).fetchall()
+        result = []
+        for r in rows:
+            d = dict(r)
+            d["role"] = normalize_user_role(d.get("role"))
+            try:
+                d["allowed_disks"] = json.loads(d["allowed_disks"]) if d.get("allowed_disks") else []
+            except Exception:
+                d["allowed_disks"] = []
+            result.append(d)
+        return result
+
+
+def list_users_with_smb_secrets(
+    db_path: str = DB_PATH, include_unprovisioned: bool = False
+) -> List[Dict[str, Any]]:
+    """Daftar internal pengguna beserta smb_password_enc untuk sinkronisasi Samba (jangan diekspos ke API publik)."""
+    where_clause = (
+        ""
+        if include_unprovisioned
+        else "WHERE (COALESCE(password_hash, '') != '' OR COALESCE(smb_password_enc, '') != '') "
+    )
+    with get_db(db_path) as conn:
+        rows = conn.execute(
+            f"SELECT id, username, role, allowed_disks, password_hash, smb_password_enc, created_at FROM users {where_clause}ORDER BY id ASC"
+        ).fetchall()
+        result = []
+        for r in rows:
+            d = dict(r)
+            d["role"] = normalize_user_role(d.get("role"))
+            try:
+                d["allowed_disks"] = json.loads(d["allowed_disks"]) if d.get("allowed_disks") else []
+            except Exception:
+                d["allowed_disks"] = []
+            result.append(d)
+        return result
+
+
+def create_or_update_user(
+    username: str,
+    password: Optional[str] = None,
+    role: str = "user",
+    allowed_disks: Optional[List[str]] = None,
+    db_path: str = DB_PATH
+) -> Dict[str, Any]:
+    """Membuat pengguna baru atau memperbarui role/allowed_disks/password pengguna eksisting."""
+    u_clean = username.strip().lower()
+    norm_role = normalize_user_role(role)
+    disks_json = json.dumps(allowed_disks if allowed_disks is not None else [])
+    
+    with get_db(db_path) as conn:
+        existing = conn.execute("SELECT * FROM users WHERE LOWER(username) = ?", (u_clean,)).fetchone()
+        if existing:
+            updates = ["role = ?", "allowed_disks = ?"]
+            params = [norm_role, disks_json]
+            if password:
+                pwd_h = hash_password(password)
+                smb_enc = encrypt_smb_password(password)
+                updates.append("password_hash = ?")
+                params.append(pwd_h)
+                updates.append("smb_password_enc = ?")
+                params.append(smb_enc)
+                updates.append("token_version = COALESCE(token_version, 1) + 1")
+            params.append(existing["id"])
+            conn.execute(f"UPDATE users SET {', '.join(updates)} WHERE id = ?", params)
+            user_id = existing["id"]
+        else:
+            pwd_h = hash_password(password) if password else ""
+            smb_enc = encrypt_smb_password(password) if password else ""
+            cursor = conn.execute("""
+                INSERT INTO users (username, password_hash, smb_password_enc, role, allowed_disks, token_version)
+                VALUES (?, ?, ?, ?, ?, 1)
+            """, (u_clean, pwd_h, smb_enc, norm_role, disks_json))
+            user_id = cursor.lastrowid
+
+        row = conn.execute("SELECT id, username, role, allowed_disks, created_at FROM users WHERE id = ?", (user_id,)).fetchone()
+        res = dict(row)
+        res["role"] = normalize_user_role(res.get("role"))
+        try:
+            res["allowed_disks"] = json.loads(res["allowed_disks"])
+        except Exception:
+            res["allowed_disks"] = []
+    _invalidate_user_cache(db_path, user_id=user_id, username=u_clean)
+    return res
+
+
+def update_user_smb_password(username: str, password: str, db_path: str = DB_PATH) -> bool:
+    """Memperbarui smb_password_enc pengguna untuk sinkronisasi Samba tanpa mengubah password_hash."""
+    if not username or not password:
+        return False
+    u_clean = username.strip().lower()
+    smb_enc = encrypt_smb_password(password)
+    with get_db(db_path) as conn:
+        cursor = conn.execute(
+            "UPDATE users SET smb_password_enc = ? WHERE LOWER(username) = ?",
+            (smb_enc, u_clean),
+        )
+        updated = cursor.rowcount > 0
+    _invalidate_user_cache(db_path, username=u_clean)
+    return updated
+
+
+def bump_user_token_version(user_id: int, db_path: str = DB_PATH) -> int:
+    """Menaikkan token_version pengguna agar seluruh JWT lama otomatis tercabut."""
+    with get_db(db_path) as conn:
+        conn.execute(
+            "UPDATE users SET token_version = COALESCE(token_version, 1) + 1 WHERE id = ?",
+            (int(user_id),),
+        )
+        row = conn.execute("SELECT token_version FROM users WHERE id = ?", (int(user_id),)).fetchone()
+        new_ver = int(row["token_version"] or 1) if row else 1
+    _invalidate_user_cache(db_path, user_id=user_id)
+    return new_ver
+
+
+def update_user_role(user_id: int, role: str, db_path: str = DB_PATH) -> bool:
+    """Memperbarui role pengguna di database SQLite dan menginvalidasi cache."""
+    norm_role = normalize_user_role(role)
+    with get_db(db_path) as conn:
+        cursor = conn.execute(
+            "UPDATE users SET role = ? WHERE id = ?",
+            (norm_role, int(user_id)),
+        )
+        updated = cursor.rowcount > 0
+    _invalidate_user_cache(db_path, user_id=int(user_id))
+    return updated
+
+
+def delete_user_by_id(user_id: int, db_path: str = DB_PATH) -> bool:
+    """Menghapus akun pengguna dari database dan mencabut tautan berbagi publik miliknya secara atomik."""
+    uname: Optional[str] = None
+    with get_db(db_path) as conn:
+        row = conn.execute("SELECT username FROM users WHERE id = ?", (user_id,)).fetchone()
+        if row:
+            uname = str(row["username"] or "").strip()
+        try:
+            if uname:
+                conn.execute(
+                    "UPDATE public_shares SET revoked = 1 WHERE owner_user_id = ? OR LOWER(owner_username) = LOWER(?)",
+                    (user_id, uname),
+                )
+            else:
+                conn.execute(
+                    "UPDATE public_shares SET revoked = 1 WHERE owner_user_id = ?",
+                    (user_id,),
+                )
+        except sqlite3.OperationalError as exc:
+            if "no such table: public_shares" not in str(exc).lower():
+                raise
+        try:
+            if uname:
+                conn.execute(
+                    """
+                    DELETE FROM internal_shares
+                    WHERE owner_user_id = ?
+                       OR grantee_user_id = ?
+                       OR LOWER(owner_username) = LOWER(?)
+                       OR LOWER(grantee_username) = LOWER(?)
+                    """,
+                    (user_id, user_id, uname, uname),
+                )
+            else:
+                conn.execute(
+                    "DELETE FROM internal_shares WHERE owner_user_id = ? OR grantee_user_id = ?",
+                    (user_id, user_id),
+                )
+        except sqlite3.OperationalError as exc:
+            if "no such table: internal_shares" not in str(exc).lower():
+                raise
+        try:
+            conn.execute(
+                "DELETE FROM internal_share_uploads WHERE uploaded_by_user_id = ?",
+                (user_id,),
+            )
+        except sqlite3.OperationalError as exc:
+            if "no such table: internal_share_uploads" not in str(exc).lower():
+                raise
+        cursor = conn.execute("DELETE FROM users WHERE id = ?", (user_id,))
+        deleted = cursor.rowcount > 0
+    _invalidate_user_cache(db_path, username=uname, user_id=user_id)
+    return deleted
+
+
+def get_system_setting(key: str, default: str = "", db_path: str = DB_PATH) -> str:
+    """Mengambil nilai pengaturan sistem dari tabel system_settings."""
+    try:
+        with get_db(db_path) as conn:
+            row = conn.execute("SELECT value FROM system_settings WHERE key = ?", (key,)).fetchone()
+            if row and row["value"] is not None:
+                return str(row["value"])
+    except Exception:
+        pass
+
+
+
+    return default
+
+
+def set_system_setting(key: str, value: str, db_path: str = DB_PATH) -> None:
+    """Menyimpan atau memperbarui nilai pengaturan sistem pada tabel system_settings."""
+    with get_db(db_path) as conn:
+        conn.execute("""
+            INSERT INTO system_settings (key, value, updated_at)
+            VALUES (?, ?, CURRENT_TIMESTAMP)
+            ON CONFLICT(key) DO UPDATE SET
+                value = excluded.value,
+                updated_at = CURRENT_TIMESTAMP
+        """, (key, str(value)))
+
+
+def has_password_configured_users(db_path: str = DB_PATH) -> bool:
+    """Memeriksa apakah bootstrap telah terkunci (ada akun dengan password_hash/smb_password_enc atau bootstrap_locked='1')."""
+    if get_system_setting("bootstrap_locked", "", db_path=db_path).strip() == "1":
+        return True
+    try:
+        with get_db(db_path) as conn:
+            row = conn.execute(
+                "SELECT COUNT(*) AS cnt FROM users WHERE TRIM(COALESCE(password_hash, '')) != '' OR TRIM(COALESCE(smb_password_enc, '')) != ''"
+            ).fetchone()
+            return bool(row and int(row["cnt"]) > 0)
+    except Exception:
+        return False
+
+
+is_bootstrap_locked = has_password_configured_users
+
+
+# ==============================================================================
+# DATA ACCESS HELPERS: CLOUD / GOOGLE DRIVE MULTI-ACCOUNT
+# ==============================================================================
+
+def create_or_update_cloud_account(
+    user_id: int,
+    email: str,
+    provider: str = "gdrive",
+    display_name: Optional[str] = None,
+    access_token: Optional[str] = None,
+    refresh_token: Optional[str] = None,
+    token_expiry: Optional[str] = None,
+    quota_total: int = 0,
+    quota_used: int = 0,
+    status: str = "connected",
+    db_path: str = DB_PATH
+) -> Dict[str, Any]:
+    """Menyimpan atau memperbarui akun Google Drive / Cloud storage untuk user tertentu."""
+    with get_db(db_path) as conn:
+        existing = conn.execute(
+            "SELECT id FROM cloud_accounts WHERE user_id = ? AND provider = ? AND LOWER(email) = ?",
+            (user_id, provider, email.lower().strip())
+        ).fetchone()
+
+        enc_access = encrypt_sensitive_secret(access_token)
+        enc_refresh = encrypt_sensitive_secret(refresh_token)
+        if existing:
+            account_id = existing["id"]
+            conn.execute("""
+                UPDATE cloud_accounts 
+                SET display_name = COALESCE(?, display_name),
+                    access_token = COALESCE(?, access_token),
+                    refresh_token = COALESCE(?, refresh_token),
+                    token_expiry = COALESCE(?, token_expiry),
+                    quota_total = ?,
+                    quota_used = ?,
+                    status = ?,
+                    updated_at = CURRENT_TIMESTAMP
+                WHERE id = ?
+            """, (display_name, enc_access, enc_refresh, token_expiry, quota_total, quota_used, status, account_id))
+        else:
+            cursor = conn.execute("""
+                INSERT INTO cloud_accounts (
+                    user_id, provider, email, display_name, access_token, refresh_token,
+                    token_expiry, quota_total, quota_used, status
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """, (user_id, provider, email.lower().strip(), display_name or email, enc_access, enc_refresh,
+                  token_expiry, quota_total, quota_used, status))
+            account_id = cursor.lastrowid
+
+        row = conn.execute("SELECT * FROM cloud_accounts WHERE id = ?", (account_id,)).fetchone()
+        out = dict(row)
+        out["access_token"] = decrypt_sensitive_secret(out.get("access_token"))
+        out["refresh_token"] = decrypt_sensitive_secret(out.get("refresh_token"))
+        return out
+
+
+def get_cloud_accounts_by_user(user_id: int, provider: Optional[str] = None, db_path: str = DB_PATH) -> List[Dict[str, Any]]:
+    """Mengambil daftar akun cloud storage milik seorang user."""
+    with get_db(db_path) as conn:
+        if provider:
+            rows = conn.execute(
+                "SELECT id, user_id, provider, email, display_name, quota_total, quota_used, status, created_at, updated_at "
+                "FROM cloud_accounts WHERE user_id = ? AND provider = ? ORDER BY created_at ASC",
+                (user_id, provider)
+            ).fetchall()
+        else:
+            rows = conn.execute(
+                "SELECT id, user_id, provider, email, display_name, quota_total, quota_used, status, created_at, updated_at "
+                "FROM cloud_accounts WHERE user_id = ? ORDER BY created_at ASC",
+                (user_id,)
+            ).fetchall()
+        return [dict(r) for r in rows]
+
+
+def get_cloud_account_by_id(account_id: int, db_path: str = DB_PATH) -> Optional[Dict[str, Any]]:
+    """Mengambil detail akun cloud berdasarkan ID."""
+    with get_db(db_path) as conn:
+        row = conn.execute("SELECT * FROM cloud_accounts WHERE id = ?", (account_id,)).fetchone()
+        if not row:
+            return None
+        out = dict(row)
+        out["access_token"] = decrypt_sensitive_secret(out.get("access_token"))
+        out["refresh_token"] = decrypt_sensitive_secret(out.get("refresh_token"))
+        return out
+
+
+def delete_cloud_account(account_id: int, user_id: Optional[int] = None, db_path: str = DB_PATH) -> bool:
+    """Menghapus akun cloud storage."""
+    with get_db(db_path) as conn:
+        if user_id is not None:
+            cursor = conn.execute("DELETE FROM cloud_accounts WHERE id = ? AND user_id = ?", (account_id, user_id))
+        else:
+            cursor = conn.execute("DELETE FROM cloud_accounts WHERE id = ?", (account_id,))
+        return cursor.rowcount > 0
+
+
+# ==============================================================================
+# DATA ACCESS HELPERS
+# ==============================================================================
+
+def get_or_create_user(username: str, db_path: str = DB_PATH, default_role: str = "user") -> int:
+    """Mengambil atau membuat entri pengguna baru dengan role awal tervalidasi."""
+    clean_role = normalize_user_role(default_role)
+    with get_db(db_path) as conn:
+        row = conn.execute("SELECT id FROM users WHERE username = ?", (username,)).fetchone()
+        if row:
+            return row["id"]
+        cursor = conn.execute("INSERT INTO users (username, role) VALUES (?, ?)", (username, clean_role))
+        new_id = cursor.lastrowid
+    _invalidate_user_cache(db_path, username=username, user_id=new_id)
+    return new_id
+
+
+def _normalize_device_ip(ip_address: Optional[str]) -> str:
+    ip_norm = str(ip_address or "").strip().lower()
+    if ip_norm.startswith("::ffff:"):
+        ip_norm = ip_norm[7:]
+    return ip_norm
+
+
+def _is_loopback_or_empty_ip(ip_norm: str) -> bool:
+    return (not ip_norm) or ip_norm in ("127.0.0.1", "::1", "localhost")
+
+
+def _parse_known_ips(raw: Any) -> List[str]:
+    if isinstance(raw, list):
+        items = raw
+    elif isinstance(raw, str) and raw.strip():
+        try:
+            parsed = json.loads(raw)
+            items = parsed if isinstance(parsed, list) else []
+        except Exception:
+            items = []
+    else:
+        items = []
+    out: List[str] = []
+    seen = set()
+    for it in items:
+        norm = _normalize_device_ip(str(it or ""))
+        if norm and norm not in seen:
+            seen.add(norm)
+            out.append(norm)
+            if len(out) >= 16:
+                break
+    return out
+
+
+def _merge_known_ips(existing_raw: Any, *extra_ips: Any) -> str:
+    merged = _parse_known_ips(existing_raw)
+    seen = set(merged)
+    for item in extra_ips:
+        candidates = item if isinstance(item, (list, tuple, set)) else [item]
+        for cand in candidates:
+            norm = _normalize_device_ip(str(cand or ""))
+            if norm and norm not in seen:
+                seen.add(norm)
+                merged.append(norm)
+                if len(merged) >= 16:
+                    break
+    return json.dumps(merged)
+
+
+def _parse_channels(raw: Any) -> Dict[str, Any]:
+    if isinstance(raw, dict):
+        return dict(raw)
+    if isinstance(raw, str) and raw.strip():
+        try:
+            parsed = json.loads(raw)
+            if isinstance(parsed, dict):
+                return dict(parsed)
+        except Exception:
+            pass
+    return {}
+
+
+def _merge_channels(existing_raw: Any, channel_name: Optional[str], meta: Optional[Dict[str, Any]] = None) -> str:
+    ch_map = _parse_channels(existing_raw)
+    if channel_name:
+        key = str(channel_name).strip().lower()
+        if key:
+            prev = ch_map.get(key) if isinstance(ch_map.get(key), dict) else {}
+            merged_meta = dict(prev)
+            if isinstance(meta, dict):
+                for k, v in meta.items():
+                    if v is not None and v != "":
+                        merged_meta[k] = v
+            merged_meta["last_seen"] = datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S")
+            ch_map[key] = merged_meta
+    return json.dumps(ch_map)
+
+
+def _merge_channels_dicts(base_raw: Any, other_raw: Any) -> str:
+    base = _parse_channels(base_raw)
+    other = _parse_channels(other_raw)
+    for k, v in other.items():
+        if k not in base:
+            base[k] = v
+        elif isinstance(base.get(k), dict) and isinstance(v, dict):
+            b_seen = str(base[k].get("last_seen") or "")
+            o_seen = str(v.get("last_seen") or "")
+            merged = dict(base[k])
+            if o_seen >= b_seen:
+                merged.update({mk: mv for mk, mv in v.items() if mv is not None and mv != ""})
+            else:
+                for mk, mv in v.items():
+                    if mk not in merged and mv is not None and mv != "":
+                        merged[mk] = mv
+            base[k] = merged
+    return json.dumps(base)
+
+
+def _infer_channel(device_id: str, device_type: str, explicit: Optional[str] = None) -> str:
+    if explicit and str(explicit).strip():
+        return str(explicit).strip().lower()
+    did = str(device_id or "").lower()
+    dt = str(device_type or "").lower()
+    if did.startswith("desktop-"):
+        return "desktop_agent"
+    if did.startswith("smb-") or dt == "smb":
+        return "smb"
+    return "web_session"
+
+
+def _device_richness_rank(device_id: str, device_type: str, app_version: str) -> int:
+    did = str(device_id or "")
+    dt = str(device_type or "").lower()
+    ver = str(app_version or "")
+    if did.startswith("desktop-") or (dt == "windows" and ver.startswith("4.")):
+        return 3
+    if did.startswith("sess-"):
+        return 2
+    if did.startswith("smb-") or dt == "smb":
+        return 0
+    return 1
+
+
+def deduplicate_devices_by_ip(db_path: str = DB_PATH) -> int:
+    """
+    Membersihkan entri perangkat duplikat atau usang yang memiliki IP address sama
+    (lintas akun untuk IP LAN/publik non-loopback agar 1 perangkat fisik = 1 entri).
+    Mempertahankan entri terbaru/aktif, menggabungkan known_ips, channels, dan MAC terbaik,
+    dan tidak menghapus baris yang masih direferensikan `backup_tasks`.
+    """
+    removed = 0
+    with get_db(db_path) as conn:
+        rows = conn.execute(
+            """
+            SELECT device_id, user_id, device_name, device_type, app_version, ip_address, mac_address, known_ips, channels, last_seen, created_at
+            FROM devices
+            WHERE COALESCE(TRIM(ip_address), '') != ''
+            ORDER BY last_seen DESC, created_at DESC
+            """
+        ).fetchall()
+        if not rows:
+            return 0
+
+        linked_rows = conn.execute("SELECT DISTINCT device_id FROM backup_tasks").fetchall()
+        protected_ids = {str(r["device_id"]) for r in linked_rows if r["device_id"]}
+
+        def _client_rank(r: sqlite3.Row) -> Tuple[int, int, str, str]:
+            richness = _device_richness_rank(r["device_id"], r["device_type"], r["app_version"])
+            has_mac = 1 if str(r["mac_address"] or "").strip() else 0
+            return (richness, has_mac, str(r["last_seen"] or ""), str(r["created_at"] or ""))
+
+        groups: Dict[Tuple[str, Optional[int]], List[sqlite3.Row]] = {}
+        for r in rows:
+            ip_norm = _normalize_device_ip(r["ip_address"])
+            if not ip_norm:
+                continue
+            uid = int(r["user_id"] or 0)
+            grp_key: Tuple[str, Optional[int]] = (ip_norm, uid) if _is_loopback_or_empty_ip(ip_norm) else (ip_norm, None)
+            groups.setdefault(grp_key, []).append(r)
+
+        for _grp_key, grp in groups.items():
+            if len(grp) <= 1:
+                continue
+            best = max(
+                grp,
+                key=lambda r: (
+                    1 if r["device_id"] in protected_ids else 0,
+                    str(r["last_seen"] or "")[:16],
+                    _client_rank(r),
+                ),
+            )
+            best_id = str(best["device_id"])
+            best_mac = str(best["mac_address"] or "").strip()
+            best_seen = str(best["last_seen"] or "")
+            merged_ips_json = _merge_known_ips(best["known_ips"], best["ip_address"])
+            merged_ch_json = best["channels"] or "{}"
+
+            for cand in grp:
+                cand_mac = str(cand["mac_address"] or "").strip()
+                if not best_mac and cand_mac:
+                    best_mac = cand_mac
+                cs = str(cand["last_seen"] or "")
+                if cs > best_seen:
+                    best_seen = cs
+                merged_ips_json = _merge_known_ips(merged_ips_json, cand["ip_address"], _parse_known_ips(cand["known_ips"]))
+                merged_ch_json = _merge_channels_dicts(merged_ch_json, cand["channels"])
+
+            conn.execute(
+                "UPDATE devices SET mac_address = ?, known_ips = ?, channels = ?, last_seen = ? WHERE device_id = ?",
+                (best_mac, merged_ips_json, merged_ch_json, best_seen or best["last_seen"], best_id),
+            )
+
+            for cand in grp:
+                cid = str(cand["device_id"])
+                if cid == best_id or cid in protected_ids:
+                    continue
+                cur = conn.execute("DELETE FROM devices WHERE device_id = ?", (cid,))
+                removed += int(cur.rowcount or 0)
+
+    return removed
+
+
+def upsert_device(
+    device_id: str,
+    user_id: int,
+    device_name: str,
+    device_type: str,
+    app_version: str,
+    db_path: str = DB_PATH,
+    ip_address: Optional[str] = None,
+    mac_address: Optional[str] = None,
+    channel: Optional[str] = None,
+    channel_meta: Optional[Dict[str, Any]] = None,
+    known_ips: Optional[List[str]] = None,
+) -> Dict[str, Any]:
+    """Registrasi atau perbarui status perangkat klien dengan penyatuan identitas multi-channel."""
+    ip_clean = _normalize_device_ip(ip_address)
+    mac_clean = str(mac_address or "").strip().upper()
+    if mac_clean == "00:00:00:00:00:00":
+        mac_clean = ""
+    is_loopback = _is_loopback_or_empty_ip(ip_clean)
+    all_ips = _parse_known_ips([ip_clean, *(known_ips or [])])
+    non_loop_ips = [ip for ip in all_ips if not _is_loopback_or_empty_ip(ip)]
+    eff_channel = _infer_channel(device_id, device_type, channel)
+    incoming_rank = _device_richness_rank(device_id, device_type, app_version)
+
+    with get_db(db_path) as conn:
+        # 1. Cari perangkat kanonik yang sudah ada berdasarkan device_id, MAC, atau IP / known_ips
+        existing_row = conn.execute("SELECT * FROM devices WHERE device_id = ?", (device_id,)).fetchone()
+        matched_by_identity = existing_row is not None
+
+        if existing_row is None and mac_clean:
+            existing_row = conn.execute(
+                "SELECT * FROM devices WHERE UPPER(TRIM(mac_address)) = ? ORDER BY last_seen DESC LIMIT 1",
+                (mac_clean,),
+            ).fetchone()
+
+        if existing_row is None and (non_loop_ips or ip_clean):
+            all_rows = conn.execute("SELECT * FROM devices ORDER BY last_seen DESC").fetchall()
+            for cand in all_rows:
+                cand_ips = set(_parse_known_ips([cand["ip_address"], *_parse_known_ips(cand["known_ips"])]))
+                if non_loop_ips and any(ip in cand_ips for ip in non_loop_ips):
+                    existing_row = cand
+                    break
+                if is_loopback and ip_clean and int(cand["user_id"] or 0) == int(user_id) and ip_clean in cand_ips:
+                    existing_row = cand
+                    break
+
+        target_id = device_id
+        eff_name = device_name
+        eff_type = device_type
+        eff_ver = app_version
+        eff_mac = mac_clean
+        eff_ip = ip_clean
+        merged_ips_json = _merge_known_ips("[]", all_ips)
+        merged_ch_json = _merge_channels("{}", eff_channel, channel_meta)
+
+        if existing_row is not None:
+            ex_id = str(existing_row["device_id"])
+            ex_rank = _device_richness_rank(ex_id, existing_row["device_type"], existing_row["app_version"])
+            # Pertahankan canonical device_id jika existing lebih kaya (mis. desktop-* vs smb/web) atau match langsung
+            ex_channels = _parse_channels(existing_row["channels"])
+            preserve_existing_meta = (ex_rank > incoming_rank) or (
+                "desktop_agent" in ex_channels and eff_channel != "desktop_agent"
+            )
+            if matched_by_identity or preserve_existing_meta:
+                target_id = ex_id
+            if preserve_existing_meta:
+                eff_name = existing_row["device_name"] or device_name
+                eff_type = existing_row["device_type"] or device_type
+                eff_ver = existing_row["app_version"] or app_version
+            if not eff_mac and existing_row["mac_address"]:
+                eff_mac = str(existing_row["mac_address"]).strip().upper()
+            if not eff_ip and existing_row["ip_address"]:
+                eff_ip = _normalize_device_ip(existing_row["ip_address"])
+            merged_ips_json = _merge_known_ips(existing_row["known_ips"], existing_row["ip_address"], all_ips)
+            merged_ch_json = _merge_channels(existing_row["channels"], eff_channel, channel_meta)
+
+        conn.execute("""
+            INSERT INTO devices (device_id, user_id, device_name, device_type, app_version, ip_address, mac_address, known_ips, channels, last_seen)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+            ON CONFLICT(device_id) DO UPDATE SET
+                user_id = excluded.user_id,
+                device_name = excluded.device_name,
+                device_type = excluded.device_type,
+                app_version = excluded.app_version,
+                ip_address = CASE WHEN excluded.ip_address != '' THEN excluded.ip_address ELSE devices.ip_address END,
+                mac_address = CASE WHEN excluded.mac_address != '' THEN excluded.mac_address ELSE devices.mac_address END,
+                known_ips = excluded.known_ips,
+                channels = excluded.channels,
+                last_seen = CURRENT_TIMESTAMP;
+        """, (target_id, user_id, eff_name, eff_type, eff_ver, eff_ip, eff_mac, merged_ips_json, merged_ch_json))
+
+        # Hapus duplikat usang pada IP yang sama jika target_id berbeda dari baris lama
+        if ip_clean:
+            if is_loopback:
+                conn.execute(
+                    """
+                    DELETE FROM devices
+                    WHERE user_id = ?
+                      AND LOWER(TRIM(REPLACE(ip_address, '::ffff:', ''))) = ?
+                      AND device_id != ?
+                      AND NOT EXISTS (SELECT 1 FROM backup_tasks bt WHERE bt.device_id = devices.device_id)
+                    """,
+                    (user_id, ip_clean, target_id),
+                )
+            else:
+                conn.execute(
+                    """
+                    DELETE FROM devices
+                    WHERE LOWER(TRIM(REPLACE(ip_address, '::ffff:', ''))) = ?
+                      AND device_id != ?
+                      AND NOT EXISTS (SELECT 1 FROM backup_tasks bt WHERE bt.device_id = devices.device_id)
+                    """,
+                    (ip_clean, target_id),
+                )
+
+        row = conn.execute("""
+            SELECT d.*, u.username 
+            FROM devices d 
+            LEFT JOIN users u ON d.user_id = u.id 
+            WHERE d.device_id = ?
+        """, (target_id,)).fetchone()
+        return dict(row) if row else {}
+
+
+def update_device_heartbeat(
+    device_id: str,
+    db_path: str = DB_PATH,
+    ip_address: Optional[str] = None,
+    mac_address: Optional[str] = None,
+    known_ips: Optional[List[str]] = None,
+    channel: Optional[str] = None,
+    channel_meta: Optional[Dict[str, Any]] = None,
+) -> bool:
+    """Perbarui waktu aktif, daftar IP dikenal, dan metadata channel perangkat terakhir."""
+    ip_clean = _normalize_device_ip(ip_address)
+    mac_clean = str(mac_address or "").strip().upper()
+    if mac_clean == "00:00:00:00:00:00":
+        mac_clean = ""
+    with get_db(db_path) as conn:
+        row = conn.execute(
+            "SELECT device_type, ip_address, known_ips, channels FROM devices WHERE device_id = ?",
+            (device_id,),
+        ).fetchone()
+        if not row:
+            return False
+        merged_ips_json = _merge_known_ips(row["known_ips"], row["ip_address"], ip_clean, known_ips or [])
+        eff_channel = _infer_channel(device_id, row["device_type"], channel)
+        merged_ch_json = _merge_channels(row["channels"], eff_channel, channel_meta)
+        cursor = conn.execute(
+            """
+            UPDATE devices
+            SET last_seen = CURRENT_TIMESTAMP,
+                ip_address = CASE WHEN ? != '' THEN ? ELSE ip_address END,
+                mac_address = CASE WHEN ? != '' THEN ? ELSE mac_address END,
+                known_ips = ?,
+                channels = ?
+            WHERE device_id = ?
+            """,
+            (ip_clean, ip_clean, mac_clean, mac_clean, merged_ips_json, merged_ch_json, device_id),
+        )
+        return cursor.rowcount > 0
+
+
+def upsert_task(task_id: str, device_id: str, task_name: str, target_folder: str, sync_mode: str = "one_way", username: str = "admin", db_path: str = DB_PATH) -> Dict[str, Any]:
+    """Registrasi atau perbarui definisi tugas backup."""
+    with get_db(db_path) as conn:
+        conn.execute("""
+            INSERT INTO backup_tasks (task_id, device_id, task_name, target_folder, sync_mode, username)
+            VALUES (?, ?, ?, ?, ?, ?)
+            ON CONFLICT(task_id) DO UPDATE SET
+                task_name = excluded.task_name,
+                target_folder = excluded.target_folder,
+                sync_mode = excluded.sync_mode,
+                username = excluded.username;
+        """, (task_id, device_id, task_name, target_folder, sync_mode, username))
+        row = conn.execute("SELECT * FROM backup_tasks WHERE task_id = ?", (task_id,)).fetchone()
+        return dict(row) if row else {}
+
+
+def check_hashes_bulk(task_id: str, file_entries: List[Dict[str, Any]], db_path: str = DB_PATH) -> Dict[str, Any]:
+    """
+    Deduplikasi Cerdas: Membandingkan daftar hash berkas klien dengan yang ada di server.
+    Mengembalikan daftar berkas yang sudah ada (skip) dan yang harus diunggah (needed).
+    """
+    with get_db(db_path) as conn:
+        existing_rows = conn.execute(
+            "SELECT relative_path, file_hash, file_size FROM files WHERE task_id = ? AND status = 'active'",
+            (task_id,)
+        ).fetchall()
+        
+        server_files = {row["relative_path"]: row["file_hash"] for row in existing_rows}
+        
+        needed = []
+        up_to_date = []
+        
+        for entry in file_entries:
+            rel_path = entry.get("relative_path")
+            client_hash = entry.get("file_hash")
+            
+            if rel_path in server_files and server_files[rel_path] == client_hash:
+                up_to_date.append(rel_path)
+            else:
+                needed.append(entry)
+                
+        return {
+            "needed_files": needed,
+            "existing_files": up_to_date,
+            "total_checked": len(file_entries),
+            "skipped_count": len(up_to_date)
+        }
+
+
+def create_upload_session(upload_id: str, task_id: str, relative_path: str, file_size: int, file_hash: str, total_chunks: int, db_path: str = DB_PATH) -> Dict[str, Any]:
+    """Inisialisasi sesi unggah bertahap untuk berkas baru/berubah."""
+    with get_db(db_path) as conn:
+        conn.execute("""
+            INSERT INTO upload_sessions (upload_id, task_id, relative_path, file_size, file_hash, total_chunks, status)
+            VALUES (?, ?, ?, ?, ?, ?, 'uploading')
+            ON CONFLICT(upload_id) DO UPDATE SET
+                status = 'uploading',
+                updated_at = CURRENT_TIMESTAMP;
+        """, (upload_id, task_id, relative_path, file_size, file_hash, total_chunks))
+        
+        # Cari chunk yang sudah pernah terunggah jika sesi di-resume
+        uploaded = conn.execute("SELECT chunk_index FROM chunks WHERE upload_id = ? AND is_uploaded = 1", (upload_id,)).fetchall()
+        uploaded_indices = [r["chunk_index"] for r in uploaded]
+        missing_indices = [i for i in range(total_chunks) if i not in uploaded_indices]
+        
+        return {
+            "upload_id": upload_id,
+            "total_chunks": total_chunks,
+            "uploaded_chunks": uploaded_indices,
+            "missing_chunks": missing_indices
+        }
+
+
+def save_chunk_record(upload_id: str, chunk_index: int, chunk_hash: str, chunk_size: int, db_path: str = DB_PATH) -> bool:
+    """Mencatat potongan berkas yang berhasil diterima."""
+    with get_db(db_path) as conn:
+        conn.execute("""
+            INSERT INTO chunks (upload_id, chunk_index, chunk_hash, chunk_size, is_uploaded)
+            VALUES (?, ?, ?, ?, 1)
+            ON CONFLICT(upload_id, chunk_index) DO UPDATE SET
+                chunk_hash = excluded.chunk_hash,
+                chunk_size = excluded.chunk_size,
+                is_uploaded = 1;
+        """, (upload_id, chunk_index, chunk_hash, chunk_size))
+        
+        conn.execute("""
+            UPDATE upload_sessions
+            SET chunks_received = (SELECT COUNT(*) FROM chunks WHERE upload_id = ? AND is_uploaded = 1),
+                updated_at = CURRENT_TIMESTAMP
+            WHERE upload_id = ?;
+        """, (upload_id, upload_id))
+        return True
+
+
+def commit_file_record(upload_id: str, storage_path: str, modified_time: int, db_path: str = DB_PATH) -> Optional[Dict[str, Any]]:
+    """Finalisasi berkas setelah seluruh chunk berhasil digabungkan."""
+    with get_db(db_path) as conn:
+        session = conn.execute("SELECT * FROM upload_sessions WHERE upload_id = ?", (upload_id,)).fetchone()
+        if not session:
+            return None
+            
+        task_id = session["task_id"]
+        relative_path = session["relative_path"]
+        file_size = session["file_size"]
+        file_hash = session["file_hash"]
+        
+        # Simpan atau update berkas ke tabel files
+        conn.execute("""
+            INSERT INTO files (task_id, relative_path, file_size, file_hash, modified_time, storage_path, status, version, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, 'active', 1, CURRENT_TIMESTAMP)
+            ON CONFLICT(task_id, relative_path) DO UPDATE SET
+                file_size = excluded.file_size,
+                file_hash = excluded.file_hash,
+                modified_time = excluded.modified_time,
+                storage_path = excluded.storage_path,
+                status = 'active',
+                version = files.version + 1,
+                updated_at = CURRENT_TIMESTAMP;
+        """, (task_id, relative_path, file_size, file_hash, modified_time, storage_path))
+        
+        # Tandai sesi selesai
+        conn.execute("UPDATE upload_sessions SET status = 'completed', updated_at = CURRENT_TIMESTAMP WHERE upload_id = ?", (upload_id,))
+        
+        # Perbarui total file & byte pada task
+        conn.execute("""
+            UPDATE backup_tasks
+            SET total_files = (SELECT COUNT(*) FROM files WHERE task_id = ? AND status = 'active'),
+                total_bytes = (SELECT COALESCE(SUM(file_size), 0) FROM files WHERE task_id = ? AND status = 'active'),
+                last_run = CURRENT_TIMESTAMP
+            WHERE task_id = ?;
+        """, (task_id, task_id, task_id))
+        
+        row = conn.execute("SELECT * FROM files WHERE task_id = ? AND relative_path = ?", (task_id, relative_path)).fetchone()
+        return dict(row) if row else None
+
+
+def log_activity(device_id: Optional[str], task_id: Optional[str], action: str, message: str, details: Optional[Dict[str, Any]] = None, db_path: str = DB_PATH):
+    """Mencatat aktivitas dan riwayat transaksi ke database."""
+    details_str = json.dumps(details or {})
+    try:
+        with get_db(db_path) as conn:
+            conn.execute("""
+                INSERT INTO activity_logs (device_id, task_id, action, message, details)
+                VALUES (?, ?, ?, ?, ?)
+            """, (device_id, task_id, action, message, details_str))
+    except Exception as e:
+        logger.error(f"Gagal mencatat log aktivitas: {e}")
+
+
+_active_sessions: Dict[str, Dict[str, Any]] = {}
+_sessions_lock = threading.Lock()
+
+
+def track_session(session_id: str, username: str, path: str, client_ip: str, session_type: str = "stream") -> Dict[str, Any]:
+    """Mencatat atau memperbarui sesi streaming/akses berkas aktif."""
+    now_iso = datetime.utcnow().isoformat() + "Z"
+    with _sessions_lock:
+        if session_id in _active_sessions:
+            _active_sessions[session_id]["last_active"] = now_iso
+        else:
+            _active_sessions[session_id] = {
+                "session_id": session_id,
+                "username": username or "anonymous",
+                "path": path,
+                "client_ip": client_ip or "unknown",
+                "session_type": session_type,
+                "started_at": now_iso,
+                "last_active": now_iso
+            }
+        return dict(_active_sessions[session_id])
+
+
+def get_active_sessions(timeout_seconds: int = 300) -> List[Dict[str, Any]]:
+    """Mengambil daftar sesi aktif yang belum kedaluwarsa."""
+    now = datetime.utcnow()
+    with _sessions_lock:
+        expired = []
+        for sid, sess in _active_sessions.items():
+            try:
+                last_dt = datetime.fromisoformat(sess["last_active"].replace("Z", "+00:00")).replace(tzinfo=None)
+                if (now - last_dt).total_seconds() > timeout_seconds:
+                    expired.append(sid)
+            except Exception:
+                pass
+        for sid in expired:
+            _active_sessions.pop(sid, None)
+        return list(_active_sessions.values())
+
+
+def get_activity_logs(limit: int = 50, username: Optional[str] = None, action: Optional[str] = None, db_path: str = DB_PATH) -> List[Dict[str, Any]]:
+    """Mengambil daftar riwayat log aktivitas dari database."""
+    query = "SELECT * FROM activity_logs"
+    params = []
+    conditions = []
+    if action:
+        conditions.append("action LIKE ?")
+        params.append(f"%{action}%")
+    if username:
+        conditions.append("(message LIKE ? OR details LIKE ?)")
+        params.extend([f"%{username}%", f"%{username}%"])
+    if conditions:
+        query += " WHERE " + " AND ".join(conditions)
+    query += " ORDER BY id DESC LIMIT ?"
+    params.append(max(1, min(limit, 500)))
+
+    logs = []
+    try:
+        with get_db(db_path) as conn:
+            rows = conn.execute(query, params).fetchall()
+            for r in rows:
+                item = dict(r)
+                if item.get("details"):
+                    try:
+                        item["details"] = json.loads(item["details"])
+                    except Exception:
+                        pass
+                logs.append(item)
+    except Exception as e:
+        logger.error(f"Gagal mengambil log aktivitas: {e}")
+    return logs
+
+
+# ==============================================================================
+# 9. MANAGED VMS & 24/7 AUTOMATION DATA ACCESS METHODS (v1.4.1)
+# ==============================================================================
+
+import time as _time
+
+
+def _resolve_runtime_limit_pair(vm: Dict[str, Any], snap: Optional[Dict[str, Any]] = None) -> tuple:
+    """Mengembalikan pasangan (runtime_limit_hours, max_runtime_minutes) tanpa merusak nilai -1 (unlimited)."""
+    snap_dict = snap if isinstance(snap, dict) else {}
+    candidates_mrm = [
+        (vm, "max_runtime_minutes", snap_dict.get("max_runtime_minutes")),
+        (vm, "maxRuntimeMinutes", snap_dict.get("maxRuntimeMinutes")),
+    ]
+    candidates_rlh = [
+        (vm, "runtime_limit_hours", snap_dict.get("runtime_limit_hours")),
+    ]
+
+    raw_mrm = None
+    if snap_dict:
+        for src, key, s_val in candidates_mrm:
+            if key in src and src[key] is not None and src[key] != s_val:
+                raw_mrm = src[key]
+                break
+    raw_rlh = None
+    if snap_dict and raw_mrm is None:
+        for src, key, s_val in candidates_rlh:
+            if key in src and src[key] is not None and src[key] != s_val:
+                raw_rlh = src[key]
+                break
+
+    if raw_mrm is None:
+        if vm.get("max_runtime_minutes") is not None:
+            raw_mrm = vm.get("max_runtime_minutes")
+        elif vm.get("maxRuntimeMinutes") is not None:
+            raw_mrm = vm.get("maxRuntimeMinutes")
+
+    if raw_mrm is not None:
+        try:
+            mrm = int(raw_mrm)
+            if mrm < 0:
+                return -1, -1
+            if mrm > 0:
+                return max(1, mrm // 60), mrm
+        except Exception:
+            pass
+
+    if raw_rlh is None:
+        raw_rlh = vm.get("runtime_limit_hours")
+
+    if raw_rlh is not None:
+        try:
+            rlh = int(raw_rlh)
+            if rlh < 0:
+                return -1, -1
+            if rlh > 0:
+                return rlh, rlh * 60
+        except Exception:
+            pass
+
+    return 8, 480
+
+_deleted_vms_tombstone: Dict[tuple, float] = {}
+_deleted_vms_lock = threading.Lock()
+_TOMBSTONE_TTL_SEC = 60.0
+
+
+def is_vm_tombstoned(vm_id: str, db_path: str = DB_PATH) -> bool:
+    """Mengecek apakah VM baru saja dihapus (mencegah zombie resurrection dari request paralel)."""
+    key = (os.path.abspath(db_path), str(vm_id))
+    now = _time.time()
+    with _deleted_vms_lock:
+        ts = _deleted_vms_tombstone.get(key)
+        if ts is not None:
+            if now - ts < _TOMBSTONE_TTL_SEC:
+                return True
+            _deleted_vms_tombstone.pop(key, None)
+    return False
+
+
+def clear_vm_tombstone(vm_id: str, db_path: str = DB_PATH) -> None:
+    """Menghapus tombstone VM jika ingin dibuat ulang secara eksplisit."""
+    key = (os.path.abspath(db_path), str(vm_id))
+    with _deleted_vms_lock:
+        _deleted_vms_tombstone.pop(key, None)
+
+
+def _row_to_vm_dict(row: sqlite3.Row) -> Dict[str, Any]:
+    """Helper untuk mengonversi row database managed_vms menjadi dict terstruktur."""
+    item = dict(row)
+    # Parse JSON fields
+    if item.get("auto_on_days"):
+        try:
+            item["auto_on_days"] = json.loads(item["auto_on_days"])
+        except Exception:
+            item["auto_on_days"] = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+    else:
+        item["auto_on_days"] = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+
+    if item.get("telemetry"):
+        try:
+            item["telemetry"] = json.loads(item["telemetry"])
+        except Exception:
+            item["telemetry"] = None
+
+    # Cast boolean fields
+    item["keep_alive_enabled"] = bool(item.get("keep_alive_enabled", 0))
+    item["auto_on_enabled"] = bool(item.get("auto_on_enabled", 0))
+    item["auto_restart_enabled"] = bool(item.get("auto_restart_enabled", 0))
+
+    # v1.2.1+: Properti camelCase untuk kompatibilitas penuh MyServer Desktop Companion
+    item["keepAliveEnabled"] = item["keep_alive_enabled"]
+    item["autoOnEnabled"] = item["auto_on_enabled"]
+    item["autoRestartEnabled"] = item["auto_restart_enabled"]
+    item["api_key"] = decrypt_sensitive_secret(item.get("api_key"))
+    item["apiKey"] = item.get("api_key")
+    item["machineId"] = item.get("machine_id")
+    item["sshHost"] = item.get("ssh_host")
+    item["sshUser"] = item.get("ssh_user")
+    item["sshPort"] = item.get("ssh_port")
+    item["webPort"] = item.get("web_port")
+    item["webUrl"] = item.get("web_url")
+    item["screenUrl"] = item.get("screen_url")
+    item["screenOpenTarget"] = item.get("screen_target")
+    item["runtimeMinutes"] = int(item.get("runtime_minutes") or 0)
+    limit_hours, max_runtime_mins = _resolve_runtime_limit_pair(item)
+    item["runtime_limit_hours"] = limit_hours
+    item["max_runtime_minutes"] = max_runtime_mins
+    item["maxRuntimeMinutes"] = max_runtime_mins
+    item["schedule_timezone"] = item.get("schedule_timezone") or ""
+    item["scheduleTimezone"] = item["schedule_timezone"]
+    item["tz_offset_minutes"] = item.get("tz_offset_minutes")
+    item["tzOffsetMinutes"] = item["tz_offset_minutes"]
+
+    delay_unit = item.get("auto_on_delay_unit") or "minutes"
+
+    # Rekonstruksi struktur nested autoRestart & autoOn untuk sinkronisasi sempurna
+    item["autoRestart"] = {
+        "enabled": item["auto_restart_enabled"],
+        "mode": item.get("auto_restart_mode", "interval"),
+        "intervalValue": int(item.get("auto_restart_val") or 7),
+        "intervalUnit": item.get("auto_restart_unit", "hours"),
+        "clockTime": item.get("auto_restart_time", "03:00"),
+        "resetCycleMode": item.get("smart_reset_cycle", "sleep_2s"),
+    }
+    item["autoOn"] = {
+        "enabled": item["auto_on_enabled"],
+        "mode": item.get("auto_on_mode", "clock"),
+        "clockTime": item.get("auto_on_time", "07:00"),
+        "delayValue": int(item.get("auto_on_delay_min") or 60),
+        "delayUnit": delay_unit,
+        "days": list(item.get("auto_on_days") or []),
+    }
+
+    # Snapshot nilai asli row agar shallow merge {**existing, **update_data}
+    # dapat mendeteksi secara akurat field mana yang baru diubah (snake_case vs camelCase vs nested).
+    item["_db_snapshot"] = {
+        "keep_alive_enabled": item["keep_alive_enabled"],
+        "keepAliveEnabled": item["keepAliveEnabled"],
+        "auto_on_enabled": item["auto_on_enabled"],
+        "autoOnEnabled": item["autoOnEnabled"],
+        "auto_on_mode": item.get("auto_on_mode", "clock"),
+        "auto_on_time": item.get("auto_on_time", "07:00"),
+        "auto_on_delay_min": int(item.get("auto_on_delay_min") or 60),
+        "auto_on_delay_unit": delay_unit,
+        "auto_on_days": list(item.get("auto_on_days") or []),
+        "auto_restart_enabled": item["auto_restart_enabled"],
+        "autoRestartEnabled": item["autoRestartEnabled"],
+        "auto_restart_mode": item.get("auto_restart_mode", "interval"),
+        "auto_restart_val": int(item.get("auto_restart_val") or 7),
+        "auto_restart_unit": item.get("auto_restart_unit", "hours"),
+        "auto_restart_time": item.get("auto_restart_time", "03:00"),
+        "smart_reset_cycle": item.get("smart_reset_cycle", "sleep_2s"),
+        "autoRestart": dict(item["autoRestart"]),
+        "autoOn": dict(item["autoOn"]),
+        "runtime_minutes": item["runtimeMinutes"],
+        "runtimeMinutes": item["runtimeMinutes"],
+        "runtime_limit_hours": limit_hours,
+        "max_runtime_minutes": max_runtime_mins,
+        "maxRuntimeMinutes": max_runtime_mins,
+        "schedule_timezone": item["schedule_timezone"],
+        "scheduleTimezone": item["scheduleTimezone"],
+        "tz_offset_minutes": item["tz_offset_minutes"],
+        "tzOffsetMinutes": item["tzOffsetMinutes"],
+    }
+    return item
+
+
+def get_all_managed_vms(db_path: str = DB_PATH) -> List[Dict[str, Any]]:
+    """Mengambil seluruh daftar VM yang dikelola oleh server ZimaOS."""
+    vms = []
+    try:
+        with get_db(db_path) as conn:
+            rows = conn.execute("SELECT * FROM managed_vms ORDER BY created_at ASC").fetchall()
+            for r in rows:
+                vid = r["id"]
+                if is_vm_tombstoned(vid, db_path=db_path):
+                    continue
+                vms.append(_row_to_vm_dict(r))
+    except Exception as e:
+        logger.error(f"Gagal mengambil daftar VM: {e}")
+    return vms
+
+
+def get_managed_vm(vm_id: str, db_path: str = DB_PATH) -> Optional[Dict[str, Any]]:
+    """Mengambil data detail satu VM berdasarkan ID."""
+    if is_vm_tombstoned(vm_id, db_path=db_path):
+        return None
+    try:
+        with get_db(db_path) as conn:
+            row = conn.execute("SELECT * FROM managed_vms WHERE id = ?", (vm_id,)).fetchone()
+            if row:
+                return _row_to_vm_dict(row)
+    except Exception as e:
+        logger.error(f"Gagal mengambil VM {vm_id}: {e}")
+    return None
+
+
+def _resolve_aliased_field(vm: Dict[str, Any], snap: Dict[str, Any], candidates: List[tuple], default: Any) -> Any:
+    """
+    Memilih nilai terbaru dari daftar kandidat (source_dict, key, snap_key).
+    Jika vm memiliki _db_snapshot (hasil merge dengan existing), kandidat yang nilainya
+    berubah dibanding snapshot diprioritaskan agar nilai lama di alias lain tidak menimpa update baru.
+    """
+    if snap:
+        for src, key, snap_val in candidates:
+            if isinstance(src, dict) and key in src and src[key] is not None:
+                if src[key] != snap_val:
+                    return src[key]
+    for src, key, _ in candidates:
+        if isinstance(src, dict) and key in src and src[key] is not None:
+            return src[key]
+    return default
+
+
+def upsert_managed_vm(vm: Dict[str, Any], db_path: str = DB_PATH) -> Optional[Dict[str, Any]]:
+    """Menyimpan atau memperbarui data VM ke dalam database SQLite server."""
+    vm_id = vm.get("id")
+    if not vm_id:
+        raise ValueError("VM ID wajib ada")
+
+    # Cegah zombie resurrection jika ada request save in-flight untuk VM yang baru dihapus
+    force_recreate = bool(vm.get("force_recreate") or vm.get("forceRecreate") or vm.get("_force_recreate"))
+    if force_recreate:
+        clear_vm_tombstone(vm_id, db_path=db_path)
+    elif is_vm_tombstoned(vm_id, db_path=db_path):
+        logger.info(f"[database] Mengabaikan upsert untuk VM {vm_id} karena berstatus tombstoned (baru dihapus).")
+        return None
+
+    snap = vm.get("_db_snapshot") if isinstance(vm.get("_db_snapshot"), dict) else {}
+    snap_ar = snap.get("autoRestart") if isinstance(snap.get("autoRestart"), dict) else {}
+    snap_ao = snap.get("autoOn") if isinstance(snap.get("autoOn"), dict) else {}
+
+    # Ekstrak autoRestart nested jika ada
+    ar = vm.get("autoRestart") if isinstance(vm.get("autoRestart"), dict) else {}
+    ar_enabled = bool(_resolve_aliased_field(
+        vm, snap,
+        [
+            (vm, "auto_restart_enabled", snap.get("auto_restart_enabled")),
+            (vm, "autoRestartEnabled", snap.get("autoRestartEnabled")),
+            (ar, "enabled", snap_ar.get("enabled")),
+        ],
+        False,
+    ))
+    ar_mode = str(_resolve_aliased_field(
+        vm, snap,
+        [
+            (vm, "auto_restart_mode", snap.get("auto_restart_mode")),
+            (ar, "mode", snap_ar.get("mode")),
+        ],
+        "interval",
+    ) or "interval")
+    ar_val = int(_resolve_aliased_field(
+        vm, snap,
+        [
+            (vm, "auto_restart_val", snap.get("auto_restart_val")),
+            (ar, "intervalValue", snap_ar.get("intervalValue")),
+        ],
+        7,
+    ) or 7)
+    ar_unit = str(_resolve_aliased_field(
+        vm, snap,
+        [
+            (vm, "auto_restart_unit", snap.get("auto_restart_unit")),
+            (ar, "intervalUnit", snap_ar.get("intervalUnit")),
+        ],
+        "hours",
+    ) or "hours")
+    ar_time = str(_resolve_aliased_field(
+        vm, snap,
+        [
+            (vm, "auto_restart_time", snap.get("auto_restart_time")),
+            (ar, "clockTime", snap_ar.get("clockTime")),
+        ],
+        "03:00",
+    ) or "03:00")
+    ar_cycle = str(_resolve_aliased_field(
+        vm, snap,
+        [
+            (vm, "smart_reset_cycle", snap.get("smart_reset_cycle")),
+            (ar, "resetCycleMode", snap_ar.get("resetCycleMode")),
+        ],
+        "sleep_2s",
+    ) or "sleep_2s")
+
+    # Ekstrak autoOn nested jika ada
+    ao = vm.get("autoOn") if isinstance(vm.get("autoOn"), dict) else {}
+    ao_enabled = bool(_resolve_aliased_field(
+        vm, snap,
+        [
+            (vm, "auto_on_enabled", snap.get("auto_on_enabled")),
+            (vm, "autoOnEnabled", snap.get("autoOnEnabled")),
+            (ao, "enabled", snap_ao.get("enabled")),
+        ],
+        False,
+    ))
+    ao_mode = str(_resolve_aliased_field(
+        vm, snap,
+        [
+            (vm, "auto_on_mode", snap.get("auto_on_mode")),
+            (ao, "mode", snap_ao.get("mode")),
+        ],
+        "clock",
+    ) or "clock")
+    ao_time = str(_resolve_aliased_field(
+        vm, snap,
+        [
+            (vm, "auto_on_time", snap.get("auto_on_time")),
+            (ao, "clockTime", snap_ao.get("clockTime")),
+        ],
+        "07:00",
+    ) or "07:00")
+    ao_delay = int(_resolve_aliased_field(
+        vm, snap,
+        [
+            (vm, "auto_on_delay_min", snap.get("auto_on_delay_min")),
+            (ao, "delayValue", snap_ao.get("delayValue")),
+        ],
+        60,
+    ) or 60)
+    ao_delay_unit = str(_resolve_aliased_field(
+        vm, snap,
+        [
+            (vm, "auto_on_delay_unit", snap.get("auto_on_delay_unit")),
+            (ao, "delayUnit", snap_ao.get("delayUnit")),
+        ],
+        "minutes",
+    ) or "minutes")
+
+    # Konversi hari jika array integer [0, 1, 2, ...] atau string
+    DAY_NUM_TO_STR = {0: "Sun", 1: "Mon", 2: "Tue", 3: "Wed", 4: "Thu", 5: "Fri", 6: "Sat"}
+    raw_days = _resolve_aliased_field(
+        vm, snap,
+        [
+            (vm, "auto_on_days", snap.get("auto_on_days")),
+            (ao, "days", snap_ao.get("days")),
+        ],
+        ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
+    )
+    converted_days = []
+    if isinstance(raw_days, list):
+        for d in raw_days:
+            if isinstance(d, int) and d in DAY_NUM_TO_STR:
+                converted_days.append(DAY_NUM_TO_STR[d])
+            elif str(d).strip().isdigit() and int(str(d).strip()) in DAY_NUM_TO_STR:
+                converted_days.append(DAY_NUM_TO_STR[int(str(d).strip())])
+            elif str(d).strip():
+                converted_days.append(str(d).strip())
+    if not converted_days:
+        converted_days = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+    auto_on_days = json.dumps(converted_days)
+
+    keep_alive = bool(_resolve_aliased_field(
+        vm, snap,
+        [
+            (vm, "keep_alive_enabled", snap.get("keep_alive_enabled")),
+            (vm, "keepAliveEnabled", snap.get("keepAliveEnabled")),
+        ],
+        False,
+    ))
+    api_key_val = encrypt_sensitive_secret(vm.get("api_key") or vm.get("apiKey"))
+    machine_id_val = vm.get("machine_id") or vm.get("machineId")
+    ssh_host_val = vm.get("ssh_host") or vm.get("sshHost") or ""
+    ssh_port_val = int(vm.get("ssh_port") or vm.get("sshPort") or 22)
+    ssh_user_val = vm.get("ssh_user") or vm.get("sshUser") or ""
+    screen_url_val = vm.get("screen_url") or vm.get("screenUrl")
+    screen_target_val = vm.get("screen_target") or vm.get("screenOpenTarget") or "ask"
+    raw_runtime = _resolve_aliased_field(
+        vm, snap,
+        [
+            (vm, "runtime_minutes", snap.get("runtime_minutes")),
+            (vm, "runtimeMinutes", snap.get("runtimeMinutes")),
+        ],
+        0,
+    )
+    runtime_mins_val = int(raw_runtime or 0)
+    runtime_limit_val, max_runtime_val = _resolve_runtime_limit_pair(vm, snap)
+    tz_name_val = str(_resolve_aliased_field(
+        vm, snap,
+        [
+            (vm, "schedule_timezone", snap.get("schedule_timezone")),
+            (vm, "scheduleTimezone", snap.get("scheduleTimezone")),
+            (vm, "timezone", snap.get("timezone")),
+        ],
+        "",
+    ) or "").strip()
+    raw_tz_offset = _resolve_aliased_field(
+        vm, snap,
+        [
+            (vm, "tz_offset_minutes", snap.get("tz_offset_minutes")),
+            (vm, "tzOffsetMinutes", snap.get("tzOffsetMinutes")),
+        ],
+        None,
+    )
+    tz_offset_val = int(raw_tz_offset) if raw_tz_offset is not None and str(raw_tz_offset).strip() != "" else None
+    reset_sleep_timer = (
+        ao_enabled
+        and ao_mode == "after_off"
+        and (
+            not bool(snap.get("auto_on_enabled"))
+            or snap.get("auto_on_mode") != "after_off"
+            or int(snap.get("auto_on_delay_min") or 60) != ao_delay
+            or str(snap.get("auto_on_delay_unit") or "minutes") != ao_delay_unit
+        )
+    )
+
+    telemetry = json.dumps(vm.get("telemetry")) if vm.get("telemetry") else None
+
+    query = """
+    INSERT INTO managed_vms (
+        id, name, provider, status, ssh_host, ssh_port, ssh_user, token_expiry,
+        web_port, web_url, screen_url, screen_target, api_key, machine_id,
+        keep_alive_enabled, auto_on_enabled, auto_on_mode, auto_on_time, auto_on_delay_min, auto_on_delay_unit, auto_on_days,
+        auto_restart_enabled, auto_restart_mode, auto_restart_val, auto_restart_unit, auto_restart_time,
+        smart_reset_cycle, runtime_limit_hours, max_runtime_minutes, runtime_minutes, schedule_timezone, tz_offset_minutes, telemetry,
+        last_wake_time, last_sleep_time, updated_at
+    ) VALUES (
+        ?, ?, ?, ?, ?, ?, ?, ?,
+        ?, ?, ?, ?, ?, ?,
+        ?, ?, ?, ?, ?, ?, ?,
+        ?, ?, ?, ?, ?,
+        ?, ?, ?, ?, ?, ?, ?,
+        CASE WHEN ? = 'running' THEN CURRENT_TIMESTAMP ELSE NULL END,
+        CASE WHEN ? != 'running' THEN CURRENT_TIMESTAMP ELSE NULL END,
+        CURRENT_TIMESTAMP
+    )
+    ON CONFLICT(id) DO UPDATE SET
+        name = excluded.name,
+        provider = excluded.provider,
+        status = excluded.status,
+        ssh_host = CASE WHEN excluded.ssh_host != '' THEN excluded.ssh_host ELSE managed_vms.ssh_host END,
+        ssh_port = excluded.ssh_port,
+        ssh_user = CASE WHEN excluded.ssh_user != '' THEN excluded.ssh_user ELSE managed_vms.ssh_user END,
+        token_expiry = excluded.token_expiry,
+        web_port = COALESCE(excluded.web_port, managed_vms.web_port),
+        web_url = COALESCE(excluded.web_url, managed_vms.web_url),
+        screen_url = COALESCE(excluded.screen_url, managed_vms.screen_url),
+        screen_target = excluded.screen_target,
+        api_key = COALESCE(excluded.api_key, managed_vms.api_key),
+        machine_id = COALESCE(excluded.machine_id, managed_vms.machine_id),
+        keep_alive_enabled = excluded.keep_alive_enabled,
+        auto_on_enabled = excluded.auto_on_enabled,
+        auto_on_mode = excluded.auto_on_mode,
+        auto_on_time = excluded.auto_on_time,
+        auto_on_delay_min = excluded.auto_on_delay_min,
+        auto_on_delay_unit = excluded.auto_on_delay_unit,
+        auto_on_days = excluded.auto_on_days,
+        auto_restart_enabled = excluded.auto_restart_enabled,
+        auto_restart_mode = excluded.auto_restart_mode,
+        auto_restart_val = excluded.auto_restart_val,
+        auto_restart_unit = excluded.auto_restart_unit,
+        auto_restart_time = excluded.auto_restart_time,
+        smart_reset_cycle = excluded.smart_reset_cycle,
+        runtime_limit_hours = excluded.runtime_limit_hours,
+        max_runtime_minutes = COALESCE(excluded.max_runtime_minutes, managed_vms.max_runtime_minutes),
+        runtime_minutes = CASE
+            WHEN excluded.status != 'running' THEN 0
+            WHEN excluded.runtime_minutes > 0 THEN excluded.runtime_minutes
+            ELSE managed_vms.runtime_minutes
+        END,
+        schedule_timezone = CASE WHEN excluded.schedule_timezone != '' THEN excluded.schedule_timezone ELSE managed_vms.schedule_timezone END,
+        tz_offset_minutes = COALESCE(excluded.tz_offset_minutes, managed_vms.tz_offset_minutes),
+        last_wake_time = CASE
+            WHEN excluded.status = 'running' AND (managed_vms.status != 'running' OR managed_vms.last_wake_time IS NULL) THEN CURRENT_TIMESTAMP
+            ELSE managed_vms.last_wake_time
+        END,
+        last_sleep_time = CASE
+            WHEN excluded.status != 'running' AND (managed_vms.status = 'running' OR managed_vms.last_sleep_time IS NULL OR ?) THEN CURRENT_TIMESTAMP
+            ELSE managed_vms.last_sleep_time
+        END,
+        telemetry = COALESCE(excluded.telemetry, managed_vms.telemetry),
+        updated_at = CURRENT_TIMESTAMP
+    """
+
+    status_val = str(vm.get("status", "sleeping") or "sleeping").lower()
+    if status_val not in ("running", "sleeping", "stopped"):
+        status_val = "sleeping"
+
+    params = (
+        vm_id,
+        vm.get("name", "Unnamed VM"),
+        vm.get("provider", "instabox"),
+        status_val,
+        ssh_host_val,
+        ssh_port_val,
+        ssh_user_val,
+        vm.get("token_expiry", ""),
+        vm.get("web_port") if vm.get("web_port") is not None else vm.get("webPort"),
+        vm.get("web_url") if vm.get("web_url") is not None else vm.get("webUrl"),
+        screen_url_val,
+        screen_target_val,
+        api_key_val,
+        machine_id_val,
+        1 if keep_alive else 0,
+        1 if ao_enabled else 0,
+        ao_mode,
+        ao_time,
+        ao_delay,
+        ao_delay_unit,
+        auto_on_days,
+        1 if ar_enabled else 0,
+        ar_mode,
+        ar_val,
+        ar_unit,
+        ar_time,
+        ar_cycle,
+        runtime_limit_val,
+        max_runtime_val,
+        runtime_mins_val,
+        tz_name_val,
+        tz_offset_val,
+        telemetry,
+        status_val,
+        status_val,
+        1 if reset_sleep_timer else 0,
+    )
+
+    with get_db(db_path) as conn:
+        conn.execute(query, params)
+
+    return get_managed_vm(vm_id, db_path=db_path)
+
+
+def delete_managed_vm(vm_id: str, db_path: str = DB_PATH) -> bool:
+    """Menghapus data VM dari database server dan mencatat tombstone anti-zombie."""
+    key = (os.path.abspath(db_path), str(vm_id))
+    with _deleted_vms_lock:
+        _deleted_vms_tombstone[key] = _time.time()
+    try:
+        with get_db(db_path) as conn:
+            cur = conn.execute("DELETE FROM managed_vms WHERE id = ?", (vm_id,))
+            return cur.rowcount > 0
+    except Exception as e:
+        logger.error(f"Gagal menghapus VM {vm_id}: {e}")
+        return False
+
+
+def update_vm_runtime_and_status(
+    vm_id: str,
+    status: Optional[str] = None,
+    runtime_minutes: Optional[int] = None,
+    telemetry: Optional[dict] = None,
+    machine_id: Optional[str] = None,
+    ssh_host: Optional[str] = None,
+    ssh_port: Optional[int] = None,
+    ssh_user: Optional[str] = None,
+    runtime_limit_hours: Optional[int] = None,
+    max_runtime_minutes: Optional[int] = None,
+    mark_reset: bool = False,
+    db_path: str = DB_PATH
+) -> bool:
+    """Memperbarui status runtime, waktu aktif, metrik telemetri, dan koneksi VM."""
+    if is_vm_tombstoned(vm_id, db_path=db_path):
+        return False
+
+    sets = ["updated_at = CURRENT_TIMESTAMP"]
+    params = []
+
+    if status is not None:
+        if status == "running":
+            sets.append("last_wake_time = CASE WHEN status != 'running' OR last_wake_time IS NULL THEN CURRENT_TIMESTAMP ELSE last_wake_time END")
+        elif status in ("sleeping", "stopped"):
+            sets.append("last_sleep_time = CASE WHEN status NOT IN ('sleeping', 'stopped') OR last_sleep_time IS NULL THEN CURRENT_TIMESTAMP ELSE last_sleep_time END")
+        sets.append("status = ?")
+        params.append(status)
+
+    if mark_reset:
+        sets.append("last_reset_time = CURRENT_TIMESTAMP")
+
+    if runtime_minutes is not None:
+        sets.append("runtime_minutes = ?")
+        params.append(runtime_minutes)
+        sets.append("last_runtime_check = CURRENT_TIMESTAMP")
+
+    if telemetry is not None:
+        sets.append("telemetry = ?")
+        params.append(json.dumps(telemetry))
+
+    if machine_id:
+        sets.append("machine_id = ?")
+        params.append(machine_id)
+
+    if ssh_host:
+        sets.append("ssh_host = ?")
+        params.append(ssh_host)
+
+    if ssh_port:
+        sets.append("ssh_port = ?")
+        params.append(int(ssh_port))
+
+    if ssh_user:
+        sets.append("ssh_user = ?")
+        params.append(ssh_user)
+
+    if runtime_limit_hours is not None:
+        sets.append("runtime_limit_hours = ?")
+        params.append(int(runtime_limit_hours))
+
+    if max_runtime_minutes is not None:
+        sets.append("max_runtime_minutes = ?")
+        params.append(int(max_runtime_minutes))
+
+    params.append(vm_id)
+    query = f"UPDATE managed_vms SET {', '.join(sets)} WHERE id = ?"
+
+    try:
+        with get_db(db_path) as conn:
+            cur = conn.execute(query, params)
+            return cur.rowcount > 0
+    except Exception as e:
+        logger.error(f"Gagal memperbarui status VM {vm_id}: {e}")
+        return False
+
+
+# ==============================================================================
+# 11. PUBLIC SHARE LINKS DATA ACCESS METHODS (SHL-01)
+# ==============================================================================
+
+def generate_share_token() -> str:
+    """Menghasilkan token berbagi publik URL-safe 24 karakter (144-bit entropy)."""
+    return secrets.token_urlsafe(18)
+
+
+def get_public_base_url(db_path: str = DB_PATH) -> str:
+    """Mengambil pengaturan domain/URL publik (public_base_url) dari system_settings."""
+    raw = get_system_setting("public_base_url", "", db_path=db_path)
+    return str(raw or "").strip().rstrip("/")
+
+
+def set_public_base_url(url: str, db_path: str = DB_PATH) -> str:
+    """Memvalidasi dan menyimpan pengaturan public_base_url ke system_settings."""
+    clean = str(url or "").strip().rstrip("/")
+    if clean:
+        lower = clean.lower()
+        if not (lower.startswith("http://") or lower.startswith("https://")):
+            raise ValueError("Format Public Base URL tidak valid. Gunakan awalan http:// atau https://.")
+        if any(ch in clean for ch in ("<", ">", '"', "'", "\r", "\n")) or any(ch.isspace() for ch in clean):
+            raise ValueError("Format Public Base URL tidak valid. Gunakan awalan http:// atau https://.")
+    set_system_setting("public_base_url", clean, db_path=db_path)
+    return clean
+
+
+def is_share_expired(expires_at: Optional[str]) -> bool:
+    """Memeriksa apakah waktu kedaluwarsa tautan publik (ISO-8601 UTC) telah terlewati."""
+    if not expires_at:
+        return False
+    raw = str(expires_at).strip()
+    if not raw:
+        return False
+    try:
+        iso_str = raw[:-1] + "+00:00" if raw.endswith("Z") else raw
+        dt = datetime.fromisoformat(iso_str)
+        if dt.tzinfo is not None:
+            dt = dt.astimezone(timezone.utc).replace(tzinfo=None)
+        return datetime.now(timezone.utc).replace(tzinfo=None) >= dt
+    except Exception:
+        return True
+
+
+def _format_share_row(
+    row: sqlite3.Row,
+    public_base_url: str = "",
+    include_secret: bool = False,
+) -> Dict[str, Any]:
+    """Mengonversi baris public_shares menjadi dict respons terstruktur."""
+    token = str(row["token"])
+    target_path = str(row["target_path"] or "")
+    raw_label = str(row["label"] or "").strip()
+    label = raw_label or os.path.basename(target_path.rstrip("/")) or target_path
+    revoked = bool(row["revoked"])
+    expires_at = row["expires_at"]
+    expired = is_share_expired(expires_at)
+    status = "revoked" if revoked else ("expired" if expired else "active")
+    pwd_hash = str(row["password_hash"] or "").strip()
+    pub_base = str(public_base_url or "").strip().rstrip("/")
+    share_path = f"/s/{token}"
+    share_url = f"{pub_base}{share_path}" if pub_base else share_path
+    is_dir = bool(row["is_dir"])
+    row_keys = set(row.keys()) if hasattr(row, "keys") else set()
+    raw_role = str((row["role"] if "role" in row_keys else "viewer") or "viewer").strip().lower()
+    norm_role = "editor" if (raw_role == "editor" and is_dir) else "viewer"
+    raw_max_bytes = row["max_upload_bytes"] if "max_upload_bytes" in row_keys else None
+    max_upload_bytes = int(raw_max_bytes) if raw_max_bytes is not None else None
+    max_upload_mb = (max_upload_bytes // (1024 * 1024)) if max_upload_bytes is not None else None
+
+    res: Dict[str, Any] = {
+        "token": token,
+        "owner_user_id": row["owner_user_id"],
+        "owner_username": str(row["owner_username"] or ""),
+        "target_path": target_path,
+        "is_dir": is_dir,
+        "label": label,
+        "role": norm_role,
+        "max_upload_bytes": max_upload_bytes,
+        "max_upload_mb": max_upload_mb,
+        "expires_at": expires_at,
+        "revoked": revoked,
+        "is_expired": expired,
+        "status": status,
+        "password_protected": bool(pwd_hash),
+        "download_count": int(row["download_count"] or 0),
+        "created_at": str(row["created_at"] or ""),
+        "share_path": share_path,
+        "public_base_url": pub_base,
+        "share_url": share_url,
+    }
+    if include_secret:
+        res["password_hash"] = row["password_hash"]
+    return res
+
+
+def create_public_share(
+    owner_username: str,
+    target_path: str,
+    is_dir: bool = False,
+    owner_user_id: Optional[int] = None,
+    label: Optional[str] = None,
+    expires_at: Optional[str] = None,
+    password: Optional[str] = None,
+    token: Optional[str] = None,
+    role: str = "viewer",
+    max_upload_bytes: Optional[int] = None,
+    db_path: str = DB_PATH,
+) -> Dict[str, Any]:
+    """Membuat entri tautan berbagi publik baru di tabel public_shares."""
+    clean_path = str(target_path or "").strip().replace("\\", "/").strip("/")
+    if not clean_path:
+        raise ValueError("Path berkas atau folder tidak boleh kosong.")
+    clean_owner = str(owner_username or "").strip().lower()
+    if not clean_owner:
+        raise ValueError("Owner username tidak boleh kosong.")
+
+    raw_role = str(role or "viewer").strip().lower()
+    if raw_role not in ("viewer", "editor"):
+        raise ValueError("Peran tautan publik tidak valid. Gunakan 'viewer' atau 'editor'.")
+    eff_role = "editor" if (raw_role == "editor" and bool(is_dir)) else "viewer"
+
+    eff_max_bytes: Optional[int] = None
+    if max_upload_bytes is not None:
+        if isinstance(max_upload_bytes, bool):
+            raise ValueError("Batas ukuran unggahan tidak valid.")
+        eff_max_bytes = int(max_upload_bytes)
+        if eff_max_bytes <= 0:
+            raise ValueError("Batas ukuran unggahan harus lebih besar dari 0 byte.")
+
+    share_token = str(token or "").strip() or generate_share_token()
+    clean_label = str(label or "").strip() or os.path.basename(clean_path) or clean_path
+    clean_expires = str(expires_at).strip() if (expires_at and str(expires_at).strip()) else None
+    pwd_hash = hash_password(str(password)) if (password and str(password).strip()) else None
+
+    with get_db(db_path) as conn:
+        conn.execute(
+            """
+            INSERT INTO public_shares (
+                token, owner_user_id, owner_username, target_path,
+                is_dir, label, expires_at, password_hash, revoked, download_count,
+                role, max_upload_bytes
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, ?)
+            """,
+            (
+                share_token,
+                owner_user_id,
+                clean_owner,
+                clean_path,
+                1 if is_dir else 0,
+                clean_label,
+                clean_expires,
+                pwd_hash,
+                eff_role,
+                eff_max_bytes,
+            ),
+        )
+    rec = get_public_share(share_token, db_path=db_path, include_secret=False)
+    if not rec:
+        raise RuntimeError("Gagal membaca tautan berbagi yang baru dibuat.")
+    return rec
+
+
+def get_public_share(
+    token: str,
+    db_path: str = DB_PATH,
+    include_secret: bool = False,
+) -> Optional[Dict[str, Any]]:
+    """Mengambil detail satu tautan berbagi publik berdasarkan token."""
+    clean_token = str(token or "").strip()
+    if not clean_token:
+        return None
+    pub_base = get_public_base_url(db_path=db_path)
+    with get_db(db_path) as conn:
+        row = conn.execute(
+            "SELECT * FROM public_shares WHERE token = ?",
+            (clean_token,),
+        ).fetchone()
+        if not row:
+            return None
+        return _format_share_row(row, public_base_url=pub_base, include_secret=include_secret)
+
+
+def list_public_shares(
+    owner_username: Optional[str] = None,
+    is_admin: bool = False,
+    include_revoked: bool = False,
+    db_path: str = DB_PATH,
+) -> List[Dict[str, Any]]:
+    """Mengambil daftar tautan berbagi publik (milik user atau seluruhnya untuk admin)."""
+    pub_base = get_public_base_url(db_path=db_path)
+    conditions: List[str] = []
+    params: List[Any] = []
+    if not is_admin and owner_username:
+        conditions.append("LOWER(owner_username) = LOWER(?)")
+        params.append(str(owner_username).strip())
+    if not include_revoked:
+        conditions.append("COALESCE(revoked, 0) = 0")
+
+    where_sql = f"WHERE {' AND '.join(conditions)}" if conditions else ""
+    query = f"SELECT * FROM public_shares {where_sql} ORDER BY created_at DESC, rowid DESC"
+    with get_db(db_path) as conn:
+        rows = conn.execute(query, params).fetchall()
+        return [_format_share_row(r, public_base_url=pub_base, include_secret=False) for r in rows]
+
+
+def revoke_public_share(
+    token: str,
+    requester_username: str,
+    is_admin: bool = False,
+    db_path: str = DB_PATH,
+) -> Tuple[bool, str]:
+    """Mencabut tautan berbagi publik (hanya pemilik atau administrator)."""
+    clean_token = str(token or "").strip()
+    if not clean_token:
+        return False, "not_found"
+    req_u = str(requester_username or "").strip().lower()
+    with get_db(db_path) as conn:
+        row = conn.execute(
+            "SELECT token, owner_username, revoked FROM public_shares WHERE token = ?",
+            (clean_token,),
+        ).fetchone()
+        if not row:
+            return False, "not_found"
+        owner_u = str(row["owner_username"] or "").strip().lower()
+        if not is_admin and owner_u != req_u:
+            return False, "forbidden"
+        conn.execute(
+            "UPDATE public_shares SET revoked = 1 WHERE token = ?",
+            (clean_token,),
+        )
+    return True, "revoked"
+
+
+def increment_share_download_count(token: str, db_path: str = DB_PATH) -> int:
+    """Menambah penghitung unduhan (download_count) secara atomik dan mengembalikan nilai terbaru."""
+    clean_token = str(token or "").strip()
+    if not clean_token:
+        return 0
+    with get_db(db_path) as conn:
+        conn.execute(
+            "UPDATE public_shares SET download_count = COALESCE(download_count, 0) + 1 WHERE token = ?",
+            (clean_token,),
+        )
+        row = conn.execute(
+            "SELECT download_count FROM public_shares WHERE token = ?",
+            (clean_token,),
+        ).fetchone()
+        return int(row["download_count"] or 0) if row else 0
+
+
+def _normalize_share_upload_rel(rel_path: str) -> str:
+    return str(rel_path or "").strip().replace("\\", "/").strip("/")
+
+
+def record_public_share_upload(
+    share_token: str,
+    rel_path: str,
+    uploader_session_id: str,
+    is_dir: bool = False,
+    db_path: str = DB_PATH,
+) -> None:
+    """Mencatat kepemilikan item yang diunggah/dibuat oleh sesi anonim tautan publik."""
+    clean_tok = str(share_token or "").strip()
+    norm_rel = _normalize_share_upload_rel(rel_path)
+    clean_sid = str(uploader_session_id or "").strip().lower()
+    if not clean_tok or not norm_rel or not clean_sid:
+        return
+    with get_db(db_path) as conn:
+        conn.execute(
+            "DELETE FROM public_share_uploads WHERE share_token = ? AND rel_path = ?",
+            (clean_tok, norm_rel),
+        )
+        conn.execute(
+            """
+            INSERT INTO public_share_uploads (share_token, rel_path, is_dir, uploader_session_id)
+            VALUES (?, ?, ?, ?)
+            """,
+            (clean_tok, norm_rel, 1 if is_dir else 0, clean_sid),
+        )
+
+
+def list_public_share_owned_paths(
+    share_token: str,
+    uploader_session_id: str,
+    db_path: str = DB_PATH,
+) -> set:
+    """Mengembalikan himpunan rel_path yang dimiliki sesi pengunggah tertentu pada tautan publik."""
+    clean_tok = str(share_token or "").strip()
+    clean_sid = str(uploader_session_id or "").strip().lower()
+    if not clean_tok or not clean_sid:
+        return set()
+    with get_db(db_path) as conn:
+        rows = conn.execute(
+            "SELECT rel_path FROM public_share_uploads WHERE share_token = ? AND LOWER(uploader_session_id) = ?",
+            (clean_tok, clean_sid),
+        ).fetchall()
+    return {_normalize_share_upload_rel(r["rel_path"]) for r in rows if _normalize_share_upload_rel(r["rel_path"])}
+
+
+def is_public_share_owned_by_session(
+    share_token: str,
+    rel_path: str,
+    uploader_session_id: str,
+    db_path: str = DB_PATH,
+) -> bool:
+    """Memeriksa apakah rel_path pada tautan publik dimiliki oleh sesi pengunggah tertentu."""
+    clean_tok = str(share_token or "").strip()
+    norm_rel = _normalize_share_upload_rel(rel_path)
+    clean_sid = str(uploader_session_id or "").strip().lower()
+    if not clean_tok or not norm_rel or not clean_sid:
+        return False
+    with get_db(db_path) as conn:
+        row = conn.execute(
+            """
+            SELECT 1 FROM public_share_uploads
+            WHERE share_token = ? AND rel_path = ? AND LOWER(uploader_session_id) = ?
+            LIMIT 1
+            """,
+            (clean_tok, norm_rel, clean_sid),
+        ).fetchone()
+    return row is not None
+
+
+def remove_public_share_upload_records(
+    share_token: str,
+    rel_path_prefix: str,
+    is_dir: bool = False,
+    db_path: str = DB_PATH,
+) -> int:
+    """Menghapus catatan kepemilikan unggahan publik untuk item (serta turunannya bila folder)."""
+    clean_tok = str(share_token or "").strip()
+    norm_prefix = _normalize_share_upload_rel(rel_path_prefix)
+    if not clean_tok or not norm_prefix:
+        return 0
+    with get_db(db_path) as conn:
+        if is_dir:
+            esc_prefix = norm_prefix.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+            cur = conn.execute(
+                "DELETE FROM public_share_uploads WHERE share_token = ? AND (rel_path = ? OR rel_path LIKE ? ESCAPE '\\')",
+                (clean_tok, norm_prefix, f"{esc_prefix}/%"),
+            )
+        else:
+            cur = conn.execute(
+                "DELETE FROM public_share_uploads WHERE share_token = ? AND rel_path = ?",
+                (clean_tok, norm_prefix),
+            )
+        return int(cur.rowcount or 0)
+
+
+def cleanup_database_retention(
+    db_path: str = DB_PATH,
+    log_max_age_days: int = 30,
+    upload_max_age_hours: int = 24,
+) -> Dict[str, int]:
+    """Memangkas baris usang activity_logs, upload_sessions/chunks tak selesai, public_share_uploads yatim, dan _active_sessions."""
+    log_cutoff = (datetime.now(timezone.utc) - timedelta(days=max(1, int(log_max_age_days)))).strftime("%Y-%m-%d %H:%M:%S")
+    upload_cutoff = (datetime.now(timezone.utc) - timedelta(hours=max(1, int(upload_max_age_hours)))).strftime("%Y-%m-%d %H:%M:%S")
+    deleted_logs = 0
+    deleted_sessions = 0
+    deleted_share_uploads = 0
+    with get_db(db_path) as conn:
+        cur1 = conn.execute("DELETE FROM activity_logs WHERE timestamp < ?", (log_cutoff,))
+        deleted_logs = int(cur1.rowcount or 0)
+        cur2 = conn.execute(
+            "DELETE FROM upload_sessions WHERE status != 'completed' AND created_at < ?",
+            (upload_cutoff,),
+        )
+        deleted_sessions = int(cur2.rowcount or 0)
+        try:
+            cur3 = conn.execute(
+                """
+                DELETE FROM public_share_uploads
+                WHERE share_token NOT IN (
+                    SELECT token FROM public_shares WHERE COALESCE(revoked, 0) = 0
+                )
+                """
+            )
+            deleted_share_uploads += int(cur3.rowcount or 0)
+            exp_rows = conn.execute(
+                "SELECT token, expires_at FROM public_shares WHERE expires_at IS NOT NULL AND TRIM(expires_at) != ''"
+            ).fetchall()
+            expired_tokens = [str(r["token"]) for r in exp_rows if is_share_expired(r["expires_at"])]
+            for exp_tok in expired_tokens:
+                cur_exp = conn.execute(
+                    "DELETE FROM public_share_uploads WHERE share_token = ?",
+                    (exp_tok,),
+                )
+                deleted_share_uploads += int(cur_exp.rowcount or 0)
+        except sqlite3.OperationalError:
+            pass
+    pruned_mem_sessions = 0
+    cutoff_dt = datetime.now(timezone.utc) - timedelta(seconds=900)
+    with _sessions_lock:
+        for sid, sess in list(_active_sessions.items()):
+            try:
+                raw_last = (sess or {}).get("last_active")
+                if not raw_last:
+                    continue
+                last_dt = datetime.fromisoformat(str(raw_last).replace("Z", "+00:00"))
+                if last_dt.tzinfo is None:
+                    last_dt = last_dt.replace(tzinfo=timezone.utc)
+                if last_dt < cutoff_dt:
+                    _active_sessions.pop(sid, None)
+                    pruned_mem_sessions += 1
+            except Exception:
+                pass
+    return {
+        "deleted_logs": deleted_logs,
+        "deleted_upload_sessions": deleted_sessions,
+        "deleted_public_share_uploads": deleted_share_uploads,
+        "pruned_active_sessions": pruned_mem_sessions,
+    }
+
+
+def backup_sqlite_database(
+    dest_dir: Optional[str] = None,
+    db_path: str = DB_PATH,
+    keep_backups: int = 3,
+) -> str:
+    """Melakukan online hot-backup SQLite menggunakan Connection.backup() dan merotasi arsip lama."""
+    resolved = _resolve_db_path(db_path)
+    target_dir = dest_dir or os.path.join(os.path.dirname(os.path.abspath(resolved)), "db_backups")
+    os.makedirs(target_dir, exist_ok=True)
+    ts = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
+    tmp_path = os.path.join(target_dir, f".backup_{ts}.db.tmp")
+    final_path = os.path.join(target_dir, f"backup_meta_{ts}.db")
+    src_conn = sqlite3.connect(resolved, timeout=15.0)
+    dst_conn = sqlite3.connect(tmp_path, timeout=15.0)
+    try:
+        src_conn.backup(dst_conn)
+        dst_conn.commit()
+    finally:
+        dst_conn.close()
+        src_conn.close()
+    os.replace(tmp_path, final_path)
+
+    backups = sorted(
+        [
+            os.path.join(target_dir, fn)
+            for fn in os.listdir(target_dir)
+            if fn.startswith("backup_meta_") and fn.endswith(".db")
+        ],
+        key=lambda p: os.path.getmtime(p),
+        reverse=True,
+    )
+    for stale in backups[max(1, int(keep_backups)):]:
+        try:
+            os.remove(stale)
+        except OSError:
+            pass
+    return final_path
+
+
+# ==============================================================================
+# INTERNAL ACCOUNT SHARING HELPERS (SHRL-02)
+# ==============================================================================
+
+_VALID_INTERNAL_SHARE_ROLES = ("viewer", "editor", "administrator")
+
+
+def _normalize_internal_rel_path(rel_path: str) -> str:
+    return str(rel_path or "").strip().replace("\\", "/").strip("/")
+
+
+def _format_internal_share_row(row: sqlite3.Row) -> Dict[str, Any]:
+    return {
+        "id": int(row["id"]),
+        "owner_user_id": int(row["owner_user_id"]) if row["owner_user_id"] is not None else None,
+        "owner_username": str(row["owner_username"] or ""),
+        "target_path": str(row["target_path"] or ""),
+        "is_dir": bool(row["is_dir"]),
+        "grantee_user_id": int(row["grantee_user_id"]),
+        "grantee_username": str(row["grantee_username"] or ""),
+        "role": str(row["role"] or "viewer").strip().lower(),
+        "created_at": str(row["created_at"] or ""),
+        "updated_at": str(row["updated_at"] or ""),
+    }
+
+
+def upsert_internal_share(
+    owner_user_id: Optional[int],
+    owner_username: str,
+    target_path: str,
+    is_dir: bool,
+    grantee_user_id: int,
+    grantee_username: str,
+    role: str = "viewer",
+    db_path: str = DB_PATH,
+) -> Dict[str, Any]:
+    """Menyimpan atau memperbarui izin berbagi internal (internal_shares) untuk akun penerima."""
+    clean_path = _normalize_internal_rel_path(target_path)
+    if not clean_path:
+        raise ValueError("Path target berbagi internal tidak boleh kosong.")
+    clean_owner = str(owner_username or "").strip().lower()
+    clean_grantee = str(grantee_username or "").strip().lower()
+    if not clean_owner or not clean_grantee:
+        raise ValueError("Username pemilik dan penerima wajib diisi.")
+    norm_role = str(role or "viewer").strip().lower()
+    if norm_role not in _VALID_INTERNAL_SHARE_ROLES:
+        raise ValueError("Peran berbagi internal harus viewer, editor, atau administrator.")
+    eff_role = norm_role if bool(is_dir) else "viewer"
+
+    with get_db(db_path) as conn:
+        conn.execute(
+            """
+            INSERT INTO internal_shares (
+                owner_user_id, owner_username, target_path, is_dir,
+                grantee_user_id, grantee_username, role, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+            ON CONFLICT(target_path, grantee_user_id) DO UPDATE SET
+                owner_user_id = excluded.owner_user_id,
+                owner_username = excluded.owner_username,
+                is_dir = excluded.is_dir,
+                grantee_username = excluded.grantee_username,
+                role = excluded.role,
+                updated_at = CURRENT_TIMESTAMP
+            """,
+            (
+                int(owner_user_id) if owner_user_id is not None else None,
+                clean_owner,
+                clean_path,
+                1 if is_dir else 0,
+                int(grantee_user_id),
+                clean_grantee,
+                eff_role,
+            ),
+        )
+        row = conn.execute(
+            "SELECT * FROM internal_shares WHERE target_path = ? AND grantee_user_id = ?",
+            (clean_path, int(grantee_user_id)),
+        ).fetchone()
+        if not row:
+            raise RuntimeError("Gagal membaca entri berbagi internal setelah upsert.")
+        return _format_internal_share_row(row)
+
+
+def update_internal_share_role(
+    grant_id: int,
+    new_role: str,
+    db_path: str = DB_PATH,
+) -> Optional[Dict[str, Any]]:
+    """Memperbarui peran izin berbagi internal berdasarkan grant_id."""
+    norm_role = str(new_role or "viewer").strip().lower()
+    if norm_role not in _VALID_INTERNAL_SHARE_ROLES:
+        raise ValueError("Peran berbagi internal harus viewer, editor, atau administrator.")
+    with get_db(db_path) as conn:
+        existing = conn.execute(
+            "SELECT * FROM internal_shares WHERE id = ?",
+            (int(grant_id),),
+        ).fetchone()
+        if not existing:
+            return None
+        eff_role = norm_role if bool(existing["is_dir"]) else "viewer"
+        conn.execute(
+            "UPDATE internal_shares SET role = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
+            (eff_role, int(grant_id)),
+        )
+        updated = conn.execute(
+            "SELECT * FROM internal_shares WHERE id = ?",
+            (int(grant_id),),
+        ).fetchone()
+        return _format_internal_share_row(updated) if updated else None
+
+
+def get_internal_share_by_id(grant_id: int, db_path: str = DB_PATH) -> Optional[Dict[str, Any]]:
+    """Mengambil satu baris internal_shares berdasarkan id."""
+    with get_db(db_path) as conn:
+        row = conn.execute(
+            "SELECT * FROM internal_shares WHERE id = ?",
+            (int(grant_id),),
+        ).fetchone()
+        return _format_internal_share_row(row) if row else None
+
+
+def list_internal_shares_for_path(target_path: str, db_path: str = DB_PATH) -> List[Dict[str, Any]]:
+    """Mengambil semua izin internal untuk target_path tertentu, diurutkan LOWER(grantee_username) ASC."""
+    clean_path = _normalize_internal_rel_path(target_path)
+    if not clean_path:
+        return []
+    with get_db(db_path) as conn:
+        rows = conn.execute(
+            """
+            SELECT * FROM internal_shares
+            WHERE target_path = ?
+            ORDER BY LOWER(grantee_username) ASC, id ASC
+            """,
+            (clean_path,),
+        ).fetchall()
+        return [_format_internal_share_row(r) for r in rows]
+
+
+def list_internal_shares_for_grantee(grantee_user_id: int, db_path: str = DB_PATH) -> List[Dict[str, Any]]:
+    """Mengambil semua izin internal milik penerima, diurutkan is_dir DESC, LOWER(target_path) ASC."""
+    with get_db(db_path) as conn:
+        rows = conn.execute(
+            """
+            SELECT * FROM internal_shares
+            WHERE grantee_user_id = ?
+            ORDER BY is_dir DESC, LOWER(target_path) ASC, id DESC
+            """,
+            (int(grantee_user_id),),
+        ).fetchall()
+        return [_format_internal_share_row(r) for r in rows]
+
+
+def delete_internal_share(grant_id: int, db_path: str = DB_PATH) -> bool:
+    """Menghapus satu entri internal_shares berdasarkan grant_id."""
+    with get_db(db_path) as conn:
+        cur = conn.execute("DELETE FROM internal_shares WHERE id = ?", (int(grant_id),))
+        return int(cur.rowcount or 0) > 0
+
+
+def delete_internal_shares_under_path(
+    rel_path_prefix: str,
+    is_dir: bool = False,
+    db_path: str = DB_PATH,
+) -> int:
+    """Menghapus entri internal_shares yatim ketika berkas/direktori dihapus."""
+    clean_path = _normalize_internal_rel_path(rel_path_prefix)
+    if not clean_path:
+        return 0
+    with get_db(db_path) as conn:
+        if is_dir:
+            cur = conn.execute(
+                "DELETE FROM internal_shares WHERE target_path = ? OR target_path LIKE ?",
+                (clean_path, f"{clean_path}/%"),
+            )
+        else:
+            cur = conn.execute(
+                "DELETE FROM internal_shares WHERE target_path = ?",
+                (clean_path,),
+            )
+        return int(cur.rowcount or 0)
+
+
+def list_share_account_candidates(
+    exclude_user_id: Optional[int] = None,
+    db_path: str = DB_PATH,
+) -> List[Dict[str, Any]]:
+    """Mengembalikan daftar akun non-sensitif [{id, username}] terurut LOWER(username) ASC."""
+    with get_db(db_path) as conn:
+        if exclude_user_id is not None:
+            rows = conn.execute(
+                "SELECT id, username FROM users WHERE id != ? ORDER BY LOWER(username) ASC, id ASC",
+                (int(exclude_user_id),),
+            ).fetchall()
+        else:
+            rows = conn.execute(
+                "SELECT id, username FROM users ORDER BY LOWER(username) ASC, id ASC"
+            ).fetchall()
+        return [{"id": int(r["id"]), "username": str(r["username"] or "")} for r in rows]
+
+
+def record_internal_share_upload(
+    rel_path: str,
+    uploaded_by_user_id: int,
+    uploaded_by_username: str,
+    is_dir: bool = False,
+    db_path: str = DB_PATH,
+) -> None:
+    """Mencatat kepemilikan unggahan/folder yang dibuat oleh Editor internal."""
+    clean_path = _normalize_internal_rel_path(rel_path)
+    clean_user = str(uploaded_by_username or "").strip().lower()
+    if not clean_path or not clean_user:
+        return
+    with get_db(db_path) as conn:
+        conn.execute(
+            """
+            INSERT INTO internal_share_uploads (
+                rel_path, is_dir, uploaded_by_user_id, uploaded_by_username, created_at
+            ) VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP)
+            ON CONFLICT(rel_path) DO UPDATE SET
+                is_dir = excluded.is_dir,
+                uploaded_by_user_id = excluded.uploaded_by_user_id,
+                uploaded_by_username = excluded.uploaded_by_username,
+                created_at = CURRENT_TIMESTAMP
+            """,
+            (clean_path, 1 if is_dir else 0, int(uploaded_by_user_id), clean_user),
+        )
+
+
+def get_internal_upload_owner(rel_path: str, db_path: str = DB_PATH) -> Optional[Dict[str, Any]]:
+    """Mengambil catatan pemilik unggahan internal untuk rel_path."""
+    clean_path = _normalize_internal_rel_path(rel_path)
+    if not clean_path:
+        return None
+    with get_db(db_path) as conn:
+        row = conn.execute(
+            "SELECT * FROM internal_share_uploads WHERE rel_path = ?",
+            (clean_path,),
+        ).fetchone()
+        if not row:
+            return None
+        return {
+            "id": int(row["id"]),
+            "rel_path": str(row["rel_path"]),
+            "is_dir": bool(row["is_dir"]),
+            "uploaded_by_user_id": int(row["uploaded_by_user_id"]),
+            "uploaded_by_username": str(row["uploaded_by_username"] or ""),
+        }
+
+
+def list_internal_owned_paths_in_dir(
+    dir_rel: str,
+    uploaded_by_user_id: int,
+    db_path: str = DB_PATH,
+) -> set:
+    """Mengembalikan himpunan rel_path anak langsung di dalam dir_rel yang dibuat oleh user."""
+    clean_dir = _normalize_internal_rel_path(dir_rel)
+    with get_db(db_path) as conn:
+        if clean_dir:
+            rows = conn.execute(
+                """
+                SELECT rel_path FROM internal_share_uploads
+                WHERE uploaded_by_user_id = ? AND rel_path LIKE ?
+                """,
+                (int(uploaded_by_user_id), f"{clean_dir}/%"),
+            ).fetchall()
+        else:
+            rows = conn.execute(
+                "SELECT rel_path FROM internal_share_uploads WHERE uploaded_by_user_id = ?",
+                (int(uploaded_by_user_id),),
+            ).fetchall()
+    result = set()
+    prefix = f"{clean_dir}/" if clean_dir else ""
+    for r in rows:
+        rp = str(r["rel_path"] or "")
+        if prefix:
+            if not rp.startswith(prefix):
+                continue
+            rest = rp[len(prefix):]
+        else:
+            rest = rp
+        if rest and "/" not in rest:
+            result.add(rp)
+    return result
+
+
+def is_internal_dir_fully_owned_by_user(
+    storage_root: str,
+    dir_rel: str,
+    dir_abs: str,
+    uploaded_by_user_id: int,
+    db_path: str = DB_PATH,
+) -> bool:
+    """Memastikan direktori dan seluruh turunannya dimiliki oleh uploaded_by_user_id sebelum dihapus Editor."""
+    clean_dir = _normalize_internal_rel_path(dir_rel)
+    if not clean_dir:
+        return False
+    owner_rec = get_internal_upload_owner(clean_dir, db_path=db_path)
+    if not owner_rec or int(owner_rec["uploaded_by_user_id"]) != int(uploaded_by_user_id):
+        return False
+
+    with get_db(db_path) as conn:
+        rows = conn.execute(
+            """
+            SELECT rel_path FROM internal_share_uploads
+            WHERE uploaded_by_user_id = ? AND (rel_path = ? OR rel_path LIKE ?)
+            """,
+            (int(uploaded_by_user_id), clean_dir, f"{clean_dir}/%"),
+        ).fetchall()
+    owned_set = {str(r["rel_path"]) for r in rows}
+
+    root_real = os.path.realpath(os.path.abspath(storage_root))
+    for cur_root, dirs, files in os.walk(dir_abs, followlinks=False):
+        for d_name in dirs:
+            d_abs = os.path.join(cur_root, d_name)
+            if os.path.islink(d_abs):
+                return False
+            d_rel = os.path.relpath(os.path.realpath(d_abs), root_real).replace("\\", "/").strip("/")
+            if d_rel not in owned_set:
+                return False
+        for f_name in files:
+            f_abs = os.path.join(cur_root, f_name)
+            if os.path.islink(f_abs):
+                return False
+            f_rel = os.path.relpath(os.path.realpath(f_abs), root_real).replace("\\", "/").strip("/")
+            if f_rel not in owned_set:
+                return False
+    return True
+
+
+def remove_internal_upload_records(
+    rel_path_prefix: str,
+    is_dir: bool = False,
+    db_path: str = DB_PATH,
+) -> int:
+    """Menghapus catatan internal_share_uploads untuk berkas/direktori yang dihapus."""
+    clean_path = _normalize_internal_rel_path(rel_path_prefix)
+    if not clean_path:
+        return 0
+    with get_db(db_path) as conn:
+        if is_dir:
+            cur = conn.execute(
+                "DELETE FROM internal_share_uploads WHERE rel_path = ? OR rel_path LIKE ?",
+                (clean_path, f"{clean_path}/%"),
+            )
+        else:
+            cur = conn.execute(
+                "DELETE FROM internal_share_uploads WHERE rel_path = ?",
+                (clean_path,),
+            )
+        return int(cur.rowcount or 0)
+
+
+def move_internal_upload_records(
+    old_rel: str,
+    new_rel: str,
+    is_dir: bool = False,
+    db_path: str = DB_PATH,
+) -> int:
+    """Memperbarui rel_path di internal_share_uploads saat berkas/direktori dipindahkan atau diganti nama."""
+    clean_old = _normalize_internal_rel_path(old_rel)
+    clean_new = _normalize_internal_rel_path(new_rel)
+    if not clean_old or not clean_new or clean_old == clean_new:
+        return 0
+    moved = 0
+    with get_db(db_path) as conn:
+        if is_dir:
+            rows = conn.execute(
+                "SELECT id, rel_path FROM internal_share_uploads WHERE rel_path = ? OR rel_path LIKE ?",
+                (clean_old, f"{clean_old}/%"),
+            ).fetchall()
+            for r in rows:
+                rp = str(r["rel_path"])
+                suffix = rp[len(clean_old):]
+                updated_rp = f"{clean_new}{suffix}"
+                conn.execute(
+                    "UPDATE internal_share_uploads SET rel_path = ? WHERE id = ?",
+                    (updated_rp, int(r["id"])),
+                )
+                moved += 1
+        else:
+            cur = conn.execute(
+                "UPDATE internal_share_uploads SET rel_path = ? WHERE rel_path = ?",
+                (clean_new, clean_old),
+            )
+            moved = int(cur.rowcount or 0)
+    return moved
+
+
+def update_user_self_profile(
+    user_id: int,
+    new_username: Optional[str] = None,
+    new_password: Optional[str] = None,
+    db_path: str = DB_PATH,
+) -> Dict[str, Any]:
+    """Memperbarui username dan/atau password milik pengguna sendiri secara atomik."""
+    resolved = _resolve_db_path(db_path)
+    with get_db(resolved) as conn:
+        existing = conn.execute("SELECT * FROM users WHERE id = ?", (int(user_id),)).fetchone()
+        if not existing:
+            raise ValueError("Akun pengguna tidak ditemukan.")
+        old_username = str(existing["username"] or "").strip().lower()
+        eff_username = old_username
+
+        updates: List[str] = []
+        params: List[Any] = []
+
+        if new_username is not None:
+            cand_u = str(new_username or "").strip().lower()
+            if not cand_u:
+                raise ValueError("Username tidak boleh kosong.")
+            if cand_u != old_username:
+                dup = conn.execute(
+                    "SELECT id FROM users WHERE LOWER(username) = ? AND id != ?",
+                    (cand_u, int(user_id)),
+                ).fetchone()
+                if dup:
+                    raise ValueError(f"Username '{cand_u}' sudah digunakan akun lain.")
+                updates.append("username = ?")
+                params.append(cand_u)
+                eff_username = cand_u
+
+        if new_password:
+            pwd_h = hash_password(new_password)
+            smb_enc = encrypt_smb_password(new_password)
+            updates.append("password_hash = ?")
+            params.append(pwd_h)
+            updates.append("smb_password_enc = ?")
+            params.append(smb_enc)
+            updates.append("token_version = COALESCE(token_version, 1) + 1")
+
+        if updates:
+            params.append(int(user_id))
+            conn.execute(f"UPDATE users SET {', '.join(updates)} WHERE id = ?", params)
+
+        if eff_username != old_username:
+            for sql, sql_params in (
+                ("UPDATE backup_tasks SET username = ? WHERE LOWER(username) = ?", (eff_username, old_username)),
+                ("UPDATE public_shares SET owner_username = ? WHERE owner_user_id = ? OR LOWER(owner_username) = ?", (eff_username, int(user_id), old_username)),
+                ("UPDATE internal_shares SET owner_username = ? WHERE owner_user_id = ? OR LOWER(owner_username) = ?", (eff_username, int(user_id), old_username)),
+                ("UPDATE internal_shares SET grantee_username = ? WHERE grantee_user_id = ? OR LOWER(grantee_username) = ?", (eff_username, int(user_id), old_username)),
+                ("UPDATE internal_share_uploads SET uploaded_by_username = ? WHERE uploaded_by_user_id = ?", (eff_username, int(user_id))),
+            ):
+                try:
+                    conn.execute(sql, sql_params)
+                except sqlite3.OperationalError:
+                    pass
+
+        row = conn.execute("SELECT * FROM users WHERE id = ?", (int(user_id),)).fetchone()
+        res = dict(row)
+        res["role"] = normalize_user_role(res.get("role"))
+        res["token_version"] = int(res.get("token_version") or 1)
+        try:
+            res["allowed_disks"] = json.loads(res["allowed_disks"]) if res.get("allowed_disks") else []
+        except Exception:
+            res["allowed_disks"] = []
+
+    _invalidate_user_cache(resolved, user_id=int(user_id), username=old_username)
+    _invalidate_user_cache(resolved, user_id=int(user_id), username=eff_username)
+    res["_old_username"] = old_username
+    return res
+
+
+def set_user_avatar_path(user_id: int, avatar_path: str, db_path: str = DB_PATH) -> bool:
+    """Menyimpan atau menghapus jalur avatar profil pengguna."""
+    resolved = _resolve_db_path(db_path)
+    with get_db(resolved) as conn:
+        cur = conn.execute(
+            "UPDATE users SET avatar_path = ? WHERE id = ?",
+            (str(avatar_path or ""), int(user_id)),
+        )
+        ok = int(cur.rowcount or 0) > 0
+    _invalidate_user_cache(resolved, user_id=int(user_id))
+    return ok
+
+
+ALLOWED_DASHBOARD_WIDGET_IDS = frozenset({
+    "cpu",
+    "ram",
+    "storage",
+    "disks",
+    "network",
+    "transfer",
+    "role_slot",
+    "gallery_slideshow",
+    "shared_summary",
+    "trash_summary",
+    "admin_status",
+    "pinned_folders",
+    "storage_breakdown",
+    "recent_activity",
+})
+
+ALLOWED_DASHBOARD_SIZES = frozenset({"1x1", "2x1", "1x2", "2x2"})
+
+
+def sanitize_dashboard_layout(raw: Any, is_admin: bool = False) -> Optional[Dict[str, Any]]:
+    """Validates and sanitizes a per-user modular dashboard layout with SECH-03 RBAC filtering."""
+    if not isinstance(raw, dict):
+        return None
+    widgets = raw.get("widgets")
+    if not isinstance(widgets, list):
+        return None
+    cleaned: List[Dict[str, str]] = []
+    seen = set()
+    for item in widgets[:20]:
+        if not isinstance(item, dict):
+            continue
+        wid = str(item.get("id") or "").strip().lower()
+        if not wid or wid not in ALLOWED_DASHBOARD_WIDGET_IDS or wid in seen:
+            continue
+        if wid == "admin_status" and not is_admin:
+            continue
+        sz = str(item.get("size") or "1x1").strip().lower()
+        if sz not in ALLOWED_DASHBOARD_SIZES:
+            sz = "1x1"
+        seen.add(wid)
+        cleaned.append({"id": wid, "size": sz})
+    if not cleaned:
+        return None
+    return {"version": 1, "widgets": cleaned}
+
+
+def get_user_preference(user_id: int, pref_key: str, default: str = "", db_path: str = DB_PATH) -> str:
+    """Mengambil preferensi per-user dari tabel user_preferences."""
+    resolved = _resolve_db_path(db_path)
+    try:
+        with get_db(resolved) as conn:
+            row = conn.execute(
+                "SELECT pref_value FROM user_preferences WHERE user_id = ? AND pref_key = ?",
+                (int(user_id), str(pref_key)),
+            ).fetchone()
+            if row and row["pref_value"] is not None:
+                return str(row["pref_value"])
+    except Exception:
+        pass
+
+
+
+    return default
+
+
+def set_user_preference(user_id: int, pref_key: str, pref_value: str, db_path: str = DB_PATH) -> None:
+    """Menyimpan atau memperbarui preferensi per-user pada tabel user_preferences."""
+    resolved = _resolve_db_path(db_path)
+    with get_db(resolved) as conn:
+        conn.execute(
+            """
+            INSERT INTO user_preferences (user_id, pref_key, pref_value, updated_at)
+            VALUES (?, ?, ?, CURRENT_TIMESTAMP)
+            ON CONFLICT(user_id, pref_key) DO UPDATE SET
+                pref_value = excluded.pref_value,
+                updated_at = CURRENT_TIMESTAMP
+            """,
+            (int(user_id), str(pref_key), str(pref_value)),
+        )
+
+
+def list_all_gallery_folders(db_path: str = DB_PATH) -> List[str]:
+    """Mengambil seluruh folder unik yang dipilih di menu Gallery oleh semua pengguna."""
+    resolved = _resolve_db_path(db_path)
+    out: List[str] = []
+    seen = set()
+    try:
+        with get_db(resolved) as conn:
+            rows = conn.execute(
+                "SELECT pref_value FROM user_preferences WHERE pref_key = 'gallery_folders'"
+            ).fetchall()
+            for row in rows:
+                raw = row["pref_value"] if row else ""
+                if not raw:
+                    continue
+                try:
+                    parsed = json.loads(raw)
+                except Exception:
+                    continue
+                if not isinstance(parsed, list):
+                    continue
+                for item in parsed:
+                    canon = str(item or "").strip().replace("\\", "/").strip("/")
+                    if canon and canon not in seen:
+                        seen.add(canon)
+                        out.append(canon)
+    except Exception:
+        pass
+
+
+
+    return out
+
+
+def get_media_metadata_batch(
+    rel_paths: List[str],
+    db_path: Optional[str] = None,
+) -> Dict[str, Tuple[int, int, Optional[int]]]:
+    """Mengambil cache metadata EXIF/video secara batch berdasarkan rel_path."""
+    if not rel_paths:
+        return {}
+    resolved = _resolve_db_path(db_path)
+    result: Dict[str, Tuple[int, int, Optional[int]]] = {}
+    unique_paths = list(dict.fromkeys(str(p) for p in rel_paths if p))
+    if not unique_paths:
+        return result
+    try:
+        with get_db(resolved) as conn:
+            chunk_size = 400
+            for idx in range(0, len(unique_paths), chunk_size):
+                chunk = unique_paths[idx: idx + chunk_size]
+                placeholders = ",".join("?" for _ in chunk)
+                rows = conn.execute(
+                    f"SELECT rel_path, mtime, file_size, taken_at FROM media_metadata WHERE rel_path IN ({placeholders})",
+                    chunk,
+                ).fetchall()
+                for row in rows:
+                    t_val = row["taken_at"]
+                    result[str(row["rel_path"])] = (
+                        int(row["mtime"]),
+                        int(row["file_size"]),
+                        int(t_val) if t_val is not None else None,
+                    )
+    except Exception:
+        pass
+
+
+
+    return result
+
+
+def upsert_media_metadata_batch(
+    rows: List[Tuple[str, int, int, Optional[int]]],
+    db_path: Optional[str] = None,
+) -> None:
+    """Menyimpan atau memperbarui cache metadata media secara batch ke SQLite."""
+    if not rows:
+        return
+    resolved = _resolve_db_path(db_path)
+    try:
+        with get_db(resolved) as conn:
+            conn.executemany(
+                """
+                INSERT INTO media_metadata (rel_path, mtime, file_size, taken_at, updated_at)
+                VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP)
+                ON CONFLICT(rel_path) DO UPDATE SET
+                    mtime = excluded.mtime,
+                    file_size = excluded.file_size,
+                    taken_at = excluded.taken_at,
+                    updated_at = CURRENT_TIMESTAMP
+                """,
+                [
+                    (str(rel_path), int(mtime), int(file_size), int(taken_at) if taken_at is not None else None)
+                    for rel_path, mtime, file_size, taken_at in rows
+                ],
+            )
+    except Exception:
+        pass
+
+
+
+def _normalize_media_rel_path(rel_path: str) -> str:
+    return str(rel_path or "").strip().replace("\\", "/").strip("/")
+
+
+def toggle_media_favorite(
+    user_id: int,
+    rel_path: str,
+    favorite: Optional[bool] = None,
+    db_path: Optional[str] = None,
+) -> bool:
+    """Menambah, menghapus, atau men-toggle status favorit media untuk satu pengguna."""
+    norm = _normalize_media_rel_path(rel_path)
+    if not norm or user_id is None:
+        return False
+    resolved = _resolve_db_path(db_path)
+    with get_db(resolved) as conn:
+        if favorite is None:
+            row = conn.execute(
+                "SELECT 1 FROM media_favorites WHERE user_id = ? AND rel_path = ?",
+                (int(user_id), norm),
+            ).fetchone()
+            target_state = row is None
+        else:
+            target_state = bool(favorite)
+
+        if target_state:
+            conn.execute(
+                "INSERT OR IGNORE INTO media_favorites (user_id, rel_path) VALUES (?, ?)",
+                (int(user_id), norm),
+            )
+            return True
+        conn.execute(
+            "DELETE FROM media_favorites WHERE user_id = ? AND rel_path = ?",
+            (int(user_id), norm),
+        )
+        return False
+
+
+def get_user_favorite_paths(
+    user_id: Optional[int],
+    db_path: Optional[str] = None,
+) -> Set[str]:
+    """Mengambil seluruh rel_path media favorit milik user_id tertentu."""
+    if user_id is None:
+        return set()
+    resolved = _resolve_db_path(db_path)
+    try:
+        with get_db(resolved) as conn:
+            rows = conn.execute(
+                "SELECT rel_path FROM media_favorites WHERE user_id = ?",
+                (int(user_id),),
+            ).fetchall()
+            return {str(row["rel_path"]) for row in rows if row["rel_path"]}
+    except Exception:
+        return set()
+
+
+def move_media_metadata_and_favorites(
+    old_rel: str,
+    new_rel: str,
+    is_dir: bool = False,
+    db_path: Optional[str] = None,
+) -> None:
+    """Memperbarui rel_path pada media_metadata dan media_favorites saat berkas/folder diganti nama."""
+    old_norm = _normalize_media_rel_path(old_rel)
+    new_norm = _normalize_media_rel_path(new_rel)
+    if not old_norm or not new_norm or old_norm == new_norm:
+        return
+    resolved = _resolve_db_path(db_path)
+    try:
+        with get_db(resolved) as conn:
+            # Exact file/dir entry
+            conn.execute("DELETE FROM media_metadata WHERE rel_path = ?", (new_norm,))
+            conn.execute(
+                "UPDATE media_metadata SET rel_path = ?, updated_at = CURRENT_TIMESTAMP WHERE rel_path = ?",
+                (new_norm, old_norm),
+            )
+            fav_rows = conn.execute(
+                "SELECT user_id, created_at FROM media_favorites WHERE rel_path = ?",
+                (old_norm,),
+            ).fetchall()
+            for r in fav_rows:
+                conn.execute(
+                    "INSERT OR IGNORE INTO media_favorites (user_id, rel_path, created_at) VALUES (?, ?, ?)",
+                    (int(r["user_id"]), new_norm, r["created_at"]),
+                )
+            conn.execute("DELETE FROM media_favorites WHERE rel_path = ?", (old_norm,))
+
+            if is_dir:
+                prefix = f"{old_norm}/"
+                like_pat = f"{prefix}%"
+                meta_desc = conn.execute(
+                    "SELECT rel_path FROM media_metadata WHERE rel_path LIKE ?",
+                    (like_pat,),
+                ).fetchall()
+                for r in meta_desc:
+                    cur_p = str(r["rel_path"])
+                    suffix = cur_p[len(prefix):]
+                    dst_p = f"{new_norm}/{suffix}"
+                    conn.execute("DELETE FROM media_metadata WHERE rel_path = ?", (dst_p,))
+                    conn.execute(
+                        "UPDATE media_metadata SET rel_path = ?, updated_at = CURRENT_TIMESTAMP WHERE rel_path = ?",
+                        (dst_p, cur_p),
+                    )
+
+                fav_desc = conn.execute(
+                    "SELECT user_id, rel_path, created_at FROM media_favorites WHERE rel_path LIKE ?",
+                    (like_pat,),
+                ).fetchall()
+                for r in fav_desc:
+                    cur_p = str(r["rel_path"])
+                    suffix = cur_p[len(prefix):]
+                    dst_p = f"{new_norm}/{suffix}"
+                    conn.execute(
+                        "INSERT OR IGNORE INTO media_favorites (user_id, rel_path, created_at) VALUES (?, ?, ?)",
+                        (int(r["user_id"]), dst_p, r["created_at"]),
+                    )
+                conn.execute("DELETE FROM media_favorites WHERE rel_path LIKE ?", (like_pat,))
+    except Exception:
+        pass
+
+
+
+def remove_media_metadata_and_favorites(
+    rel_path: str,
+    is_dir: bool = False,
+    db_path: Optional[str] = None,
+) -> None:
+    """Menghapus baris media_metadata dan media_favorites saat berkas/folder dihapus."""
+    norm = _normalize_media_rel_path(rel_path)
+    if not norm:
+        return
+    resolved = _resolve_db_path(db_path)
+    try:
+        with get_db(resolved) as conn:
+            conn.execute("DELETE FROM media_metadata WHERE rel_path = ?", (norm,))
+            conn.execute("DELETE FROM media_favorites WHERE rel_path = ?", (norm,))
+            if is_dir:
+                like_pat = f"{norm}/%"
+                conn.execute("DELETE FROM media_metadata WHERE rel_path LIKE ?", (like_pat,))
+                conn.execute("DELETE FROM media_favorites WHERE rel_path LIKE ?", (like_pat,))
+    except Exception:
+        pass
+
+
+def get_media_metadata_extended_batch(
+    rel_paths: List[str],
+    db_path: Optional[str] = None,
+) -> Dict[str, Tuple[int, int, Optional[int], Optional[float], Optional[float], Optional[str], int]]:
+    """Mengambil cache metadata lengkap (termasuk lat, lon, location_name, meta_version) secara batch."""
+    if not rel_paths:
+        return {}
+    resolved = _resolve_db_path(db_path)
+    result: Dict[str, Tuple[int, int, Optional[int], Optional[float], Optional[float], Optional[str], int]] = {}
+    unique_paths = list(dict.fromkeys(str(p) for p in rel_paths if p))
+    if not unique_paths:
+        return result
+    try:
+        with get_db(resolved) as conn:
+            chunk_size = 400
+            for idx in range(0, len(unique_paths), chunk_size):
+                chunk = unique_paths[idx: idx + chunk_size]
+                placeholders = ",".join("?" for _ in chunk)
+                rows = conn.execute(
+                    f"""
+                    SELECT rel_path, mtime, file_size, taken_at, lat, lon, location_name, meta_version
+                    FROM media_metadata WHERE rel_path IN ({placeholders})
+                    """,
+                    chunk,
+                ).fetchall()
+                for row in rows:
+                    t_val = row["taken_at"]
+                    lat_val = row["lat"]
+                    lon_val = row["lon"]
+                    loc_val = row["location_name"]
+                    mv_val = row["meta_version"]
+                    result[str(row["rel_path"])] = (
+                        int(row["mtime"]),
+                        int(row["file_size"]),
+                        int(t_val) if t_val is not None else None,
+                        float(lat_val) if lat_val is not None else None,
+                        float(lon_val) if lon_val is not None else None,
+                        str(loc_val) if loc_val else None,
+                        int(mv_val) if mv_val is not None else 1,
+                    )
+    except Exception:
+        pass
+    return result
+
+
+def upsert_media_metadata_extended_batch(
+    rows: List[Tuple[str, int, int, Optional[int], Optional[float], Optional[float], Optional[str]]],
+    db_path: Optional[str] = None,
+) -> None:
+    """Menyimpan atau memperbarui cache metadata lengkap beserta GPS lokasi ke SQLite (meta_version=2)."""
+    if not rows:
+        return
+    resolved = _resolve_db_path(db_path)
+    try:
+        with get_db(resolved) as conn:
+            conn.executemany(
+                """
+                INSERT INTO media_metadata (
+                    rel_path, mtime, file_size, taken_at, lat, lon, location_name, meta_version, updated_at
+                )
+                VALUES (?, ?, ?, ?, ?, ?, ?, 2, CURRENT_TIMESTAMP)
+                ON CONFLICT(rel_path) DO UPDATE SET
+                    mtime = excluded.mtime,
+                    file_size = excluded.file_size,
+                    taken_at = excluded.taken_at,
+                    lat = excluded.lat,
+                    lon = excluded.lon,
+                    location_name = excluded.location_name,
+                    meta_version = 2,
+                    updated_at = CURRENT_TIMESTAMP
+                """,
+                [
+                    (
+                        str(rel_path),
+                        int(mtime),
+                        int(file_size),
+                        int(taken_at) if taken_at is not None else None,
+                        float(lat) if lat is not None else None,
+                        float(lon) if lon is not None else None,
+                        str(location_name) if location_name else None,
+                    )
+                    for rel_path, mtime, file_size, taken_at, lat, lon, location_name in rows
+                ],
+            )
+    except Exception:
+        pass
+
+
+def get_media_metadata_index_stats(
+    db_path: Optional[str] = None,
+) -> Dict[str, int]:
+    """Mengambil statistik indeks metadata & lokasi GPS pada tabel media_metadata."""
+    resolved = _resolve_db_path(db_path)
+    out = {
+        "total_cached": 0,
+        "indexed_v2": 0,
+        "with_location": 0,
+        "pending_upgrade": 0,
+    }
+    try:
+        with get_db(resolved) as conn:
+            row = conn.execute(
+                """
+                SELECT
+                    COUNT(*) AS total_cached,
+                    SUM(CASE WHEN COALESCE(meta_version, 1) >= 2 THEN 1 ELSE 0 END) AS indexed_v2,
+                    SUM(CASE WHEN location_name IS NOT NULL AND TRIM(location_name) != '' THEN 1 ELSE 0 END) AS with_location
+                FROM media_metadata
+                """
+            ).fetchone()
+            if row:
+                total_cached = int(row["total_cached"] or 0)
+                indexed_v2 = int(row["indexed_v2"] or 0)
+                with_location = int(row["with_location"] or 0)
+                out["total_cached"] = total_cached
+                out["indexed_v2"] = indexed_v2
+                out["with_location"] = with_location
+                out["pending_upgrade"] = max(0, total_cached - indexed_v2)
+    except Exception:
+        pass
+    return out
+
+
+
+
+
+
+
+

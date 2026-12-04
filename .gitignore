@@ -1,0 +1,10 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+data/
+storage/
+backup/
+*.sync-conflict-*
+*.zip
+*.tar.gz
+MyServer-Backend-v*-ZimaOS/
