@@ -2348,7 +2348,7 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 8px;
+      gap: 6px;
       padding: 8px 4px;
       border-bottom: 1px solid var(--line);
       font-size: 12px;
@@ -2362,6 +2362,7 @@
       text-align: left;
       border-radius: 6px;
       min-width: 0;
+      overflow: hidden;
     }
     .list-btn:hover { background: var(--bg-hover); }
     .kv-row:last-child, .list-btn:last-child { border-bottom: none; padding-bottom: 2px; }
@@ -2369,15 +2370,28 @@
     .kv-key {
       display: inline-flex;
       align-items: center;
-      gap: 8px;
+      gap: 6px;
       color: var(--ink-subtle);
       font-weight: 400;
+      flex: 1 1 auto;
       min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
     }
     .kv-key svg { flex-shrink: 0; }
     .kv-val {
       font-weight: 400;
       font-family: var(--font-mono);
+      flex: 0 1 auto;
+      max-width: 58%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      display: inline-flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 4px;
       font-variant-numeric: tabular-nums;
       font-size: 12px;
       color: var(--ink-subtle);
@@ -4232,11 +4246,11 @@
     .gallery-load-newer-wrap.is-visible { display: flex; }
     .gallery-timeline-scrubber {
       position: absolute;
-      right: 6px;
-      top: 76px;
-      bottom: calc(44px + env(safe-area-inset-bottom, 0px));
-      padding: 16px 0;
-      width: 24px;
+      right: 4px;
+      top: calc(114px + env(safe-area-inset-top, 0px));
+      bottom: calc(32px + env(safe-area-inset-bottom, 0px));
+      padding: 14px 0;
+      width: 30px;
       z-index: 12;
       display: none;
       align-items: center;
@@ -4651,6 +4665,12 @@
         max-width: 100%;
         border-radius: 16px 16px 0 0;
         max-height: 92dvh;
+        transform: translate3d(0, 100%, 0);
+        transition: transform 280ms cubic-bezier(0.2, 0.8, 0.2, 1);
+      }
+      .modal-backdrop.active .modal-dialog,
+      .modal-backdrop.active .modal-dialog.wide {
+        transform: translate3d(0, 0, 0);
       }
       .viewer-topbar {
         padding: env(safe-area-inset-top) 8px 0;
@@ -4993,6 +5013,15 @@
             <div class="storage-fill" id="diskUsageBar"></div>
           </div>
         </div>
+
+        <button class="foot-btn" id="btn-clipboard-sync" type="button" aria-label="Clipboard Sync" title="Universal Clipboard & Screenshot Sync" onclick="openClipboardSyncModal()">
+          <span class="foot-left">
+            <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+              <rect x="4" y="3" width="8" height="10.5" rx="1.5"/><path d="M6 3V2h4v1"/>
+            </svg>
+            <span class="foot-label">Clipboard Sync</span>
+          </span>
+        </button>
 
         <button class="foot-btn" id="btn-theme" type="button" aria-pressed="false" aria-label="Switch theme" title="Switch theme" onclick="toggleTheme()">
           <span class="foot-left">
@@ -5957,6 +5986,48 @@
               <div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center;">
                 <button type="button" class="btn btn-sec" id="btnMetaIndexPrewarm" onclick="triggerMetaIndexPrewarm()">Scan Locations &amp; Dates</button>
               </div>
+            </section>
+
+            <section class="panel-card" id="adminSshCard">
+              <div class="panel-card-header">
+                <div>
+                  <h2 class="t-heading">SSH Terminal</h2>
+                  <p class="t-meta" id="adminSshStatusText">Connect to host shell or remote server via SSH.</p>
+                </div>
+                <span class="chip mono" id="adminSshBadge">Ready</span>
+              </div>
+              <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-bottom:10px;">
+                <div class="form-group">
+                  <label class="form-label" for="sshHostInput">Host / IP</label>
+                  <input type="text" class="form-input mono" id="sshHostInput" value="127.0.0.1" placeholder="127.0.0.1">
+                </div>
+                <div class="form-group">
+                  <label class="form-label" for="sshPortInput">Port</label>
+                  <input type="number" class="form-input mono" id="sshPortInput" value="22" min="1" max="65535">
+                </div>
+                <div class="form-group">
+                  <label class="form-label" for="sshUserInput">Username</label>
+                  <input type="text" class="form-input mono" id="sshUserInput" value="root" placeholder="root">
+                </div>
+                <div class="form-group">
+                  <label class="form-label" for="sshPassInput">Password (optional)</label>
+                  <input type="password" class="form-input" id="sshPassInput" placeholder="Session password">
+                </div>
+              </div>
+              <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
+                <button type="button" class="btn btn-sec btn-sm" onclick="testAdminSsh()">Test SSH</button>
+                <button type="button" class="btn btn-sec btn-sm" onclick="saveAdminSshConfig()">Save Profile</button>
+                <button type="button" class="btn btn-sec btn-sm" onclick="runAdminSshCommand('uptime')">uptime</button>
+                <button type="button" class="btn btn-sec btn-sm" onclick="runAdminSshCommand('df -h')">df -h</button>
+                <button type="button" class="btn btn-sec btn-sm" onclick="runAdminSshCommand('free -h')">free -h</button>
+                <button type="button" class="btn btn-sec btn-sm" onclick="runAdminSshCommand('docker ps --format \"table {{.Names}}\\t{{.Status}}\"')">docker ps</button>
+                <button type="button" class="btn btn-sec btn-sm" onclick="clearAdminSshOutput()">Clear</button>
+              </div>
+              <pre id="adminSshOutput" class="mono" style="background:var(--bg-base);border:1px solid var(--line);border-radius:8px;padding:12px;min-height:140px;max-height:280px;overflow:auto;font-size:12px;line-height:1.45;white-space:pre-wrap;word-break:break-word;margin-bottom:10px;">SSH ready. Enter a command below or click Test SSH.</pre>
+              <form style="display:flex;gap:8px;" onsubmit="event.preventDefault(); runAdminSshCommand();">
+                <input type="text" class="form-input mono" id="sshCommandInput" placeholder="Enter shell command (e.g. uname -a)" style="flex:1;min-width:0;">
+                <button type="submit" class="btn btn-primary btn-sm">Run</button>
+              </form>
             </section>
           </div>
         </div>
@@ -13537,6 +13608,7 @@
       if (!scrubber || !track || !thumb || !pill || !scrollBox) return;
 
       let pendingBucket = null;
+      let lastHapticBucketKey = '';
       let scrubRafId = null;
       let pendingClientY = 0;
 
@@ -13580,6 +13652,11 @@
         if (!bucket) return;
         pendingBucket = bucket;
         pill.textContent = formatTimelineMonthLabel(pendingBucket);
+        const curBucketKey = String(pendingBucket.key || '');
+        if (curBucketKey && curBucketKey !== lastHapticBucketKey) {
+          lastHapticBucketKey = curBucketKey;
+          triggerHaptic(8);
+        }
 
         const monthKey = String(pendingBucket.key || '');
         const sections = Array.from(document.querySelectorAll('#galleryGridView .gallery-date-section'));
@@ -15078,6 +15155,11 @@
 
     function triggerHaptic(pattern = 18) {
       try {
+        const ms = Array.isArray(pattern) ? Number(pattern[0] || 12) : Number(pattern || 12);
+        if (window.MyServerNativeAndroid && typeof window.MyServerNativeAndroid.vibrate === 'function') {
+          window.MyServerNativeAndroid.vibrate(ms);
+          return;
+        }
         if (navigator && typeof navigator.vibrate === 'function') {
           navigator.vibrate(pattern);
         }
@@ -18381,10 +18463,20 @@
           }
           applyViewerSwipeChrome(Math.abs(finalDy), 'dismiss');
           setTimeout(() => {
-            if (vm) vm.style.transition = 'none';
+            if (vm) {
+              vm.style.transition = 'none';
+              vm.style.opacity = '0';
+              vm.style.visibility = 'hidden';
+            }
             closeMediaViewer();
             requestAnimationFrame(() => {
-              resetViewerVertSwipeStyles();
+              requestAnimationFrame(() => {
+                resetViewerVertSwipeStyles();
+                if (vm) {
+                  vm.style.opacity = '';
+                  vm.style.visibility = '';
+                }
+              });
             });
           }, 220);
         } else {
@@ -19531,6 +19623,261 @@
       window.addEventListener('load', () => {
         navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {});
       });
+    }
+  </script>
+  <!-- Universal Clipboard & Screenshot Sync Modal -->
+  <div class="modal-backdrop" id="clipboardSyncModal" role="dialog" aria-modal="true" aria-labelledby="lblClipSyncTitle" onclick="closeClipboardSyncModal()">
+    <div class="modal-dialog" onclick="stopSheetProp(event)">
+      <div class="modal-header">
+        <span class="t-heading" id="lblClipSyncTitle">Universal Clipboard &amp; Screenshot Sync</span>
+        <button type="button" class="icon-btn" aria-label="Close" onclick="closeClipboardSyncModal()">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="modal-body" style="display:flex;flex-direction:column;gap:12px;">
+        <div class="form-group">
+          <label class="form-label" for="clipTextInput">Share Text to Desktop / Mobile</label>
+          <textarea class="form-input" id="clipTextInput" rows="3" placeholder="Paste or type text to sync across devices..."></textarea>
+        </div>
+        <div style="display:flex;flex-wrap:wrap;gap:8px;">
+          <button type="button" class="btn btn-primary btn-sm" onclick="pushClipboardText()">Send Text</button>
+          <button type="button" class="btn btn-sec btn-sm" onclick="pasteFromNativeClipboard()">Read Device Clipboard</button>
+          <label class="btn btn-sec btn-sm" style="cursor:pointer;">
+            Send Screenshot / Image
+            <input type="file" id="clipImageInput" accept="image/*" style="display:none;" onchange="pushClipboardImage(this)">
+          </label>
+        </div>
+        <div id="clipHistoryList" style="display:flex;flex-direction:column;gap:8px;max-height:260px;overflow-y:auto;"></div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-sec" onclick="loadClipboardHistory()">Refresh</button>
+        <button type="button" class="btn btn-primary" onclick="closeClipboardSyncModal()">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // Edge-swipe gesture to open/close mobile sidebar drawer (Item 4)
+    (function initSidebarEdgeSwipe() {
+      let edgeStartX = 0, edgeStartY = 0, edgeTracking = false, drawerClosing = false;
+      document.addEventListener('touchstart', (e) => {
+        if (!e.touches || e.touches.length !== 1 || window.innerWidth > 860) return;
+        const x = e.touches[0].clientX;
+        const y = e.touches[0].clientY;
+        const sb = document.getElementById('appSidebar');
+        const isOpen = Boolean(sb && sb.classList.contains('mobile-open'));
+        if (!isOpen && x <= 28 && !document.querySelector('.modal-backdrop.active, .viewer-overlay.active, .wizard-overlay.active')) {
+          edgeStartX = x; edgeStartY = y; edgeTracking = true; drawerClosing = false;
+        } else if (isOpen) {
+          edgeStartX = x; edgeStartY = y; edgeTracking = true; drawerClosing = true;
+        }
+      }, { passive: true });
+      document.addEventListener('touchend', (e) => {
+        if (!edgeTracking || !e.changedTouches || !e.changedTouches.length) return;
+        edgeTracking = false;
+        const dx = e.changedTouches[0].clientX - edgeStartX;
+        const dy = Math.abs(e.changedTouches[0].clientY - edgeStartY);
+        if (!drawerClosing && dx > 48 && dx > dy * 1.4) {
+          if (typeof openMobileDrawer === 'function') { openMobileDrawer(); triggerHaptic(10); }
+        } else if (drawerClosing && dx < -48 && Math.abs(dx) > dy * 1.4) {
+          if (typeof closeMobileDrawer === 'function') closeMobileDrawer();
+        }
+      }, { passive: true });
+    })();
+
+    // Admin SSH Terminal helpers (Item 15)
+    async function loadAdminSshConfig() {
+      try {
+        const res = await authFetch(`${backendOrigin}/api/v1/admin/ssh/config`);
+        if (!res.ok) return;
+        const data = await res.json();
+        const cfg = data.config || {};
+        if (cfg.host && document.getElementById('sshHostInput')) document.getElementById('sshHostInput').value = cfg.host;
+        if (cfg.port && document.getElementById('sshPortInput')) document.getElementById('sshPortInput').value = cfg.port;
+        if (cfg.username && document.getElementById('sshUserInput')) document.getElementById('sshUserInput').value = cfg.username;
+      } catch (_) {}
+    }
+
+    async function saveAdminSshConfig() {
+      try {
+        const payload = {
+          host: (document.getElementById('sshHostInput')?.value || '127.0.0.1').trim(),
+          port: Number(document.getElementById('sshPortInput')?.value || 22),
+          username: (document.getElementById('sshUserInput')?.value || 'root').trim(),
+        };
+        const res = await authFetch(`${backendOrigin}/api/v1/admin/ssh/config`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        if (res.ok && typeof showToast === 'function') showToast('SSH profile saved', 'ok');
+      } catch (_) {}
+    }
+
+    function clearAdminSshOutput() {
+      const el = document.getElementById('adminSshOutput');
+      if (el) el.textContent = '';
+    }
+
+    async function testAdminSsh() {
+      const badge = document.getElementById('adminSshBadge');
+      const out = document.getElementById('adminSshOutput');
+      if (badge) badge.textContent = 'Testing...';
+      try {
+        const res = await authFetch(`${backendOrigin}/api/v1/admin/ssh/test`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            host: (document.getElementById('sshHostInput')?.value || '127.0.0.1').trim(),
+            port: Number(document.getElementById('sshPortInput')?.value || 22),
+            username: (document.getElementById('sshUserInput')?.value || 'root').trim(),
+            password: document.getElementById('sshPassInput')?.value || null,
+            command: 'hostname',
+          }),
+        });
+        const data = await res.json();
+        if (badge) badge.textContent = data.ok ? `OK (${data.duration_ms || 0} ms)` : 'Failed';
+        if (out) out.textContent = (data.stdout || data.stderr || 'No output').trim();
+      } catch (e) {
+        if (badge) badge.textContent = 'Error';
+        if (out) out.textContent = e.message || 'SSH test failed.';
+      }
+    }
+
+    async function runAdminSshCommand(presetCmd) {
+      const inp = document.getElementById('sshCommandInput');
+      const cmd = (presetCmd || (inp ? inp.value : '') || '').trim();
+      if (!cmd) return;
+      if (!presetCmd && inp) inp.value = '';
+      const out = document.getElementById('adminSshOutput');
+      const badge = document.getElementById('adminSshBadge');
+      if (badge) badge.textContent = 'Running...';
+      if (out) out.textContent += `\n$ ${cmd}\n`;
+      try {
+        const res = await authFetch(`${backendOrigin}/api/v1/admin/ssh/exec`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            host: (document.getElementById('sshHostInput')?.value || '127.0.0.1').trim(),
+            port: Number(document.getElementById('sshPortInput')?.value || 22),
+            username: (document.getElementById('sshUserInput')?.value || 'root').trim(),
+            password: document.getElementById('sshPassInput')?.value || null,
+            command: cmd,
+          }),
+        });
+        const data = await res.json();
+        if (badge) badge.textContent = `Exit ${data.exit_code} (${data.duration_ms || 0} ms)`;
+        if (out) {
+          out.textContent += (data.stdout || '') + (data.stderr ? `\n[stderr] ${data.stderr}` : '');
+          out.scrollTop = out.scrollHeight;
+        }
+      } catch (e) {
+        if (badge) badge.textContent = 'Error';
+        if (out) out.textContent += `\n[error] ${e.message || 'Execution failed'}\n`;
+      }
+    }
+
+    // Universal Clipboard & Screenshot Sync helpers (Item 7)
+    function openClipboardSyncModal() {
+      if (typeof closeMobileDrawer === 'function') closeMobileDrawer();
+      document.getElementById('clipboardSyncModal')?.classList.add('active');
+      loadClipboardHistory();
+    }
+
+    function closeClipboardSyncModal() {
+      document.getElementById('clipboardSyncModal')?.classList.remove('active');
+    }
+
+    async function pasteFromNativeClipboard() {
+      const inp = document.getElementById('clipTextInput');
+      if (!inp) return;
+      try {
+        if (window.MyServerNativeAndroid && typeof window.MyServerNativeAndroid.getClipboardText === 'function') {
+          inp.value = window.MyServerNativeAndroid.getClipboardText() || '';
+          return;
+        }
+        inp.value = await navigator.clipboard.readText();
+      } catch (_) {
+        if (typeof showToast === 'function') showToast('Clipboard read permission denied.', 'warn');
+      }
+    }
+
+    async function pushClipboardText() {
+      const inp = document.getElementById('clipTextInput');
+      const text = (inp ? inp.value : '').trim();
+      if (!text) return;
+      try {
+        const res = await authFetch(`${backendOrigin}/api/v1/clipboard/push`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ kind: 'text', text, device_name: navigator.userAgent.includes('Android') ? 'Android' : 'Web' }),
+        });
+        if (res.ok) {
+          if (inp) inp.value = '';
+          if (typeof showToast === 'function') showToast('Clipboard text synced', 'ok');
+          loadClipboardHistory();
+        }
+      } catch (_) {}
+    }
+
+    async function pushClipboardImage(inputEl) {
+      const file = inputEl && inputEl.files && inputEl.files[0];
+      if (!file) return;
+      try {
+        const fd = new FormData();
+        fd.append('file', file);
+        fd.append('device_name', navigator.userAgent.includes('Android') ? 'Android' : 'Web');
+        const res = await authFetch(`${backendOrigin}/api/v1/clipboard/push`, { method: 'POST', body: fd });
+        if (res.ok) {
+          if (typeof showToast === 'function') showToast('Screenshot synced to clipboard', 'ok');
+          loadClipboardHistory();
+        }
+      } catch (_) {}
+      inputEl.value = '';
+    }
+
+    async function copyClipText(text) {
+      try {
+        if (window.MyServerNativeAndroid && typeof window.MyServerNativeAndroid.setClipboardText === 'function') {
+          window.MyServerNativeAndroid.setClipboardText(text);
+        } else {
+          await navigator.clipboard.writeText(text);
+        }
+        if (typeof showToast === 'function') showToast('Copied to device clipboard', 'ok');
+      } catch (_) {}
+    }
+
+    async function loadClipboardHistory() {
+      const wrap = document.getElementById('clipHistoryList');
+      if (!wrap) return;
+      try {
+        const res = await authFetch(`${backendOrigin}/api/v1/clipboard/history`);
+        if (!res.ok) return;
+        const data = await res.json();
+        const items = data.items || [];
+        if (!items.length) {
+          wrap.innerHTML = '<div class="t-meta" style="padding:12px;border:1px dashed var(--line-strong);border-radius:8px;">No synced clipboard items yet. Send text or a screenshot above.</div>';
+          return;
+        }
+        wrap.innerHTML = items.map((it) => {
+          if (it.kind === 'image') {
+            const imgSrc = withAuthToken(`${backendOrigin}${it.image_url}`);
+            return `<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--bg-surface);">
+              <div style="display:flex;align-items:center;gap:10px;min-width:0;">
+                <img src="${imgSrc}" alt="Synced screenshot" width="44" height="44" style="width:44px;height:44px;object-fit:cover;border-radius:6px;flex-shrink:0;">
+                <div style="min-width:0;"><div class="t-body-strong truncate">${escapeHtml(it.filename || 'Screenshot')}</div><div class="t-meta">${escapeHtml(it.device_name || 'Device')}</div></div>
+              </div>
+              <a class="btn btn-sec btn-sm" href="${imgSrc}" download="${escapeHtml(it.filename || 'screenshot.png')}">Save</a>
+            </div>`;
+          }
+          const safeTxt = escapeHtml(it.text || '');
+          const encTxt = encodeURIComponent(it.text || '');
+          return `<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--bg-surface);">
+            <div style="min-width:0;flex:1;"><div class="t-body truncate">${safeTxt}</div><div class="t-meta">${escapeHtml(it.device_name || 'Device')}</div></div>
+            <button type="button" class="btn btn-sec btn-sm" onclick="copyClipText(decodeURIComponent('${encTxt}'))">Copy</button>
+          </div>`;
+        }).join('');
+      } catch (_) {}
     }
   </script>
 </body>

@@ -24,7 +24,7 @@ from app.auth import (
 )
 from app.config import SERVER_VERSION, DB_PATH
 from app.database import init_db, cleanup_database_retention, backup_sqlite_database
-from app.routers import system, auth, devices, tasks, backup, storage, vms, smb, share
+from app.routers import system, auth, devices, tasks, backup, storage, vms, smb, share, clipboard, ssh
 from app.services.dashboard_service import (
     build_pwa_manifest,
     build_service_worker_js,
@@ -276,6 +276,8 @@ app.include_router(storage.router)
 app.include_router(vms.router)
 app.include_router(smb.router)
 app.include_router(share.router)
+app.include_router(clipboard.router)
+app.include_router(ssh.router)
 
 
 def serve_static_bundle(subdir: str, asset_path: str) -> FileResponse:
