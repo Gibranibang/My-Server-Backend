@@ -112,7 +112,7 @@ def _sha256_file(path: Path) -> str:
 def build_archives(
     backend_dir: Path,
     desktop_resources_dir: Path | None = None,
-    expected_count: int = 35,
+    expected_count: int = 37,
 ) -> Dict[str, object]:
     entries = collect_runtime_files(backend_dir)
     if expected_count > 0 and len(entries) != expected_count:
@@ -219,10 +219,10 @@ def verify_archives(zip_path: Path, tar_path: Path, expected_count: int = 35) ->
         raise RuntimeError(f"install_zimaos.sh must be 0o755 (zip={oct(zip_sh_mode)}, tar={oct(tar_sh_mode)})")
     if b"\r\n" in zip_sh_bytes or b"\r\n" in tar_sh_bytes:
         raise RuntimeError("install_zimaos.sh contains CRLF line endings")
-    if b"2.5.1" not in zip_sh_bytes:
-        raise RuntimeError("install_zimaos.sh does not contain 2.5.1")
-    if 'SERVER_VERSION = "2.5.1"' not in zip_cfg_text:
-        raise RuntimeError('app/config.py does not contain SERVER_VERSION = "2.5.1"')
+    if b"2.5.2" not in zip_sh_bytes:
+        raise RuntimeError("install_zimaos.sh does not contain 2.5.2")
+    if 'SERVER_VERSION = "2.5.2"' not in zip_cfg_text:
+        raise RuntimeError('app/config.py does not contain SERVER_VERSION = "2.5.2"')
     if "dashboardView" not in zip_html_text:
         raise RuntimeError("app/templates/explorer.html missing Phase 14 dashboardView")
 
@@ -235,7 +235,7 @@ def main() -> int:
     parser.add_argument("--backend-dir", type=Path, default=default_backend)
     parser.add_argument("--resources-dir", type=Path, default=default_desktop_res)
     parser.add_argument("--no-sync", action="store_true", help="Skip syncing to Desktop resources/")
-    parser.add_argument("--expected-count", type=int, default=35)
+    parser.add_argument("--expected-count", type=int, default=37)
     args = parser.parse_args()
 
     res_dir = None if args.no_sync else args.resources_dir
