@@ -13902,11 +13902,13 @@
       return true;
     }
 
+    let storyRenderSeq = 0;
+
     function openMemoriesStory(memIndex, opts = {}) {
-      const mem = galleryMemories[memIndex];
+      const mem = (memIndex && typeof memIndex === 'object') ? memIndex : galleryMemories[memIndex];
       if (!mem || !Array.isArray(mem.items) || !mem.items.length) return;
       activeMemoryStory = mem;
-      activeMemoryStoryIndex = memIndex;
+      activeMemoryStoryIndex = (typeof memIndex === 'number') ? memIndex : -1;
       storySlideIndex = 0;
       storyPaused = false;
       const modal = document.getElementById('memoriesStoryModal');
@@ -13930,6 +13932,7 @@
     }
 
     function renderActiveStorySlide() {
+      const seq = ++storyRenderSeq;
       if (storyTimer) { clearTimeout(storyTimer); storyTimer = null; }
       const vidEl = document.getElementById('storySlideVideo');
       if (vidEl) {
@@ -13956,7 +13959,7 @@
         } else {
           fill.style.width = '0%';
           requestAnimationFrame(() => {
-            if (!storyPaused) {
+            if (seq === storyRenderSeq && !storyPaused) {
               fill.style.transition = 'width 5.2s linear';
               fill.style.width = '100%';
             }
@@ -13966,22 +13969,38 @@
       document.getElementById('storyItemMeta').textContent = `${item.name || ''} (${storySlideIndex + 1}/${items.length})`;
       const imgA = document.getElementById('storySlideImgA');
       const imgB = document.getElementById('storySlideImgB');
+      if (imgA) { imgA.onload = null; imgA.onerror = null; }
+      if (imgB) { imgB.onload = null; imgB.onerror = null; }
       const nextImg = storyUseLayerA ? imgA : imgB;
       const prevImg = storyUseLayerA ? imgB : imgA;
       storyUseLayerA = !storyUseLayerA;
+
+      const targetUrl = buildThumbUrl(item, 1920);
       prevImg.classList.remove('is-active');
       nextImg.classList.remove('is-active');
-      void nextImg.offsetWidth;
-      nextImg.src = buildThumbUrl(item, 1920);
-      nextImg.alt = item.name || '';
-      nextImg.classList.add('is-active');
+      nextImg.removeAttribute('src');
+
+      let applied = false;
+      const applySlideImage = () => {
+        if (applied || seq !== storyRenderSeq) return;
+        applied = true;
+        nextImg.src = targetUrl;
+        nextImg.alt = item.name || '';
+        void nextImg.offsetWidth;
+        nextImg.classList.add('is-active');
+      };
+      const preloader = new Image();
+      preloader.onload = applySlideImage;
+      preloader.onerror = applySlideImage;
+      preloader.src = targetUrl;
+      if (preloader.complete) applySlideImage();
 
       const isVid = Boolean(item && (isVideoExtension(item.extension || item.name) || item.media_kind === 'video'));
       if (isVid && vidEl && item.relative_path) {
         vidEl.muted = true;
         vidEl.playsInline = true;
         const showVid = () => {
-          if (activeMemoryStory && activeMemoryStory.items[storySlideIndex] === item) {
+          if (seq === storyRenderSeq && activeMemoryStory && activeMemoryStory.items[storySlideIndex] === item) {
             vidEl.classList.add('is-active');
           }
         };
@@ -13993,7 +14012,9 @@
       }
 
       if (!storyPaused) {
-        storyTimer = setTimeout(() => storyNextSlide(), 5300);
+        storyTimer = setTimeout(() => {
+          if (seq === storyRenderSeq) storyNextSlide();
+        }, 5300);
       }
     }
 
@@ -14032,14 +14053,17 @@
           if (p && typeof p.catch === 'function') p.catch(() => {});
         }
       }
-      if (storyPaused) {
-        if (storyTimer) { clearTimeout(storyTimer); storyTimer = null; }
-      } else if (activeMemoryStory) {
-        storyTimer = setTimeout(() => storyNextSlide(), 3200);
+      if (storyTimer) { clearTimeout(storyTimer); storyTimer = null; }
+      if (!storyPaused && activeMemoryStory) {
+        const seq = storyRenderSeq;
+        storyTimer = setTimeout(() => {
+          if (seq === storyRenderSeq && !storyPaused) storyNextSlide();
+        }, 3200);
       }
     }
 
     function closeMemoriesStory() {
+      storyRenderSeq += 1;
       if (storyTimer) { clearTimeout(storyTimer); storyTimer = null; }
       activeMemoryStory = null;
       activeMemoryStoryIndex = -1;
