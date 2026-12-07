@@ -466,7 +466,8 @@ class TestBackendOtaEngine(unittest.TestCase):
 
                 health = sys_mod.get_health()
                 self.assertEqual(health.status, "ok")
-                self.assertEqual(health.version, "2.5.3")
+                from app.config import SERVER_VERSION
+                self.assertEqual(health.version, SERVER_VERSION)
                 self.assertEqual(health.boot_id, ota_utils.get_process_boot_id())
 
                 fake_ota_result = {
@@ -706,7 +707,8 @@ class TestBackendOtaEngine(unittest.TestCase):
             with urllib.request.urlopen(f"http://127.0.0.1:{port}/health", timeout=2.0) as resp:
                 data = json.loads(resp.read().decode("utf-8"))
             self.assertEqual(data["status"], "ok")
-            self.assertEqual(data["version"], "2.5.3")
+            from app.config import SERVER_VERSION
+            self.assertEqual(data["version"], SERVER_VERSION)
             self.assertEqual(data["boot_id"], ota_utils.get_process_boot_id())
         finally:
             srv.shutdown()

@@ -219,10 +219,15 @@ def verify_archives(zip_path: Path, tar_path: Path, expected_count: int = 35) ->
         raise RuntimeError(f"install_zimaos.sh must be 0o755 (zip={oct(zip_sh_mode)}, tar={oct(tar_sh_mode)})")
     if b"\r\n" in zip_sh_bytes or b"\r\n" in tar_sh_bytes:
         raise RuntimeError("install_zimaos.sh contains CRLF line endings")
-    if b"2.5.3" not in zip_sh_bytes:
-        raise RuntimeError("install_zimaos.sh does not contain 2.5.3")
-    if 'SERVER_VERSION = "2.5.3"' not in zip_cfg_text:
-        raise RuntimeError('app/config.py does not contain SERVER_VERSION = "2.5.3"')
+    import sys
+    repo_root = str(Path(__file__).resolve().parent.parent)
+    if repo_root not in sys.path:
+        sys.path.insert(0, repo_root)
+    from app.config import SERVER_VERSION
+    if SERVER_VERSION.encode("utf-8") not in zip_sh_bytes:
+        raise RuntimeError(f"install_zimaos.sh does not contain {SERVER_VERSION}")
+    if f'SERVER_VERSION = "{SERVER_VERSION}"' not in zip_cfg_text:
+        raise RuntimeError(f'app/config.py does not contain SERVER_VERSION = "{SERVER_VERSION}"')
     if "dashboardView" not in zip_html_text:
         raise RuntimeError("app/templates/explorer.html missing Phase 14 dashboardView")
 
