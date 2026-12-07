@@ -2383,10 +2383,7 @@
     .kv-val {
       font-weight: 400;
       font-family: var(--font-mono);
-      flex: 0 1 auto;
-      max-width: 58%;
-      overflow: hidden;
-      text-overflow: ellipsis;
+      flex: 0 0 auto;
       white-space: nowrap;
       display: inline-flex;
       align-items: center;
@@ -14867,10 +14864,10 @@
       document.body.classList.toggle('has-viewer-open', vOpen || sOpen);
     }
 
-    function closeMediaViewer() {
+    function closeMediaViewer(skipSwipeReset = false) {
       closeFloatingMediaPill();
       pauseActiveViewerMedia();
-      if (typeof resetViewerVertSwipeStyles === 'function') resetViewerVertSwipeStyles();
+      if (!skipSwipeReset && typeof resetViewerVertSwipeStyles === 'function') resetViewerVertSwipeStyles();
       resetViewerState();
       activeViewerItem = null;
       document.getElementById('mediaViewerModal').classList.remove('active');
@@ -18468,16 +18465,14 @@
               vm.style.opacity = '0';
               vm.style.visibility = 'hidden';
             }
-            closeMediaViewer();
-            requestAnimationFrame(() => {
-              requestAnimationFrame(() => {
-                resetViewerVertSwipeStyles();
-                if (vm) {
-                  vm.style.opacity = '';
-                  vm.style.visibility = '';
-                }
-              });
-            });
+            closeMediaViewer(true);
+            setTimeout(() => {
+              resetViewerVertSwipeStyles();
+              if (vm) {
+                vm.style.opacity = '';
+                vm.style.visibility = '';
+              }
+            }, 60);
           }, 220);
         } else {
           if (vc) {
