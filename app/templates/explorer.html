@@ -19669,6 +19669,7 @@
         <div id="clipHistoryList" style="display:flex;flex-direction:column;gap:8px;max-height:260px;overflow-y:auto;"></div>
       </div>
       <div class="modal-footer">
+        <button type="button" class="btn btn-sec" onclick="clearClipboardHistory()">Clear history</button>
         <button type="button" class="btn btn-sec" onclick="loadClipboardHistory()">Refresh</button>
         <button type="button" class="btn btn-primary" onclick="closeClipboardSyncModal()">Close</button>
       </div>
@@ -19821,6 +19822,27 @@
       }
     }
 
+    function getWebClipboardDeviceId() {
+      let id = localStorage.getItem('myserver_web_device_id') || '';
+      if (!id) {
+        id = (typeof crypto !== 'undefined' && crypto.randomUUID)
+          ? crypto.randomUUID()
+          : `web-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+        localStorage.setItem('myserver_web_device_id', id);
+      }
+      return id;
+    }
+
+    async function clearClipboardHistory() {
+      try {
+        const res = await authFetch(`${backendOrigin}/api/v1/clipboard/history`, { method: 'DELETE' });
+        if (res.ok) {
+          if (typeof showToast === 'function') showToast('Clipboard history cleared', 'ok');
+          loadClipboardHistory();
+        }
+      } catch (_) {}
+    }
+
     async function pushClipboardText() {
       const inp = document.getElementById('clipTextInput');
       const text = (inp ? inp.value : '').trim();
@@ -19829,7 +19851,12 @@
         const res = await authFetch(`${backendOrigin}/api/v1/clipboard/push`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ kind: 'text', text, device_name: navigator.userAgent.includes('Android') ? 'Android' : 'Web' }),
+          body: JSON.stringify({
+            kind: 'text',
+            text,
+            device_id: getWebClipboardDeviceId(),
+            device_name: navigator.userAgent.includes('Android') ? 'Android Web' : 'Web',
+          }),
         });
         if (res.ok) {
           if (inp) inp.value = '';
@@ -19845,10 +19872,11 @@
       try {
         const fd = new FormData();
         fd.append('file', file);
-        fd.append('device_name', navigator.userAgent.includes('Android') ? 'Android' : 'Web');
+        fd.append('device_id', getWebClipboardDeviceId());
+        fd.append('device_name', navigator.userAgent.includes('Android') ? 'Android Web' : 'Web');
         const res = await authFetch(`${backendOrigin}/api/v1/clipboard/push`, { method: 'POST', body: fd });
         if (res.ok) {
-          if (typeof showToast === 'function') showToast('Screenshot synced to clipboard', 'ok');
+          if (typeof showToast === 'function') showToast('Image synced to clipboard', 'ok');
           loadClipboardHistory();
         }
       } catch (_) {}

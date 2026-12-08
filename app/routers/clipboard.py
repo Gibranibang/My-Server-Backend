@@ -1,9 +1,10 @@
 """
-Universal Clipboard & Screenshot Sync Router (MyServer Backend v2.5.2)
+Universal Clipboard & Screenshot Sync Router (MyServer Backend v2.5.5)
 Allows instant text and screenshot/image sync across Android, Desktop, and Web
-using per-user isolated ring buffers and real-time SSE broadcasts.
+using per-user isolated ring buffers, 24h auto-expiry, and real-time SSE broadcasts.
 """
 
+import hashlib
 import os
 import threading
 import time
@@ -22,8 +23,69 @@ _CLIP_LOCK = threading.Lock()
 _CLIP_STORE: Dict[str, List[Dict[str, Any]]] = {}
 _MAX_ITEMS_PER_USER = 20
 _MAX_IMAGE_BYTES = 15 * 1024 * 1024
+_CLIP_TTL_SECONDS = 86400  # 24 hours
+_ORPHAN_SWEEP_INTERVAL = 900  # 15 minutes
+_LAST_ORPHAN_SWEEP = 0.0
 _CLIP_MEDIA_DIR = os.path.join(DATA_DIR, "clipboard_media")
 os.makedirs(_CLIP_MEDIA_DIR, exist_ok=True)
+
+
+def _remove_file_safe(fp: Optional[str]) -> None:
+    if fp and os.path.isfile(fp):
+        try:
+            os.remove(fp)
+        except OSError:
+            pass
+
+
+def _prune_expired_locked(user_k: str, now_ts: Optional[int] = None) -> None:
+    now = int(time.time()) if now_ts is None else now_ts
+    bucket = _CLIP_STORE.get(user_k)
+    if not bucket:
+        return
+    cutoff = now - _CLIP_TTL_SECONDS
+    kept: List[Dict[str, Any]] = []
+    for it in bucket:
+        if int(it.get("created_at") or 0) < cutoff:
+            _remove_file_safe(it.get("file_path"))
+        else:
+            kept.append(it)
+    _CLIP_STORE[user_k] = kept
+
+
+def _sweep_orphan_media(force: bool = False) -> int:
+    global _LAST_ORPHAN_SWEEP
+    now = time.time()
+    if not force and (now - _LAST_ORPHAN_SWEEP) < _ORPHAN_SWEEP_INTERVAL:
+        return 0
+    _LAST_ORPHAN_SWEEP = now
+    removed = 0
+    with _CLIP_LOCK:
+        active_paths = {
+            os.path.abspath(it["file_path"])
+            for bucket in _CLIP_STORE.values()
+            for it in bucket
+            if it.get("file_path")
+        }
+    try:
+        for entry in os.scandir(_CLIP_MEDIA_DIR):
+            if not entry.is_file():
+                continue
+            full_path = os.path.abspath(entry.path)
+            if full_path not in active_paths:
+                try:
+                    age = now - entry.stat().st_mtime
+                    if force or age > 60:
+                        os.remove(full_path)
+                        removed += 1
+                except OSError:
+                    pass
+    except OSError:
+        pass
+    return removed
+
+
+_sweep_orphan_media(force=True)
 
 
 def _user_key(current_user: Dict[str, Any]) -> str:
@@ -35,6 +97,8 @@ def _public_item(item: Dict[str, Any]) -> Dict[str, Any]:
         "id": item["id"],
         "kind": item["kind"],
         "device_name": item.get("device_name") or "Device",
+        "device_id": item.get("device_id") or "",
+        "content_hash": item.get("content_hash") or "",
         "created_at": item["created_at"],
     }
     if item["kind"] == "text":
@@ -49,16 +113,13 @@ def _public_item(item: Dict[str, Any]) -> Dict[str, Any]:
 
 def _append_item(user_k: str, item: Dict[str, Any]) -> None:
     with _CLIP_LOCK:
+        _prune_expired_locked(user_k)
         bucket = _CLIP_STORE.setdefault(user_k, [])
         bucket.insert(0, item)
         while len(bucket) > _MAX_ITEMS_PER_USER:
             evicted = bucket.pop()
-            fp = evicted.get("file_path")
-            if fp and os.path.isfile(fp):
-                try:
-                    os.remove(fp)
-                except OSError:
-                    pass
+            _remove_file_safe(evicted.get("file_path"))
+    _sweep_orphan_media(force=False)
 
 
 @router.post("/push")
@@ -75,6 +136,7 @@ async def push_clipboard(
         form = await request.form()
         upload = form.get("file")
         device_name = str(form.get("device_name") or "Android").strip()[:64]
+        device_id = str(form.get("device_id") or "").strip()[:64]
         if upload is None or not hasattr(upload, "read"):
             raise HTTPException(status_code=400, detail="Missing image file.")
         raw = await upload.read()
@@ -98,6 +160,8 @@ async def push_clipboard(
             "size_bytes": len(raw),
             "file_path": file_path,
             "device_name": device_name,
+            "device_id": device_id,
+            "content_hash": hashlib.sha256(raw).hexdigest(),
             "created_at": int(time.time()),
         }
         _append_item(user_k, item)
@@ -114,12 +178,16 @@ async def push_clipboard(
     if not text.strip():
         raise HTTPException(status_code=400, detail="Clipboard text cannot be empty.")
     device_name = str(body.get("device_name") or "Device").strip()[:64]
+    device_id = str(body.get("device_id") or "").strip()[:64]
+    bounded_text = text[:200000]
     clip_id = uuid.uuid4().hex[:16]
     item = {
         "id": clip_id,
         "kind": "text",
-        "text": text[:200000],
+        "text": bounded_text,
         "device_name": device_name,
+        "device_id": device_id,
+        "content_hash": hashlib.sha256(bounded_text.encode("utf-8")).hexdigest(),
         "created_at": int(time.time()),
     }
     _append_item(user_k, item)
@@ -133,6 +201,7 @@ async def get_latest_clipboard(current_user: Dict[str, Any] = Depends(get_curren
     verify_active_jwt_user(current_user, allow_stream_scope=False)
     user_k = _user_key(current_user)
     with _CLIP_LOCK:
+        _prune_expired_locked(user_k)
         bucket = _CLIP_STORE.get(user_k) or []
         latest = _public_item(bucket[0]) if bucket else None
     return {"status": "ok", "item": latest}
@@ -143,8 +212,10 @@ async def get_clipboard_history(current_user: Dict[str, Any] = Depends(get_curre
     verify_active_jwt_user(current_user, allow_stream_scope=False)
     user_k = _user_key(current_user)
     with _CLIP_LOCK:
+        _prune_expired_locked(user_k)
         bucket = _CLIP_STORE.get(user_k) or []
         items = [_public_item(it) for it in bucket]
+    _sweep_orphan_media(force=False)
     return {"status": "ok", "items": items}
 
 
@@ -156,6 +227,7 @@ async def get_clipboard_image(
     verify_active_jwt_user(current_user, allow_stream_scope=True)
     user_k = _user_key(current_user)
     with _CLIP_LOCK:
+        _prune_expired_locked(user_k)
         bucket = _CLIP_STORE.get(user_k) or []
         found = next((it for it in bucket if it["id"] == clip_id and it["kind"] == "image"), None)
     if not found or not os.path.isfile(found.get("file_path", "")):
@@ -163,6 +235,19 @@ async def get_clipboard_image(
     with open(found["file_path"], "rb") as f:
         data = f.read()
     return Response(content=data, media_type=found.get("mime_type", "image/png"))
+
+
+@router.delete("/history")
+async def clear_clipboard_history(current_user: Dict[str, Any] = Depends(get_current_user)):
+    verify_active_jwt_user(current_user, allow_stream_scope=False)
+    user_k = _user_key(current_user)
+    removed_items: List[Dict[str, Any]] = []
+    with _CLIP_LOCK:
+        removed_items = _CLIP_STORE.pop(user_k, [])
+    for it in removed_items:
+        _remove_file_safe(it.get("file_path"))
+    publish_realtime_event("clipboard_updated", {"user": user_k, "cleared": True})
+    return {"status": "ok", "deleted_count": len(removed_items)}
 
 
 @router.delete("/{clip_id}")
@@ -174,6 +259,7 @@ async def delete_clipboard_item(
     user_k = _user_key(current_user)
     removed = None
     with _CLIP_LOCK:
+        _prune_expired_locked(user_k)
         bucket = _CLIP_STORE.get(user_k) or []
         for idx, it in enumerate(bucket):
             if it["id"] == clip_id:
@@ -181,10 +267,5 @@ async def delete_clipboard_item(
                 break
     if not removed:
         raise HTTPException(status_code=404, detail="Clipboard item not found.")
-    fp = removed.get("file_path")
-    if fp and os.path.isfile(fp):
-        try:
-            os.remove(fp)
-        except OSError:
-            pass
+    _remove_file_safe(removed.get("file_path"))
     return {"status": "ok", "deleted": clip_id}
