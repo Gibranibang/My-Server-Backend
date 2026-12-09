@@ -117,7 +117,9 @@ from app.auth import (
     find_active_sse_desktop_target,
     get_current_user,
     list_active_sse_desktop_targets,
+    list_grouped_sse_desktop_targets,
     publish_realtime_event,
+    update_sse_desktop_cross_open,
     verify_active_jwt_user,
 )
 from app.models import BaseModel
@@ -3124,6 +3126,11 @@ class CrossOpenRespondRequest(BaseModel):
     decision: str
 
 
+class CrossOpenPrefRequest(BaseModel):
+    device_id: str
+    allow_cross_open: bool = False
+
+
 _CROSS_OPEN_LOCK = threading.Lock()
 _CROSS_OPEN_TTL_SEC = 60
 _CROSS_OPEN_TOKEN_TTL_SEC = 300
@@ -3159,7 +3166,27 @@ def get_desktop_targets(
     """Mengembalikan daftar PC Desktop online milik akun pemilik sesi (dan opsional akun lain yang opt-in)."""
     caller_user = str(current_user.get("username") or current_user.get("sub") or "").strip().lower()
     inc_cross = bool(include_cross_account) if isinstance(include_cross_account, bool) else False
-    return {"targets": list_active_sse_desktop_targets(caller_user, include_cross_account=inc_cross)}
+    return list_grouped_sse_desktop_targets(caller_user, include_cross_account=inc_cross)
+
+
+@router.post("/desktop-cross-open-pref")
+def set_desktop_cross_open_pref(
+    req: CrossOpenPrefRequest,
+    current_user: Dict[str, Any] = Depends(get_current_user),
+):
+    """Memperbarui status opt-in terima berkas lintas akun pada sesi SSE Desktop Agent yang sedang aktif."""
+    eff_user, _, _ = _resolve_authenticated_acl(current_user, None, None)
+    caller_user = str(eff_user or (current_user.get("username") or current_user.get("sub") if isinstance(current_user, dict) else "") or "").strip().lower()
+    clean_dev_id = str(getattr(req, "device_id", "") or "").strip()[:80]
+    if not clean_dev_id:
+        raise HTTPException(status_code=400, detail="device_id is required.")
+    updated = update_sse_desktop_cross_open(caller_user, clean_dev_id, bool(getattr(req, "allow_cross_open", False)))
+    return {
+        "success": True,
+        "device_id": clean_dev_id,
+        "allow_cross_open": bool(getattr(req, "allow_cross_open", False)),
+        "updated": updated,
+    }
 
 
 @router.post("/open-on-desktop")

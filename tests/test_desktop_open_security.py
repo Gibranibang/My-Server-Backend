@@ -85,6 +85,19 @@ class TestDesktopOpenSseSecurity(unittest.TestCase):
         self.assertTrue(alice_cross[2]["requires_approval"])
         self.assertEqual(alice_cross[2]["owner_username"], "bob")
 
+        # 2b. Grouped targets payload puts own devices in own_devices and opted-in others in other_accounts
+        grouped = auth.list_grouped_sse_desktop_targets("alice", include_cross_account=True)
+        self.assertEqual([t["device_id"] for t in grouped["own_devices"]], ["desktop-a1", "desktop-a2"])
+        self.assertEqual(len(grouped["other_accounts"]), 1)
+        self.assertEqual(grouped["other_accounts"][0]["username"], "bob")
+        self.assertEqual([t["device_id"] for t in grouped["other_accounts"][0]["devices"]], ["desktop-b2"])
+
+        # 2c. Live toggle updates allow_cross_open immediately without reconnecting SSE
+        updated = auth.update_sse_desktop_cross_open("bob", "desktop-b1", True)
+        self.assertEqual(updated, 1)
+        grouped_after = auth.list_grouped_sse_desktop_targets("alice", include_cross_account=True)
+        self.assertEqual([t["device_id"] for t in grouped_after["other_accounts"][0]["devices"]], ["desktop-b2", "desktop-b1"])
+
         # 3. Publishing to Alice's desktop-a2 delivers ONLY to q_a2 (not q_a1, not Bob, not Web)
         delivered = auth.publish_realtime_event(
             "desktop_open_explorer",

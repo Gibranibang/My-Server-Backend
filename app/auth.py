@@ -451,6 +451,55 @@ def list_active_sse_desktop_targets(username: str, include_cross_account: bool =
     return sorted(seen.values(), key=lambda x: (not x["is_own_account"], x["device_name"].lower(), x["owner_username"]))
 
 
+def list_grouped_sse_desktop_targets(username: str, include_cross_account: bool = False) -> Dict[str, Any]:
+    """Mengembalikan target Desktop datar (compat) beserta kelompok own_devices dan other_accounts."""
+    all_targets = list_active_sse_desktop_targets(username, include_cross_account=include_cross_account)
+    own_devices = [t for t in all_targets if t.get("is_own_account", True)]
+    grouped_other: Dict[str, list] = {}
+    for t in all_targets:
+        if t.get("is_own_account", True):
+            continue
+        owner = str(t.get("owner_username") or "").strip().lower()
+        if not owner:
+            continue
+        grouped_other.setdefault(owner, []).append(t)
+    other_accounts = [
+        {
+            "username": owner,
+            "devices": sorted(devs, key=lambda d: str(d.get("device_name") or "").lower()),
+        }
+        for owner, devs in sorted(grouped_other.items(), key=lambda kv: kv[0])
+    ]
+    return {
+        "targets": all_targets,
+        "own_devices": own_devices,
+        "other_accounts": other_accounts,
+    }
+
+
+def update_sse_desktop_cross_open(username: str, device_id: str, allow_cross_open: bool) -> int:
+    """Memperbarui flag allow_cross_open secara langsung pada sesi SSE Desktop Agent aktif."""
+    target_u = str(username or "").strip().lower()
+    target_dev = str(device_id or "").strip()
+    if not target_u or not target_dev:
+        return 0
+    updated = 0
+    with _SSE_LOCK:
+        for _, entry in _SSE_SUBSCRIBERS.items():
+            meta = entry[2] if len(entry) >= 3 and isinstance(entry[2], dict) else None
+            if not meta:
+                continue
+            if str(meta.get("channel") or "").strip().lower() != "desktop_agent":
+                continue
+            if str(meta.get("username") or "").strip().lower() != target_u:
+                continue
+            if str(meta.get("device_id") or "").strip() != target_dev:
+                continue
+            meta["allow_cross_open"] = bool(allow_cross_open)
+            updated += 1
+    return updated
+
+
 def find_active_sse_desktop_target(username: str, device_id: str) -> Optional[Dict[str, Any]]:
     """Mencari satu Desktop Agent SSE online milik username dan device_id tertentu."""
     target_u = str(username or "").strip().lower()

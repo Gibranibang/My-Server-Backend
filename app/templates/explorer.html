@@ -626,7 +626,16 @@
       .app-frame.is-collapsed .nav-chev-btn,
       .app-frame.is-collapsed .disk-tree-wrap,
       .app-frame.is-collapsed .disk-tree,
-      .app-frame.is-collapsed .sb-storage-mini { display: none !important; }
+      .app-frame.is-collapsed .sb-storage-mini,
+      .app-frame.is-collapsed .nav-group-label { display: none !important; }
+      .app-frame.is-collapsed .nav-group-divider {
+        width: 24px;
+        margin: 6px auto;
+      }
+      .app-frame.is-collapsed .sb-foot-row {
+        grid-template-columns: 1fr;
+        gap: 4px;
+      }
       .app-frame.is-collapsed .foot-btn {
         width: 40px;
         height: 36px;
@@ -990,6 +999,20 @@
       gap: 8px;
     }
 
+    .nav-group-divider {
+      height: 1px;
+      background: var(--sb-line);
+      margin: 8px 6px 4px;
+    }
+    .nav-group-label {
+      padding: 4px 12px 2px;
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: var(--sb-subtle);
+    }
+
     /* Sidebar Footer */
     .sb-foot {
       display: flex;
@@ -998,6 +1021,20 @@
       padding-top: 8px;
       border-top: 1px solid var(--sb-line);
       flex-shrink: 0;
+    }
+    .sb-foot-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+    }
+    @media (max-width: 860px) {
+      .sb-nav .nav-item {
+        min-height: 44px;
+      }
+      .sb-foot .foot-btn {
+        min-height: 42px;
+        padding: 4px 10px;
+      }
     }
     .sb-storage-mini {
       display: flex;
@@ -4997,6 +5034,26 @@
             </li>
             <li id="adminNavSlot" style="display: none;"></li>
           </ul>
+          <div class="nav-group-divider" aria-hidden="true"></div>
+          <div class="nav-group-label" id="lblNavTools">Tools</div>
+          <ul class="nav-list">
+            <li>
+              <button type="button" class="nav-item" id="btn-remote-touchpad" title="Remote Touchpad" aria-label="Remote Touchpad" onclick="openRemoteTouchpadModal()">
+                <svg width="17" height="17" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+                  <rect x="2" y="2.5" width="12" height="11" rx="2"/><line x1="2" y1="10.2" x2="14" y2="10.2"/><line x1="8" y1="10.2" x2="8" y2="13.5"/>
+                </svg>
+                <span class="nav-text truncate" id="lblNavTouchpad">Remote Touchpad</span>
+              </button>
+            </li>
+            <li>
+              <button type="button" class="nav-item" id="btn-clipboard-sync" title="Clipboard Sync" aria-label="Clipboard Sync" onclick="openClipboardSyncModal()">
+                <svg width="17" height="17" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+                  <rect x="4" y="3" width="8" height="10.5" rx="1.5"/><path d="M6 3V2h4v1"/>
+                </svg>
+                <span class="nav-text truncate" id="lblNavClipboard">Clipboard Sync</span>
+              </button>
+            </li>
+          </ul>
         </nav>
       </div>
 
@@ -5011,43 +5068,27 @@
           </div>
         </div>
 
-        <button class="foot-btn" id="btn-remote-touchpad" type="button" aria-label="Remote Touchpad" title="Remote Desktop Touchpad &amp; Media Control" onclick="openRemoteTouchpadModal()">
-          <span class="foot-left">
-            <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
-              <rect x="2" y="2.5" width="12" height="11" rx="2"/><line x1="2" y1="10.2" x2="14" y2="10.2"/><line x1="8" y1="10.2" x2="8" y2="13.5"/>
-            </svg>
-            <span class="foot-label">Remote Touchpad</span>
-          </span>
-        </button>
+        <div class="sb-foot-row">
+          <button class="foot-btn" id="btn-theme" type="button" aria-pressed="false" aria-label="Switch theme" title="Switch theme" onclick="toggleTheme()">
+            <span class="foot-left">
+              <svg id="ico-theme" width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+                <circle cx="8" cy="8" r="3"/><path d="M8 1.5v1.6M8 12.9v1.6M1.5 8h1.6M12.9 8h1.6M3.4 3.4l1.1 1.1M11.5 11.5l1.1 1.1M12.6 3.4l-1.1 1.1M4.5 11.5l-1.1 1.1"/>
+              </svg>
+              <span class="foot-label" id="lblTheme">Theme</span>
+            </span>
+            <span class="foot-val" id="theme-val">Light</span>
+          </button>
 
-        <button class="foot-btn" id="btn-clipboard-sync" type="button" aria-label="Clipboard Sync" title="Universal Clipboard & Screenshot Sync" onclick="openClipboardSyncModal()">
-          <span class="foot-left">
-            <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
-              <rect x="4" y="3" width="8" height="10.5" rx="1.5"/><path d="M6 3V2h4v1"/>
-            </svg>
-            <span class="foot-label">Clipboard Sync</span>
-          </span>
-        </button>
-
-        <button class="foot-btn" id="btn-theme" type="button" aria-pressed="false" aria-label="Switch theme" title="Switch theme" onclick="toggleTheme()">
-          <span class="foot-left">
-            <svg id="ico-theme" width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
-              <circle cx="8" cy="8" r="3"/><path d="M8 1.5v1.6M8 12.9v1.6M1.5 8h1.6M12.9 8h1.6M3.4 3.4l1.1 1.1M11.5 11.5l1.1 1.1M12.6 3.4l-1.1 1.1M4.5 11.5l-1.1 1.1"/>
-            </svg>
-            <span class="foot-label" id="lblTheme">Theme</span>
-          </span>
-          <span class="foot-val" id="theme-val">Light</span>
-        </button>
-
-        <button class="foot-btn" id="btn-lang" type="button" aria-label="Switch language" title="Switch language (ENG / ID)" onclick="toggleLanguage()">
-          <span class="foot-left">
-            <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
-              <circle cx="8" cy="8" r="6"/><ellipse cx="8" cy="8" rx="2.7" ry="6"/><line x1="2" y1="8" x2="14" y2="8"/>
-            </svg>
-            <span class="foot-label" id="lblLang">Language</span>
-          </span>
-          <span class="foot-val" id="lang-val">ENG</span>
-        </button>
+          <button class="foot-btn" id="btn-lang" type="button" aria-label="Switch language" title="Switch language (ENG / ID)" onclick="toggleLanguage()">
+            <span class="foot-left">
+              <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+                <circle cx="8" cy="8" r="6"/><ellipse cx="8" cy="8" rx="2.7" ry="6"/><line x1="2" y1="8" x2="14" y2="8"/>
+              </svg>
+              <span class="foot-label" id="lblLang">Language</span>
+            </span>
+            <span class="foot-val" id="lang-val">ENG</span>
+          </button>
+        </div>
 
         <button class="foot-btn" id="btn-install-app" type="button" style="display: none;" aria-label="Install App" title="Install App">
           <span class="foot-left">
@@ -7480,6 +7521,18 @@
     let preSearchView = null;
     let preSearchPath = '';
     let pendingInitialSpaRoute = null;
+    let pendingHashVideoOpen = (() => {
+      try {
+        const raw = String(window.location.hash || '').replace(/^#/, '');
+        if (!raw || !raw.includes('open=')) return null;
+        const p = new URLSearchParams(raw);
+        const openPath = String(p.get('open') || '').trim();
+        if (!openPath) return null;
+        return { path: openPath, t: Math.max(0, Math.floor(Number(p.get('t') || 0))) };
+      } catch (e) {
+        return null;
+      }
+    })();
 
     function detectInitialLang() {
       try {
@@ -9015,6 +9068,7 @@
       } else {
         await openHomeView();
       }
+      consumePendingHashVideoOpen();
     }
 
     async function loadSharedWithMeCount() {
@@ -12866,7 +12920,7 @@
       }
     }
 
-    function showDesktopTargetPicker(item, targets, startSeconds = 0) {
+    function showDesktopTargetPicker(item, data, startSeconds = 0) {
       let modal = document.getElementById('desktopTargetPickerModal');
       if (!modal) {
         modal = document.createElement('div');
@@ -12875,83 +12929,194 @@
         modal.setAttribute('role', 'dialog');
         modal.setAttribute('aria-modal', 'true');
         modal.onclick = (ev) => { if (ev.target === modal) modal.classList.remove('active'); };
-        modal.innerHTML = `<div class="modal-card" style="max-width:400px;width:92%;" onclick="event.stopPropagation()">
+        modal.innerHTML = `<div class="modal-card" style="max-width:420px;width:92%;" onclick="event.stopPropagation()">
           <div class="modal-header">
-            <h3 class="t-heading" id="desktopTargetPickerTitle">Choose Target Desktop</h3>
+            <h3 class="t-heading" id="desktopTargetPickerTitle">Open on Desktop</h3>
             <button type="button" class="icon-btn" aria-label="Close" onclick="document.getElementById('desktopTargetPickerModal').classList.remove('active')">&times;</button>
           </div>
-          <div class="modal-body" id="desktopTargetPickerList" style="display:flex;flex-direction:column;gap:8px;padding-top:8px;"></div>
+          <div class="modal-body" id="desktopTargetPickerList" style="display:flex;flex-direction:column;gap:10px;padding-top:8px;max-height:70vh;overflow-y:auto;"></div>
         </div>`;
         document.body.appendChild(modal);
+        document.addEventListener('keydown', (ev) => {
+          if (ev.key === 'Escape' && modal.classList.contains('active')) {
+            modal.classList.remove('active');
+          }
+        });
       }
       const titleEl = document.getElementById('desktopTargetPickerTitle');
       const listEl = document.getElementById('desktopTargetPickerList');
 
+      const rawTargets = Array.isArray(data && data.targets) ? data.targets : [];
+      const ownDevices = Array.isArray(data && data.own_devices)
+        ? data.own_devices
+        : rawTargets.filter((x) => x.is_own_account !== false);
+      let otherAccounts = Array.isArray(data && data.other_accounts) ? data.other_accounts : [];
+      if (!otherAccounts.length) {
+        const grouped = {};
+        rawTargets.filter((x) => x.is_own_account === false).forEach((tObj) => {
+          const u = String(tObj.owner_username || '').trim();
+          if (!u) return;
+          if (!grouped[u]) grouped[u] = [];
+          grouped[u].push(tObj);
+        });
+        otherAccounts = Object.keys(grouped).sort().map((u) => ({ username: u, devices: grouped[u] }));
+      }
+      const expandedAccounts = new Set();
+
+      function handleOtherDevicePick(dev, ownerUsername) {
+        if (item && item.is_dir) {
+          showToast(
+            currentLang === 'id' ? 'Folder Tidak Didukung' : 'Folders Not Supported',
+            currentLang === 'id' ? 'Buka lintas akun hanya mendukung berkas satuan.' : 'Cross-account open only supports individual files.',
+            'warn'
+          );
+          return;
+        }
+        renderConfirmCrossOpen(dev, ownerUsername || dev.owner_username || '');
+      }
+
       function renderPickerList() {
-        if (titleEl) titleEl.textContent = currentLang === 'id' ? 'Pilih Desktop Tujuan' : 'Choose Target Desktop';
+        if (titleEl) titleEl.textContent = currentLang === 'id' ? 'Buka di Desktop' : 'Open on Desktop';
         if (!listEl) return;
         listEl.innerHTML = '';
-        const ownTargets = targets.filter((x) => x.is_own_account !== false);
-        const crossTargets = targets.filter((x) => x.is_own_account === false);
 
-        const appendGroup = (label, groupTargets, isCross) => {
-          if (!groupTargets.length) return;
-          if (ownTargets.length && crossTargets.length) {
-            const lbl = document.createElement('div');
-            lbl.className = 't-meta';
-            lbl.style.cssText = 'font-weight:600;margin-top:4px;opacity:0.8;';
-            lbl.textContent = label;
-            listEl.appendChild(lbl);
-          }
-          groupTargets.forEach((tgt) => {
+        // Section 1: On my device
+        const secOwnHdr = document.createElement('div');
+        secOwnHdr.className = 't-meta';
+        secOwnHdr.style.cssText = 'font-weight:600;text-transform:uppercase;letter-spacing:0.04em;opacity:0.78;';
+        secOwnHdr.textContent = currentLang === 'id' ? 'Di perangkat saya' : 'On my device';
+        listEl.appendChild(secOwnHdr);
+
+        if (!ownDevices.length) {
+          const emptyOwn = document.createElement('div');
+          emptyOwn.className = 't-meta';
+          emptyOwn.style.cssText = 'padding:10px 12px;border-radius:10px;border:1px dashed var(--line);opacity:0.78;';
+          emptyOwn.textContent = currentLang === 'id' ? 'Belum ada Desktop milik akun Anda yang terhubung.' : 'No Desktop on your account is currently online.';
+          listEl.appendChild(emptyOwn);
+        } else {
+          ownDevices.forEach((tgt) => {
             const btn = document.createElement('button');
             btn.type = 'button';
             btn.className = 'btn btn-sec btn-block';
             btn.style.cssText = 'justify-content:space-between;min-height:44px;text-align:left;gap:8px;';
-            const leftSpan = document.createElement('span');
-            leftSpan.textContent = tgt.device_name || tgt.device_id;
-            btn.appendChild(leftSpan);
-            if (isCross && tgt.owner_username) {
-              const badge = document.createElement('span');
-              badge.className = 't-meta';
-              badge.style.cssText = 'opacity:0.78;font-size:12px;';
-              badge.textContent = `@${tgt.owner_username}`;
-              btn.appendChild(badge);
-            }
+            const nameSpan = document.createElement('span');
+            nameSpan.textContent = tgt.device_name || tgt.device_id;
+            const hintSpan = document.createElement('span');
+            hintSpan.className = 't-meta';
+            hintSpan.style.opacity = '0.72';
+            hintSpan.textContent = currentLang === 'id' ? 'Buka langsung' : 'Open';
+            btn.appendChild(nameSpan);
+            btn.appendChild(hintSpan);
             btn.onclick = () => {
-              if (!isCross) {
-                modal.classList.remove('active');
-                dispatchOpenItemOnDesktop(item, tgt.device_id, tgt.device_name || '', startSeconds, '');
-                return;
-              }
-              if (item && item.is_dir) {
-                showToast(
-                  currentLang === 'id' ? 'Folder Tidak Didukung' : 'Folders Not Supported',
-                  currentLang === 'id' ? 'Buka lintas akun hanya mendukung berkas satuan.' : 'Cross-account open only supports individual files.',
-                  'warn'
-                );
-                return;
-              }
-              renderConfirmCrossOpen(tgt);
+              modal.classList.remove('active');
+              dispatchOpenItemOnDesktop(item, tgt.device_id, tgt.device_name || '', startSeconds, '');
             };
             listEl.appendChild(btn);
           });
-        };
+        }
 
-        appendGroup(currentLang === 'id' ? 'Desktop Saya' : 'My Desktops', ownTargets, false);
-        appendGroup(currentLang === 'id' ? 'Pengguna Lain (Butuh Persetujuan)' : 'Other Users (Requires Approval)', crossTargets, true);
+        // Section 2: On other devices (grouped by account with accordion)
+        const secOtherHdr = document.createElement('div');
+        secOtherHdr.className = 't-meta';
+        secOtherHdr.style.cssText = 'font-weight:600;text-transform:uppercase;letter-spacing:0.04em;opacity:0.78;margin-top:6px;';
+        secOtherHdr.textContent = currentLang === 'id' ? 'Di perangkat akun lain' : 'On other devices';
+        listEl.appendChild(secOtherHdr);
+
+        if (!otherAccounts.length) {
+          const emptyOther = document.createElement('div');
+          emptyOther.className = 't-meta';
+          emptyOther.style.cssText = 'padding:10px 12px;border-radius:10px;border:1px dashed var(--line);opacity:0.78;';
+          emptyOther.textContent = currentLang === 'id' ? 'Belum ada akun lain yang mengaktifkan terima berkas.' : 'No other accounts are accepting files right now.';
+          listEl.appendChild(emptyOther);
+        } else {
+          otherAccounts.forEach((acc) => {
+            const uname = String(acc.username || '').trim();
+            const devs = Array.isArray(acc.devices) ? acc.devices : [];
+            if (!uname || !devs.length) return;
+
+            const accWrap = document.createElement('div');
+            accWrap.style.cssText = 'display:flex;flex-direction:column;gap:6px;';
+
+            const accBtn = document.createElement('button');
+            accBtn.type = 'button';
+            accBtn.className = 'btn btn-sec btn-block';
+            accBtn.style.cssText = 'justify-content:space-between;min-height:44px;text-align:left;gap:8px;';
+
+            const leftEl = document.createElement('span');
+            leftEl.style.cssText = 'display:flex;align-items:center;gap:8px;min-width:0;';
+            const nameText = document.createElement('span');
+            nameText.style.fontWeight = '600';
+            nameText.textContent = `@${uname}`;
+            leftEl.appendChild(nameText);
+            if (devs.length === 1) {
+              const singleSub = document.createElement('span');
+              singleSub.className = 't-meta';
+              singleSub.style.opacity = '0.78';
+              singleSub.textContent = devs[0].device_name || devs[0].device_id;
+              leftEl.appendChild(singleSub);
+            }
+            accBtn.appendChild(leftEl);
+
+            const rightEl = document.createElement('span');
+            rightEl.className = 't-meta';
+            rightEl.style.cssText = 'display:inline-flex;align-items:center;gap:6px;opacity:0.8;';
+            if (devs.length > 1) {
+              const isExp = expandedAccounts.has(uname);
+              rightEl.textContent = currentLang === 'id' ? `${devs.length} perangkat ${isExp ? '▾' : '▸'}` : `${devs.length} devices ${isExp ? '▾' : '▸'}`;
+              accBtn.setAttribute('aria-expanded', String(isExp));
+            } else {
+              rightEl.textContent = currentLang === 'id' ? 'Butuh izin' : 'Approval';
+            }
+            accBtn.appendChild(rightEl);
+
+            accBtn.onclick = () => {
+              if (devs.length === 1) {
+                handleOtherDevicePick(devs[0], uname);
+                return;
+              }
+              if (expandedAccounts.has(uname)) expandedAccounts.delete(uname);
+              else expandedAccounts.add(uname);
+              renderPickerList();
+            };
+            accWrap.appendChild(accBtn);
+
+            if (devs.length > 1 && expandedAccounts.has(uname)) {
+              const subList = document.createElement('div');
+              subList.style.cssText = 'display:flex;flex-direction:column;gap:6px;padding-left:14px;border-left:2px solid var(--line);margin-left:8px;';
+              devs.forEach((dev) => {
+                const devBtn = document.createElement('button');
+                devBtn.type = 'button';
+                devBtn.className = 'btn btn-sec btn-block';
+                devBtn.style.cssText = 'justify-content:space-between;min-height:44px;text-align:left;gap:8px;';
+                const dName = document.createElement('span');
+                dName.textContent = dev.device_name || dev.device_id;
+                const dNote = document.createElement('span');
+                dNote.className = 't-meta';
+                dNote.style.opacity = '0.75';
+                dNote.textContent = currentLang === 'id' ? 'Pilih' : 'Select';
+                devBtn.appendChild(dName);
+                devBtn.appendChild(dNote);
+                devBtn.onclick = () => handleOtherDevicePick(dev, uname);
+                subList.appendChild(devBtn);
+              });
+              accWrap.appendChild(subList);
+            }
+
+            listEl.appendChild(accWrap);
+          });
+        }
       }
 
-      function renderConfirmCrossOpen(tgt) {
-        if (titleEl) titleEl.textContent = currentLang === 'id' ? 'Konfirmasi Kirim ke Pengguna Lain' : 'Confirm Send to Other User';
+      function renderConfirmCrossOpen(tgt, ownerUsername) {
+        if (titleEl) titleEl.textContent = currentLang === 'id' ? 'Konfirmasi Kirim ke Akun Lain' : 'Confirm Send to Other Account';
         if (!listEl) return;
         listEl.innerHTML = '';
         const info = document.createElement('div');
         info.className = 't-body';
-        info.style.cssText = 'padding:8px 0;line-height:1.45;';
+        info.style.cssText = 'padding:8px 0;line-height:1.5;';
         const fileName = (item && (item.name || item.relative_path)) || 'file';
         const devLabel = tgt.device_name || tgt.device_id;
-        const ownerLabel = tgt.owner_username ? `@${tgt.owner_username}` : '';
+        const ownerLabel = ownerUsername ? `@${ownerUsername}` : '';
         info.textContent = currentLang === 'id'
           ? `Kirim "${fileName}" untuk dibuka di ${devLabel} (${ownerLabel})? Penerima memiliki waktu 60 detik untuk menyetujui.`
           : `Send "${fileName}" to open on ${devLabel} (${ownerLabel})? The recipient has 60 seconds to approve.`;
@@ -12959,23 +13124,23 @@
 
         const row = document.createElement('div');
         row.style.cssText = 'display:flex;gap:8px;justify-content:flex-end;margin-top:8px;';
-        const cancelBtn = document.createElement('button');
-        cancelBtn.type = 'button';
-        cancelBtn.className = 'btn btn-sec';
-        cancelBtn.style.minHeight = '44px';
-        cancelBtn.textContent = currentLang === 'id' ? 'Batal' : 'Cancel';
-        cancelBtn.onclick = () => renderPickerList();
+        const backBtn = document.createElement('button');
+        backBtn.type = 'button';
+        backBtn.className = 'btn btn-sec';
+        backBtn.style.minHeight = '44px';
+        backBtn.textContent = currentLang === 'id' ? 'Kembali' : 'Back';
+        backBtn.onclick = () => renderPickerList();
 
         const sendBtn = document.createElement('button');
         sendBtn.type = 'button';
-        sendBtn.className = 'btn btn-pri';
+        sendBtn.className = 'btn btn-primary';
         sendBtn.style.minHeight = '44px';
         sendBtn.textContent = currentLang === 'id' ? 'Kirim Permintaan' : 'Send Request';
         sendBtn.onclick = () => {
           modal.classList.remove('active');
-          dispatchOpenItemOnDesktop(item, tgt.device_id, tgt.device_name || '', startSeconds, tgt.owner_username || '');
+          dispatchOpenItemOnDesktop(item, tgt.device_id, tgt.device_name || '', startSeconds, ownerUsername);
         };
-        row.appendChild(cancelBtn);
+        row.appendChild(backBtn);
         row.appendChild(sendBtn);
         listEl.appendChild(row);
       }
@@ -12987,13 +13152,13 @@
     async function openItemOnDesktop(item, startSeconds = 0) {
       if (!item || !item.relative_path) return;
       try {
-        let localDevId = '';
-        try { localDevId = localStorage.getItem('myserver_desktop_device_id') || ''; } catch (e) {}
         const tRes = await authFetch(`${backendOrigin}/api/v1/storage/desktop-targets?include_cross_account=1`);
         if (tRes && tRes.ok) {
           const tData = await tRes.json().catch(() => ({}));
-          const targets = Array.isArray(tData.targets) ? tData.targets : [];
-          if (!targets.length) {
+          const ownCount = Array.isArray(tData.own_devices) ? tData.own_devices.length : 0;
+          const otherCount = Array.isArray(tData.other_accounts) ? tData.other_accounts.length : 0;
+          const totalCount = Array.isArray(tData.targets) ? tData.targets.length : (ownCount + otherCount);
+          if (!totalCount && !ownCount && !otherCount) {
             showToast(
               currentLang === 'id' ? 'Desktop Offline' : 'Desktop Offline',
               currentLang === 'id' ? 'Tidak ada Desktop yang terhubung.' : 'No Desktop connected.',
@@ -13001,18 +13166,11 @@
             );
             return;
           }
-          const matchedLocal = localDevId ? targets.find((x) => x.device_id === localDevId && x.is_own_account !== false) : null;
-          if (matchedLocal && targets.length === 1) {
-            await dispatchOpenItemOnDesktop(item, matchedLocal.device_id, matchedLocal.device_name || '', startSeconds, '');
-            return;
-          }
-          if (targets.length === 1 && targets[0].is_own_account !== false) {
-            await dispatchOpenItemOnDesktop(item, targets[0].device_id, targets[0].device_name || '', startSeconds, '');
-            return;
-          }
-          showDesktopTargetPicker(item, targets, startSeconds);
+          showDesktopTargetPicker(item, tData, startSeconds);
           return;
         }
+        let localDevId = '';
+        try { localDevId = localStorage.getItem('myserver_desktop_device_id') || ''; } catch (e) {}
         await dispatchOpenItemOnDesktop(item, localDevId, '', startSeconds, '');
       } catch (e) {
         showToast(
@@ -15822,13 +15980,25 @@
         video.controls = true;
         video.playsInline = true;
         video.preload = 'metadata';
-        video.src = streamUrl;
         const seekSec = Math.max(0, Math.floor(Number(startSeconds) || 0));
+        video.src = seekSec > 0 ? `${streamUrl}#t=${seekSec}` : streamUrl;
         if (seekSec > 0) {
-          video.addEventListener('loadedmetadata', () => {
-            try { video.currentTime = seekSec; } catch (e) {}
-            try { video.play().catch(() => {}); } catch (e) {}
-          }, { once: true });
+          let resumeApplied = false;
+          const applyResumeSeek = () => {
+            if (resumeApplied) return;
+            try {
+              if (Math.abs((video.currentTime || 0) - seekSec) >= 1.5) {
+                video.currentTime = seekSec;
+              }
+              if (Math.abs((video.currentTime || 0) - seekSec) < 2.0) {
+                resumeApplied = true;
+              }
+              video.play().catch(() => {});
+            } catch (e) {}
+          };
+          video.addEventListener('loadedmetadata', applyResumeSeek);
+          video.addEventListener('loadeddata', applyResumeSeek);
+          video.addEventListener('canplay', applyResumeSeek);
         }
         video.onerror = () => {
           content.innerHTML = `<div class="state-center active"><p class="t-body">${escapeHtml(t('mediaUnsupported'))}</p><button type="button" class="btn btn-primary" onclick="downloadActiveMedia()">${escapeHtml(t('downloadFile'))}</button></div>`;
@@ -15856,12 +16026,21 @@
 
     function consumePendingHashVideoOpen() {
       try {
-        const raw = String(window.location.hash || '').replace(/^#/, '');
-        if (!raw || !raw.includes('open=')) return;
-        const p = new URLSearchParams(raw);
-        const openPath = String(p.get('open') || '').trim();
-        if (!openPath || !authToken) return;
-        const tSec = Math.max(0, Math.floor(Number(p.get('t') || 0)));
+        if (!authToken) return;
+        let openPath = '';
+        let tSec = 0;
+        if (pendingHashVideoOpen && pendingHashVideoOpen.path) {
+          openPath = pendingHashVideoOpen.path;
+          tSec = pendingHashVideoOpen.t || 0;
+          pendingHashVideoOpen = null;
+        } else {
+          const raw = String(window.location.hash || '').replace(/^#/, '');
+          if (!raw || !raw.includes('open=')) return;
+          const p = new URLSearchParams(raw);
+          openPath = String(p.get('open') || '').trim();
+          tSec = Math.max(0, Math.floor(Number(p.get('t') || 0)));
+        }
+        if (!openPath) return;
         const name = openPath.split('/').pop() || openPath;
         const dot = name.lastIndexOf('.');
         const ext = dot >= 0 ? name.slice(dot).toLowerCase() : '';
@@ -15872,7 +16051,6 @@
       } catch (e) {}
     }
     window.addEventListener('hashchange', consumePendingHashVideoOpen);
-    setTimeout(consumePendingHashVideoOpen, 900);
 
     async function openTextPreview(item) {
       resetViewerState();
@@ -20030,18 +20208,35 @@
   </div>
 
   <script>
-    // Edge-swipe gesture to open/close mobile sidebar drawer (Item 4)
+    // Edge/region swipe gesture to open/close mobile sidebar drawer without fighting Android back gesture
     (function initSidebarEdgeSwipe() {
       let edgeStartX = 0, edgeStartY = 0, edgeTracking = false, drawerClosing = false;
+      function hasHorizontalScrollParent(el) {
+        let cur = el;
+        while (cur && cur !== document.body) {
+          const st = window.getComputedStyle(cur);
+          if ((st.overflowX === 'auto' || st.overflowX === 'scroll') && cur.scrollWidth > cur.clientWidth + 4) {
+            return true;
+          }
+          if (cur.closest && cur.closest('input, textarea, select, video, .modal-backdrop.active, .viewer-overlay.active, .wizard-overlay.active')) {
+            return true;
+          }
+          cur = cur.parentElement;
+        }
+        return false;
+      }
       document.addEventListener('touchstart', (e) => {
         if (!e.touches || e.touches.length !== 1 || window.innerWidth > 860) return;
         const x = e.touches[0].clientX;
         const y = e.touches[0].clientY;
-        const sb = document.getElementById('appSidebar');
-        const isOpen = Boolean(sb && sb.classList.contains('mobile-open'));
-        if (!isOpen && x <= 28 && !document.querySelector('.modal-backdrop.active, .viewer-overlay.active, .wizard-overlay.active')) {
+        const frame = document.getElementById('app-frame');
+        const isOpen = Boolean(frame && frame.classList.contains('drawer-open'));
+        if (!isOpen) {
+          if (document.querySelector('.modal-backdrop.active, .viewer-overlay.active, .wizard-overlay.active')) return;
+          if (x > Math.max(window.innerWidth * 0.72, 260)) return;
+          if (hasHorizontalScrollParent(e.target)) return;
           edgeStartX = x; edgeStartY = y; edgeTracking = true; drawerClosing = false;
-        } else if (isOpen) {
+        } else {
           edgeStartX = x; edgeStartY = y; edgeTracking = true; drawerClosing = true;
         }
       }, { passive: true });
@@ -20050,9 +20245,9 @@
         edgeTracking = false;
         const dx = e.changedTouches[0].clientX - edgeStartX;
         const dy = Math.abs(e.changedTouches[0].clientY - edgeStartY);
-        if (!drawerClosing && dx > 48 && dx > dy * 1.4) {
-          if (typeof openMobileDrawer === 'function') { openMobileDrawer(); triggerHaptic(10); }
-        } else if (drawerClosing && dx < -48 && Math.abs(dx) > dy * 1.4) {
+        if (!drawerClosing && dx >= 54 && dx > dy * 1.65) {
+          if (typeof openMobileDrawer === 'function') { openMobileDrawer(); if (typeof triggerHaptic === 'function') triggerHaptic(10); }
+        } else if (drawerClosing && dx <= -48 && Math.abs(dx) > dy * 1.5) {
           if (typeof closeMobileDrawer === 'function') closeMobileDrawer();
         }
       }, { passive: true });
