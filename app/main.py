@@ -239,7 +239,7 @@ async def stream_realtime_events(
     sub_id = uuid.uuid4().hex[:12]
     q: asyncio.Queue = asyncio.Queue(maxsize=64)
     loop = asyncio.get_running_loop()
-    sub_user = str(current_user.get("username") or "").strip().lower()
+    sub_user = str(current_user.get("username") or current_user.get("sub") or "").strip().lower()
     sub_dev_id = str(request.headers.get("X-MyServer-Device-Id") or "").strip()[:80]
     sub_dev_name = str(request.headers.get("X-MyServer-Device-Name") or "").strip()[:120]
     sub_channel = "desktop_agent" if sub_dev_id.startswith("desktop-") else "web_session"

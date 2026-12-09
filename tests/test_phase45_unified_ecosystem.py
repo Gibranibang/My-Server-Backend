@@ -130,6 +130,9 @@ class TestPhase45UnifiedEcosystem(unittest.TestCase):
                 "relative_path": "DATA/Docs/notes.txt",
                 "is_dir": False,
             },
+            target_username="admin",
+            target_device_id="desktop-aabbcc112233",
+            target_channel="desktop_agent",
         )
 
 

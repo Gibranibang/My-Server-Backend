@@ -3114,7 +3114,7 @@ def get_desktop_targets(
     current_user: Dict[str, Any] = Depends(get_current_user),
 ):
     """Mengembalikan daftar PC Desktop yang sedang terhubung via SSE khusus untuk akun pemilik sesi."""
-    caller_user = str(current_user.get("username") or "").strip().lower()
+    caller_user = str(current_user.get("username") or current_user.get("sub") or "").strip().lower()
     return {"targets": list_active_sse_desktop_targets(caller_user)}
 
 
@@ -3131,10 +3131,10 @@ def open_item_on_desktop(
         raise HTTPException(status_code=400, detail="Path tidak boleh kosong.")
 
     storage_root = _storage_dir()
-    caller_user = str(current_user.get("username") or "").strip().lower()
     eff_user, allowed_list, is_admin = _resolve_authenticated_acl(
         current_user, None, None
     )
+    caller_user = str(eff_user or current_user.get("username") or current_user.get("sub") or "").strip().lower()
     user_rec = _resolve_caller_user_record(current_user, eff_user)
     db_path = _db_path()
 
