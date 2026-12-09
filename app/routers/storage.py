@@ -110,7 +110,7 @@ except ImportError:
 
 import app.config
 from app.config import STORAGE_DIR, TEMP_DIR, DATA_DIR, DB_PATH, is_admin_username
-from app.auth import create_stream_token, get_current_user, publish_realtime_event, verify_active_jwt_user
+from app.auth import create_stream_token, get_current_user, list_active_sse_desktop_targets, publish_realtime_event, verify_active_jwt_user
 from app.models import BaseModel
 from app.models import (
     StorageBrowseFilesResponse, StorageDiskItem, StorageDisksResponse, DiskEntry,
@@ -3109,6 +3109,15 @@ class OpenOnDesktopRequest(BaseModel):
     username: Optional[str] = None
 
 
+@router.get("/desktop-targets")
+def get_desktop_targets(
+    current_user: Dict[str, Any] = Depends(get_current_user),
+):
+    """Mengembalikan daftar PC Desktop yang sedang terhubung via SSE khusus untuk akun pemilik sesi."""
+    caller_user = str(current_user.get("username") or "").strip().lower()
+    return {"targets": list_active_sse_desktop_targets(caller_user)}
+
+
 @router.post("/open-on-desktop")
 def open_item_on_desktop(
     req: OpenOnDesktopRequest,
@@ -3116,16 +3125,15 @@ def open_item_on_desktop(
     allowed_disks: Optional[str] = Query(default=None),
     current_user: Dict[str, Any] = Depends(get_current_user),
 ):
-    """Menyiarkan perintah buka berkas/folder di Windows Explorer Desktop melalui SSE terautentikasi JWT."""
+    """Menyiarkan perintah buka berkas/folder di Desktop milik pengguna yang sedang login via SSE terisolasi."""
     raw_p = str(req.path or "").strip()
     if not raw_p:
         raise HTTPException(status_code=400, detail="Path tidak boleh kosong.")
 
     storage_root = _storage_dir()
-    eff_req_user = (username if isinstance(username, str) else None) or req.username
-    eff_allowed = allowed_disks if isinstance(allowed_disks, str) else None
+    caller_user = str(current_user.get("username") or "").strip().lower()
     eff_user, allowed_list, is_admin = _resolve_authenticated_acl(
-        current_user, eff_req_user, eff_allowed
+        current_user, None, None
     )
     user_rec = _resolve_caller_user_record(current_user, eff_user)
     db_path = _db_path()
@@ -3144,11 +3152,14 @@ def open_item_on_desktop(
     delivered = publish_realtime_event(
         "desktop_open_explorer",
         {
-            "username": eff_user,
+            "username": caller_user,
             "device_id": clean_dev_id,
             "relative_path": rel_p,
             "is_dir": is_dir,
         },
+        target_username=caller_user,
+        target_device_id=(clean_dev_id or None),
+        target_channel="desktop_agent",
     )
     return {
         "success": True,

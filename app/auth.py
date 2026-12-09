@@ -401,9 +401,14 @@ _SSE_LOCK = threading.Lock()
 _SSE_SUBSCRIBERS: Dict[str, Any] = {}
 
 
-def subscribe_realtime_events(sub_id: str, queue_obj: Any, loop: Any = None) -> None:
+def subscribe_realtime_events(
+    sub_id: str,
+    queue_obj: Any,
+    loop: Any = None,
+    meta: Optional[Dict[str, Any]] = None,
+) -> None:
     with _SSE_LOCK:
-        _SSE_SUBSCRIBERS[sub_id] = (queue_obj, loop)
+        _SSE_SUBSCRIBERS[sub_id] = (queue_obj, loop, dict(meta or {}))
 
 
 def unsubscribe_realtime_events(sub_id: str) -> None:
@@ -411,17 +416,61 @@ def unsubscribe_realtime_events(sub_id: str) -> None:
         _SSE_SUBSCRIBERS.pop(sub_id, None)
 
 
-def publish_realtime_event(event_type: str, payload: Optional[Dict[str, Any]] = None) -> int:
-    """Mengirim event real-time (SMB/VM/Storage) ke seluruh subscriber SSE aktif secara thread-safe."""
+def list_active_sse_desktop_targets(username: str) -> list:
+    """Mengembalikan daftar Desktop Agent SSE yang benar-benar online untuk username tertentu."""
+    target_u = str(username or "").strip().lower()
+    if not target_u:
+        return []
+    with _SSE_LOCK:
+        entries = list(_SSE_SUBSCRIBERS.values())
+    seen = {}
+    for entry in entries:
+        meta = entry[2] if len(entry) >= 3 and isinstance(entry[2], dict) else {}
+        if str(meta.get("channel") or "").strip().lower() != "desktop_agent":
+            continue
+        if str(meta.get("username") or "").strip().lower() != target_u:
+            continue
+        dev_id = str(meta.get("device_id") or "").strip()
+        if not dev_id:
+            continue
+        seen[dev_id] = {
+            "device_id": dev_id,
+            "device_name": str(meta.get("device_name") or dev_id).strip() or dev_id,
+            "connected_at": int(meta.get("connected_at") or 0),
+        }
+    return sorted(seen.values(), key=lambda x: x["device_name"].lower())
+
+
+def publish_realtime_event(
+    event_type: str,
+    payload: Optional[Dict[str, Any]] = None,
+    *,
+    target_username: Optional[str] = None,
+    target_device_id: Optional[str] = None,
+    target_channel: Optional[str] = None,
+) -> int:
+    """Mengirim event real-time ke subscriber SSE aktif dengan isolasi user/perangkat di server."""
     evt = {
         "type": str(event_type or "update"),
         "ts": int(time.time()),
         "data": payload or {},
     }
+    want_user = str(target_username or "").strip().lower() or None
+    want_dev = str(target_device_id or "").strip() or None
+    want_ch = str(target_channel or "").strip().lower() or None
     delivered = 0
     with _SSE_LOCK:
         items = list(_SSE_SUBSCRIBERS.items())
-    for sub_id, (q_obj, loop) in items:
+    for sub_id, entry in items:
+        q_obj = entry[0]
+        loop = entry[1] if len(entry) >= 2 else None
+        meta = entry[2] if len(entry) >= 3 and isinstance(entry[2], dict) else {}
+        if want_user and str(meta.get("username") or "").strip().lower() != want_user:
+            continue
+        if want_dev and str(meta.get("device_id") or "").strip() != want_dev:
+            continue
+        if want_ch and str(meta.get("channel") or "").strip().lower() != want_ch:
+            continue
         try:
             if loop is not None and not loop.is_closed():
                 def _put_safe(q=q_obj, item=evt):

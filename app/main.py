@@ -239,7 +239,33 @@ async def stream_realtime_events(
     sub_id = uuid.uuid4().hex[:12]
     q: asyncio.Queue = asyncio.Queue(maxsize=64)
     loop = asyncio.get_running_loop()
-    subscribe_realtime_events(sub_id, q, loop=loop)
+    sub_user = str(current_user.get("username") or "").strip().lower()
+    sub_dev_id = str(request.headers.get("X-MyServer-Device-Id") or "").strip()[:80]
+    sub_dev_name = str(request.headers.get("X-MyServer-Device-Name") or "").strip()[:120]
+    sub_channel = "desktop_agent" if sub_dev_id.startswith("desktop-") else "web_session"
+    if sub_channel == "desktop_agent" and not sub_dev_name and sub_dev_id:
+        try:
+            with get_db(DB_PATH) as conn:
+                row = conn.execute(
+                    "SELECT device_name FROM devices WHERE device_id = ? LIMIT 1",
+                    (sub_dev_id,),
+                ).fetchone()
+                if row and row["device_name"]:
+                    sub_dev_name = str(row["device_name"]).strip()[:120]
+        except Exception:
+            pass
+    subscribe_realtime_events(
+        sub_id,
+        q,
+        loop=loop,
+        meta={
+            "username": sub_user,
+            "device_id": sub_dev_id,
+            "device_name": sub_dev_name or sub_dev_id,
+            "channel": sub_channel,
+            "connected_at": int(time.time()),
+        },
+    )
 
     async def _event_gen():
         try:

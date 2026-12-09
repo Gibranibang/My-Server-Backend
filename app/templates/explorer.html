@@ -12685,15 +12685,12 @@
       downloadItem(item);
     }
 
-    async function openItemOnDesktop(item) {
-      if (!item || !item.relative_path) return;
+    async function dispatchOpenItemOnDesktop(item, deviceId, deviceName) {
       try {
-        let devId = '';
-        try { devId = localStorage.getItem('myserver_desktop_device_id') || ''; } catch (e) {}
         const res = await authFetch(`${backendOrigin}/api/v1/storage/open-on-desktop`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ path: item.relative_path, device_id: devId }),
+          body: JSON.stringify({ path: item.relative_path, device_id: deviceId || '' }),
         });
         if (!res.ok) {
           const errData = await res.json().catch(() => ({}));
@@ -12702,10 +12699,81 @@
         }
         const data = await res.json().catch(() => ({}));
         if (data && Number(data.delivered || 0) > 0) {
-          showToast(currentLang === 'id' ? 'Membuka di Desktop...' : 'Opening on Desktop...');
+          const targetLabel = deviceName ? ` (${deviceName})` : '';
+          showToast(currentLang === 'id' ? `Membuka di Desktop${targetLabel}...` : `Opening on Desktop${targetLabel}...`);
         } else {
           showToast(currentLang === 'id' ? 'MyServer Desktop sedang tidak terhubung.' : 'MyServer Desktop is not connected.', true);
         }
+      } catch (e) {
+        showToast(currentLang === 'id' ? 'Gagal menghubungi Desktop.' : 'Failed to reach Desktop.', true);
+      }
+    }
+
+    function showDesktopTargetPicker(item, targets) {
+      let modal = document.getElementById('desktopTargetPickerModal');
+      if (!modal) {
+        modal = document.createElement('div');
+        modal.id = 'desktopTargetPickerModal';
+        modal.className = 'modal-backdrop';
+        modal.setAttribute('role', 'dialog');
+        modal.setAttribute('aria-modal', 'true');
+        modal.onclick = (ev) => { if (ev.target === modal) modal.classList.remove('active'); };
+        modal.innerHTML = `<div class="modal-card" style="max-width:380px;width:92%;" onclick="event.stopPropagation()">
+          <div class="modal-header">
+            <h3 class="t-heading" id="desktopTargetPickerTitle">Choose Desktop</h3>
+            <button type="button" class="icon-btn" aria-label="Close" onclick="document.getElementById('desktopTargetPickerModal').classList.remove('active')">&times;</button>
+          </div>
+          <div class="modal-body" id="desktopTargetPickerList" style="display:flex;flex-direction:column;gap:8px;padding-top:8px;"></div>
+        </div>`;
+        document.body.appendChild(modal);
+      }
+      const titleEl = document.getElementById('desktopTargetPickerTitle');
+      if (titleEl) titleEl.textContent = currentLang === 'id' ? 'Pilih Desktop Tujuan' : 'Choose Target Desktop';
+      const listEl = document.getElementById('desktopTargetPickerList');
+      if (listEl) {
+        listEl.innerHTML = '';
+        targets.forEach((tgt) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'btn btn-sec btn-block';
+          btn.style.cssText = 'justify-content:flex-start;min-height:44px;text-align:left;';
+          btn.textContent = tgt.device_name || tgt.device_id;
+          btn.onclick = () => {
+            modal.classList.remove('active');
+            dispatchOpenItemOnDesktop(item, tgt.device_id, tgt.device_name || '');
+          };
+          listEl.appendChild(btn);
+        });
+      }
+      modal.classList.add('active');
+    }
+
+    async function openItemOnDesktop(item) {
+      if (!item || !item.relative_path) return;
+      try {
+        let localDevId = '';
+        try { localDevId = localStorage.getItem('myserver_desktop_device_id') || ''; } catch (e) {}
+        const tRes = await authFetch(`${backendOrigin}/api/v1/storage/desktop-targets`);
+        if (tRes && tRes.ok) {
+          const tData = await tRes.json().catch(() => ({}));
+          const targets = Array.isArray(tData.targets) ? tData.targets : [];
+          if (!targets.length) {
+            showToast(currentLang === 'id' ? 'Tidak ada Desktop yang terhubung.' : 'No Desktop connected.', true);
+            return;
+          }
+          const matchedLocal = localDevId ? targets.find((x) => x.device_id === localDevId) : null;
+          if (matchedLocal) {
+            await dispatchOpenItemOnDesktop(item, matchedLocal.device_id, matchedLocal.device_name || '');
+            return;
+          }
+          if (targets.length === 1) {
+            await dispatchOpenItemOnDesktop(item, targets[0].device_id, targets[0].device_name || '');
+            return;
+          }
+          showDesktopTargetPicker(item, targets);
+          return;
+        }
+        await dispatchOpenItemOnDesktop(item, localDevId, '');
       } catch (e) {
         showToast(currentLang === 'id' ? 'Gagal menghubungi Desktop.' : 'Failed to reach Desktop.', true);
       }
