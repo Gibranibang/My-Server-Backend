@@ -5011,6 +5011,15 @@
           </div>
         </div>
 
+        <button class="foot-btn" id="btn-remote-touchpad" type="button" aria-label="Remote Touchpad" title="Remote Desktop Touchpad &amp; Media Control" onclick="openRemoteTouchpadModal()">
+          <span class="foot-left">
+            <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+              <rect x="2" y="2.5" width="12" height="11" rx="2"/><line x1="2" y1="10.2" x2="14" y2="10.2"/><line x1="8" y1="10.2" x2="8" y2="13.5"/>
+            </svg>
+            <span class="foot-label">Remote Touchpad</span>
+          </span>
+        </button>
+
         <button class="foot-btn" id="btn-clipboard-sync" type="button" aria-label="Clipboard Sync" title="Universal Clipboard & Screenshot Sync" onclick="openClipboardSyncModal()">
           <span class="foot-left">
             <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
@@ -6518,6 +6527,67 @@
       <div class="modal-footer">
         <button type="button" class="btn btn-sec" id="btnCancelUploadDest" onclick="closeUploadDestModal()">Close</button>
         <button type="button" class="btn btn-primary" id="btnConfirmUploadDest" onclick="confirmUploadDestination()">Upload Here</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Remote Touchpad & Media Control Modal -->
+  <div class="modal-backdrop" id="remoteTouchpadModal" role="dialog" aria-modal="true" onclick="if (event.target === this) closeRemoteTouchpadModal()">
+    <div class="modal-dialog modal-lg" onclick="stopSheetProp(event)">
+      <div class="modal-header">
+        <span class="t-heading" id="lblRemoteTouchpadTitle">Remote Touchpad</span>
+        <button type="button" class="icon-btn" aria-label="Close" onclick="closeRemoteTouchpadModal()">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="modal-body" style="display:flex;flex-direction:column;gap:10px;">
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+          <select id="remoteTargetSelect" class="form-input" style="flex:1;min-width:160px;min-height:44px;"></select>
+          <button type="button" class="btn btn-sec btn-sm" style="min-height:44px;" onclick="refreshRemoteTargets()">Refresh</button>
+          <button type="button" class="btn btn-primary btn-sm" id="btnRemoteConnectToggle" style="min-height:44px;" onclick="toggleRemoteControlSession()">Connect</button>
+        </div>
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+          <span class="t-meta" id="remoteConnStatus">Disconnected. Turn on Remote Touchpad in Desktop Settings first.</span>
+          <label class="t-meta" style="display:flex;align-items:center;gap:6px;white-space:nowrap;">
+            Speed
+            <select id="remoteSensitivitySelect" class="form-input" style="width:auto;padding:4px 8px;">
+              <option value="0.9">Slow</option>
+              <option value="1.4" selected>Normal</option>
+              <option value="2.1">Fast</option>
+            </select>
+          </label>
+        </div>
+        <div id="remoteTouchpadSurface" style="height:220px;min-height:190px;border:1px solid var(--line-strong);border-radius:12px;background:var(--bg-subtle);touch-action:none;user-select:none;-webkit-user-select:none;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;cursor:crosshair;">
+          <span class="t-body-strong" id="remotePadHintTitle">Touchpad Area</span>
+          <span class="t-meta" style="text-align:center;padding:0 12px;">1 finger: move &amp; tap click · 2 fingers: scroll &amp; tap right-click</span>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+          <button type="button" class="btn btn-sec" style="min-height:44px;" onclick="sendRemoteEvent({type:'click',button:'left',action:'click'})">Left Click</button>
+          <button type="button" class="btn btn-sec" style="min-height:44px;" onclick="sendRemoteEvent({type:'click',button:'right',action:'click'})">Right Click</button>
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button type="button" class="btn btn-sec btn-sm" style="min-height:44px;flex:1;" onclick="sendRemoteEvent({type:'media',action:'prev'})">Prev</button>
+          <button type="button" class="btn btn-sec btn-sm" style="min-height:44px;flex:1;" onclick="sendRemoteEvent({type:'media',action:'seek_back'})">-5s</button>
+          <button type="button" class="btn btn-primary btn-sm" style="min-height:44px;flex:1.2;" onclick="sendRemoteEvent({type:'media',action:'play_pause'})">Play/Pause</button>
+          <button type="button" class="btn btn-sec btn-sm" style="min-height:44px;flex:1;" onclick="sendRemoteEvent({type:'media',action:'seek_fwd'})">+5s</button>
+          <button type="button" class="btn btn-sec btn-sm" style="min-height:44px;flex:1;" onclick="sendRemoteEvent({type:'media',action:'next'})">Next</button>
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button type="button" class="btn btn-sec btn-sm" style="min-height:44px;flex:1;" onclick="sendRemoteEvent({type:'media',action:'vol_down'})">Vol -</button>
+          <button type="button" class="btn btn-sec btn-sm" style="min-height:44px;flex:1;" onclick="sendRemoteEvent({type:'media',action:'mute'})">Mute</button>
+          <button type="button" class="btn btn-sec btn-sm" style="min-height:44px;flex:1;" onclick="sendRemoteEvent({type:'media',action:'vol_up'})">Vol +</button>
+          <button type="button" class="btn btn-sec btn-sm" style="min-height:44px;flex:1;" onclick="sendRemoteEvent({type:'media',action:'fullscreen'})">Full</button>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <input type="text" class="form-input" id="remoteTypeTextInput" placeholder="Type text to Desktop..." style="flex:1;min-height:44px;" onkeydown="if(event.key==='Enter'){event.preventDefault();sendRemoteTypedText();}">
+          <button type="button" class="btn btn-sec btn-sm" style="min-height:44px;" onclick="sendRemoteTypedText()">Send</button>
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button type="button" class="btn btn-sec btn-sm" style="min-height:40px;flex:1;" onclick="sendRemoteEvent({type:'key',name:'escape'})">Esc</button>
+          <button type="button" class="btn btn-sec btn-sm" style="min-height:40px;flex:1;" onclick="sendRemoteEvent({type:'key',name:'tab'})">Tab</button>
+          <button type="button" class="btn btn-sec btn-sm" style="min-height:40px;flex:1;" onclick="sendRemoteEvent({type:'key',name:'backspace'})">Bksp</button>
+          <button type="button" class="btn btn-sec btn-sm" style="min-height:40px;flex:1;" onclick="sendRemoteEvent({type:'key',name:'enter'})">Enter</button>
+        </div>
       </div>
     </div>
   </div>
@@ -19931,6 +20001,227 @@
 
     function closeClipboardSyncModal() {
       document.getElementById('clipboardSyncModal')?.classList.remove('active');
+    }
+
+    let remoteCtrlWs = null;
+    let remoteMoveAccX = 0;
+    let remoteMoveAccY = 0;
+    let remoteScrollAccY = 0;
+    let remoteRafScheduled = false;
+    let remoteSurfaceBound = false;
+
+    function updateRemoteStatusUi(msg, connected) {
+      const st = document.getElementById('remoteConnStatus');
+      const btn = document.getElementById('btnRemoteConnectToggle');
+      if (st) st.textContent = msg;
+      if (btn) btn.textContent = connected ? 'Disconnect' : 'Connect';
+    }
+
+    async function refreshRemoteTargets() {
+      const sel = document.getElementById('remoteTargetSelect');
+      if (!sel) return [];
+      sel.innerHTML = '';
+      try {
+        const res = await authFetch(`${backendOrigin}/api/v1/remote/targets`);
+        if (!res.ok) throw new Error();
+        const data = await res.json();
+        const targets = Array.isArray(data.targets) ? data.targets : [];
+        if (!targets.length) {
+          const opt = document.createElement('option');
+          opt.value = '';
+          opt.textContent = 'No Desktop with Remote Touchpad ON';
+          sel.appendChild(opt);
+          return [];
+        }
+        targets.forEach((t) => {
+          const opt = document.createElement('option');
+          opt.value = t.device_id;
+          opt.textContent = t.device_name || t.device_id;
+          sel.appendChild(opt);
+        });
+        return targets;
+      } catch (e) {
+        const opt = document.createElement('option');
+        opt.value = '';
+        opt.textContent = 'Could not load Desktops';
+        sel.appendChild(opt);
+        return [];
+      }
+    }
+
+    function sendRemoteEvent(ev) {
+      if (!remoteCtrlWs || remoteCtrlWs.readyState !== WebSocket.OPEN) return;
+      try {
+        remoteCtrlWs.send(JSON.stringify(ev));
+      } catch (e) {}
+    }
+
+    function flushRemoteBatch() {
+      remoteRafScheduled = false;
+      const dx = Math.trunc(remoteMoveAccX);
+      const dy = Math.trunc(remoteMoveAccY);
+      const sdy = Math.trunc(remoteScrollAccY);
+      remoteMoveAccX -= dx;
+      remoteMoveAccY -= dy;
+      remoteScrollAccY -= sdy;
+      if (dx !== 0 || dy !== 0) sendRemoteEvent({ type: 'move', dx, dy });
+      if (sdy !== 0) sendRemoteEvent({ type: 'scroll', dx: 0, dy: sdy });
+    }
+
+    function scheduleRemoteBatch() {
+      if (remoteRafScheduled) return;
+      remoteRafScheduled = true;
+      requestAnimationFrame(flushRemoteBatch);
+    }
+
+    function sendRemoteTypedText() {
+      const inp = document.getElementById('remoteTypeTextInput');
+      if (!inp) return;
+      const txt = inp.value;
+      if (!txt) return;
+      sendRemoteEvent({ type: 'text', text: txt });
+      inp.value = '';
+    }
+
+    function disconnectRemoteControlSession() {
+      if (remoteCtrlWs) {
+        try { remoteCtrlWs.close(); } catch (e) {}
+        remoteCtrlWs = null;
+      }
+      updateRemoteStatusUi('Disconnected', false);
+    }
+
+    function toggleRemoteControlSession() {
+      if (remoteCtrlWs && remoteCtrlWs.readyState <= WebSocket.OPEN) {
+        disconnectRemoteControlSession();
+        return;
+      }
+      const sel = document.getElementById('remoteTargetSelect');
+      const targetId = sel ? String(sel.value || '').trim() : '';
+      if (!targetId) {
+        updateRemoteStatusUi('Select an online Desktop with Remote Touchpad enabled first.', false);
+        return;
+      }
+      const baseOrigin = (typeof window.__MYSERVER_ACTIVE_SERVER_URL__ === 'string' && window.__MYSERVER_ACTIVE_SERVER_URL__)
+        ? window.__MYSERVER_ACTIVE_SERVER_URL__
+        : backendOrigin;
+      const wsBase = String(baseOrigin || '').replace(/^http/i, 'ws').replace(/\/+$/, '');
+      const wsUrl = `${wsBase}/api/v1/remote/ws/control?token=${encodeURIComponent(authToken || '')}&target_device_id=${encodeURIComponent(targetId)}`;
+      updateRemoteStatusUi('Connecting...', false);
+      try {
+        const ws = new WebSocket(wsUrl);
+        remoteCtrlWs = ws;
+        ws.onopen = () => {
+          if (remoteCtrlWs !== ws) return;
+          updateRemoteStatusUi('Connected. Slide finger on pad to move cursor.', true);
+        };
+        ws.onclose = () => {
+          if (remoteCtrlWs === ws) remoteCtrlWs = null;
+          updateRemoteStatusUi('Disconnected', false);
+        };
+        ws.onerror = () => {
+          if (remoteCtrlWs === ws) remoteCtrlWs = null;
+          updateRemoteStatusUi('Connection failed', false);
+        };
+      } catch (e) {
+        updateRemoteStatusUi('WebSocket error', false);
+      }
+    }
+
+    function bindRemoteTouchpadSurface() {
+      if (remoteSurfaceBound) return;
+      const surf = document.getElementById('remoteTouchpadSurface');
+      if (!surf) return;
+      remoteSurfaceBound = true;
+      let startX = 0, startY = 0, lastX = 0, lastY = 0, startTime = 0, movedDist = 0, maxFingers = 0;
+
+      surf.addEventListener('touchstart', (e) => {
+        if (!e.touches || !e.touches.length) return;
+        e.preventDefault();
+        maxFingers = Math.max(maxFingers, e.touches.length);
+        const t = e.touches[0];
+        startX = lastX = t.clientX;
+        startY = lastY = t.clientY;
+        if (e.touches.length === 1) {
+          startTime = Date.now();
+          movedDist = 0;
+          maxFingers = 1;
+        }
+      }, { passive: false });
+
+      surf.addEventListener('touchmove', (e) => {
+        if (!e.touches || !e.touches.length) return;
+        e.preventDefault();
+        const t = e.touches[0];
+        const dxRaw = t.clientX - lastX;
+        const dyRaw = t.clientY - lastY;
+        lastX = t.clientX;
+        lastY = t.clientY;
+        movedDist += Math.abs(dxRaw) + Math.abs(dyRaw);
+        const sens = Number(document.getElementById('remoteSensitivitySelect')?.value || 1.4);
+        if (e.touches.length >= 2) {
+          maxFingers = Math.max(maxFingers, e.touches.length);
+          remoteScrollAccY += dyRaw * 2.2;
+          scheduleRemoteBatch();
+        } else {
+          remoteMoveAccX += dxRaw * sens;
+          remoteMoveAccY += dyRaw * sens;
+          scheduleRemoteBatch();
+        }
+      }, { passive: false });
+
+      surf.addEventListener('touchend', (e) => {
+        if (e.touches && e.touches.length > 0) return;
+        const elapsed = Date.now() - startTime;
+        if (movedDist < 12 && elapsed < 260) {
+          sendRemoteEvent({ type: 'click', button: maxFingers >= 2 ? 'right' : 'left', action: 'click' });
+        }
+        maxFingers = 0;
+      });
+
+      // Mouse drag fallback for desktop testing
+      let mouseDown = false;
+      surf.addEventListener('mousedown', (e) => {
+        mouseDown = true;
+        startX = lastX = e.clientX;
+        startY = lastY = e.clientY;
+        startTime = Date.now();
+        movedDist = 0;
+      });
+      window.addEventListener('mousemove', (e) => {
+        if (!mouseDown) return;
+        const dxRaw = e.clientX - lastX;
+        const dyRaw = e.clientY - lastY;
+        lastX = e.clientX;
+        lastY = e.clientY;
+        movedDist += Math.abs(dxRaw) + Math.abs(dyRaw);
+        const sens = Number(document.getElementById('remoteSensitivitySelect')?.value || 1.4);
+        remoteMoveAccX += dxRaw * sens;
+        remoteMoveAccY += dyRaw * sens;
+        scheduleRemoteBatch();
+      });
+      window.addEventListener('mouseup', () => {
+        if (!mouseDown) return;
+        mouseDown = false;
+        if (movedDist < 6 && (Date.now() - startTime) < 250) {
+          sendRemoteEvent({ type: 'click', button: 'left', action: 'click' });
+        }
+      });
+    }
+
+    async function openRemoteTouchpadModal() {
+      if (typeof closeMobileDrawer === 'function') closeMobileDrawer();
+      bindRemoteTouchpadSurface();
+      document.getElementById('remoteTouchpadModal')?.classList.add('active');
+      const targets = await refreshRemoteTargets();
+      if (targets.length === 1 && (!remoteCtrlWs || remoteCtrlWs.readyState !== WebSocket.OPEN)) {
+        toggleRemoteControlSession();
+      }
+    }
+
+    function closeRemoteTouchpadModal() {
+      disconnectRemoteControlSession();
+      document.getElementById('remoteTouchpadModal')?.classList.remove('active');
     }
 
     async function pasteFromNativeClipboard() {

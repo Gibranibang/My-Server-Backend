@@ -1,5 +1,5 @@
 """
-Universal Clipboard & Screenshot Sync Router (MyServer Backend v2.5.8)
+Universal Clipboard & Screenshot Sync Router (MyServer Backend v2.5.9)
 Allows instant text and screenshot/image sync across Android, Desktop, and Web
 using per-user isolated ring buffers, 24h auto-expiry, and real-time SSE broadcasts.
 """

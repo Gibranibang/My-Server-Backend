@@ -1,0 +1,74 @@
+import sys
+import types
+import unittest
+from pathlib import Path
+
+BACKEND_DIR = Path(__file__).resolve().parent.parent
+if str(BACKEND_DIR) not in sys.path:
+    sys.path.insert(0, str(BACKEND_DIR))
+
+
+def _load_remote_module():
+    try:
+        from app.routers import remote as r_mod
+        return r_mod
+    except ModuleNotFoundError:
+        saved_fastapi = sys.modules.get("fastapi")
+        fake_fastapi = types.ModuleType("fastapi")
+
+        class _FakeRouter:
+            def __init__(self, *args, **kwargs):
+                pass
+            def get(self, *args, **kwargs):
+                return lambda fn: fn
+            def websocket(self, *args, **kwargs):
+                return lambda fn: fn
+
+        fake_fastapi.APIRouter = _FakeRouter
+        fake_fastapi.Depends = lambda x=None: x
+        fake_fastapi.Query = lambda default=None, **kwargs: default
+        fake_fastapi.WebSocket = object
+        fake_fastapi.WebSocketDisconnect = Exception
+        sys.modules["fastapi"] = fake_fastapi
+        try:
+            from app.routers import remote as r_mod
+            return r_mod
+        finally:
+            if saved_fastapi is None:
+                sys.modules.pop("fastapi", None)
+            else:
+                sys.modules["fastapi"] = saved_fastapi
+
+
+remote = _load_remote_module()
+
+
+class TestRemoteInputRelay(unittest.TestCase):
+    def setUp(self):
+        remote._REMOTE_AGENTS.clear()
+
+    def tearDown(self):
+        remote._REMOTE_AGENTS.clear()
+
+    def test_sanitize_remote_event_allowlist_and_clamping(self):
+        self.assertEqual(remote.sanitize_remote_event({"type": "move", "dx": 999, "dy": -500}), {"type": "move", "dx": 200, "dy": -200})
+        self.assertIsNone(remote.sanitize_remote_event({"type": "move", "dx": 0, "dy": 0}))
+        self.assertEqual(remote.sanitize_remote_event({"type": "click", "button": "right", "action": "click"}), {"type": "click", "button": "right", "action": "click"})
+        self.assertIsNone(remote.sanitize_remote_event({"type": "click", "button": "evil", "action": "click"}))
+        self.assertEqual(remote.sanitize_remote_event({"type": "media", "action": "play_pause"}), {"type": "media", "action": "play_pause"})
+        self.assertIsNone(remote.sanitize_remote_event({"type": "media", "action": "shutdown_pc"}))
+        self.assertEqual(remote.sanitize_remote_event({"type": "key", "name": "escape"}), {"type": "key", "name": "escape"})
+        self.assertIsNone(remote.sanitize_remote_event({"type": "key", "name": "alt_f4"}))
+        self.assertEqual(remote.sanitize_remote_event({"type": "text", "text": "hello\x00world"}), {"type": "text", "text": "helloworld"})
+        self.assertIsNone(remote.sanitize_remote_event({"type": "exec", "cmd": "calc"}))
+
+    def test_remote_targets_isolated_per_user(self):
+        remote._REMOTE_AGENTS[("alice", "desktop-a")] = {"ws": object(), "device_name": "Alice-PC", "connected_at": 100}
+        remote._REMOTE_AGENTS[("bob", "desktop-b")] = {"ws": object(), "device_name": "Bob-PC", "connected_at": 101}
+        self.assertEqual([t["device_id"] for t in remote.list_remote_targets_for_user("alice")], ["desktop-a"])
+        self.assertEqual([t["device_id"] for t in remote.list_remote_targets_for_user("bob")], ["desktop-b"])
+        self.assertEqual(remote.list_remote_targets_for_user("charlie"), [])
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -74,7 +74,7 @@ CHUNK_SIZE_BYTES = int(os.getenv("MYSERVER_CHUNK_SIZE_MB", "4")) * 1024 * 1024  
 MAX_PARALLEL_CHUNKS = int(os.getenv("MYSERVER_MAX_PARALLEL_CHUNKS", "4"))
 MAX_UPLOAD_SIZE_BYTES = int(os.getenv("MYSERVER_MAX_UPLOAD_SIZE_MB", "4096")) * 1024 * 1024
 MAX_OTA_SIZE_BYTES = int(os.getenv("MYSERVER_MAX_OTA_SIZE_MB", "256")) * 1024 * 1024
-SERVER_VERSION = "2.5.8"
+SERVER_VERSION = "2.5.9"
 UPDATE_REPO_SLUG = os.environ.get("MYSERVER_UPDATE_REPO", "Gibranibang/My-Server-Backend").strip()
 
 # Ensure directories exist
