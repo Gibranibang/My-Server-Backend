@@ -243,6 +243,10 @@ async def stream_realtime_events(
     sub_dev_id = str(request.headers.get("X-MyServer-Device-Id") or "").strip()[:80]
     sub_dev_name = str(request.headers.get("X-MyServer-Device-Name") or "").strip()[:120]
     sub_channel = "desktop_agent" if sub_dev_id.startswith("desktop-") else "web_session"
+    allow_cross_open = (
+        sub_channel == "desktop_agent"
+        and str(request.headers.get("X-MyServer-Cross-Open") or "").strip().lower() in ("1", "true", "yes")
+    )
     if sub_channel == "desktop_agent" and not sub_dev_name and sub_dev_id:
         try:
             with get_db(DB_PATH) as conn:
@@ -263,6 +267,7 @@ async def stream_realtime_events(
             "device_id": sub_dev_id,
             "device_name": sub_dev_name or sub_dev_id,
             "channel": sub_channel,
+            "allow_cross_open": allow_cross_open,
             "connected_at": int(time.time()),
         },
     )

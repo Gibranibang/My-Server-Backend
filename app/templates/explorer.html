@@ -12767,11 +12767,54 @@
       return h > 0 ? `${h}:${pad(m)}:${pad(r)}` : `${pad(m)}:${pad(r)}`;
     }
 
-    async function dispatchOpenItemOnDesktop(item, deviceId, deviceName, startSeconds = 0) {
+    function pollCrossOpenStatus(requestId, deviceName) {
+      if (!requestId) return;
+      let attempts = 0;
+      const timer = setInterval(async () => {
+        attempts += 1;
+        if (attempts > 33) {
+          clearInterval(timer);
+          return;
+        }
+        try {
+          const res = await authFetch(`${backendOrigin}/api/v1/storage/cross-open/${encodeURIComponent(requestId)}/status`);
+          if (!res || !res.ok) {
+            if (res && res.status === 404) clearInterval(timer);
+            return;
+          }
+          const st = await res.json().catch(() => ({}));
+          if (st.status === 'approved') {
+            clearInterval(timer);
+            showToast(
+              currentLang === 'id' ? 'Disetujui' : 'Approved',
+              currentLang === 'id' ? `${deviceName || 'Desktop'} menerima dan membuka berkas.` : `${deviceName || 'Desktop'} accepted and opened the file.`,
+              'ok'
+            );
+          } else if (st.status === 'declined') {
+            clearInterval(timer);
+            showToast(
+              currentLang === 'id' ? 'Ditolak' : 'Declined',
+              currentLang === 'id' ? `${deviceName || 'Desktop'} menolak permintaan.` : `${deviceName || 'Desktop'} declined the request.`,
+              'err'
+            );
+          } else if (st.status === 'expired') {
+            clearInterval(timer);
+            showToast(
+              currentLang === 'id' ? 'Kedaluwarsa' : 'Expired',
+              currentLang === 'id' ? `Permintaan ke ${deviceName || 'Desktop'} tidak direspons dalam 60 detik.` : `Request to ${deviceName || 'Desktop'} expired after 60s.`,
+              'warn'
+            );
+          }
+        } catch (e) {}
+      }, 2000);
+    }
+
+    async function dispatchOpenItemOnDesktop(item, deviceId, deviceName, startSeconds = 0, targetUsername = '') {
       try {
         const safeSec = Math.max(0, Math.floor(Number(startSeconds) || 0));
         const bodyObj = { path: item.relative_path, device_id: deviceId || '' };
         if (safeSec > 0) bodyObj.start_seconds = safeSec;
+        if (targetUsername) bodyObj.target_username = targetUsername;
         const res = await authFetch(`${backendOrigin}/api/v1/storage/open-on-desktop`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -12779,19 +12822,47 @@
         });
         if (!res.ok) {
           const errData = await res.json().catch(() => ({}));
-          showToast(errData.detail || 'Failed to open on Desktop', true);
+          showToast(
+            currentLang === 'id' ? 'Gagal Membuka' : 'Failed to Open',
+            errData.detail || 'Failed to open on Desktop',
+            'err'
+          );
           return;
         }
         const data = await res.json().catch(() => ({}));
+        if (data && data.pending_approval) {
+          const targetLabel = deviceName ? `${deviceName} (@${targetUsername})` : `@${targetUsername}`;
+          showToast(
+            currentLang === 'id' ? 'Menunggu Persetujuan' : 'Waiting for Approval',
+            currentLang === 'id' ? `Menunggu ${targetLabel} menyetujui (60 detik)...` : `Waiting for ${targetLabel} to approve (60s)...`,
+            'ok'
+          );
+          if (data.request_id) {
+            pollCrossOpenStatus(data.request_id, deviceName || `@${targetUsername}`);
+          }
+          return;
+        }
         if (data && Number(data.delivered || 0) > 0) {
           const targetLabel = deviceName ? ` (${deviceName})` : '';
           const atLabel = safeSec > 0 ? ` (${formatMediaSeconds(safeSec)})` : '';
-          showToast(currentLang === 'id' ? `Membuka di Desktop${targetLabel}${atLabel}...` : `Opening on Desktop${targetLabel}${atLabel}...`);
+          showToast(
+            currentLang === 'id' ? 'Membuka di Desktop' : 'Opening on Desktop',
+            (currentLang === 'id' ? `Membuka di Desktop${targetLabel}${atLabel}...` : `Opening on Desktop${targetLabel}${atLabel}...`),
+            'ok'
+          );
         } else {
-          showToast(currentLang === 'id' ? 'MyServer Desktop sedang tidak terhubung.' : 'MyServer Desktop is not connected.', true);
+          showToast(
+            currentLang === 'id' ? 'Desktop Offline' : 'Desktop Offline',
+            currentLang === 'id' ? 'MyServer Desktop sedang tidak terhubung.' : 'MyServer Desktop is not connected.',
+            'err'
+          );
         }
       } catch (e) {
-        showToast(currentLang === 'id' ? 'Gagal menghubungi Desktop.' : 'Failed to reach Desktop.', true);
+        showToast(
+          currentLang === 'id' ? 'Koneksi Gagal' : 'Connection Failed',
+          currentLang === 'id' ? 'Gagal menghubungi Desktop.' : 'Failed to reach Desktop.',
+          'err'
+        );
       }
     }
 
@@ -12804,9 +12875,9 @@
         modal.setAttribute('role', 'dialog');
         modal.setAttribute('aria-modal', 'true');
         modal.onclick = (ev) => { if (ev.target === modal) modal.classList.remove('active'); };
-        modal.innerHTML = `<div class="modal-card" style="max-width:380px;width:92%;" onclick="event.stopPropagation()">
+        modal.innerHTML = `<div class="modal-card" style="max-width:400px;width:92%;" onclick="event.stopPropagation()">
           <div class="modal-header">
-            <h3 class="t-heading" id="desktopTargetPickerTitle">Choose Desktop</h3>
+            <h3 class="t-heading" id="desktopTargetPickerTitle">Choose Target Desktop</h3>
             <button type="button" class="icon-btn" aria-label="Close" onclick="document.getElementById('desktopTargetPickerModal').classList.remove('active')">&times;</button>
           </div>
           <div class="modal-body" id="desktopTargetPickerList" style="display:flex;flex-direction:column;gap:8px;padding-top:8px;"></div>
@@ -12814,23 +12885,102 @@
         document.body.appendChild(modal);
       }
       const titleEl = document.getElementById('desktopTargetPickerTitle');
-      if (titleEl) titleEl.textContent = currentLang === 'id' ? 'Pilih Desktop Tujuan' : 'Choose Target Desktop';
       const listEl = document.getElementById('desktopTargetPickerList');
-      if (listEl) {
+
+      function renderPickerList() {
+        if (titleEl) titleEl.textContent = currentLang === 'id' ? 'Pilih Desktop Tujuan' : 'Choose Target Desktop';
+        if (!listEl) return;
         listEl.innerHTML = '';
-        targets.forEach((tgt) => {
-          const btn = document.createElement('button');
-          btn.type = 'button';
-          btn.className = 'btn btn-sec btn-block';
-          btn.style.cssText = 'justify-content:flex-start;min-height:44px;text-align:left;';
-          btn.textContent = tgt.device_name || tgt.device_id;
-          btn.onclick = () => {
-            modal.classList.remove('active');
-            dispatchOpenItemOnDesktop(item, tgt.device_id, tgt.device_name || '', startSeconds);
-          };
-          listEl.appendChild(btn);
-        });
+        const ownTargets = targets.filter((x) => x.is_own_account !== false);
+        const crossTargets = targets.filter((x) => x.is_own_account === false);
+
+        const appendGroup = (label, groupTargets, isCross) => {
+          if (!groupTargets.length) return;
+          if (ownTargets.length && crossTargets.length) {
+            const lbl = document.createElement('div');
+            lbl.className = 't-meta';
+            lbl.style.cssText = 'font-weight:600;margin-top:4px;opacity:0.8;';
+            lbl.textContent = label;
+            listEl.appendChild(lbl);
+          }
+          groupTargets.forEach((tgt) => {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'btn btn-sec btn-block';
+            btn.style.cssText = 'justify-content:space-between;min-height:44px;text-align:left;gap:8px;';
+            const leftSpan = document.createElement('span');
+            leftSpan.textContent = tgt.device_name || tgt.device_id;
+            btn.appendChild(leftSpan);
+            if (isCross && tgt.owner_username) {
+              const badge = document.createElement('span');
+              badge.className = 't-meta';
+              badge.style.cssText = 'opacity:0.78;font-size:12px;';
+              badge.textContent = `@${tgt.owner_username}`;
+              btn.appendChild(badge);
+            }
+            btn.onclick = () => {
+              if (!isCross) {
+                modal.classList.remove('active');
+                dispatchOpenItemOnDesktop(item, tgt.device_id, tgt.device_name || '', startSeconds, '');
+                return;
+              }
+              if (item && item.is_dir) {
+                showToast(
+                  currentLang === 'id' ? 'Folder Tidak Didukung' : 'Folders Not Supported',
+                  currentLang === 'id' ? 'Buka lintas akun hanya mendukung berkas satuan.' : 'Cross-account open only supports individual files.',
+                  'warn'
+                );
+                return;
+              }
+              renderConfirmCrossOpen(tgt);
+            };
+            listEl.appendChild(btn);
+          });
+        };
+
+        appendGroup(currentLang === 'id' ? 'Desktop Saya' : 'My Desktops', ownTargets, false);
+        appendGroup(currentLang === 'id' ? 'Pengguna Lain (Butuh Persetujuan)' : 'Other Users (Requires Approval)', crossTargets, true);
       }
+
+      function renderConfirmCrossOpen(tgt) {
+        if (titleEl) titleEl.textContent = currentLang === 'id' ? 'Konfirmasi Kirim ke Pengguna Lain' : 'Confirm Send to Other User';
+        if (!listEl) return;
+        listEl.innerHTML = '';
+        const info = document.createElement('div');
+        info.className = 't-body';
+        info.style.cssText = 'padding:8px 0;line-height:1.45;';
+        const fileName = (item && (item.name || item.relative_path)) || 'file';
+        const devLabel = tgt.device_name || tgt.device_id;
+        const ownerLabel = tgt.owner_username ? `@${tgt.owner_username}` : '';
+        info.textContent = currentLang === 'id'
+          ? `Kirim "${fileName}" untuk dibuka di ${devLabel} (${ownerLabel})? Penerima memiliki waktu 60 detik untuk menyetujui.`
+          : `Send "${fileName}" to open on ${devLabel} (${ownerLabel})? The recipient has 60 seconds to approve.`;
+        listEl.appendChild(info);
+
+        const row = document.createElement('div');
+        row.style.cssText = 'display:flex;gap:8px;justify-content:flex-end;margin-top:8px;';
+        const cancelBtn = document.createElement('button');
+        cancelBtn.type = 'button';
+        cancelBtn.className = 'btn btn-sec';
+        cancelBtn.style.minHeight = '44px';
+        cancelBtn.textContent = currentLang === 'id' ? 'Batal' : 'Cancel';
+        cancelBtn.onclick = () => renderPickerList();
+
+        const sendBtn = document.createElement('button');
+        sendBtn.type = 'button';
+        sendBtn.className = 'btn btn-pri';
+        sendBtn.style.minHeight = '44px';
+        sendBtn.textContent = currentLang === 'id' ? 'Kirim Permintaan' : 'Send Request';
+        sendBtn.onclick = () => {
+          modal.classList.remove('active');
+          dispatchOpenItemOnDesktop(item, tgt.device_id, tgt.device_name || '', startSeconds, tgt.owner_username || '');
+        };
+        row.appendChild(cancelBtn);
+        row.appendChild(sendBtn);
+        listEl.appendChild(row);
+      }
+
+      renderPickerList();
       modal.classList.add('active');
     }
 
@@ -12839,29 +12989,37 @@
       try {
         let localDevId = '';
         try { localDevId = localStorage.getItem('myserver_desktop_device_id') || ''; } catch (e) {}
-        const tRes = await authFetch(`${backendOrigin}/api/v1/storage/desktop-targets`);
+        const tRes = await authFetch(`${backendOrigin}/api/v1/storage/desktop-targets?include_cross_account=1`);
         if (tRes && tRes.ok) {
           const tData = await tRes.json().catch(() => ({}));
           const targets = Array.isArray(tData.targets) ? tData.targets : [];
           if (!targets.length) {
-            showToast(currentLang === 'id' ? 'Tidak ada Desktop yang terhubung.' : 'No Desktop connected.', true);
+            showToast(
+              currentLang === 'id' ? 'Desktop Offline' : 'Desktop Offline',
+              currentLang === 'id' ? 'Tidak ada Desktop yang terhubung.' : 'No Desktop connected.',
+              'err'
+            );
             return;
           }
-          const matchedLocal = localDevId ? targets.find((x) => x.device_id === localDevId) : null;
-          if (matchedLocal) {
-            await dispatchOpenItemOnDesktop(item, matchedLocal.device_id, matchedLocal.device_name || '', startSeconds);
+          const matchedLocal = localDevId ? targets.find((x) => x.device_id === localDevId && x.is_own_account !== false) : null;
+          if (matchedLocal && targets.length === 1) {
+            await dispatchOpenItemOnDesktop(item, matchedLocal.device_id, matchedLocal.device_name || '', startSeconds, '');
             return;
           }
-          if (targets.length === 1) {
-            await dispatchOpenItemOnDesktop(item, targets[0].device_id, targets[0].device_name || '', startSeconds);
+          if (targets.length === 1 && targets[0].is_own_account !== false) {
+            await dispatchOpenItemOnDesktop(item, targets[0].device_id, targets[0].device_name || '', startSeconds, '');
             return;
           }
           showDesktopTargetPicker(item, targets, startSeconds);
           return;
         }
-        await dispatchOpenItemOnDesktop(item, localDevId, '', startSeconds);
+        await dispatchOpenItemOnDesktop(item, localDevId, '', startSeconds, '');
       } catch (e) {
-        showToast(currentLang === 'id' ? 'Gagal menghubungi Desktop.' : 'Failed to reach Desktop.', true);
+        showToast(
+          currentLang === 'id' ? 'Koneksi Gagal' : 'Connection Failed',
+          currentLang === 'id' ? 'Gagal menghubungi Desktop.' : 'Failed to reach Desktop.',
+          'err'
+        );
       }
     }
 

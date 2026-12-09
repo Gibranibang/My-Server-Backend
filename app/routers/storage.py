@@ -11,6 +11,7 @@ import os
 import json
 import queue
 import re
+import secrets
 import shutil
 import struct
 import sys
@@ -83,7 +84,7 @@ from typing import Optional, List, Dict, Any, Union, Tuple, Set
 import logging
 logger = logging.getLogger(__name__)
 try:
-    from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, File, UploadFile, Form
+    from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response, File, UploadFile, Form
     from fastapi.responses import StreamingResponse, FileResponse, HTMLResponse
 except ImportError:
     Depends = lambda fn=None: fn
@@ -93,7 +94,7 @@ except ImportError:
         def __getattr__(self, name): return lambda *a, **k: (lambda f: f)
 
     from app.auth import HTTPException
-    Query = lambda default=None, **kw: default
+    Header = Query = lambda default=None, **kw: default
     File = Form = lambda default=None, **kw: default
     Request = UploadFile = object
 
@@ -110,7 +111,15 @@ except ImportError:
 
 import app.config
 from app.config import STORAGE_DIR, TEMP_DIR, DATA_DIR, DB_PATH, is_admin_username
-from app.auth import create_stream_token, get_current_user, list_active_sse_desktop_targets, publish_realtime_event, verify_active_jwt_user
+from app.auth import (
+    create_stream_token,
+    enforce_rate_limit,
+    find_active_sse_desktop_target,
+    get_current_user,
+    list_active_sse_desktop_targets,
+    publish_realtime_event,
+    verify_active_jwt_user,
+)
 from app.models import BaseModel
 from app.models import (
     StorageBrowseFilesResponse, StorageDiskItem, StorageDisksResponse, DiskEntry,
@@ -3107,16 +3116,50 @@ class OpenOnDesktopRequest(BaseModel):
     path: str
     device_id: Optional[str] = ""
     username: Optional[str] = None
+    target_username: Optional[str] = None
     start_seconds: Optional[float] = 0.0
+
+
+class CrossOpenRespondRequest(BaseModel):
+    decision: str
+
+
+_CROSS_OPEN_LOCK = threading.Lock()
+_CROSS_OPEN_TTL_SEC = 60
+_CROSS_OPEN_TOKEN_TTL_SEC = 300
+_CROSS_OPEN_MAX_PENDING = 200
+_CROSS_OPEN_REQUESTS: Dict[str, Dict[str, Any]] = {}
+_CROSS_OPEN_TOKENS: Dict[str, Dict[str, Any]] = {}
+
+
+def _prune_cross_open_state(now: Optional[float] = None) -> None:
+    """Membersihkan permintaan dan token unduh sekali pakai cross-account yang sudah kedaluwarsa."""
+    ts = float(now if now is not None else time.time())
+    with _CROSS_OPEN_LOCK:
+        for req_id, rec in list(_CROSS_OPEN_REQUESTS.items()):
+            if rec.get("status") == "pending" and ts > float(rec.get("expires_at") or 0.0):
+                rec["status"] = "expired"
+            # Simpan status selesai/expired maksimal 5 menit untuk polling UI pengirim
+            if rec.get("status") != "pending" and (ts - float(rec.get("expires_at") or ts)) > 300.0:
+                _CROSS_OPEN_REQUESTS.pop(req_id, None)
+        if len(_CROSS_OPEN_REQUESTS) > _CROSS_OPEN_MAX_PENDING:
+            oldest = sorted(_CROSS_OPEN_REQUESTS.items(), key=lambda kv: float(kv[1].get("created_at") or 0.0))
+            for req_id, _ in oldest[: len(_CROSS_OPEN_REQUESTS) - _CROSS_OPEN_MAX_PENDING]:
+                _CROSS_OPEN_REQUESTS.pop(req_id, None)
+        for tok, trec in list(_CROSS_OPEN_TOKENS.items()):
+            if trec.get("consumed") or ts > float(trec.get("expires_at") or 0.0):
+                _CROSS_OPEN_TOKENS.pop(tok, None)
 
 
 @router.get("/desktop-targets")
 def get_desktop_targets(
+    include_cross_account: bool = Query(default=False),
     current_user: Dict[str, Any] = Depends(get_current_user),
 ):
-    """Mengembalikan daftar PC Desktop yang sedang terhubung via SSE khusus untuk akun pemilik sesi."""
+    """Mengembalikan daftar PC Desktop online milik akun pemilik sesi (dan opsional akun lain yang opt-in)."""
     caller_user = str(current_user.get("username") or current_user.get("sub") or "").strip().lower()
-    return {"targets": list_active_sse_desktop_targets(caller_user)}
+    inc_cross = bool(include_cross_account) if isinstance(include_cross_account, bool) else False
+    return {"targets": list_active_sse_desktop_targets(caller_user, include_cross_account=inc_cross)}
 
 
 @router.post("/open-on-desktop")
@@ -3126,7 +3169,7 @@ def open_item_on_desktop(
     allowed_disks: Optional[str] = Query(default=None),
     current_user: Dict[str, Any] = Depends(get_current_user),
 ):
-    """Menyiarkan perintah buka berkas/folder di Desktop milik pengguna yang sedang login via SSE terisolasi."""
+    """Menyiarkan perintah buka berkas/folder di Desktop milik pengguna atau mengirim permintaan approval lintas akun."""
     raw_p = str(req.path or "").strip()
     if not raw_p:
         raise HTTPException(status_code=400, detail="Path tidak boleh kosong.")
@@ -3154,10 +3197,81 @@ def open_item_on_desktop(
         safe_start = max(0, min(86400, int(float(req.start_seconds or 0.0))))
     except Exception:
         safe_start = 0
+
+    req_target_user = str(getattr(req, "target_username", None) or "").strip().lower()
+    if req_target_user and req_target_user != caller_user:
+        if is_dir:
+            raise HTTPException(status_code=400, detail="Cross-account open only supports individual files.")
+        if not clean_dev_id:
+            raise HTTPException(status_code=400, detail="Target device_id is required for cross-account open.")
+        enforce_rate_limit(f"cross_open:{caller_user}", max_attempts=10, window_seconds=60.0)
+        tgt = find_active_sse_desktop_target(req_target_user, clean_dev_id)
+        if not tgt:
+            raise HTTPException(status_code=404, detail="Target Desktop is offline.")
+        if not tgt.get("allow_cross_open"):
+            raise HTTPException(status_code=403, detail="Target Desktop does not accept files from other accounts.")
+
+        now = time.time()
+        _prune_cross_open_state(now)
+        request_id = uuid.uuid4().hex[:16]
+        file_name = os.path.basename(abs_p)
+        try:
+            file_size = int(os.path.getsize(abs_p))
+        except OSError:
+            file_size = 0
+        expires_at = int(now) + _CROSS_OPEN_TTL_SEC
+
+        with _CROSS_OPEN_LOCK:
+            _CROSS_OPEN_REQUESTS[request_id] = {
+                "request_id": request_id,
+                "sender_username": caller_user,
+                "sender_uid": int((user_rec or {}).get("id") or (current_user.get("uid") if isinstance(current_user, dict) else 0) or 0),
+                "target_username": req_target_user,
+                "target_device_id": clean_dev_id,
+                "target_device_name": str(tgt.get("device_name") or clean_dev_id),
+                "relative_path": rel_p,
+                "file_name": file_name,
+                "file_size": file_size,
+                "start_seconds": safe_start,
+                "created_at": now,
+                "expires_at": expires_at,
+                "status": "pending",
+            }
+
+        # Hanya kirim metadata aman di event SSE (tanpa relative_path sumber & tanpa download token)
+        sse_cross_payload: Dict[str, Any] = {
+            "request_id": request_id,
+            "sender_username": caller_user,
+            "target_username": req_target_user,
+            "username": req_target_user,
+            "device_id": clean_dev_id,
+            "file_name": file_name,
+            "file_size": file_size,
+            "start_seconds": safe_start,
+            "expires_at": expires_at,
+            "ttl_seconds": _CROSS_OPEN_TTL_SEC,
+        }
+        delivered = publish_realtime_event(
+            "desktop_cross_open_request",
+            sse_cross_payload,
+            target_username=req_target_user,
+            target_device_id=clean_dev_id,
+            target_channel="desktop_agent",
+        )
+        return {
+            "success": True,
+            "pending_approval": True,
+            "request_id": request_id,
+            "target_username": req_target_user,
+            "target_device_name": str(tgt.get("device_name") or clean_dev_id),
+            "expires_in": _CROSS_OPEN_TTL_SEC,
+            "delivered": delivered,
+        }
+
     stream_token = ""
     if not is_dir:
         try:
-            uid_val = int((user_rec or {}).get("id") or current_user.get("uid") or 0)
+            uid_val = int((user_rec or {}).get("id") or (current_user.get("uid") if isinstance(current_user, dict) else 0) or 0)
             stream_token = create_stream_token(caller_user, uid_val, rel_p, ttl_seconds=7200)
         except Exception:
             stream_token = ""
@@ -3185,6 +3299,163 @@ def open_item_on_desktop(
         "start_seconds": safe_start,
         "delivered": delivered,
     }
+
+
+@router.get("/cross-open/{request_id}/status")
+def get_cross_open_request_status(
+    request_id: str,
+    current_user: Dict[str, Any] = Depends(get_current_user),
+):
+    """Memeriksa status persetujuan permintaan buka berkas lintas akun untuk pengirim atau penerima."""
+    eff_user, _, _ = _resolve_authenticated_acl(current_user, None, None)
+    caller_user = str(eff_user or (current_user.get("username") or current_user.get("sub") if isinstance(current_user, dict) else "") or "").strip().lower()
+    now = time.time()
+    _prune_cross_open_state(now)
+    with _CROSS_OPEN_LOCK:
+        rec = _CROSS_OPEN_REQUESTS.get(str(request_id or "").strip())
+        if not rec:
+            raise HTTPException(status_code=404, detail="Request not found or expired.")
+        if caller_user not in (rec["sender_username"], rec["target_username"]):
+            raise HTTPException(status_code=403, detail="Access denied to this request.")
+        return {
+            "request_id": rec["request_id"],
+            "status": rec["status"],
+            "target_username": rec["target_username"],
+            "target_device_name": rec["target_device_name"],
+            "expires_at": rec["expires_at"],
+        }
+
+
+@router.post("/cross-open/{request_id}/respond")
+def respond_cross_open_request(
+    request_id: str,
+    req: CrossOpenRespondRequest,
+    x_myserver_device_id: Optional[str] = Header(default=None),
+    current_user: Dict[str, Any] = Depends(get_current_user),
+):
+    """Penerima menyetujui atau menolak permintaan buka berkas lintas akun dan menerbitkan token sekali pakai."""
+    eff_user, _, _ = _resolve_authenticated_acl(current_user, None, None)
+    caller_user = str(eff_user or (current_user.get("username") or current_user.get("sub") if isinstance(current_user, dict) else "") or "").strip().lower()
+    decision = str(getattr(req, "decision", "") or "").strip().lower()
+    if decision not in ("approve", "decline"):
+        raise HTTPException(status_code=400, detail="Decision must be 'approve' or 'decline'.")
+
+    hdr_dev_id = str(x_myserver_device_id or "").strip() if isinstance(x_myserver_device_id, str) else ""
+    now = time.time()
+    _prune_cross_open_state(now)
+
+    clean_req_id = str(request_id or "").strip()
+    with _CROSS_OPEN_LOCK:
+        rec = _CROSS_OPEN_REQUESTS.get(clean_req_id)
+        if not rec:
+            raise HTTPException(status_code=404, detail="Request not found or expired.")
+        if caller_user != rec["target_username"]:
+            raise HTTPException(status_code=403, detail="Only the target recipient account can respond.")
+        if hdr_dev_id and hdr_dev_id != rec["target_device_id"]:
+            raise HTTPException(status_code=403, detail="Device ID mismatch for this request.")
+        if rec["status"] == "expired" or now > float(rec["expires_at"]):
+            rec["status"] = "expired"
+            raise HTTPException(status_code=410, detail="Request has expired.")
+        if rec["status"] != "pending":
+            raise HTTPException(status_code=409, detail=f"Request already {rec['status']}.")
+
+        if decision == "decline":
+            rec["status"] = "declined"
+            return {
+                "success": True,
+                "status": "declined",
+                "request_id": clean_req_id,
+            }
+
+        storage_root = _storage_dir()
+        rel_p, abs_p = _resolve_storage_or_400(storage_root, rec["relative_path"])
+        if not os.path.isfile(abs_p):
+            rec["status"] = "expired"
+            raise HTTPException(status_code=404, detail="Source file is no longer available.")
+
+        dl_token = secrets.token_urlsafe(32)
+        _CROSS_OPEN_TOKENS[dl_token] = {
+            "relative_path": rel_p,
+            "file_name": rec["file_name"],
+            "target_username": rec["target_username"],
+            "target_device_id": rec["target_device_id"],
+            "sender_username": rec["sender_username"],
+            "expires_at": now + _CROSS_OPEN_TOKEN_TTL_SEC,
+            "consumed": False,
+        }
+        rec["status"] = "approved"
+        return {
+            "success": True,
+            "status": "approved",
+            "request_id": clean_req_id,
+            "download_token": dl_token,
+            "file_name": rec["file_name"],
+            "start_seconds": rec["start_seconds"],
+        }
+
+
+@router.get("/cross-open/download/{download_token}")
+def download_cross_open_file(
+    download_token: str,
+    current_user: Dict[str, Any] = Depends(get_current_user),
+):
+    """Mengunduh berkas lintas akun dengan verifikasi ganda (JWT penerima + token kriptografis sekali pakai)."""
+    eff_user, _, _ = _resolve_authenticated_acl(current_user, None, None)
+    caller_user = str(eff_user or (current_user.get("username") or current_user.get("sub") if isinstance(current_user, dict) else "") or "").strip().lower()
+    now = time.time()
+    _prune_cross_open_state(now)
+
+    clean_tok = str(download_token or "").strip()
+    if not clean_tok:
+        raise HTTPException(status_code=400, detail="Missing download token.")
+
+    with _CROSS_OPEN_LOCK:
+        tok_rec = _CROSS_OPEN_TOKENS.get(clean_tok)
+        if not tok_rec or tok_rec.get("consumed") or now > float(tok_rec.get("expires_at") or 0.0):
+            _CROSS_OPEN_TOKENS.pop(clean_tok, None)
+            raise HTTPException(status_code=410, detail="Single-use download token is invalid, expired, or already used.")
+        if caller_user != tok_rec["target_username"]:
+            raise HTTPException(status_code=403, detail="Download token belongs to a different account.")
+        tok_rec["consumed"] = True
+        _CROSS_OPEN_TOKENS.pop(clean_tok, None)
+
+    storage_root = _storage_dir()
+    _, abs_p = _resolve_storage_or_400(storage_root, tok_rec["relative_path"])
+    if not os.path.isfile(abs_p):
+        raise HTTPException(status_code=404, detail="Source file not found.")
+
+    filename = os.path.basename(abs_p)
+    file_size = os.path.getsize(abs_p)
+    mime_type, _ = mimetypes.guess_type(abs_p)
+    mime_type = mime_type or "application/octet-stream"
+
+    try:
+        log_activity(
+            None,
+            None,
+            "CROSS_OPEN_DOWNLOAD",
+            f"User '{caller_user}' menerima berkas lintas akun '{filename}' dari '{tok_rec['sender_username']}'",
+            {"path": tok_rec["relative_path"], "size": file_size},
+        )
+    except Exception:
+        pass
+
+    def _stream_once():
+        with open(abs_p, "rb") as fp:
+            while True:
+                chunk = fp.read(STREAM_CHUNK_SIZE)
+                if not chunk:
+                    break
+                yield chunk
+
+    headers = {
+        "Content-Disposition": build_content_disposition("attachment", filename),
+        "Content-Length": str(file_size),
+        "Content-Type": mime_type,
+        "X-Content-Type-Options": "nosniff",
+        "Cache-Control": "no-store",
+    }
+    return StreamingResponse(_stream_once(), media_type=mime_type, headers=headers)
 
 
 @router.post("/move")

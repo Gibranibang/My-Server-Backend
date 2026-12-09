@@ -416,8 +416,8 @@ def unsubscribe_realtime_events(sub_id: str) -> None:
         _SSE_SUBSCRIBERS.pop(sub_id, None)
 
 
-def list_active_sse_desktop_targets(username: str) -> list:
-    """Mengembalikan daftar Desktop Agent SSE yang benar-benar online untuk username tertentu."""
+def list_active_sse_desktop_targets(username: str, include_cross_account: bool = False) -> list:
+    """Mengembalikan daftar Desktop Agent SSE yang sedang online (akun sendiri, dan opsional akun lain yang opt-in)."""
     target_u = str(username or "").strip().lower()
     if not target_u:
         return []
@@ -428,17 +428,53 @@ def list_active_sse_desktop_targets(username: str) -> list:
         meta = entry[2] if len(entry) >= 3 and isinstance(entry[2], dict) else {}
         if str(meta.get("channel") or "").strip().lower() != "desktop_agent":
             continue
-        if str(meta.get("username") or "").strip().lower() != target_u:
+        meta_user = str(meta.get("username") or "").strip().lower()
+        if not meta_user:
             continue
+        is_own = meta_user == target_u
+        allow_cross = bool(meta.get("allow_cross_open", False))
+        if not is_own:
+            if not include_cross_account or not allow_cross:
+                continue
         dev_id = str(meta.get("device_id") or "").strip()
         if not dev_id:
             continue
-        seen[dev_id] = {
+        seen[(meta_user, dev_id)] = {
             "device_id": dev_id,
             "device_name": str(meta.get("device_name") or dev_id).strip() or dev_id,
             "connected_at": int(meta.get("connected_at") or 0),
+            "owner_username": meta_user,
+            "is_own_account": is_own,
+            "requires_approval": not is_own,
+            "allow_cross_open": allow_cross,
         }
-    return sorted(seen.values(), key=lambda x: x["device_name"].lower())
+    return sorted(seen.values(), key=lambda x: (not x["is_own_account"], x["device_name"].lower(), x["owner_username"]))
+
+
+def find_active_sse_desktop_target(username: str, device_id: str) -> Optional[Dict[str, Any]]:
+    """Mencari satu Desktop Agent SSE online milik username dan device_id tertentu."""
+    target_u = str(username or "").strip().lower()
+    target_dev = str(device_id or "").strip()
+    if not target_u or not target_dev:
+        return None
+    with _SSE_LOCK:
+        entries = list(_SSE_SUBSCRIBERS.values())
+    for entry in entries:
+        meta = entry[2] if len(entry) >= 3 and isinstance(entry[2], dict) else {}
+        if str(meta.get("channel") or "").strip().lower() != "desktop_agent":
+            continue
+        if str(meta.get("username") or "").strip().lower() != target_u:
+            continue
+        if str(meta.get("device_id") or "").strip() != target_dev:
+            continue
+        return {
+            "device_id": target_dev,
+            "device_name": str(meta.get("device_name") or target_dev).strip() or target_dev,
+            "connected_at": int(meta.get("connected_at") or 0),
+            "owner_username": target_u,
+            "allow_cross_open": bool(meta.get("allow_cross_open", False)),
+        }
+    return None
 
 
 def publish_realtime_event(
