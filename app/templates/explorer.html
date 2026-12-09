@@ -4851,6 +4851,516 @@
         transition: none !important;
       }
     }
+
+    /* --- Open on Desktop Target Picker Modal --- */
+    #desktopTargetPickerModal {
+      z-index: 2600;
+    }
+    #desktopTargetPickerModal .modal-body {
+      padding: 16px 20px max(18px, env(safe-area-inset-bottom));
+      gap: 10px;
+    }
+    .dtp-file-banner {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--line);
+      background: var(--bg-card);
+      min-width: 0;
+    }
+    .dtp-file-icon {
+      width: 32px;
+      height: 32px;
+      border-radius: 8px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      background: var(--accent-soft);
+      color: var(--accent-ink-text);
+      flex-shrink: 0;
+    }
+    .dtp-file-meta {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      gap: 2px;
+    }
+    .dtp-section-label {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--ink-subtle);
+      margin-top: 4px;
+    }
+    .dtp-device-btn {
+      width: 100%;
+      min-height: 48px;
+      padding: 10px 14px;
+      border-radius: 10px;
+      border: 1px solid var(--line);
+      background: var(--bg-card);
+      color: var(--ink);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      text-align: left;
+      cursor: pointer;
+      transition: background-color 140ms ease, border-color 140ms ease;
+    }
+    .dtp-device-btn:hover {
+      background: var(--sec-surface);
+      border-color: var(--accent-border);
+    }
+    .dtp-device-main {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+      flex: 1;
+    }
+    .dtp-online-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 999px;
+      background: var(--ok-ink);
+      flex-shrink: 0;
+    }
+    .dtp-empty {
+      padding: 12px 14px;
+      border-radius: 10px;
+      border: 1px dashed var(--line-strong);
+      background: var(--bg-card);
+      color: var(--ink-subtle);
+      font-size: 12.5px;
+      line-height: 1.45;
+    }
+    .dtp-sublist {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      padding-left: 12px;
+      border-left: 2px solid var(--line);
+      margin-left: 8px;
+    }
+
+    /* --- Remote Control Modal, Layouts & Xbox Wireless Controller --- */
+    .rc-seg-tabs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 4px;
+      padding: 4px;
+      border-radius: 10px;
+      background: var(--seg-track);
+      flex-shrink: 0;
+    }
+    .rc-seg-tab {
+      min-height: 40px;
+      border: 0;
+      border-radius: 8px;
+      background: transparent;
+      font-weight: 600;
+      font-size: 13px;
+      color: var(--ink-subtle);
+      cursor: pointer;
+      transition: background-color 140ms ease, color 140ms ease;
+    }
+    .rc-seg-tab.is-active {
+      background: var(--bg-surface);
+      color: var(--ink);
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+    }
+    .rc-panel {
+      display: none;
+      flex-direction: column;
+      gap: 10px;
+      min-width: 0;
+    }
+    .rc-panel.is-active {
+      display: flex;
+    }
+    .rc-touchpad-surface {
+      height: 200px;
+      min-height: 165px;
+      border: 1px solid var(--line-strong);
+      border-radius: 12px;
+      background: var(--bg-card);
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      cursor: crosshair;
+    }
+    .rc-touchpad-surface.is-tall {
+      height: 290px;
+      min-height: 250px;
+    }
+    .rc-click-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    .rc-click-row.is-three {
+      grid-template-columns: 1fr 0.72fr 1fr;
+    }
+    .rc-btn-row {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .rc-layout-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 8px;
+    }
+    .rc-layout-card {
+      width: 100%;
+      min-height: 56px;
+      padding: 12px 14px;
+      border-radius: 12px;
+      border: 1px solid var(--line);
+      background: var(--bg-card);
+      color: var(--ink);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      text-align: left;
+      cursor: pointer;
+      transition: border-color 140ms ease, background-color 140ms ease;
+    }
+    .rc-layout-card.is-selected {
+      border-color: var(--accent-border);
+      background: var(--accent-soft);
+    }
+    .rc-layout-card-copy {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 0;
+    }
+    .rc-layout-badge {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 3px 8px;
+      border-radius: 999px;
+      border: 1px solid var(--line);
+      background: var(--bg-surface);
+      color: var(--ink-subtle);
+      flex-shrink: 0;
+    }
+    .rc-layout-card.is-selected .rc-layout-badge {
+      border-color: var(--accent-border);
+      color: var(--accent-ink-text);
+    }
+
+    /* Xbox Wireless Controller Layout */
+    #remoteTouchpadModal.is-gamepad-fullscreen {
+      padding: 0 !important;
+      align-items: stretch !important;
+      z-index: 3600;
+    }
+    #remoteTouchpadModal.is-gamepad-fullscreen .modal-dialog {
+      width: 100vw !important;
+      max-width: 100vw !important;
+      height: 100dvh !important;
+      max-height: 100dvh !important;
+      border-radius: 0 !important;
+      border: 0 !important;
+    }
+    #remoteTouchpadModal.is-gamepad-fullscreen .modal-header,
+    #remoteTouchpadModal.is-gamepad-fullscreen .rc-conn-bar,
+    #remoteTouchpadModal.is-gamepad-fullscreen .rc-seg-tabs {
+      display: none !important;
+    }
+    #remoteTouchpadModal.is-gamepad-fullscreen .modal-body {
+      padding: max(6px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+      height: 100%;
+      overflow: hidden;
+    }
+    .xb-shell {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      padding: 12px;
+      border-radius: 16px;
+      border: 1px solid var(--line-strong);
+      background: linear-gradient(180deg, var(--bg-card) 0%, var(--sec-surface) 100%);
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    #remoteTouchpadModal.is-gamepad-fullscreen .xb-shell {
+      flex: 1;
+      height: 100%;
+      justify-content: space-between;
+      padding: 10px 14px;
+    }
+    .xb-top-bar {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+      align-items: center;
+      gap: 8px;
+    }
+    .xb-shoulder-pair {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+    }
+    .xb-shoulder-btn {
+      min-height: 44px;
+      border-radius: 10px;
+      border: 1px solid var(--line-strong);
+      background: var(--bg-surface);
+      color: var(--ink);
+      font-weight: 700;
+      font-size: 13px;
+      letter-spacing: 0.03em;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      touch-action: none;
+    }
+    .xb-shoulder-btn.is-trigger {
+      background: var(--sec-surface);
+    }
+    .xb-shoulder-btn.is-pressed {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: var(--btn-primary-ink);
+      transform: translateY(1px);
+    }
+    .xb-center-pill {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 4px 8px;
+      border-radius: 999px;
+      border: 1px solid var(--line);
+      background: var(--bg-surface);
+      min-width: 0;
+    }
+    .xb-status-text {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--ink-subtle);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 110px;
+    }
+    .xb-fs-btn {
+      width: 32px;
+      height: 32px;
+      border-radius: 999px;
+      border: 1px solid var(--line);
+      background: var(--bg-card);
+      color: var(--ink);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    .xb-body {
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      align-items: center;
+      gap: 10px;
+      flex: 1;
+      min-height: 0;
+    }
+    .xb-side-col {
+      display: grid;
+      grid-template-rows: 1fr 1fr;
+      gap: 10px;
+      align-items: center;
+      justify-items: center;
+    }
+    .xb-stick-wrap {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .xb-stick-base {
+      position: relative;
+      width: clamp(92px, 24vw, 126px);
+      height: clamp(92px, 24vw, 126px);
+      border-radius: 999px;
+      border: 2px solid var(--line-strong);
+      background: radial-gradient(circle at 50% 45%, var(--bg-surface) 0%, var(--sec-surface) 100%);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      touch-action: none;
+    }
+    .xb-stick-base.is-active {
+      border-color: var(--accent);
+    }
+    .xb-stick-knob {
+      width: 44%;
+      height: 44%;
+      border-radius: 999px;
+      border: 2px solid var(--line-strong);
+      background: var(--bg-card);
+      box-shadow: 0 4px 10px rgba(0, 0, 0, 0.22);
+      pointer-events: none;
+      will-change: transform;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 10px;
+      font-weight: 700;
+      color: var(--ink-subtle);
+    }
+    .xb-thumb-click {
+      position: absolute;
+      right: -8px;
+      bottom: -6px;
+      min-width: 34px;
+      height: 28px;
+      padding: 0 7px;
+      border-radius: 999px;
+      border: 1px solid var(--line-strong);
+      background: var(--bg-surface);
+      color: var(--ink-subtle);
+      font-size: 10px;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      touch-action: none;
+    }
+    .xb-thumb-click.is-pressed {
+      background: var(--accent);
+      color: var(--btn-primary-ink);
+      border-color: var(--accent);
+    }
+    .xb-dpad-pad {
+      position: relative;
+      width: clamp(96px, 24vw, 124px);
+      height: clamp(96px, 24vw, 124px);
+      border-radius: 999px;
+      border: 1px solid var(--line-strong);
+      background: var(--bg-surface);
+      touch-action: none;
+    }
+    .xb-dpad-arm {
+      position: absolute;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: var(--bg-card);
+      border: 1px solid var(--line-strong);
+      color: var(--ink);
+      pointer-events: none;
+    }
+    .xb-dpad-up    { left: 34%; top: 8%; width: 32%; height: 32%; border-radius: 8px 8px 2px 2px; }
+    .xb-dpad-down  { left: 34%; bottom: 8%; width: 32%; height: 32%; border-radius: 2px 2px 8px 8px; }
+    .xb-dpad-left  { left: 8%; top: 34%; width: 32%; height: 32%; border-radius: 8px 2px 2px 8px; }
+    .xb-dpad-right { right: 8%; top: 34%; width: 32%; height: 32%; border-radius: 2px 8px 8px 2px; }
+    .xb-dpad-core  { left: 34%; top: 34%; width: 32%; height: 32%; border: 0; border-radius: 4px; }
+    .xb-dpad-arm.is-pressed {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: var(--btn-primary-ink);
+    }
+    .xb-center-col {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+    }
+    .xb-guide-btn {
+      width: 46px;
+      height: 46px;
+      border-radius: 999px;
+      border: 2px solid var(--line-strong);
+      background: var(--bg-surface);
+      color: var(--ink);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      touch-action: none;
+    }
+    .xb-guide-btn.is-pressed {
+      background: #107C10;
+      border-color: #22C55E;
+      color: #FFFFFF;
+    }
+    .xb-sys-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .xb-sys-btn {
+      width: 38px;
+      height: 38px;
+      border-radius: 999px;
+      border: 1px solid var(--line-strong);
+      background: var(--bg-surface);
+      color: var(--ink);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      touch-action: none;
+    }
+    .xb-sys-btn.is-pressed {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: var(--btn-primary-ink);
+    }
+    .xb-abxy-diamond {
+      position: relative;
+      width: clamp(112px, 28vw, 138px);
+      height: clamp(112px, 28vw, 138px);
+      flex-shrink: 0;
+    }
+    .xb-face-btn {
+      position: absolute;
+      width: 42px;
+      height: 42px;
+      border-radius: 999px;
+      border: 2px solid currentColor;
+      background: var(--bg-surface);
+      font-weight: 800;
+      font-size: 16px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      touch-action: none;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.16);
+    }
+    .xb-face-y { left: 50%; top: 0; transform: translateX(-50%); color: #EAB308; }
+    .xb-face-x { left: 0; top: 50%; transform: translateY(-50%); color: #3B82F6; }
+    .xb-face-b { right: 0; top: 50%; transform: translateY(-50%); color: #EF4444; }
+    .xb-face-a { left: 50%; bottom: 0; transform: translateX(-50%); color: #22C55E; }
+    .xb-face-y.is-pressed { background: #EAB308; color: #0F172A; }
+    .xb-face-x.is-pressed { background: #3B82F6; color: #FFFFFF; }
+    .xb-face-b.is-pressed { background: #EF4444; color: #FFFFFF; }
+    .xb-face-a.is-pressed { background: #22C55E; color: #052E16; }
+
+    @media (max-width: 480px) {
+      #remoteTouchpadModal:not(.is-gamepad-fullscreen) .xb-body {
+        grid-template-columns: 1fr 1fr;
+        grid-template-rows: auto auto;
+      }
+      #remoteTouchpadModal:not(.is-gamepad-fullscreen) .xb-center-col {
+        grid-column: 1 / -1;
+        order: -1;
+        flex-direction: row;
+      }
+    }
   </style>
 </head>
 <body>
@@ -4963,21 +5473,7 @@
           </button>
         </div>
 
-        <div class="sb-search">
-          <label class="sb-search-box" aria-label="Search files">
-            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
-              <circle cx="7" cy="7" r="4.5"/><line x1="10.4" y1="10.4" x2="13.8" y2="13.8"/>
-            </svg>
-            <input class="sb-search-input" id="search-input" type="search" placeholder="Search files...">
-          </label>
-          <button class="icon-btn search-mini-btn" id="btn-search-expand" type="button" aria-label="Search files" title="Search files">
-            <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
-              <circle cx="7" cy="7" r="4.5"/><line x1="10.4" y1="10.4" x2="13.8" y2="13.8"/>
-            </svg>
-          </button>
-        </div>
-
-        <nav class="sb-nav has-sliding-indicator" aria-label="Menu">
+        <nav class="sb-nav has-sliding-indicator" aria-label="Menu" style="padding-top:10px;">
           <div class="sb-active-indicator" id="sidebarActiveIndicator" aria-hidden="true"></div>
           <ul class="nav-list">
             <li>
@@ -5038,11 +5534,11 @@
           <div class="nav-group-label" id="lblNavTools">Tools</div>
           <ul class="nav-list">
             <li>
-              <button type="button" class="nav-item" id="btn-remote-touchpad" title="Remote Touchpad" aria-label="Remote Touchpad" onclick="openRemoteTouchpadModal()">
-                <svg width="17" height="17" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
-                  <rect x="2" y="2.5" width="12" height="11" rx="2"/><line x1="2" y1="10.2" x2="14" y2="10.2"/><line x1="8" y1="10.2" x2="8" y2="13.5"/>
+              <button type="button" class="nav-item" id="btn-remote-touchpad" title="Remote Control" aria-label="Remote Control" onclick="openRemoteTouchpadModal()">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect x="2" y="6" width="20" height="12" rx="4"/><line x1="6" y1="12" x2="10" y2="12"/><line x1="8" y1="10" x2="8" y2="14"/><circle cx="15.5" cy="11" r="1"/><circle cx="17.5" cy="13" r="1"/>
                 </svg>
-                <span class="nav-text truncate" id="lblNavTouchpad">Remote Touchpad</span>
+                <span class="nav-text truncate" id="lblNavTouchpad">Remote Control</span>
               </button>
             </li>
             <li>
@@ -6572,62 +7068,44 @@
     </div>
   </div>
 
-  <!-- Remote Touchpad & Media Control Modal -->
+  <!-- Remote Control & Xbox Controller Modal -->
   <div class="modal-backdrop" id="remoteTouchpadModal" role="dialog" aria-modal="true" onclick="if (event.target === this) closeRemoteTouchpadModal()">
-    <div class="modal-dialog modal-lg" onclick="stopSheetProp(event)">
+    <div class="modal-dialog wide" onclick="stopSheetProp(event)">
       <div class="modal-header">
-        <span class="t-heading" id="lblRemoteTouchpadTitle">Remote Touchpad</span>
+        <span class="t-heading" id="lblRemoteTouchpadTitle">Remote Control</span>
         <button type="button" class="icon-btn" aria-label="Close" onclick="closeRemoteTouchpadModal()">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
         </button>
       </div>
       <div class="modal-body" style="display:flex;flex-direction:column;gap:10px;">
-        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-          <select id="remoteTargetSelect" class="form-input" style="flex:1;min-width:160px;min-height:44px;"></select>
-          <button type="button" class="btn btn-sec btn-sm" style="min-height:44px;" onclick="refreshRemoteTargets()">Refresh</button>
-          <button type="button" class="btn btn-primary btn-sm" id="btnRemoteConnectToggle" style="min-height:44px;" onclick="toggleRemoteControlSession()">Connect</button>
+        <div class="rc-conn-bar" style="display:flex;flex-direction:column;gap:8px;">
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+            <select id="remoteTargetSelect" class="form-input" style="flex:1;min-width:150px;min-height:44px;"></select>
+            <button type="button" class="btn btn-sec btn-sm" style="min-height:44px;" onclick="refreshRemoteTargets()">Refresh</button>
+            <button type="button" class="btn btn-primary btn-sm" id="btnRemoteConnectToggle" style="min-height:44px;" onclick="toggleRemoteControlSession()">Connect</button>
+          </div>
+          <span class="t-meta" id="remoteConnStatus">Disconnected. Turn on Remote Control in Desktop Settings first.</span>
         </div>
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
-          <span class="t-meta" id="remoteConnStatus">Disconnected. Turn on Remote Touchpad in Desktop Settings first.</span>
-          <label class="t-meta" style="display:flex;align-items:center;gap:6px;white-space:nowrap;">
-            Speed
-            <select id="remoteSensitivitySelect" class="form-input" style="width:auto;padding:4px 8px;">
+
+        <div class="rc-seg-tabs" role="tablist" aria-label="Remote Control views">
+          <button type="button" class="rc-seg-tab is-active" id="btnRemoteTabControl" role="tab" aria-selected="true" onclick="switchRemoteModalTab('control')">Control</button>
+          <button type="button" class="rc-seg-tab" id="btnRemoteTabLayouts" role="tab" aria-selected="false" onclick="switchRemoteModalTab('layouts')">Layouts</button>
+        </div>
+
+        <div class="rc-panel is-active" id="remotePanelControl" role="tabpanel">
+          <div id="remoteControlStage" style="display:flex;flex-direction:column;gap:10px;min-width:0;"></div>
+        </div>
+
+        <div class="rc-panel" id="remotePanelLayouts" role="tabpanel">
+          <div class="rc-layout-grid" id="remoteLayoutChooserList"></div>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg-card);">
+            <span class="t-body-strong" id="lblRemoteSpeedLabel">Cursor Sensitivity</span>
+            <select id="remoteSensitivitySelect" class="form-input" style="width:auto;min-height:40px;padding:4px 10px;" onchange="saveRemoteSensitivityPref()">
               <option value="0.9">Slow</option>
               <option value="1.4" selected>Normal</option>
               <option value="2.1">Fast</option>
             </select>
-          </label>
-        </div>
-        <div id="remoteTouchpadSurface" style="height:220px;min-height:190px;border:1px solid var(--line-strong);border-radius:12px;background:var(--bg-subtle);touch-action:none;user-select:none;-webkit-user-select:none;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;cursor:crosshair;">
-          <span class="t-body-strong" id="remotePadHintTitle">Touchpad Area</span>
-          <span class="t-meta" style="text-align:center;padding:0 12px;">1 finger: move &amp; tap click · 2 fingers: scroll &amp; tap right-click</span>
-        </div>
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
-          <button type="button" class="btn btn-sec" style="min-height:44px;" onclick="sendRemoteEvent({type:'click',button:'left',action:'click'})">Left Click</button>
-          <button type="button" class="btn btn-sec" style="min-height:44px;" onclick="sendRemoteEvent({type:'click',button:'right',action:'click'})">Right Click</button>
-        </div>
-        <div style="display:flex;gap:6px;flex-wrap:wrap;">
-          <button type="button" class="btn btn-sec btn-sm" style="min-height:44px;flex:1;" onclick="sendRemoteEvent({type:'media',action:'prev'})">Prev</button>
-          <button type="button" class="btn btn-sec btn-sm" style="min-height:44px;flex:1;" onclick="sendRemoteEvent({type:'media',action:'seek_back'})">-5s</button>
-          <button type="button" class="btn btn-primary btn-sm" style="min-height:44px;flex:1.2;" onclick="sendRemoteEvent({type:'media',action:'play_pause'})">Play/Pause</button>
-          <button type="button" class="btn btn-sec btn-sm" style="min-height:44px;flex:1;" onclick="sendRemoteEvent({type:'media',action:'seek_fwd'})">+5s</button>
-          <button type="button" class="btn btn-sec btn-sm" style="min-height:44px;flex:1;" onclick="sendRemoteEvent({type:'media',action:'next'})">Next</button>
-        </div>
-        <div style="display:flex;gap:6px;flex-wrap:wrap;">
-          <button type="button" class="btn btn-sec btn-sm" style="min-height:44px;flex:1;" onclick="sendRemoteEvent({type:'media',action:'vol_down'})">Vol -</button>
-          <button type="button" class="btn btn-sec btn-sm" style="min-height:44px;flex:1;" onclick="sendRemoteEvent({type:'media',action:'mute'})">Mute</button>
-          <button type="button" class="btn btn-sec btn-sm" style="min-height:44px;flex:1;" onclick="sendRemoteEvent({type:'media',action:'vol_up'})">Vol +</button>
-          <button type="button" class="btn btn-sec btn-sm" style="min-height:44px;flex:1;" onclick="sendRemoteEvent({type:'media',action:'fullscreen'})">Full</button>
-        </div>
-        <div style="display:flex;gap:8px;align-items:center;">
-          <input type="text" class="form-input" id="remoteTypeTextInput" placeholder="Type text to Desktop..." style="flex:1;min-height:44px;" onkeydown="if(event.key==='Enter'){event.preventDefault();sendRemoteTypedText();}">
-          <button type="button" class="btn btn-sec btn-sm" style="min-height:44px;" onclick="sendRemoteTypedText()">Send</button>
-        </div>
-        <div style="display:flex;gap:6px;flex-wrap:wrap;">
-          <button type="button" class="btn btn-sec btn-sm" style="min-height:40px;flex:1;" onclick="sendRemoteEvent({type:'key',name:'escape'})">Esc</button>
-          <button type="button" class="btn btn-sec btn-sm" style="min-height:40px;flex:1;" onclick="sendRemoteEvent({type:'key',name:'tab'})">Tab</button>
-          <button type="button" class="btn btn-sec btn-sm" style="min-height:40px;flex:1;" onclick="sendRemoteEvent({type:'key',name:'backspace'})">Bksp</button>
-          <button type="button" class="btn btn-sec btn-sm" style="min-height:40px;flex:1;" onclick="sendRemoteEvent({type:'key',name:'enter'})">Enter</button>
+          </div>
         </div>
       </div>
     </div>
@@ -7809,7 +8287,8 @@
       document.getElementById('mobileSearchInput').placeholder = t('searchPlaceholder');
       const mDashSearch = document.getElementById('mobileDashSearchInput');
       if (mDashSearch) mDashSearch.placeholder = t('searchFiles');
-      document.getElementById('search-input').placeholder = t('searchFiles');
+      const sbSearchEl = document.getElementById('search-input');
+      if (sbSearchEl) sbSearchEl.placeholder = t('searchFiles');
 
       syncThemeMeta();
 
@@ -12929,12 +13408,14 @@
         modal.setAttribute('role', 'dialog');
         modal.setAttribute('aria-modal', 'true');
         modal.onclick = (ev) => { if (ev.target === modal) modal.classList.remove('active'); };
-        modal.innerHTML = `<div class="modal-card" style="max-width:420px;width:92%;" onclick="event.stopPropagation()">
+        modal.innerHTML = `<div class="modal-dialog" onclick="stopSheetProp(event)">
           <div class="modal-header">
-            <h3 class="t-heading" id="desktopTargetPickerTitle">Open on Desktop</h3>
-            <button type="button" class="icon-btn" aria-label="Close" onclick="document.getElementById('desktopTargetPickerModal').classList.remove('active')">&times;</button>
+            <span class="t-heading" id="desktopTargetPickerTitle">Open on Desktop</span>
+            <button type="button" class="icon-btn" aria-label="Close" onclick="document.getElementById('desktopTargetPickerModal').classList.remove('active')">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+            </button>
           </div>
-          <div class="modal-body" id="desktopTargetPickerList" style="display:flex;flex-direction:column;gap:10px;padding-top:8px;max-height:70vh;overflow-y:auto;"></div>
+          <div class="modal-body" id="desktopTargetPickerList"></div>
         </div>`;
         document.body.appendChild(modal);
         document.addEventListener('keydown', (ev) => {
@@ -12963,6 +13444,34 @@
       }
       const expandedAccounts = new Set();
 
+      function createDeviceButton(primaryLabel, secondaryLabel, showOnlineDot) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'dtp-device-btn';
+
+        const main = document.createElement('span');
+        main.className = 'dtp-device-main';
+        if (showOnlineDot) {
+          const dot = document.createElement('span');
+          dot.className = 'dtp-online-dot';
+          dot.setAttribute('aria-hidden', 'true');
+          main.appendChild(dot);
+        }
+        const labelEl = document.createElement('span');
+        labelEl.className = 't-body-strong truncate';
+        labelEl.textContent = primaryLabel;
+        main.appendChild(labelEl);
+
+        const rightEl = document.createElement('span');
+        rightEl.className = 't-meta';
+        rightEl.style.flexShrink = '0';
+        rightEl.textContent = secondaryLabel;
+
+        btn.appendChild(main);
+        btn.appendChild(rightEl);
+        return btn;
+      }
+
       function handleOtherDevicePick(dev, ownerUsername) {
         if (item && item.is_dir) {
           showToast(
@@ -12980,33 +13489,39 @@
         if (!listEl) return;
         listEl.innerHTML = '';
 
-        // Section 1: On my device
+        const banner = document.createElement('div');
+        banner.className = 'dtp-file-banner';
+        banner.innerHTML = `<span class="dtp-file-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="12" rx="2"/><line x1="8" y1="20" x2="16" y2="20"/><line x1="12" y1="16" x2="12" y2="20"/></svg></span>`;
+        const bMeta = document.createElement('div');
+        bMeta.className = 'dtp-file-meta';
+        const bTitle = document.createElement('span');
+        bTitle.className = 't-body-strong truncate';
+        bTitle.textContent = (item && (item.name || item.relative_path)) || 'File';
+        const bSub = document.createElement('span');
+        bSub.className = 't-meta';
+        bSub.textContent = currentLang === 'id' ? 'Pilih Desktop tujuan' : 'Choose a target Desktop';
+        bMeta.appendChild(bTitle);
+        bMeta.appendChild(bSub);
+        banner.appendChild(bMeta);
+        listEl.appendChild(banner);
+
         const secOwnHdr = document.createElement('div');
-        secOwnHdr.className = 't-meta';
-        secOwnHdr.style.cssText = 'font-weight:600;text-transform:uppercase;letter-spacing:0.04em;opacity:0.78;';
+        secOwnHdr.className = 'dtp-section-label';
         secOwnHdr.textContent = currentLang === 'id' ? 'Di perangkat saya' : 'On my device';
         listEl.appendChild(secOwnHdr);
 
         if (!ownDevices.length) {
           const emptyOwn = document.createElement('div');
-          emptyOwn.className = 't-meta';
-          emptyOwn.style.cssText = 'padding:10px 12px;border-radius:10px;border:1px dashed var(--line);opacity:0.78;';
+          emptyOwn.className = 'dtp-empty';
           emptyOwn.textContent = currentLang === 'id' ? 'Belum ada Desktop milik akun Anda yang terhubung.' : 'No Desktop on your account is currently online.';
           listEl.appendChild(emptyOwn);
         } else {
           ownDevices.forEach((tgt) => {
-            const btn = document.createElement('button');
-            btn.type = 'button';
-            btn.className = 'btn btn-sec btn-block';
-            btn.style.cssText = 'justify-content:space-between;min-height:44px;text-align:left;gap:8px;';
-            const nameSpan = document.createElement('span');
-            nameSpan.textContent = tgt.device_name || tgt.device_id;
-            const hintSpan = document.createElement('span');
-            hintSpan.className = 't-meta';
-            hintSpan.style.opacity = '0.72';
-            hintSpan.textContent = currentLang === 'id' ? 'Buka langsung' : 'Open';
-            btn.appendChild(nameSpan);
-            btn.appendChild(hintSpan);
+            const btn = createDeviceButton(
+              tgt.device_name || tgt.device_id,
+              currentLang === 'id' ? 'Buka langsung' : 'Open',
+              true
+            );
             btn.onclick = () => {
               modal.classList.remove('active');
               dispatchOpenItemOnDesktop(item, tgt.device_id, tgt.device_name || '', startSeconds, '');
@@ -13015,17 +13530,14 @@
           });
         }
 
-        // Section 2: On other devices (grouped by account with accordion)
         const secOtherHdr = document.createElement('div');
-        secOtherHdr.className = 't-meta';
-        secOtherHdr.style.cssText = 'font-weight:600;text-transform:uppercase;letter-spacing:0.04em;opacity:0.78;margin-top:6px;';
+        secOtherHdr.className = 'dtp-section-label';
         secOtherHdr.textContent = currentLang === 'id' ? 'Di perangkat akun lain' : 'On other devices';
         listEl.appendChild(secOtherHdr);
 
         if (!otherAccounts.length) {
           const emptyOther = document.createElement('div');
-          emptyOther.className = 't-meta';
-          emptyOther.style.cssText = 'padding:10px 12px;border-radius:10px;border:1px dashed var(--line);opacity:0.78;';
+          emptyOther.className = 'dtp-empty';
           emptyOther.textContent = currentLang === 'id' ? 'Belum ada akun lain yang mengaktifkan terima berkas.' : 'No other accounts are accepting files right now.';
           listEl.appendChild(emptyOther);
         } else {
@@ -13037,37 +13549,15 @@
             const accWrap = document.createElement('div');
             accWrap.style.cssText = 'display:flex;flex-direction:column;gap:6px;';
 
-            const accBtn = document.createElement('button');
-            accBtn.type = 'button';
-            accBtn.className = 'btn btn-sec btn-block';
-            accBtn.style.cssText = 'justify-content:space-between;min-height:44px;text-align:left;gap:8px;';
-
-            const leftEl = document.createElement('span');
-            leftEl.style.cssText = 'display:flex;align-items:center;gap:8px;min-width:0;';
-            const nameText = document.createElement('span');
-            nameText.style.fontWeight = '600';
-            nameText.textContent = `@${uname}`;
-            leftEl.appendChild(nameText);
-            if (devs.length === 1) {
-              const singleSub = document.createElement('span');
-              singleSub.className = 't-meta';
-              singleSub.style.opacity = '0.78';
-              singleSub.textContent = devs[0].device_name || devs[0].device_id;
-              leftEl.appendChild(singleSub);
-            }
-            accBtn.appendChild(leftEl);
-
-            const rightEl = document.createElement('span');
-            rightEl.className = 't-meta';
-            rightEl.style.cssText = 'display:inline-flex;align-items:center;gap:6px;opacity:0.8;';
-            if (devs.length > 1) {
-              const isExp = expandedAccounts.has(uname);
-              rightEl.textContent = currentLang === 'id' ? `${devs.length} perangkat ${isExp ? '▾' : '▸'}` : `${devs.length} devices ${isExp ? '▾' : '▸'}`;
-              accBtn.setAttribute('aria-expanded', String(isExp));
-            } else {
-              rightEl.textContent = currentLang === 'id' ? 'Butuh izin' : 'Approval';
-            }
-            accBtn.appendChild(rightEl);
+            const isExp = expandedAccounts.has(uname);
+            const accLabel = devs.length === 1
+              ? `@${uname} (${devs[0].device_name || devs[0].device_id})`
+              : `@${uname}`;
+            const accRight = devs.length > 1
+              ? (currentLang === 'id' ? `${devs.length} perangkat ${isExp ? '▾' : '▸'}` : `${devs.length} devices ${isExp ? '▾' : '▸'}`)
+              : (currentLang === 'id' ? 'Butuh izin' : 'Approval');
+            const accBtn = createDeviceButton(accLabel, accRight, false);
+            if (devs.length > 1) accBtn.setAttribute('aria-expanded', String(isExp));
 
             accBtn.onclick = () => {
               if (devs.length === 1) {
@@ -13080,22 +13570,15 @@
             };
             accWrap.appendChild(accBtn);
 
-            if (devs.length > 1 && expandedAccounts.has(uname)) {
+            if (devs.length > 1 && isExp) {
               const subList = document.createElement('div');
-              subList.style.cssText = 'display:flex;flex-direction:column;gap:6px;padding-left:14px;border-left:2px solid var(--line);margin-left:8px;';
+              subList.className = 'dtp-sublist';
               devs.forEach((dev) => {
-                const devBtn = document.createElement('button');
-                devBtn.type = 'button';
-                devBtn.className = 'btn btn-sec btn-block';
-                devBtn.style.cssText = 'justify-content:space-between;min-height:44px;text-align:left;gap:8px;';
-                const dName = document.createElement('span');
-                dName.textContent = dev.device_name || dev.device_id;
-                const dNote = document.createElement('span');
-                dNote.className = 't-meta';
-                dNote.style.opacity = '0.75';
-                dNote.textContent = currentLang === 'id' ? 'Pilih' : 'Select';
-                devBtn.appendChild(dName);
-                devBtn.appendChild(dNote);
+                const devBtn = createDeviceButton(
+                  dev.device_name || dev.device_id,
+                  currentLang === 'id' ? 'Pilih' : 'Select',
+                  true
+                );
                 devBtn.onclick = () => handleOtherDevicePick(dev, uname);
                 subList.appendChild(devBtn);
               });
@@ -13113,7 +13596,7 @@
         listEl.innerHTML = '';
         const info = document.createElement('div');
         info.className = 't-body';
-        info.style.cssText = 'padding:8px 0;line-height:1.5;';
+        info.style.cssText = 'padding:12px 14px;border-radius:10px;border:1px solid var(--line);background:var(--bg-card);line-height:1.5;';
         const fileName = (item && (item.name || item.relative_path)) || 'file';
         const devLabel = tgt.device_name || tgt.device_id;
         const ownerLabel = ownerUsername ? `@${ownerUsername}` : '';
@@ -13123,7 +13606,7 @@
         listEl.appendChild(info);
 
         const row = document.createElement('div');
-        row.style.cssText = 'display:flex;gap:8px;justify-content:flex-end;margin-top:8px;';
+        row.style.cssText = 'display:flex;gap:8px;justify-content:flex-end;margin-top:6px;';
         const backBtn = document.createElement('button');
         backBtn.type = 'button';
         backBtn.className = 'btn btn-sec';
@@ -20361,13 +20844,161 @@
     let remoteMoveAccY = 0;
     let remoteScrollAccY = 0;
     let remoteRafScheduled = false;
-    let remoteSurfaceBound = false;
+    let remoteModalTab = 'control';
+    let remoteLayoutId = 'balanced';
+    let remoteGamepadFullscreen = false;
+    let remoteGamepadBackendLabel = '';
+    try {
+      const savedLayout = localStorage.getItem('myserver_remote_layout_v1');
+      if (savedLayout) remoteLayoutId = savedLayout;
+      const savedSens = localStorage.getItem('myserver_remote_sens_v1');
+      if (savedSens) {
+        const sEl = document.getElementById('remoteSensitivitySelect');
+        if (sEl) sEl.value = savedSens;
+      }
+    } catch (_) {}
+
+    const REMOTE_LAYOUTS = [
+      { id: 'minimalist', name: 'Minimalist', desc: 'Large touchpad surface + Left / Right click' },
+      { id: 'balanced', name: 'Balanced', desc: 'Touchpad + Media transport + Quick keyboard' },
+      { id: 'full', name: 'Full', desc: 'Touchpad + Middle click + Full media + Nav keys & text' },
+      { id: 'media', name: 'Media & Presentation', desc: 'Large Play/Pause, volume, seek, slides & fullscreen' },
+      { id: 'xbox', name: 'Xbox Controller', desc: 'Authentic multi-touch Xbox 360 gamepad with dual sticks' },
+    ];
+
+    const XB_BTN = {
+      DPAD_UP: 0x0001,
+      DPAD_DOWN: 0x0002,
+      DPAD_LEFT: 0x0004,
+      DPAD_RIGHT: 0x0008,
+      START: 0x0010,
+      BACK: 0x0020,
+      L3: 0x0040,
+      R3: 0x0080,
+      LB: 0x0100,
+      RB: 0x0200,
+      GUIDE: 0x0400,
+      A: 0x1000,
+      B: 0x2000,
+      X: 0x4000,
+      Y: 0x8000,
+    };
+
+    const xbState = {
+      buttons: 0,
+      lt: 0,
+      rt: 0,
+      lx: 0,
+      ly: 0,
+      rx: 0,
+      ry: 0,
+      dpadMask: 0,
+      heldBits: new Map(),
+      heldLt: new Set(),
+      heldRt: new Set(),
+      rafPending: false,
+      lastSentJson: '',
+    };
+
+    function remoteHaptic(ms = 10) {
+      try {
+        if (typeof triggerHaptic === 'function') triggerHaptic(ms);
+        else if (window.MyServerNativeAndroid && typeof window.MyServerNativeAndroid.vibrate === 'function') {
+          window.MyServerNativeAndroid.vibrate(ms);
+        }
+      } catch (_) {}
+    }
 
     function updateRemoteStatusUi(msg, connected) {
       const st = document.getElementById('remoteConnStatus');
       const btn = document.getElementById('btnRemoteConnectToggle');
       if (st) st.textContent = msg;
       if (btn) btn.textContent = connected ? 'Disconnect' : 'Connect';
+      const xbDot = document.getElementById('xbStatusDot');
+      const xbTxt = document.getElementById('xbStatusText');
+      if (xbDot) xbDot.style.background = connected ? 'var(--ok-ink)' : 'var(--danger)';
+      if (xbTxt) {
+        if (!connected) xbTxt.textContent = 'Offline';
+        else xbTxt.textContent = remoteGamepadBackendLabel || 'Connected';
+      }
+    }
+
+    function saveRemoteSensitivityPref() {
+      try {
+        const sEl = document.getElementById('remoteSensitivitySelect');
+        if (sEl) localStorage.setItem('myserver_remote_sens_v1', sEl.value);
+      } catch (_) {}
+    }
+
+    function computeXbButtonsMask() {
+      let mask = xbState.dpadMask;
+      xbState.heldBits.forEach((bit) => { mask |= bit; });
+      return mask & 0xFFFF;
+    }
+
+    function sendGamepadStateNow(force = false) {
+      const buttons = computeXbButtonsMask();
+      const lt = xbState.heldLt.size > 0 ? 255 : 0;
+      const rt = xbState.heldRt.size > 0 ? 255 : 0;
+      const payload = {
+        type: 'gamepad_state',
+        buttons,
+        lt,
+        rt,
+        lx: xbState.lx,
+        ly: xbState.ly,
+        rx: xbState.rx,
+        ry: xbState.ry,
+      };
+      const serialized = JSON.stringify(payload);
+      if (!force && serialized === xbState.lastSentJson) return;
+      xbState.lastSentJson = serialized;
+      if (remoteCtrlWs && remoteCtrlWs.readyState === WebSocket.OPEN) {
+        try { remoteCtrlWs.send(serialized); } catch (_) {}
+      }
+    }
+
+    function scheduleGamepadAxisSend() {
+      if (xbState.rafPending) return;
+      xbState.rafPending = true;
+      requestAnimationFrame(() => {
+        xbState.rafPending = false;
+        sendGamepadStateNow(false);
+      });
+    }
+
+    function resetAllGamepadInputs(notifyServer = true) {
+      xbState.buttons = 0;
+      xbState.lt = 0;
+      xbState.rt = 0;
+      xbState.lx = 0;
+      xbState.ly = 0;
+      xbState.rx = 0;
+      xbState.ry = 0;
+      xbState.dpadMask = 0;
+      xbState.heldBits.clear();
+      xbState.heldLt.clear();
+      xbState.heldRt.clear();
+      xbState.lastSentJson = '';
+      document.querySelectorAll('.xb-shell .is-pressed').forEach((el) => el.classList.remove('is-pressed'));
+      document.querySelectorAll('.xb-stick-knob').forEach((k) => { k.style.transform = 'translate3d(0px,0px,0)'; });
+      document.querySelectorAll('.xb-stick-base.is-active').forEach((b) => b.classList.remove('is-active'));
+      if (notifyServer) sendRemoteEvent({ type: 'gamepad_release' });
+    }
+
+    function setGamepadFullscreen(enable) {
+      remoteGamepadFullscreen = Boolean(enable);
+      const modal = document.getElementById('remoteTouchpadModal');
+      if (modal) modal.classList.toggle('is-gamepad-fullscreen', remoteGamepadFullscreen);
+      try {
+        if (window.MyServerNativeAndroid) {
+          if (remoteGamepadFullscreen && typeof window.MyServerNativeAndroid.enterGamepadLandscape === 'function') {
+            window.MyServerNativeAndroid.enterGamepadLandscape();
+          } else if (!remoteGamepadFullscreen && typeof window.MyServerNativeAndroid.exitGamepadLandscape === 'function') {
+            window.MyServerNativeAndroid.exitGamepadLandscape();
+          }
+        }
+      } catch (_) {}
     }
 
     async function refreshRemoteTargets() {
@@ -20382,7 +21013,7 @@
         if (!targets.length) {
           const opt = document.createElement('option');
           opt.value = '';
-          opt.textContent = 'No Desktop with Remote Touchpad ON';
+          opt.textContent = 'No Desktop with Remote Control ON';
           sel.appendChild(opt);
           return [];
         }
@@ -20437,6 +21068,8 @@
     }
 
     function disconnectRemoteControlSession() {
+      resetAllGamepadInputs(true);
+      remoteGamepadBackendLabel = '';
       if (remoteCtrlWs) {
         try { remoteCtrlWs.close(); } catch (e) {}
         remoteCtrlWs = null;
@@ -20452,7 +21085,7 @@
       const sel = document.getElementById('remoteTargetSelect');
       const targetId = sel ? String(sel.value || '').trim() : '';
       if (!targetId) {
-        updateRemoteStatusUi('Select an online Desktop with Remote Touchpad enabled first.', false);
+        updateRemoteStatusUi('Select an online Desktop with Remote Control enabled first.', false);
         return;
       }
       const baseOrigin = (typeof window.__MYSERVER_ACTIVE_SERVER_URL__ === 'string' && window.__MYSERVER_ACTIVE_SERVER_URL__)
@@ -20466,14 +21099,34 @@
         remoteCtrlWs = ws;
         ws.onopen = () => {
           if (remoteCtrlWs !== ws) return;
-          updateRemoteStatusUi('Connected. Slide finger on pad to move cursor.', true);
+          updateRemoteStatusUi('Connected to Desktop.', true);
+        };
+        ws.onmessage = (evt) => {
+          if (remoteCtrlWs !== ws) return;
+          try {
+            const msg = JSON.parse(evt.data);
+            if (msg && msg.type === 'gamepad_status') {
+              remoteGamepadBackendLabel = msg.backend === 'xinput' ? 'Xbox XInput' : 'Key Fallback';
+              const xbTxt = document.getElementById('xbStatusText');
+              if (xbTxt) xbTxt.textContent = remoteGamepadBackendLabel;
+              if (msg.backend !== 'xinput') {
+                updateRemoteStatusUi('Connected (Keyboard fallback active. Install ViGEmBus on PC for native Xbox XInput).', true);
+              } else {
+                updateRemoteStatusUi('Connected (Xbox 360 XInput active).', true);
+              }
+            }
+          } catch (_) {}
         };
         ws.onclose = () => {
           if (remoteCtrlWs === ws) remoteCtrlWs = null;
+          resetAllGamepadInputs(false);
+          remoteGamepadBackendLabel = '';
           updateRemoteStatusUi('Disconnected', false);
         };
         ws.onerror = () => {
           if (remoteCtrlWs === ws) remoteCtrlWs = null;
+          resetAllGamepadInputs(false);
+          remoteGamepadBackendLabel = '';
           updateRemoteStatusUi('Connection failed', false);
         };
       } catch (e) {
@@ -20481,20 +21134,19 @@
       }
     }
 
-    function bindRemoteTouchpadSurface() {
-      if (remoteSurfaceBound) return;
+    function attachTouchpadSurfaceListeners() {
       const surf = document.getElementById('remoteTouchpadSurface');
-      if (!surf) return;
-      remoteSurfaceBound = true;
-      let startX = 0, startY = 0, lastX = 0, lastY = 0, startTime = 0, movedDist = 0, maxFingers = 0;
+      if (!surf || surf.dataset.bound === '1') return;
+      surf.dataset.bound = '1';
+      let lastX = 0, lastY = 0, startTime = 0, movedDist = 0, maxFingers = 0;
 
       surf.addEventListener('touchstart', (e) => {
         if (!e.touches || !e.touches.length) return;
         e.preventDefault();
         maxFingers = Math.max(maxFingers, e.touches.length);
         const t = e.touches[0];
-        startX = lastX = t.clientX;
-        startY = lastY = t.clientY;
+        lastX = t.clientX;
+        lastY = t.clientY;
         if (e.touches.length === 1) {
           startTime = Date.now();
           movedDist = 0;
@@ -20532,16 +21184,15 @@
         maxFingers = 0;
       });
 
-      // Mouse drag fallback for desktop testing
       let mouseDown = false;
       surf.addEventListener('mousedown', (e) => {
         mouseDown = true;
-        startX = lastX = e.clientX;
-        startY = lastY = e.clientY;
+        lastX = e.clientX;
+        lastY = e.clientY;
         startTime = Date.now();
         movedDist = 0;
       });
-      window.addEventListener('mousemove', (e) => {
+      const onWinMove = (e) => {
         if (!mouseDown) return;
         const dxRaw = e.clientX - lastX;
         const dyRaw = e.clientY - lastY;
@@ -20552,19 +21203,416 @@
         remoteMoveAccX += dxRaw * sens;
         remoteMoveAccY += dyRaw * sens;
         scheduleRemoteBatch();
-      });
-      window.addEventListener('mouseup', () => {
+      };
+      const onWinUp = () => {
         if (!mouseDown) return;
         mouseDown = false;
         if (movedDist < 6 && (Date.now() - startTime) < 250) {
           sendRemoteEvent({ type: 'click', button: 'left', action: 'click' });
         }
-      });
+      };
+      window.addEventListener('mousemove', onWinMove);
+      window.addEventListener('mouseup', onWinUp);
     }
+
+    function bindXboxControllerInteractions() {
+      const shell = document.getElementById('xbControllerShell');
+      if (!shell || shell.dataset.bound === '1') return;
+      shell.dataset.bound = '1';
+
+      shell.querySelectorAll('[data-xb-bit]').forEach((btn) => {
+        const bit = Number(btn.getAttribute('data-xb-bit'));
+        btn.addEventListener('pointerdown', (e) => {
+          e.preventDefault();
+          try { btn.setPointerCapture(e.pointerId); } catch (_) {}
+          xbState.heldBits.set(e.pointerId, bit);
+          btn.classList.add('is-pressed');
+          remoteHaptic(10);
+          sendGamepadStateNow(true);
+        });
+        const releaseBit = (e) => {
+          if (xbState.heldBits.delete(e.pointerId)) {
+            btn.classList.remove('is-pressed');
+            sendGamepadStateNow(true);
+          }
+        };
+        btn.addEventListener('pointerup', releaseBit);
+        btn.addEventListener('pointercancel', releaseBit);
+        btn.addEventListener('lostpointercapture', releaseBit);
+      });
+
+      shell.querySelectorAll('[data-xb-trig]').forEach((btn) => {
+        const side = btn.getAttribute('data-xb-trig');
+        const setRef = side === 'lt' ? xbState.heldLt : xbState.heldRt;
+        btn.addEventListener('pointerdown', (e) => {
+          e.preventDefault();
+          try { btn.setPointerCapture(e.pointerId); } catch (_) {}
+          setRef.add(e.pointerId);
+          btn.classList.add('is-pressed');
+          remoteHaptic(12);
+          sendGamepadStateNow(true);
+        });
+        const releaseTrig = (e) => {
+          if (setRef.delete(e.pointerId)) {
+            btn.classList.remove('is-pressed');
+            sendGamepadStateNow(true);
+          }
+        };
+        btn.addEventListener('pointerup', releaseTrig);
+        btn.addEventListener('pointercancel', releaseTrig);
+        btn.addEventListener('lostpointercapture', releaseTrig);
+      });
+
+      function setupStick(baseId, axis) {
+        const base = document.getElementById(baseId);
+        if (!base) return;
+        const knob = base.querySelector('.xb-stick-knob');
+        let activePointer = null;
+
+        function updateFromPointer(clientX, clientY) {
+          const rect = base.getBoundingClientRect();
+          const cx = rect.left + rect.width / 2;
+          const cy = rect.top + rect.height / 2;
+          const maxR = Math.max(18, rect.width * 0.34);
+          let dx = clientX - cx;
+          let dy = clientY - cy;
+          const dist = Math.hypot(dx, dy);
+          if (dist > maxR) {
+            dx = (dx / dist) * maxR;
+            dy = (dy / dist) * maxR;
+          }
+          if (knob) knob.style.transform = `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0)`;
+          let nx = dx / maxR;
+          let ny = dy / maxR;
+          if (Math.hypot(nx, ny) < 0.08) { nx = 0; ny = 0; }
+          const ax = Math.max(-32768, Math.min(32767, Math.round(nx * 32767)));
+          const ay = Math.max(-32768, Math.min(32767, Math.round(-ny * 32767)));
+          if (axis === 'left') { xbState.lx = ax; xbState.ly = ay; }
+          else { xbState.rx = ax; xbState.ry = ay; }
+          scheduleGamepadAxisSend();
+        }
+
+        function resetStick() {
+          activePointer = null;
+          base.classList.remove('is-active');
+          if (knob) knob.style.transform = 'translate3d(0px, 0px, 0)';
+          if (axis === 'left') { xbState.lx = 0; xbState.ly = 0; }
+          else { xbState.rx = 0; xbState.ry = 0; }
+          sendGamepadStateNow(true);
+        }
+
+        base.addEventListener('pointerdown', (e) => {
+          if (e.target && e.target.closest && e.target.closest('[data-xb-bit]')) return;
+          e.preventDefault();
+          activePointer = e.pointerId;
+          try { base.setPointerCapture(e.pointerId); } catch (_) {}
+          base.classList.add('is-active');
+          updateFromPointer(e.clientX, e.clientY);
+        });
+        base.addEventListener('pointermove', (e) => {
+          if (activePointer !== e.pointerId) return;
+          e.preventDefault();
+          updateFromPointer(e.clientX, e.clientY);
+        });
+        const releaseStick = (e) => {
+          if (activePointer === e.pointerId) resetStick();
+        };
+        base.addEventListener('pointerup', releaseStick);
+        base.addEventListener('pointercancel', releaseStick);
+        base.addEventListener('lostpointercapture', releaseStick);
+      }
+
+      setupStick('xbLeftStick', 'left');
+      setupStick('xbRightStick', 'right');
+
+      const dpad = document.getElementById('xbDpadPad');
+      if (dpad) {
+        let activeDpadPtr = null;
+        const armUp = dpad.querySelector('.xb-dpad-up');
+        const armDown = dpad.querySelector('.xb-dpad-down');
+        const armLeft = dpad.querySelector('.xb-dpad-left');
+        const armRight = dpad.querySelector('.xb-dpad-right');
+
+        function updateDpad(clientX, clientY) {
+          const rect = dpad.getBoundingClientRect();
+          const cx = rect.left + rect.width / 2;
+          const cy = rect.top + rect.height / 2;
+          const nx = (clientX - cx) / (rect.width / 2);
+          const ny = (clientY - cy) / (rect.height / 2);
+          let mask = 0;
+          if (Math.hypot(nx, ny) >= 0.18) {
+            if (ny < -0.28) mask |= XB_BTN.DPAD_UP;
+            if (ny > 0.28) mask |= XB_BTN.DPAD_DOWN;
+            if (nx < -0.28) mask |= XB_BTN.DPAD_LEFT;
+            if (nx > 0.28) mask |= XB_BTN.DPAD_RIGHT;
+          }
+          if (mask !== xbState.dpadMask) {
+            xbState.dpadMask = mask;
+            if (armUp) armUp.classList.toggle('is-pressed', Boolean(mask & XB_BTN.DPAD_UP));
+            if (armDown) armDown.classList.toggle('is-pressed', Boolean(mask & XB_BTN.DPAD_DOWN));
+            if (armLeft) armLeft.classList.toggle('is-pressed', Boolean(mask & XB_BTN.DPAD_LEFT));
+            if (armRight) armRight.classList.toggle('is-pressed', Boolean(mask & XB_BTN.DPAD_RIGHT));
+            if (mask) remoteHaptic(8);
+            sendGamepadStateNow(true);
+          }
+        }
+
+        function releaseDpad(e) {
+          if (activeDpadPtr !== e.pointerId) return;
+          activeDpadPtr = null;
+          xbState.dpadMask = 0;
+          [armUp, armDown, armLeft, armRight].forEach((a) => a && a.classList.remove('is-pressed'));
+          sendGamepadStateNow(true);
+        }
+
+        dpad.addEventListener('pointerdown', (e) => {
+          e.preventDefault();
+          activeDpadPtr = e.pointerId;
+          try { dpad.setPointerCapture(e.pointerId); } catch (_) {}
+          updateDpad(e.clientX, e.clientY);
+        });
+        dpad.addEventListener('pointermove', (e) => {
+          if (activeDpadPtr !== e.pointerId) return;
+          e.preventDefault();
+          updateDpad(e.clientX, e.clientY);
+        });
+        dpad.addEventListener('pointerup', releaseDpad);
+        dpad.addEventListener('pointercancel', releaseDpad);
+        dpad.addEventListener('lostpointercapture', releaseDpad);
+      }
+    }
+
+    function renderRemoteLayoutChooser() {
+      const box = document.getElementById('remoteLayoutChooserList');
+      if (!box) return;
+      box.innerHTML = REMOTE_LAYOUTS.map((lay) => {
+        const isSel = lay.id === remoteLayoutId;
+        return `<button type="button" class="rc-layout-card ${isSel ? 'is-selected' : ''}" onclick="selectRemoteLayout('${lay.id}')">
+          <span class="rc-layout-card-copy">
+            <span class="t-body-strong">${lay.name}</span>
+            <span class="t-meta">${lay.desc}</span>
+          </span>
+          <span class="rc-layout-badge">${isSel ? 'Active' : 'Use'}</span>
+        </button>`;
+      }).join('');
+    }
+
+    function renderRemoteStage() {
+      const stage = document.getElementById('remoteControlStage');
+      if (!stage) return;
+
+      if (remoteLayoutId !== 'xbox') {
+        resetAllGamepadInputs(true);
+        if (remoteGamepadFullscreen) setGamepadFullscreen(false);
+      }
+
+      const touchpadHtml = (tall) => `
+        <div id="remoteTouchpadSurface" class="rc-touchpad-surface${tall ? ' is-tall' : ''}">
+          <span class="t-body-strong" id="remotePadHintTitle">Touchpad Area</span>
+          <span class="t-meta" style="text-align:center;padding:0 12px;">1 finger: move &amp; tap click · 2 fingers: scroll &amp; tap right-click</span>
+        </div>`;
+
+      const clicksHtml = (withMiddle) => `
+        <div class="rc-click-row${withMiddle ? ' is-three' : ''}">
+          <button type="button" class="btn btn-sec" style="min-height:44px;" onclick="sendRemoteEvent({type:'click',button:'left',action:'click'})">Left Click</button>
+          ${withMiddle ? `<button type="button" class="btn btn-sec" style="min-height:44px;" onclick="sendRemoteEvent({type:'click',button:'middle',action:'click'})">Middle</button>` : ''}
+          <button type="button" class="btn btn-sec" style="min-height:44px;" onclick="sendRemoteEvent({type:'click',button:'right',action:'click'})">Right Click</button>
+        </div>`;
+
+      const keyboardInputHtml = `
+        <div style="display:flex;gap:8px;align-items:center;">
+          <input type="text" class="form-input" id="remoteTypeTextInput" placeholder="Type text to Desktop..." style="flex:1;min-height:44px;" onkeydown="if(event.key==='Enter'){event.preventDefault();sendRemoteTypedText();}">
+          <button type="button" class="btn btn-sec btn-sm" style="min-height:44px;" onclick="sendRemoteTypedText()">Send</button>
+        </div>`;
+
+      if (remoteLayoutId === 'minimalist') {
+        stage.innerHTML = touchpadHtml(true) + clicksHtml(false);
+        attachTouchpadSurfaceListeners();
+        return;
+      }
+
+      if (remoteLayoutId === 'balanced') {
+        stage.innerHTML = touchpadHtml(false) + clicksHtml(false) + `
+          <div class="rc-btn-row">
+            <button type="button" class="btn btn-sec btn-sm" style="min-height:44px;flex:1;" onclick="sendRemoteEvent({type:'media',action:'prev'})">Prev</button>
+            <button type="button" class="btn btn-primary btn-sm" style="min-height:44px;flex:1.4;" onclick="sendRemoteEvent({type:'media',action:'play_pause'})">Play / Pause</button>
+            <button type="button" class="btn btn-sec btn-sm" style="min-height:44px;flex:1;" onclick="sendRemoteEvent({type:'media',action:'next'})">Next</button>
+          </div>
+          <div class="rc-btn-row">
+            <button type="button" class="btn btn-sec btn-sm" style="min-height:44px;flex:1;" onclick="sendRemoteEvent({type:'media',action:'vol_down'})">Vol -</button>
+            <button type="button" class="btn btn-sec btn-sm" style="min-height:44px;flex:1;" onclick="sendRemoteEvent({type:'media',action:'mute'})">Mute</button>
+            <button type="button" class="btn btn-sec btn-sm" style="min-height:44px;flex:1;" onclick="sendRemoteEvent({type:'media',action:'vol_up'})">Vol +</button>
+          </div>` + keyboardInputHtml;
+        attachTouchpadSurfaceListeners();
+        return;
+      }
+
+      if (remoteLayoutId === 'full') {
+        stage.innerHTML = touchpadHtml(false) + clicksHtml(true) + `
+          <div class="rc-btn-row">
+            <button type="button" class="btn btn-sec btn-sm" style="min-height:44px;flex:1;" onclick="sendRemoteEvent({type:'media',action:'prev'})">Prev</button>
+            <button type="button" class="btn btn-sec btn-sm" style="min-height:44px;flex:1;" onclick="sendRemoteEvent({type:'media',action:'seek_back'})">-5s</button>
+            <button type="button" class="btn btn-primary btn-sm" style="min-height:44px;flex:1.3;" onclick="sendRemoteEvent({type:'media',action:'play_pause'})">Play/Pause</button>
+            <button type="button" class="btn btn-sec btn-sm" style="min-height:44px;flex:1;" onclick="sendRemoteEvent({type:'media',action:'seek_fwd'})">+5s</button>
+            <button type="button" class="btn btn-sec btn-sm" style="min-height:44px;flex:1;" onclick="sendRemoteEvent({type:'media',action:'next'})">Next</button>
+          </div>
+          <div class="rc-btn-row">
+            <button type="button" class="btn btn-sec btn-sm" style="min-height:44px;flex:1;" onclick="sendRemoteEvent({type:'media',action:'vol_down'})">Vol -</button>
+            <button type="button" class="btn btn-sec btn-sm" style="min-height:44px;flex:1;" onclick="sendRemoteEvent({type:'media',action:'mute'})">Mute</button>
+            <button type="button" class="btn btn-sec btn-sm" style="min-height:44px;flex:1;" onclick="sendRemoteEvent({type:'media',action:'vol_up'})">Vol +</button>
+            <button type="button" class="btn btn-sec btn-sm" style="min-height:44px;flex:1;" onclick="sendRemoteEvent({type:'media',action:'fullscreen'})">Full</button>
+          </div>` + keyboardInputHtml + `
+          <div class="rc-btn-row">
+            <button type="button" class="btn btn-sec btn-sm" style="min-height:42px;flex:1;" onclick="sendRemoteEvent({type:'key',name:'escape'})">Esc</button>
+            <button type="button" class="btn btn-sec btn-sm" style="min-height:42px;flex:1;" onclick="sendRemoteEvent({type:'key',name:'tab'})">Tab</button>
+            <button type="button" class="btn btn-sec btn-sm" style="min-height:42px;flex:1;" onclick="sendRemoteEvent({type:'key',name:'backspace'})">Bksp</button>
+            <button type="button" class="btn btn-sec btn-sm" style="min-height:42px;flex:1;" onclick="sendRemoteEvent({type:'key',name:'enter'})">Enter</button>
+          </div>
+          <div class="rc-btn-row">
+            <button type="button" class="btn btn-sec btn-sm" style="min-height:42px;flex:1;" onclick="sendRemoteEvent({type:'key',name:'left'})">Left</button>
+            <button type="button" class="btn btn-sec btn-sm" style="min-height:42px;flex:1;" onclick="sendRemoteEvent({type:'key',name:'up'})">Up</button>
+            <button type="button" class="btn btn-sec btn-sm" style="min-height:42px;flex:1;" onclick="sendRemoteEvent({type:'key',name:'down'})">Down</button>
+            <button type="button" class="btn btn-sec btn-sm" style="min-height:42px;flex:1;" onclick="sendRemoteEvent({type:'key',name:'right'})">Right</button>
+          </div>`;
+        attachTouchpadSurfaceListeners();
+        return;
+      }
+
+      if (remoteLayoutId === 'media') {
+        stage.innerHTML = `
+          <div style="display:grid;grid-template-columns:1fr 1.6fr 1fr;gap:8px;">
+            <button type="button" class="btn btn-sec" style="min-height:60px;" onclick="sendRemoteEvent({type:'media',action:'prev'})">Prev</button>
+            <button type="button" class="btn btn-primary" style="min-height:60px;font-weight:700;" onclick="sendRemoteEvent({type:'media',action:'play_pause'})">Play / Pause</button>
+            <button type="button" class="btn btn-sec" style="min-height:60px;" onclick="sendRemoteEvent({type:'media',action:'next'})">Next</button>
+          </div>
+          <div class="rc-click-row">
+            <button type="button" class="btn btn-sec" style="min-height:52px;" onclick="sendRemoteEvent({type:'media',action:'seek_back'})">Rewind -5s</button>
+            <button type="button" class="btn btn-sec" style="min-height:52px;" onclick="sendRemoteEvent({type:'media',action:'seek_fwd'})">Forward +5s</button>
+          </div>
+          <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;">
+            <button type="button" class="btn btn-sec" style="min-height:52px;" onclick="sendRemoteEvent({type:'media',action:'vol_down'})">Vol -</button>
+            <button type="button" class="btn btn-sec" style="min-height:52px;" onclick="sendRemoteEvent({type:'media',action:'mute'})">Mute</button>
+            <button type="button" class="btn btn-sec" style="min-height:52px;" onclick="sendRemoteEvent({type:'media',action:'vol_up'})">Vol +</button>
+          </div>
+          <div class="rc-click-row">
+            <button type="button" class="btn btn-sec" style="min-height:48px;" onclick="sendRemoteEvent({type:'key',name:'pageup'})">Prev Slide</button>
+            <button type="button" class="btn btn-sec" style="min-height:48px;" onclick="sendRemoteEvent({type:'key',name:'pagedown'})">Next Slide</button>
+          </div>
+          <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;">
+            <button type="button" class="btn btn-sec" style="min-height:44px;" onclick="sendRemoteEvent({type:'media',action:'fullscreen'})">Fullscreen</button>
+            <button type="button" class="btn btn-sec" style="min-height:44px;" onclick="sendRemoteEvent({type:'key',name:'space'})">Space</button>
+            <button type="button" class="btn btn-sec" style="min-height:44px;" onclick="sendRemoteEvent({type:'key',name:'escape'})">Esc</button>
+          </div>`;
+        return;
+      }
+
+      const isOnline = Boolean(remoteCtrlWs && remoteCtrlWs.readyState === WebSocket.OPEN);
+      stage.innerHTML = `
+        <div class="xb-shell" id="xbControllerShell">
+          <div class="xb-top-bar">
+            <div class="xb-shoulder-pair">
+              <button type="button" class="xb-shoulder-btn is-trigger" data-xb-trig="lt">LT</button>
+              <button type="button" class="xb-shoulder-btn" data-xb-bit="${XB_BTN.LB}">LB</button>
+            </div>
+            <div class="xb-center-pill">
+              <span class="dtp-online-dot" id="xbStatusDot" style="background:${isOnline ? 'var(--ok-ink)' : 'var(--danger)'};"></span>
+              <span class="xb-status-text" id="xbStatusText">${isOnline ? (remoteGamepadBackendLabel || 'Connected') : 'Offline'}</span>
+              <button type="button" class="xb-fs-btn" aria-label="Toggle controller fullscreen" title="Fullscreen Landscape" onclick="setGamepadFullscreen(!remoteGamepadFullscreen)">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg>
+              </button>
+            </div>
+            <div class="xb-shoulder-pair">
+              <button type="button" class="xb-shoulder-btn" data-xb-bit="${XB_BTN.RB}">RB</button>
+              <button type="button" class="xb-shoulder-btn is-trigger" data-xb-trig="rt">RT</button>
+            </div>
+          </div>
+
+          <div class="xb-body">
+            <div class="xb-side-col">
+              <div class="xb-stick-wrap">
+                <div class="xb-stick-base" id="xbLeftStick">
+                  <div class="xb-stick-knob">LS</div>
+                </div>
+                <button type="button" class="xb-thumb-click" data-xb-bit="${XB_BTN.L3}">L3</button>
+              </div>
+              <div class="xb-dpad-pad" id="xbDpadPad" aria-label="D-Pad">
+                <div class="xb-dpad-arm xb-dpad-up"><svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor"><path d="M6 2 10 8H2z"/></svg></div>
+                <div class="xb-dpad-arm xb-dpad-down"><svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor"><path d="M6 10 2 4h8z"/></svg></div>
+                <div class="xb-dpad-arm xb-dpad-left"><svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor"><path d="M2 6 8 2v8z"/></svg></div>
+                <div class="xb-dpad-arm xb-dpad-right"><svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor"><path d="M10 6 4 10V2z"/></svg></div>
+                <div class="xb-dpad-arm xb-dpad-core"></div>
+              </div>
+            </div>
+
+            <div class="xb-center-col">
+              <button type="button" class="xb-guide-btn" data-xb-bit="${XB_BTN.GUIDE}" aria-label="Xbox Guide" title="Guide">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+                  <circle cx="12" cy="12" r="9"/><path d="M7.5 8.5c2 1.2 6.8 6.2 8.5 8.5M16.5 8.5c-2 1.2-6.8 6.2-8.5 8.5"/>
+                </svg>
+              </button>
+              <div class="xb-sys-row">
+                <button type="button" class="xb-sys-btn" data-xb-bit="${XB_BTN.BACK}" aria-label="View" title="View">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="11" height="11" rx="2"/><path d="M9 19h10a2 2 0 0 0 2-2V7"/></svg>
+                </button>
+                <button type="button" class="xb-sys-btn" data-xb-bit="${XB_BTN.START}" aria-label="Menu" title="Menu">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/></svg>
+                </button>
+              </div>
+            </div>
+
+            <div class="xb-side-col">
+              <div class="xb-abxy-diamond">
+                <button type="button" class="xb-face-btn xb-face-y" data-xb-bit="${XB_BTN.Y}">Y</button>
+                <button type="button" class="xb-face-btn xb-face-x" data-xb-bit="${XB_BTN.X}">X</button>
+                <button type="button" class="xb-face-btn xb-face-b" data-xb-bit="${XB_BTN.B}">B</button>
+                <button type="button" class="xb-face-btn xb-face-a" data-xb-bit="${XB_BTN.A}">A</button>
+              </div>
+              <div class="xb-stick-wrap">
+                <div class="xb-stick-base" id="xbRightStick">
+                  <div class="xb-stick-knob">RS</div>
+                </div>
+                <button type="button" class="xb-thumb-click" data-xb-bit="${XB_BTN.R3}">R3</button>
+              </div>
+            </div>
+          </div>
+        </div>`;
+      bindXboxControllerInteractions();
+    }
+
+    function switchRemoteModalTab(tab) {
+      remoteModalTab = tab === 'layouts' ? 'layouts' : 'control';
+      const isLay = remoteModalTab === 'layouts';
+      const btnCtrl = document.getElementById('btnRemoteTabControl');
+      const btnLay = document.getElementById('btnRemoteTabLayouts');
+      const pnlCtrl = document.getElementById('remotePanelControl');
+      const pnlLay = document.getElementById('remotePanelLayouts');
+      if (btnCtrl) { btnCtrl.classList.toggle('is-active', !isLay); btnCtrl.setAttribute('aria-selected', String(!isLay)); }
+      if (btnLay) { btnLay.classList.toggle('is-active', isLay); btnLay.setAttribute('aria-selected', String(isLay)); }
+      if (pnlCtrl) pnlCtrl.classList.toggle('is-active', !isLay);
+      if (pnlLay) pnlLay.classList.toggle('is-active', isLay);
+      if (isLay) {
+        if (remoteGamepadFullscreen) setGamepadFullscreen(false);
+        renderRemoteLayoutChooser();
+      }
+    }
+
+    function selectRemoteLayout(layoutId) {
+      remoteLayoutId = layoutId || 'balanced';
+      try { localStorage.setItem('myserver_remote_layout_v1', remoteLayoutId); } catch (_) {}
+      renderRemoteLayoutChooser();
+      renderRemoteStage();
+      switchRemoteModalTab('control');
+    }
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) resetAllGamepadInputs(true);
+    });
 
     async function openRemoteTouchpadModal() {
       if (typeof closeMobileDrawer === 'function') closeMobileDrawer();
-      bindRemoteTouchpadSurface();
+      switchRemoteModalTab('control');
+      renderRemoteLayoutChooser();
+      renderRemoteStage();
       document.getElementById('remoteTouchpadModal')?.classList.add('active');
       const targets = await refreshRemoteTargets();
       if (targets.length === 1 && (!remoteCtrlWs || remoteCtrlWs.readyState !== WebSocket.OPEN)) {
@@ -20573,6 +21621,7 @@
     }
 
     function closeRemoteTouchpadModal() {
+      setGamepadFullscreen(false);
       disconnectRemoteControlSession();
       document.getElementById('remoteTouchpadModal')?.classList.remove('active');
     }

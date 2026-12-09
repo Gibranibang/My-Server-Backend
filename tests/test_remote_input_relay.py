@@ -61,6 +61,30 @@ class TestRemoteInputRelay(unittest.TestCase):
         self.assertIsNone(remote.sanitize_remote_event({"type": "key", "name": "alt_f4"}))
         self.assertEqual(remote.sanitize_remote_event({"type": "text", "text": "hello\x00world"}), {"type": "text", "text": "helloworld"})
         self.assertIsNone(remote.sanitize_remote_event({"type": "exec", "cmd": "calc"}))
+        self.assertEqual(
+            remote.sanitize_remote_event({
+                "type": "gamepad_state",
+                "buttons": 0x1FFFF,
+                "lt": 999,
+                "rt": -10,
+                "lx": 99999,
+                "ly": -99999,
+                "rx": 1234,
+                "ry": -4321,
+            }),
+            {
+                "type": "gamepad_state",
+                "buttons": 0xFFFF,
+                "lt": 255,
+                "rt": 0,
+                "lx": 32767,
+                "ly": -32768,
+                "rx": 1234,
+                "ry": -4321,
+            },
+        )
+        self.assertIsNone(remote.sanitize_remote_event({"type": "gamepad_state", "lx": "nan_invalid"}))
+        self.assertEqual(remote.sanitize_remote_event({"type": "gamepad_release"}), {"type": "gamepad_release"})
 
     def test_remote_targets_isolated_per_user(self):
         remote._REMOTE_AGENTS[("alice", "desktop-a")] = {"ws": object(), "device_name": "Alice-PC", "connected_at": 100}

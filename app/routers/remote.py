@@ -98,6 +98,29 @@ def sanitize_remote_event(raw: Any) -> Optional[Dict[str, Any]]:
         if not cleaned:
             return None
         return {"type": "text", "text": cleaned}
+    if ev_type == "gamepad_state":
+        try:
+            buttons = int(raw.get("buttons", 0)) & 0xFFFF
+            lt = max(0, min(255, int(round(float(raw.get("lt", 0))))))
+            rt = max(0, min(255, int(round(float(raw.get("rt", 0))))))
+            lx = max(-32768, min(32767, int(round(float(raw.get("lx", 0))))))
+            ly = max(-32768, min(32767, int(round(float(raw.get("ly", 0))))))
+            rx = max(-32768, min(32767, int(round(float(raw.get("rx", 0))))))
+            ry = max(-32768, min(32767, int(round(float(raw.get("ry", 0))))))
+        except Exception:
+            return None
+        return {
+            "type": "gamepad_state",
+            "buttons": buttons,
+            "lt": lt,
+            "rt": rt,
+            "lx": lx,
+            "ly": ly,
+            "rx": rx,
+            "ry": ry,
+        }
+    if ev_type == "gamepad_release":
+        return {"type": "gamepad_release"}
     return None
 
 
@@ -184,6 +207,25 @@ async def remote_agent_ws(
             msg = await websocket.receive_text()
             if msg == "ping":
                 await websocket.send_text('{"type":"pong"}')
+                continue
+            if len(msg) <= _MAX_MSG_BYTES:
+                try:
+                    parsed = json.loads(msg)
+                except Exception:
+                    parsed = None
+                if isinstance(parsed, dict) and str(parsed.get("type") or "").strip().lower() == "gamepad_status":
+                    cur_entry = _REMOTE_AGENTS.get(key)
+                    ctrl = cur_entry.get("controller_ws") if cur_entry else None
+                    if ctrl is not None:
+                        safe_status = {
+                            "type": "gamepad_status",
+                            "backend": str(parsed.get("backend") or "unknown")[:32],
+                            "vigem_installed": bool(parsed.get("vigem_installed", False)),
+                        }
+                        try:
+                            await ctrl.send_text(json.dumps(safe_status))
+                        except Exception:
+                            pass
     except WebSocketDisconnect:
         pass
     except Exception:
