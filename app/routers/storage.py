@@ -3107,6 +3107,7 @@ class OpenOnDesktopRequest(BaseModel):
     path: str
     device_id: Optional[str] = ""
     username: Optional[str] = None
+    start_seconds: Optional[float] = 0.0
 
 
 @router.get("/desktop-targets")
@@ -3149,14 +3150,30 @@ def open_item_on_desktop(
 
     is_dir = os.path.isdir(abs_p)
     clean_dev_id = str(req.device_id or "").strip()[:80]
+    try:
+        safe_start = max(0, min(86400, int(float(req.start_seconds or 0.0))))
+    except Exception:
+        safe_start = 0
+    stream_token = ""
+    if not is_dir:
+        try:
+            uid_val = int((user_rec or {}).get("id") or current_user.get("uid") or 0)
+            stream_token = create_stream_token(caller_user, uid_val, rel_p, ttl_seconds=7200)
+        except Exception:
+            stream_token = ""
+    sse_payload: Dict[str, Any] = {
+        "username": caller_user,
+        "device_id": clean_dev_id,
+        "relative_path": rel_p,
+        "is_dir": is_dir,
+    }
+    if safe_start > 0:
+        sse_payload["start_seconds"] = safe_start
+    if stream_token:
+        sse_payload["stream_token"] = stream_token
     delivered = publish_realtime_event(
         "desktop_open_explorer",
-        {
-            "username": caller_user,
-            "device_id": clean_dev_id,
-            "relative_path": rel_p,
-            "is_dir": is_dir,
-        },
+        sse_payload,
         target_username=caller_user,
         target_device_id=(clean_dev_id or None),
         target_channel="desktop_agent",
@@ -3165,6 +3182,7 @@ def open_item_on_desktop(
         "success": True,
         "relative_path": rel_p,
         "is_dir": is_dir,
+        "start_seconds": safe_start,
         "delivered": delivered,
     }
 

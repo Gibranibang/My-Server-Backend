@@ -122,18 +122,23 @@ class TestPhase45UnifiedEcosystem(unittest.TestCase):
 
         self.assertTrue(res["success"])
         self.assertEqual(res["delivered"], 1)
-        pub_mock.assert_called_once_with(
-            "desktop_open_explorer",
-            {
-                "username": "admin",
-                "device_id": "desktop-aabbcc112233",
-                "relative_path": "DATA/Docs/notes.txt",
-                "is_dir": False,
-            },
-            target_username="admin",
-            target_device_id="desktop-aabbcc112233",
-            target_channel="desktop_agent",
-        )
+        pub_mock.assert_called_once()
+        args, kwargs = pub_mock.call_args
+        self.assertEqual(args[0], "desktop_open_explorer")
+        self.assertEqual(args[1]["username"], "admin")
+        self.assertEqual(args[1]["device_id"], "desktop-aabbcc112233")
+        self.assertEqual(args[1]["relative_path"], "DATA/Docs/notes.txt")
+        self.assertFalse(args[1]["is_dir"])
+        self.assertTrue(bool(args[1].get("stream_token")))
+        self.assertEqual(kwargs.get("target_username"), "admin")
+        self.assertEqual(kwargs.get("target_device_id"), "desktop-aabbcc112233")
+        self.assertEqual(kwargs.get("target_channel"), "desktop_agent")
+
+        req_seek = OpenOnDesktopRequest(path="DATA/Docs/notes.txt", device_id="desktop-aabbcc112233", start_seconds=125)
+        with mock.patch("app.routers.storage.publish_realtime_event", return_value=1) as pub_seek:
+            res_seek = open_item_on_desktop(req_seek, username=None, allowed_disks=None, current_user=current_user)
+        self.assertEqual(res_seek["start_seconds"], 125)
+        self.assertEqual(pub_seek.call_args[0][1]["start_seconds"], 125)
 
 
 if __name__ == "__main__":

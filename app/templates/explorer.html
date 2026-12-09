@@ -6605,6 +6605,9 @@
           </a>
         </div>
 
+        <button type="button" class="btn btn-sm viewer-btn-dark" id="viewerContinueDesktopBtn" style="display: none;" aria-label="Continue on Desktop" onclick="continueActiveVideoOnDesktop()">
+          <span class="pdf-hide-sm">Desktop</span>
+        </button>
         <button type="button" class="btn btn-sm viewer-btn-dark" id="viewerDownloadBtn" aria-label="Download file" onclick="downloadActiveMedia()">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
           <span class="pdf-hide-sm" id="lblViewerDownload">Download File</span>
@@ -12685,12 +12688,24 @@
       downloadItem(item);
     }
 
-    async function dispatchOpenItemOnDesktop(item, deviceId, deviceName) {
+    function formatMediaSeconds(sec) {
+      const s = Math.max(0, Math.floor(Number(sec) || 0));
+      const h = Math.floor(s / 3600);
+      const m = Math.floor((s % 3600) / 60);
+      const r = s % 60;
+      const pad = (n) => String(n).padStart(2, '0');
+      return h > 0 ? `${h}:${pad(m)}:${pad(r)}` : `${pad(m)}:${pad(r)}`;
+    }
+
+    async function dispatchOpenItemOnDesktop(item, deviceId, deviceName, startSeconds = 0) {
       try {
+        const safeSec = Math.max(0, Math.floor(Number(startSeconds) || 0));
+        const bodyObj = { path: item.relative_path, device_id: deviceId || '' };
+        if (safeSec > 0) bodyObj.start_seconds = safeSec;
         const res = await authFetch(`${backendOrigin}/api/v1/storage/open-on-desktop`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ path: item.relative_path, device_id: deviceId || '' }),
+          body: JSON.stringify(bodyObj),
         });
         if (!res.ok) {
           const errData = await res.json().catch(() => ({}));
@@ -12700,7 +12715,8 @@
         const data = await res.json().catch(() => ({}));
         if (data && Number(data.delivered || 0) > 0) {
           const targetLabel = deviceName ? ` (${deviceName})` : '';
-          showToast(currentLang === 'id' ? `Membuka di Desktop${targetLabel}...` : `Opening on Desktop${targetLabel}...`);
+          const atLabel = safeSec > 0 ? ` (${formatMediaSeconds(safeSec)})` : '';
+          showToast(currentLang === 'id' ? `Membuka di Desktop${targetLabel}${atLabel}...` : `Opening on Desktop${targetLabel}${atLabel}...`);
         } else {
           showToast(currentLang === 'id' ? 'MyServer Desktop sedang tidak terhubung.' : 'MyServer Desktop is not connected.', true);
         }
@@ -12709,7 +12725,7 @@
       }
     }
 
-    function showDesktopTargetPicker(item, targets) {
+    function showDesktopTargetPicker(item, targets, startSeconds = 0) {
       let modal = document.getElementById('desktopTargetPickerModal');
       if (!modal) {
         modal = document.createElement('div');
@@ -12740,7 +12756,7 @@
           btn.textContent = tgt.device_name || tgt.device_id;
           btn.onclick = () => {
             modal.classList.remove('active');
-            dispatchOpenItemOnDesktop(item, tgt.device_id, tgt.device_name || '');
+            dispatchOpenItemOnDesktop(item, tgt.device_id, tgt.device_name || '', startSeconds);
           };
           listEl.appendChild(btn);
         });
@@ -12748,7 +12764,7 @@
       modal.classList.add('active');
     }
 
-    async function openItemOnDesktop(item) {
+    async function openItemOnDesktop(item, startSeconds = 0) {
       if (!item || !item.relative_path) return;
       try {
         let localDevId = '';
@@ -12763,20 +12779,32 @@
           }
           const matchedLocal = localDevId ? targets.find((x) => x.device_id === localDevId) : null;
           if (matchedLocal) {
-            await dispatchOpenItemOnDesktop(item, matchedLocal.device_id, matchedLocal.device_name || '');
+            await dispatchOpenItemOnDesktop(item, matchedLocal.device_id, matchedLocal.device_name || '', startSeconds);
             return;
           }
           if (targets.length === 1) {
-            await dispatchOpenItemOnDesktop(item, targets[0].device_id, targets[0].device_name || '');
+            await dispatchOpenItemOnDesktop(item, targets[0].device_id, targets[0].device_name || '', startSeconds);
             return;
           }
-          showDesktopTargetPicker(item, targets);
+          showDesktopTargetPicker(item, targets, startSeconds);
           return;
         }
-        await dispatchOpenItemOnDesktop(item, localDevId, '');
+        await dispatchOpenItemOnDesktop(item, localDevId, '', startSeconds);
       } catch (e) {
         showToast(currentLang === 'id' ? 'Gagal menghubungi Desktop.' : 'Failed to reach Desktop.', true);
       }
+    }
+
+    function continueActiveVideoOnDesktop() {
+      const item = activeViewerItem || (Array.isArray(viewerMediaList) ? viewerMediaList[activeMediaIndex] : null);
+      if (!item || !item.relative_path) return;
+      const vid = document.querySelector('#viewerContent video');
+      let sec = 0;
+      if (vid) {
+        try { sec = Math.max(0, Math.floor(vid.currentTime || 0)); } catch (e) {}
+        try { vid.pause(); } catch (e) {}
+      }
+      openItemOnDesktop(item, sec);
     }
 
     async function copyToDesktopClipboard(item) {
@@ -15552,9 +15580,11 @@
       jumpToLightboxIndex(activeMediaIndex + dir);
     }
 
-    function openMediaPlayer(item) {
+    function openMediaPlayer(item, startSeconds = 0) {
       resetViewerState();
       activeViewerItem = item;
+      const contBtn = document.getElementById('viewerContinueDesktopBtn');
+      if (contBtn) contBtn.style.display = isVideoExtension(item.extension) ? 'inline-flex' : 'none';
       document.getElementById('viewerTitle').textContent = item.name;
       const streamUrl = withAuthToken(`${backendOrigin}/api/v1/storage/stream?path=${encodeURIComponent(item.relative_path)}`);
       const content = document.getElementById('viewerContent');
@@ -15565,6 +15595,13 @@
         video.playsInline = true;
         video.preload = 'metadata';
         video.src = streamUrl;
+        const seekSec = Math.max(0, Math.floor(Number(startSeconds) || 0));
+        if (seekSec > 0) {
+          video.addEventListener('loadedmetadata', () => {
+            try { video.currentTime = seekSec; } catch (e) {}
+            try { video.play().catch(() => {}); } catch (e) {}
+          }, { once: true });
+        }
         video.onerror = () => {
           content.innerHTML = `<div class="state-center active"><p class="t-body">${escapeHtml(t('mediaUnsupported'))}</p><button type="button" class="btn btn-primary" onclick="downloadActiveMedia()">${escapeHtml(t('downloadFile'))}</button></div>`;
         };
@@ -15588,6 +15625,26 @@
       document.getElementById('mediaViewerModal').classList.add('active');
       pushSpaOverlayState('viewer');
     }
+
+    function consumePendingHashVideoOpen() {
+      try {
+        const raw = String(window.location.hash || '').replace(/^#/, '');
+        if (!raw || !raw.includes('open=')) return;
+        const p = new URLSearchParams(raw);
+        const openPath = String(p.get('open') || '').trim();
+        if (!openPath || !authToken) return;
+        const tSec = Math.max(0, Math.floor(Number(p.get('t') || 0)));
+        const name = openPath.split('/').pop() || openPath;
+        const dot = name.lastIndexOf('.');
+        const ext = dot >= 0 ? name.slice(dot).toLowerCase() : '';
+        if (isVideoExtension(ext) || isAudioExtension(ext)) {
+          try { window.history.replaceState(null, '', window.location.pathname + window.location.search + '#view=explorer'); } catch (e) {}
+          openMediaPlayer({ name, relative_path: openPath, extension: ext, is_dir: false, size: 0 }, tSec);
+        }
+      } catch (e) {}
+    }
+    window.addEventListener('hashchange', consumePendingHashVideoOpen);
+    setTimeout(consumePendingHashVideoOpen, 900);
 
     async function openTextPreview(item) {
       resetViewerState();
