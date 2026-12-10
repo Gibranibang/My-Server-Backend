@@ -5278,6 +5278,8 @@
       left: 50%;
       transform: translateX(-50%);
       width: min(92vw, 360px);
+      max-height: calc(100% - 64px);
+      overflow-y: auto;
       padding: 12px;
       border-radius: 14px;
       border: 1px solid var(--accent-border);
@@ -21695,17 +21697,38 @@
       } catch (_) {}
     }
 
+    let xbLastStateKey = '';
+    let xbLastBtnStateKey = '';
+    let xbLastWsSendTs = 0;
+
+    function isDirectUdpReady() {
+      try {
+        return Boolean(
+          window.MyServerNativeAndroid
+          && typeof window.MyServerNativeAndroid.isDirectRemoteUdpActive === 'function'
+          && window.MyServerNativeAndroid.isDirectRemoteUdpActive()
+        );
+      } catch (_) {
+        return false;
+      }
+    }
+
+    function formatXboxStatusText() {
+      const base = remoteGamepadBackendLabel || 'Connected';
+      return isDirectUdpReady() ? `${base} (Direct)` : base;
+    }
+
     function updateRemoteStatusUi(msg, connected) {
       const st = document.getElementById('remoteConnStatus');
       const btn = document.getElementById('btnRemoteConnectToggle');
       if (st) st.textContent = msg;
       if (btn) btn.textContent = connected ? 'Disconnect' : 'Connect';
-      const xbDot = document.getElementById('xbStatusDot');
-      const xbTxt = document.getElementById('xbStatusText');
+      const xbDot = document.querySelector('#xbStatusDot');
+      const xbTxt = document.querySelector('#xbStatusText');
       if (xbDot) xbDot.style.background = connected ? 'var(--ok-ink)' : 'var(--danger)';
       if (xbTxt) {
         if (!connected) xbTxt.textContent = 'Offline';
-        else xbTxt.textContent = remoteGamepadBackendLabel || 'Connected';
+        else xbTxt.textContent = formatXboxStatusText();
       }
     }
 
@@ -21726,21 +21749,42 @@
       const buttons = computeXbButtonsMask();
       const lt = xbState.heldLt.size > 0 ? 255 : 0;
       const rt = xbState.heldRt.size > 0 ? 255 : 0;
-      const payload = {
-        type: 'gamepad_state',
-        buttons,
-        lt,
-        rt,
-        lx: xbState.lx,
-        ly: xbState.ly,
-        rx: xbState.rx,
-        ry: xbState.ry,
-      };
-      const serialized = JSON.stringify(payload);
-      if (!force && serialized === xbState.lastSentJson) return;
-      xbState.lastSentJson = serialized;
+      const btnKey = `${buttons}|${lt}|${rt}`;
+      const stateKey = `${btnKey}|${xbState.lx}|${xbState.ly}|${xbState.rx}|${xbState.ry}`;
+      if (!force && stateKey === xbLastStateKey) return;
+
+      const btnChanged = btnKey !== xbLastBtnStateKey;
+      const zeroReset = xbState.lx === 0 && xbState.ly === 0 && xbState.rx === 0 && xbState.ry === 0;
+      if (isDirectUdpReady()) {
+        try {
+          if (window.MyServerNativeAndroid.sendDirectGamepadUdp(buttons, lt, rt, xbState.lx, xbState.ly, xbState.rx, xbState.ry)) {
+            xbLastStateKey = stateKey;
+            xbLastBtnStateKey = btnKey;
+            return;
+          }
+        } catch (_) {}
+      }
+
+      const nowMs = typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now();
+      if (!force && !btnChanged && !zeroReset && (nowMs - xbLastWsSendTs) < 15.5) {
+        return;
+      }
+      xbLastStateKey = stateKey;
+      xbLastBtnStateKey = btnKey;
+      xbLastWsSendTs = nowMs;
       if (remoteCtrlWs && remoteCtrlWs.readyState === WebSocket.OPEN) {
-        try { remoteCtrlWs.send(serialized); } catch (_) {}
+        try {
+          remoteCtrlWs.send(JSON.stringify({
+            type: 'gamepad_state',
+            buttons,
+            lt,
+            rt,
+            lx: xbState.lx,
+            ly: xbState.ly,
+            rx: xbState.rx,
+            ry: xbState.ry,
+          }));
+        } catch (_) {}
       }
     }
 
@@ -21766,10 +21810,17 @@
       xbState.heldLt.clear();
       xbState.heldRt.clear();
       xbState.lastSentJson = '';
+      xbLastStateKey = '';
+      xbLastBtnStateKey = '';
       document.querySelectorAll('.xb-shell .is-pressed').forEach((el) => el.classList.remove('is-pressed'));
       document.querySelectorAll('.xb-stick-knob').forEach((k) => { k.style.transform = 'translate3d(0px,0px,0)'; });
       document.querySelectorAll('.xb-stick-base.is-active').forEach((b) => b.classList.remove('is-active'));
-      if (notifyServer) sendRemoteEvent({ type: 'gamepad_release' });
+      if (notifyServer) {
+        if (isDirectUdpReady()) {
+          try { window.MyServerNativeAndroid.sendDirectReleaseUdp(); } catch (_) {}
+        }
+        sendRemoteEvent({ type: 'gamepad_release' });
+      }
     }
 
     let xbImmersiveHintTimer = null;
@@ -21887,7 +21938,22 @@
       inp.value = '';
     }
 
+    let remoteDirectUdpCheckTimer = null;
+
+    function stopDirectUdpClient() {
+      if (remoteDirectUdpCheckTimer) {
+        clearTimeout(remoteDirectUdpCheckTimer);
+        remoteDirectUdpCheckTimer = null;
+      }
+      try {
+        if (window.MyServerNativeAndroid && typeof window.MyServerNativeAndroid.stopDirectRemoteUdp === 'function') {
+          window.MyServerNativeAndroid.stopDirectRemoteUdp();
+        }
+      } catch (_) {}
+    }
+
     function disconnectRemoteControlSession() {
+      stopDirectUdpClient();
       resetAllGamepadInputs(true);
       remoteGamepadBackendLabel = '';
       if (remoteCtrlWs) {
@@ -21925,25 +21991,55 @@
           if (remoteCtrlWs !== ws) return;
           try {
             const msg = JSON.parse(evt.data);
-            if (msg && msg.type === 'gamepad_status') {
+            if (msg && msg.type === 'direct_offer') {
+              try {
+                if (
+                  window.MyServerNativeAndroid
+                  && typeof window.MyServerNativeAndroid.startDirectRemoteUdp === 'function'
+                  && Array.isArray(msg.ips) && msg.ips.length && msg.port && msg.key
+                ) {
+                  window.MyServerNativeAndroid.startDirectRemoteUdp(JSON.stringify(msg.ips), Number(msg.port), String(msg.key));
+                  if (remoteDirectUdpCheckTimer) clearTimeout(remoteDirectUdpCheckTimer);
+                  const refreshDirectBadge = () => {
+                    const xbTxt = document.querySelector('#xbStatusText');
+                    if (xbTxt && remoteCtrlWs && remoteCtrlWs.readyState === WebSocket.OPEN) {
+                      xbTxt.textContent = formatXboxStatusText();
+                    }
+                    if (isDirectUdpReady()) {
+                      const host = (typeof window.MyServerNativeAndroid.getDirectRemoteUdpHost === 'function')
+                        ? window.MyServerNativeAndroid.getDirectRemoteUdpHost() : '';
+                      updateRemoteStatusUi(`Connected Direct LAN (${host || 'UDP'}) - Ultra Low Latency`, true);
+                    }
+                  };
+                  remoteDirectUdpCheckTimer = setTimeout(() => {
+                    refreshDirectBadge();
+                    if (!isDirectUdpReady()) {
+                      remoteDirectUdpCheckTimer = setTimeout(refreshDirectBadge, 1800);
+                    }
+                  }, 700);
+                }
+              } catch (_) {}
+            } else if (msg && msg.type === 'gamepad_status') {
               remoteGamepadBackendLabel = msg.backend === 'xinput' ? 'Xbox XInput' : 'Key Fallback';
-              const xbTxt = document.getElementById('xbStatusText');
-              if (xbTxt) xbTxt.textContent = remoteGamepadBackendLabel;
+              const xbTxt = document.querySelector('#xbStatusText');
+              if (xbTxt) xbTxt.textContent = formatXboxStatusText();
               if (msg.backend !== 'xinput') {
                 updateRemoteStatusUi('Connected (Keyboard fallback active. Install ViGEmBus on PC for native Xbox XInput).', true);
-              } else {
+              } else if (!isDirectUdpReady()) {
                 updateRemoteStatusUi('Connected (Xbox 360 XInput active).', true);
               }
             }
           } catch (_) {}
         };
         ws.onclose = () => {
+          stopDirectUdpClient();
           if (remoteCtrlWs === ws) remoteCtrlWs = null;
           resetAllGamepadInputs(false);
           remoteGamepadBackendLabel = '';
           updateRemoteStatusUi('Disconnected', false);
         };
         ws.onerror = () => {
+          stopDirectUdpClient();
           if (remoteCtrlWs === ws) remoteCtrlWs = null;
           resetAllGamepadInputs(false);
           remoteGamepadBackendLabel = '';
@@ -22040,9 +22136,19 @@
     const XB_DEFAULT_GYRO_CFG = {
       enabled: false,
       maxAngle: 45,
-      deadzone: 2.5,
-      linearity: 1.35,
-      smoothing: 0.32,
+      deadzone: 2.0,
+      antiDeadzone: 0,
+      linearity: 1.2,
+      smoothing: 0.25,
+      invert: false,
+    };
+    const XB_RACING_GYRO_CFG = {
+      enabled: true,
+      maxAngle: 40,
+      deadzone: 1.2,
+      antiDeadzone: 12,
+      linearity: 1.15,
+      smoothing: 0.25,
       invert: false,
     };
     const XB_CTRL_LABELS = {
@@ -22123,16 +22229,18 @@
     }
 
     function sanitizeXboxGyroCfg(raw, forceDefaultOn = false) {
-      const base = { ...XB_DEFAULT_GYRO_CFG, enabled: forceDefaultOn ? true : false };
+      const base = forceDefaultOn ? { ...XB_RACING_GYRO_CFG } : { ...XB_DEFAULT_GYRO_CFG };
       if (!raw || typeof raw !== 'object') return base;
       const maxAngle = Number(raw.maxAngle);
       const deadzone = Number(raw.deadzone);
+      const antiDeadzone = Number(raw.antiDeadzone);
       const linearity = Number(raw.linearity);
       const smoothing = Number(raw.smoothing);
       return {
         enabled: typeof raw.enabled === 'boolean' ? raw.enabled : base.enabled,
         maxAngle: Number.isFinite(maxAngle) ? Math.max(20, Math.min(90, maxAngle)) : base.maxAngle,
         deadzone: Number.isFinite(deadzone) ? Math.max(0, Math.min(10, deadzone)) : base.deadzone,
+        antiDeadzone: Number.isFinite(antiDeadzone) ? Math.max(0, Math.min(25, Math.round(antiDeadzone))) : base.antiDeadzone,
         linearity: Number.isFinite(linearity) ? Math.max(1.0, Math.min(2.4, Math.round(linearity * 20) / 20)) : base.linearity,
         smoothing: Number.isFinite(smoothing) ? Math.max(0, Math.min(0.75, Math.round(smoothing * 20) / 20)) : base.smoothing,
         invert: Boolean(raw.invert),
@@ -22190,7 +22298,7 @@
         id: String(p.id || 'default'),
         name: String(p.name || 'Preset').slice(0, 32),
         builtin: Boolean(p.builtin || p.id === 'default' || p.id === 'racing_gyro'),
-        gyro: sanitizeXboxGyroCfg(p.gyro, p.id === 'racing_gyro' && !p.gyro),
+        gyro: sanitizeXboxGyroCfg(p.gyro, p.id === 'racing_gyro'),
         layouts: {
           landscape: sanitizeXboxLayoutMap(p.layouts && p.layouts.landscape, 'landscape'),
           portrait: sanitizeXboxLayoutMap(p.layouts && p.layouts.portrait, 'portrait'),
@@ -22250,10 +22358,54 @@
     let xbGyroWebRawDeg = 0;
     let xbGyroWebZeroDeg = 0;
     let xbGyroPopoverOpen = false;
+    const xbWebEuro = { init: false, ts: 0, prevRaw: 0, prevFilt: 0, prevDx: 0 };
+
+    function stepWebGyroOneEuro(rawDeg, smoothingNorm) {
+      const clamped = Math.max(0, Math.min(0.75, Number(smoothingNorm || 0)));
+      if (clamped <= 0.01) {
+        xbWebEuro.init = false;
+        return rawDeg;
+      }
+      const nowMs = typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now();
+      if (!xbWebEuro.init || nowMs <= xbWebEuro.ts) {
+        xbWebEuro.init = true;
+        xbWebEuro.ts = nowMs;
+        xbWebEuro.prevRaw = rawDeg;
+        xbWebEuro.prevFilt = rawDeg;
+        xbWebEuro.prevDx = 0;
+        return rawDeg;
+      }
+      const dt = Math.max(0.002, Math.min(0.1, (nowMs - xbWebEuro.ts) / 1000));
+      xbWebEuro.ts = nowMs;
+      const t = clamped / 0.75;
+      const minCut = 12.0 - t * 10.2;
+      const beta = 0.04 + t * 0.08;
+      const alphaFn = (hz) => {
+        const tau = 1.0 / (2 * Math.PI * Math.max(0.1, hz));
+        return 1.0 / (1.0 + tau / dt);
+      };
+      const dx = (rawDeg - xbWebEuro.prevRaw) / dt;
+      xbWebEuro.prevRaw = rawDeg;
+      const aD = alphaFn(1.0);
+      const edx = aD * dx + (1 - aD) * xbWebEuro.prevDx;
+      xbWebEuro.prevDx = edx;
+      const aX = alphaFn(minCut + beta * Math.abs(edx));
+      const filt = aX * rawDeg + (1 - aX) * xbWebEuro.prevFilt;
+      xbWebEuro.prevFilt = filt;
+      return filt;
+    }
 
     function getActiveXboxGyroCfg() {
       const preset = getActiveXboxPreset();
       return sanitizeXboxGyroCfg(preset ? preset.gyro : null, false);
+    }
+
+    function syncNativeGyroFilterConfig(cfg) {
+      try {
+        if (window.MyServerNativeAndroid && typeof window.MyServerNativeAndroid.setGyroFilterParams === 'function') {
+          window.MyServerNativeAndroid.setGyroFilterParams(Number(cfg && cfg.smoothing ? cfg.smoothing : 0));
+        }
+      } catch (_) {}
     }
 
     function updateXboxGyroConfig(patch) {
@@ -22262,6 +22414,7 @@
       if (!preset) return;
       preset.gyro = sanitizeXboxGyroCfg({ ...(preset.gyro || XB_DEFAULT_GYRO_CFG), ...(patch || {}) }, false);
       saveXboxPresetStore(store);
+      syncNativeGyroFilterConfig(preset.gyro);
       syncXboxGyroUi();
       syncXboxGyroLifecycle();
     }
@@ -22275,7 +22428,9 @@
       if (absDeg <= dz) return 0;
       const linear = Math.max(0, Math.min(1, (absDeg - dz) / (maxA - dz)));
       const curved = Math.pow(linear, Number(cfg.linearity || 1));
-      return sign * curved;
+      const antiDz = Math.max(0, Math.min(0.30, Number(cfg.antiDeadzone || 0) / 100));
+      const outMag = antiDz + (1 - antiDz) * curved;
+      return sign * Math.max(0, Math.min(1, outMag));
     }
 
     function onWebGyroOrientation(ev) {
@@ -22339,6 +22494,11 @@
       const dzVal = document.querySelector('#xbGyroDeadzoneVal');
       if (dzInp) dzInp.value = String(cfg.deadzone);
       if (dzVal) dzVal.textContent = `${cfg.deadzone}°`;
+      const adzInp = document.querySelector('#xbGyroAntiDzRange');
+      const adzVal = document.querySelector('#xbGyroAntiDzVal');
+      const adzPct = Math.round(Number(cfg.antiDeadzone || 0));
+      if (adzInp) adzInp.value = String(adzPct);
+      if (adzVal) adzVal.textContent = `${adzPct}%`;
       const linInp = document.querySelector('#xbGyroLinearityRange');
       const linVal = document.querySelector('#xbGyroLinearityVal');
       if (linInp) linInp.value = String(cfg.linearity);
@@ -22401,12 +22561,12 @@
         stopXboxGyroLoop(true);
         return;
       }
+      const usingNativeSensor = Boolean(window.MyServerNativeAndroid && typeof window.MyServerNativeAndroid.getGyroSteerDeg === 'function');
       const rawDeg = readRawGyroAngleDeg();
-      const rawNorm = computeGyroNormalizedAxis(rawDeg, cfg);
-      const alpha = Math.max(0, Math.min(0.75, Number(cfg.smoothing || 0)));
-      xbGyroFilteredNorm = alpha * xbGyroFilteredNorm + (1 - alpha) * rawNorm;
-      if (Math.abs(xbGyroFilteredNorm) < 0.004 && rawNorm === 0) xbGyroFilteredNorm = 0;
-      const targetLx = Math.max(-32768, Math.min(32767, Math.round(xbGyroFilteredNorm * 32767)));
+      const smoothDeg = usingNativeSensor ? rawDeg : stepWebGyroOneEuro(rawDeg, cfg.smoothing);
+      const outNorm = computeGyroNormalizedAxis(smoothDeg, cfg);
+      xbGyroFilteredNorm = outNorm;
+      const targetLx = Math.max(-32768, Math.min(32767, Math.round(outNorm * 32767)));
 
       const pctPos = (50 + xbGyroFilteredNorm * 42).toFixed(1);
       const needle = document.querySelector('#xbGyroMeterNeedle');
@@ -22414,7 +22574,7 @@
       const fsDot = document.querySelector('#xbFsGyroDot');
       if (fsDot) fsDot.style.left = `${pctPos}%`;
       const angLbl = document.querySelector('#xbGyroLiveAngleLbl');
-      if (angLbl) angLbl.textContent = `${rawDeg >= 0 ? '+' : ''}${rawDeg.toFixed(1)}°`;
+      if (angLbl) angLbl.textContent = `${smoothDeg >= 0 ? '+' : ''}${smoothDeg.toFixed(1)}°`;
 
       if (cfg.enabled && !xbEditMode && !xbState.touchLeftActive) {
         if (targetLx !== xbState.lx) {
@@ -22436,6 +22596,7 @@
         stopXboxGyroLoop(true);
         return;
       }
+      syncNativeGyroFilterConfig(cfg);
       if (window.MyServerNativeAndroid && typeof window.MyServerNativeAndroid.startGyroSteer === 'function') {
         window.MyServerNativeAndroid.startGyroSteer(false);
       } else if (!xbGyroWebBound) {
@@ -23068,8 +23229,9 @@
             <div class="xb-gyro-meter"><div class="xb-gyro-meter-center"></div><div class="xb-gyro-meter-needle" id="xbGyroMeterNeedle"></div></div>
             <div class="xb-gyro-slider-row"><span>Steer Tilt</span><span id="xbGyroLiveAngleLbl" class="mono">0.0°</span><label style="display:inline-flex;align-items:center;gap:3px;font-size:11px;cursor:pointer;"><input type="checkbox" id="xbGyroInvertChk" onchange="updateXboxGyroConfig({invert:this.checked})">Inv</label></div>
             <div class="xb-gyro-slider-row"><span>Max Angle</span><input type="range" id="xbGyroMaxAngleRange" min="20" max="90" step="5" value="45" oninput="updateXboxGyroConfig({maxAngle:Number(this.value)})"><span id="xbGyroMaxAngleVal">45°</span></div>
-            <div class="xb-gyro-slider-row"><span>Deadzone</span><input type="range" id="xbGyroDeadzoneRange" min="0" max="10" step="0.5" value="2.5" oninput="updateXboxGyroConfig({deadzone:Number(this.value)})"><span id="xbGyroDeadzoneVal">2.5°</span></div>
-            <div class="xb-gyro-slider-row"><span>Linearity</span><input type="range" id="xbGyroLinearityRange" min="1" max="2.4" step="0.05" value="1.35" oninput="updateXboxGyroConfig({linearity:Number(this.value)})"><span id="xbGyroLinearityVal">1.35x</span></div>
+            <div class="xb-gyro-slider-row"><span>Deadzone</span><input type="range" id="xbGyroDeadzoneRange" min="0" max="10" step="0.5" value="2.0" oninput="updateXboxGyroConfig({deadzone:Number(this.value)})"><span id="xbGyroDeadzoneVal">2.0°</span></div>
+            <div class="xb-gyro-slider-row"><span>Anti-DZ</span><input type="range" id="xbGyroAntiDzRange" min="0" max="25" step="1" value="0" oninput="updateXboxGyroConfig({antiDeadzone:Number(this.value)})"><span id="xbGyroAntiDzVal">0%</span></div>
+            <div class="xb-gyro-slider-row"><span>Linearity</span><input type="range" id="xbGyroLinearityRange" min="1" max="2.4" step="0.05" value="1.2" oninput="updateXboxGyroConfig({linearity:Number(this.value)})"><span id="xbGyroLinearityVal">1.20x</span></div>
             <div class="xb-gyro-slider-row"><span>Smoothing</span><input type="range" id="xbGyroSmoothRange" min="0" max="75" step="5" value="32" oninput="updateXboxGyroConfig({smoothing:Number(this.value)/100})"><span id="xbGyroSmoothVal">32%</span></div>
           </div>
 

@@ -93,6 +93,30 @@ class TestRemoteInputRelay(unittest.TestCase):
         self.assertEqual([t["device_id"] for t in remote.list_remote_targets_for_user("bob")], ["desktop-b"])
         self.assertEqual(remote.list_remote_targets_for_user("charlie"), [])
 
+    def test_sanitize_agent_notification_direct_offer_and_status(self):
+        self.assertEqual(
+            remote.sanitize_agent_notification({"type": "gamepad_status", "backend": "xinput", "vigem_installed": True}),
+            {"type": "gamepad_status", "backend": "xinput", "vigem_installed": True},
+        )
+        offer = remote.sanitize_agent_notification({
+            "type": "direct_offer",
+            "ips": ["127.0.0.1", "192.168.1.55", "not-an-ip", "10.144.0.10"],
+            "port": 49152,
+            "key": "YWJjZGVmZ2hpamtsbW5vcHFyc3R1dnd4eXoxMjM0NTY=",
+        })
+        self.assertEqual(
+            offer,
+            {
+                "type": "direct_offer",
+                "ips": ["192.168.1.55", "10.144.0.10"],
+                "port": 49152,
+                "key": "YWJjZGVmZ2hpamtsbW5vcHFyc3R1dnd4eXoxMjM0NTY=",
+            },
+        )
+        self.assertIsNone(remote.sanitize_agent_notification({"type": "direct_offer", "ips": ["127.0.0.1"], "port": 5000, "key": "abc"}))
+        self.assertIsNone(remote.sanitize_agent_notification({"type": "direct_offer", "ips": ["192.168.1.55"], "port": 70000, "key": "abc"}))
+        self.assertIsNone(remote.sanitize_agent_notification({"type": "exec", "cmd": "whoami"}))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -6,6 +6,7 @@ Remote Touchpad, Keyboard, and Media Control WebSocket Relay (MyServer Backend)
 """
 
 import asyncio
+import ipaddress
 import json
 import time
 from typing import Any, Dict, Optional, Tuple
@@ -49,6 +50,49 @@ _ALLOWED_KEYS = {
 }
 _IDLE_TIMEOUT_SEC = 900.0
 _MAX_MSG_BYTES = 512
+_MAX_AGENT_MSG_BYTES = 1024
+
+
+def sanitize_agent_notification(raw: Any) -> Optional[Dict[str, Any]]:
+    """Validate an agent->controller notification (gamepad_status or direct_offer) strictly."""
+    if not isinstance(raw, dict):
+        return None
+    msg_type = str(raw.get("type") or "").strip().lower()
+    if msg_type == "gamepad_status":
+        return {
+            "type": "gamepad_status",
+            "backend": str(raw.get("backend") or "unknown")[:32],
+            "vigem_installed": bool(raw.get("vigem_installed", False)),
+        }
+    if msg_type == "direct_offer":
+        raw_ips = raw.get("ips")
+        if not isinstance(raw_ips, list):
+            return None
+        safe_ips = []
+        for item in raw_ips[:8]:
+            try:
+                ip_obj = ipaddress.IPv4Address(str(item or "").strip())
+            except Exception:
+                continue
+            if ip_obj.is_loopback or ip_obj.is_unspecified or ip_obj.is_multicast:
+                continue
+            ip_s = str(ip_obj)
+            if ip_s not in safe_ips:
+                safe_ips.append(ip_s)
+        try:
+            port = int(raw.get("port", 0))
+        except Exception:
+            return None
+        key_s = str(raw.get("key") or "").strip()
+        if not safe_ips or port <= 0 or port > 65535 or not key_s or len(key_s) > 64:
+            return None
+        return {
+            "type": "direct_offer",
+            "ips": safe_ips,
+            "port": port,
+            "key": key_s,
+        }
+    return None
 
 
 def sanitize_remote_event(raw: Any) -> Optional[Dict[str, Any]]:
@@ -208,22 +252,18 @@ async def remote_agent_ws(
             if msg == "ping":
                 await websocket.send_text('{"type":"pong"}')
                 continue
-            if len(msg) <= _MAX_MSG_BYTES:
+            if len(msg) <= _MAX_AGENT_MSG_BYTES:
                 try:
                     parsed = json.loads(msg)
                 except Exception:
                     parsed = None
-                if isinstance(parsed, dict) and str(parsed.get("type") or "").strip().lower() == "gamepad_status":
+                safe_note = sanitize_agent_notification(parsed)
+                if safe_note is not None:
                     cur_entry = _REMOTE_AGENTS.get(key)
                     ctrl = cur_entry.get("controller_ws") if cur_entry else None
                     if ctrl is not None:
-                        safe_status = {
-                            "type": "gamepad_status",
-                            "backend": str(parsed.get("backend") or "unknown")[:32],
-                            "vigem_installed": bool(parsed.get("vigem_installed", False)),
-                        }
                         try:
-                            await ctrl.send_text(json.dumps(safe_status))
+                            await ctrl.send_text(json.dumps(safe_note))
                         except Exception:
                             pass
     except WebSocketDisconnect:
