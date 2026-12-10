@@ -5070,10 +5070,13 @@
     #remoteTouchpadModal.is-gamepad-fullscreen .modal-dialog {
       width: 100vw !important;
       max-width: 100vw !important;
+      height: 100vh !important;
       height: 100dvh !important;
+      max-height: 100vh !important;
       max-height: 100dvh !important;
       border-radius: 0 !important;
       border: 0 !important;
+      margin: 0 !important;
     }
     #remoteTouchpadModal.is-gamepad-fullscreen .modal-header,
     #remoteTouchpadModal.is-gamepad-fullscreen .rc-conn-bar,
@@ -5082,8 +5085,16 @@
     }
     #remoteTouchpadModal.is-gamepad-fullscreen .modal-body {
       padding: max(6px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
-      height: 100%;
+      flex: 1 1 auto !important;
+      height: 100% !important;
+      min-height: 0 !important;
       overflow: hidden;
+    }
+    #remoteTouchpadModal.is-gamepad-fullscreen #remotePanelControl,
+    #remoteTouchpadModal.is-gamepad-fullscreen #remoteControlStage {
+      flex: 1 1 auto !important;
+      height: 100% !important;
+      min-height: 0 !important;
     }
     .xb-shell {
       display: flex;
@@ -5104,8 +5115,9 @@
       opacity: 1 !important;
     }
     #remoteTouchpadModal.is-gamepad-fullscreen .xb-shell {
-      flex: 1;
-      height: 100%;
+      flex: 1 1 auto !important;
+      height: 100% !important;
+      min-height: 0 !important;
       justify-content: space-between;
       padding: 8px 10px;
     }
@@ -5224,8 +5236,9 @@
       background: rgba(0, 0, 0, 0.04);
     }
     #remoteTouchpadModal.is-gamepad-fullscreen .xb-canvas {
-      min-height: 0;
-      height: 100%;
+      flex: 1 1 auto !important;
+      min-height: 220px !important;
+      height: 100% !important;
     }
     @media (orientation: landscape) {
       #remoteTouchpadModal:not(.is-gamepad-fullscreen) .xb-canvas {
