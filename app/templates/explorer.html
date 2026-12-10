@@ -1529,6 +1529,9 @@
       from { opacity: 0; transform: translate3d(0, 8px, 0); }
       to { opacity: 1; transform: translate3d(0, 0, 0); }
     }
+    #dash-wrap:not(.is-edit-mode) .widget:not(.widget-hidden) {
+      opacity: 1 !important;
+    }
     #dash-wrap.is-edit-mode .widget:not(.is-dragging):not(.is-drag-placeholder) {
       animation: dashWidgetWiggle 320ms ease-in-out infinite;
       will-change: transform;
@@ -1539,14 +1542,14 @@
     #dash-wrap.is-edit-mode.is-reordering .widget {
       animation: none !important;
     }
-    .widget.is-drag-placeholder {
+    #dash-wrap.is-edit-mode .widget.is-drag-placeholder {
       opacity: 0.24 !important;
       border: 2px dashed var(--accent) !important;
       background: var(--accent-soft) !important;
       box-shadow: none !important;
       animation: none !important;
     }
-    .widget.is-drag-placeholder > * {
+    #dash-wrap.is-edit-mode .widget.is-drag-placeholder > * {
       opacity: 0.25;
     }
     .widget-drag-ghost {
@@ -1561,7 +1564,7 @@
       transition: none;
       opacity: 0.96;
     }
-    .widget.is-dragging {
+    #dash-wrap.is-edit-mode .widget.is-dragging {
       opacity: 0.55;
       transform: scale(0.98) !important;
       animation: none !important;
@@ -5152,6 +5155,41 @@
     }
     #remoteTouchpadModal.is-gamepad-fullscreen .xb-shell:not(.is-editing) .xb-top-strip {
       display: none !important;
+    }
+    .xb-fs-edit-fab {
+      display: none;
+      position: absolute;
+      top: 5px;
+      left: 50%;
+      transform: translateX(-50%);
+      min-width: 44px;
+      height: 32px;
+      padding: 0 12px;
+      border-radius: 999px;
+      border: 1px solid var(--line-strong);
+      background: var(--bg-card);
+      color: var(--ink);
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      font-size: 11px;
+      font-weight: 700;
+      opacity: 0.52;
+      z-index: 25;
+      cursor: pointer;
+    }
+    .xb-fs-edit-fab:hover,
+    .xb-fs-edit-fab:active {
+      opacity: 0.96 !important;
+    }
+    #remoteTouchpadModal.is-gamepad-fullscreen .xb-shell:not(.is-editing) .xb-fs-edit-fab {
+      display: inline-flex;
+    }
+    #remoteTouchpadModal.is-gamepad-fullscreen .xb-editor-bar.is-visible {
+      margin: 4px 8px 2px;
+      padding: 5px 8px;
+      gap: 6px;
+      z-index: 25;
     }
     .xb-immersive-hint {
       position: absolute;
@@ -11290,7 +11328,8 @@
         window.removeEventListener('pointercancel', onEnd);
         window.removeEventListener('blur', onEnd);
         cardEl.classList.remove('is-pointer-dragging', 'is-dragging');
-        cardEl.setAttribute('draggable', dashEditMode ? 'true' : 'false');
+        const allowHtml5Drag = dashEditMode && !(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+        cardEl.setAttribute('draggable', allowHtml5Drag ? 'true' : 'false');
         document.querySelectorAll('#dash-grid .widget.is-drag-over').forEach((el) => el.classList.remove('is-drag-over'));
 
         const finalizeCleanup = () => {
@@ -11402,11 +11441,36 @@
       });
     }
 
+    function resetTransientDashboardWidgetState() {
+      const wrap = document.getElementById('dash-wrap');
+      const grid = document.getElementById('dash-grid');
+      if (dashReorderAnimTimer) {
+        clearTimeout(dashReorderAnimTimer);
+        dashReorderAnimTimer = null;
+      }
+      if (dashStaggerTimer) {
+        clearTimeout(dashStaggerTimer);
+        dashStaggerTimer = null;
+      }
+      if (wrap) wrap.classList.remove('is-reordering');
+      if (grid) {
+        grid.classList.remove('is-staggering');
+        grid.querySelectorAll('.widget').forEach((el) => {
+          el.classList.remove('is-dragging', 'is-drag-over', 'is-drag-placeholder', 'is-pointer-dragging');
+        });
+      }
+      document.querySelectorAll('.widget-drag-ghost').forEach((g) => {
+        if (g && g.parentNode) g.parentNode.removeChild(g);
+      });
+      draggedWidgetId = null;
+    }
+
     function ensureWidgetEditOverlay(cardEl, widgetId, currentSize) {
       if (!cardEl) return;
       bindWidgetCardDnd(cardEl, widgetId);
       if (!cardEl.classList.contains('is-pointer-dragging')) {
-        cardEl.setAttribute('draggable', dashEditMode ? 'true' : 'false');
+        const allowHtml5Drag = dashEditMode && !(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+        cardEl.setAttribute('draggable', allowHtml5Drag ? 'true' : 'false');
       }
       let bar = cardEl.querySelector('.widget-edit-bar');
       if (!bar) {
@@ -11532,7 +11596,7 @@
         const card = cardById[entry.id];
         if (!card) return;
         activeIds.add(entry.id);
-        card.classList.remove('widget-hidden', ...DASHBOARD_SIZE_CLASSES);
+        card.classList.remove('widget-hidden', 'is-dragging', 'is-drag-over', 'is-drag-placeholder', 'is-pointer-dragging', ...DASHBOARD_SIZE_CLASSES);
         card.classList.add(`w-size-${entry.size}`);
         card.style.setProperty('--w-idx', String(Math.min(idx, 8)));
         ensureWidgetEditOverlay(card, entry.id, entry.size);
@@ -11612,6 +11676,10 @@
         }
       });
 
+      grid.addEventListener('contextmenu', (ev) => {
+        const card = ev.target && ev.target.closest ? ev.target.closest('.widget[data-widget-id]:not(.widget-hidden)') : null;
+        if (card) ev.preventDefault();
+      });
       grid.addEventListener('pointerup', clearLp);
       grid.addEventListener('pointercancel', clearLp);
       window.addEventListener('blur', clearLp);
@@ -11652,6 +11720,7 @@
 
     function setDashboardEditMode(active) {
       dashEditMode = Boolean(active);
+      resetTransientDashboardWidgetState();
       const wrap = document.getElementById('dash-wrap');
       const bar = document.getElementById('dashEditBar');
       const btn = document.getElementById('btnDashEditMode');
@@ -20149,7 +20218,7 @@
             return;
           }
           if (typeof dashEditMode !== 'undefined' && dashEditMode) {
-            setDashEditMode(false);
+            setDashboardEditMode(false);
             return;
           }
           if (typeof gallerySelectedPaths !== 'undefined' && gallerySelectedPaths.size > 0) {
@@ -21372,13 +21441,12 @@
 
     function setGamepadFullscreen(enable, opts) {
       const next = Boolean(enable);
-      if (next && xbEditMode) {
-        toggleXboxEditMode(false);
-      }
       const changed = next !== remoteGamepadFullscreen;
       remoteGamepadFullscreen = next;
       const modal = document.getElementById('remoteTouchpadModal');
       if (modal) modal.classList.toggle('is-gamepad-fullscreen', remoteGamepadFullscreen);
+      const fsToggle = modal ? modal.querySelector('.js-xb-fs-toggle') : null;
+      if (fsToggle) fsToggle.textContent = remoteGamepadFullscreen ? 'Exit FS' : 'Landscape';
       if (changed && remoteGamepadFullscreen && !(opts && opts.fromPopstate)) {
         try { pushSpaOverlayState('gamepad-fs'); } catch (_) {}
       }
@@ -21810,6 +21878,40 @@
       if (canvas) {
         let dragPtr = null;
         let dragCtrlId = null;
+        let canvasHoldTimer = null;
+        let canvasHoldPtr = null;
+        let canvasHoldX = 0;
+        let canvasHoldY = 0;
+        const clearCanvasHold = () => {
+          if (canvasHoldTimer) {
+            clearTimeout(canvasHoldTimer);
+            canvasHoldTimer = null;
+          }
+          canvasHoldPtr = null;
+        };
+        canvas.addEventListener('pointerdown', (e) => {
+          if (!remoteGamepadFullscreen || xbEditMode) return;
+          if (e.target && e.target.closest && e.target.closest('.xb-ctrl-item, .xb-fs-edit-fab, .xb-editor-bar')) return;
+          clearCanvasHold();
+          canvasHoldPtr = e.pointerId;
+          canvasHoldX = e.clientX;
+          canvasHoldY = e.clientY;
+          canvasHoldTimer = setTimeout(() => {
+            canvasHoldTimer = null;
+            canvasHoldPtr = null;
+            if (remoteGamepadFullscreen && !xbEditMode) {
+              remoteHaptic(16);
+              toggleXboxEditMode(true);
+            }
+          }, 500);
+        });
+        canvas.addEventListener('pointermove', (e) => {
+          if (!canvasHoldTimer || e.pointerId !== canvasHoldPtr) return;
+          if (Math.hypot(e.clientX - canvasHoldX, e.clientY - canvasHoldY) > 12) clearCanvasHold();
+        });
+        canvas.addEventListener('pointerup', clearCanvasHold);
+        canvas.addEventListener('pointercancel', clearCanvasHold);
+
         canvas.querySelectorAll('.xb-ctrl-item[data-xb-ctrl]').forEach((itemEl) => {
           itemEl.addEventListener('pointerdown', (e) => {
             if (!xbEditMode) return;
@@ -22144,7 +22246,11 @@
       const isOnline = Boolean(remoteCtrlWs && remoteCtrlWs.readyState === WebSocket.OPEN);
       stage.innerHTML = `
         <div class="xb-shell${xbEditMode ? ' is-editing' : ''}" id="xbControllerShell">
-          <div class="xb-immersive-hint" id="xbImmersiveHint">Press Back or swipe edge to exit fullscreen</div>
+          <div class="xb-immersive-hint" id="xbImmersiveHint">Back to exit fullscreen · Tap Edit icon or hold canvas to customize</div>
+          <button type="button" class="xb-fs-edit-fab" aria-label="Customize landscape layout" title="Customize Layout" onclick="toggleXboxEditMode(true)">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+            <span>Edit</span>
+          </button>
           <div class="xb-top-strip">
             <div class="xb-center-pill">
               <span class="dtp-online-dot" id="xbStatusDot" style="background:${isOnline ? 'var(--ok-ink)' : 'var(--danger)'};"></span>
@@ -22168,6 +22274,7 @@
               <input type="range" id="xbEditorSizeRange" min="60" max="160" step="5" value="100" oninput="updateSelectedXboxButtonScale(this.value)">
               <span class="t-meta" id="xbEditorSizeVal" style="font-size:11px;min-width:34px;text-align:right;">100%</span>
             </div>
+            <button type="button" class="xb-editor-btn js-xb-fs-toggle" onclick="setGamepadFullscreen(!remoteGamepadFullscreen)">${remoteGamepadFullscreen ? 'Exit FS' : 'Landscape'}</button>
             <button type="button" class="xb-editor-btn" onclick="resetSelectedXboxButton()">Reset Btn</button>
             <button type="button" class="xb-editor-btn" onclick="resetAllXboxLayout()">Reset All</button>
             <button type="button" class="xb-editor-btn is-primary" onclick="toggleXboxEditMode(false)">Done</button>
