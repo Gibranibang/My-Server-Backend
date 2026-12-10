@@ -1529,12 +1529,37 @@
       from { opacity: 0; transform: translate3d(0, 8px, 0); }
       to { opacity: 1; transform: translate3d(0, 0, 0); }
     }
-    #dash-wrap.is-edit-mode .widget:not(.is-dragging) {
+    #dash-wrap.is-edit-mode .widget:not(.is-dragging):not(.is-drag-placeholder) {
       animation: dashWidgetWiggle 320ms ease-in-out infinite;
       will-change: transform;
     }
-    #dash-wrap.is-edit-mode .widget:nth-child(even):not(.is-dragging) {
+    #dash-wrap.is-edit-mode .widget:nth-child(even):not(.is-dragging):not(.is-drag-placeholder) {
       animation-delay: -160ms;
+    }
+    #dash-wrap.is-edit-mode.is-reordering .widget {
+      animation: none !important;
+    }
+    .widget.is-drag-placeholder {
+      opacity: 0.24 !important;
+      border: 2px dashed var(--accent) !important;
+      background: var(--accent-soft) !important;
+      box-shadow: none !important;
+      animation: none !important;
+    }
+    .widget.is-drag-placeholder > * {
+      opacity: 0.25;
+    }
+    .widget-drag-ghost {
+      position: fixed;
+      z-index: 4000;
+      margin: 0 !important;
+      pointer-events: none;
+      box-shadow: 0 22px 48px rgba(0, 0, 0, 0.30) !important;
+      border-color: var(--accent) !important;
+      will-change: transform;
+      animation: none !important;
+      transition: none;
+      opacity: 0.96;
     }
     .widget.is-dragging {
       opacity: 0.55;
@@ -11190,6 +11215,27 @@
       });
     }
 
+    let dashReorderAnimTimer = null;
+
+    function beginDashGridReorderPhase() {
+      const wrap = document.getElementById('dash-wrap');
+      if (wrap) wrap.classList.add('is-reordering');
+      if (dashReorderAnimTimer) {
+        clearTimeout(dashReorderAnimTimer);
+        dashReorderAnimTimer = null;
+      }
+    }
+
+    function endDashGridReorderPhase(delayMs = 260) {
+      if (dashReorderAnimTimer) clearTimeout(dashReorderAnimTimer);
+      dashReorderAnimTimer = setTimeout(() => {
+        dashReorderAnimTimer = null;
+        if (!document.querySelector('.widget-drag-ghost')) {
+          document.getElementById('dash-wrap')?.classList.remove('is-reordering');
+        }
+      }, delayMs);
+    }
+
     function bindWidgetPointerDnd(handleEl, cardEl, widgetId) {
       if (!handleEl || !cardEl || handleEl.dataset.ptrDndBound === '1') return;
       handleEl.dataset.ptrDndBound = '1';
@@ -11198,56 +11244,88 @@
       let startY = 0;
       let baseRect = null;
       let activePtrId = null;
+      let ghostEl = null;
+      let lastSwapTs = 0;
 
       const finishDrag = (persistChange) => {
         if (!dragging) return;
         dragging = false;
+        const capId = activePtrId;
         activePtrId = null;
+        try {
+          if (capId !== null && handleEl.hasPointerCapture && handleEl.hasPointerCapture(capId)) {
+            handleEl.releasePointerCapture(capId);
+          }
+        } catch (_) {}
         window.removeEventListener('pointermove', onMove);
         window.removeEventListener('pointerup', onEnd);
         window.removeEventListener('pointercancel', onEnd);
         window.removeEventListener('blur', onEnd);
-        delete cardEl.dataset.dragTx;
-        delete cardEl.dataset.dragTy;
         cardEl.classList.remove('is-pointer-dragging', 'is-dragging');
-        cardEl.style.transform = '';
-        cardEl.style.transition = '';
-        cardEl.style.zIndex = '';
         cardEl.setAttribute('draggable', dashEditMode ? 'true' : 'false');
         document.querySelectorAll('#dash-grid .widget.is-drag-over').forEach((el) => el.classList.remove('is-drag-over'));
-        if (persistChange) {
-          scheduleWorkspacePrefsSync();
-          requestAnimationFrame(() => renderDashboardCharts());
+
+        const finalizeCleanup = () => {
+          if (ghostEl && ghostEl.parentNode) ghostEl.parentNode.removeChild(ghostEl);
+          ghostEl = null;
+          cardEl.classList.remove('is-drag-placeholder');
+          endDashGridReorderPhase(60);
+          if (persistChange) {
+            scheduleWorkspacePrefsSync();
+            requestAnimationFrame(() => renderDashboardCharts());
+          }
+        };
+
+        if (ghostEl && baseRect && persistChange) {
+          const destRect = cardEl.getBoundingClientRect();
+          const finalDx = destRect.left - baseRect.left;
+          const finalDy = destRect.top - baseRect.top;
+          ghostEl.style.transition = 'transform 180ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease';
+          void ghostEl.offsetWidth;
+          ghostEl.style.transform = `translate3d(${finalDx}px, ${finalDy}px, 0) scale(1)`;
+          ghostEl.style.opacity = '1';
+          setTimeout(finalizeCleanup, 190);
+        } else {
+          finalizeCleanup();
         }
       };
 
       const onMove = (ev) => {
         if (!dragging || ev.pointerId !== activePtrId) return;
         ev.preventDefault();
-        const curRect = cardEl.getBoundingClientRect();
-        const offsetX = ev.clientX - startX;
-        const offsetY = ev.clientY - startY;
-        const shiftX = (baseRect ? (baseRect.left - (curRect.left - (parseFloat(cardEl.dataset.dragTx || '0')))) : 0) + offsetX;
-        const shiftY = (baseRect ? (baseRect.top - (curRect.top - (parseFloat(cardEl.dataset.dragTy || '0')))) : 0) + offsetY;
-        cardEl.dataset.dragTx = String(shiftX);
-        cardEl.dataset.dragTy = String(shiftY);
-        cardEl.style.transform = `translate3d(${shiftX}px, ${shiftY}px, 0) scale(1.03)`;
+        const dx = ev.clientX - startX;
+        const dy = ev.clientY - startY;
+        if (ghostEl) {
+          ghostEl.style.transform = `translate3d(${dx}px, ${dy}px, 0) scale(1.03)`;
+        }
+
+        const scroller = document.querySelector('.content-scroll');
+        if (scroller) {
+          if (ev.clientY < 86) scroller.scrollTop = Math.max(0, scroller.scrollTop - 10);
+          else if (ev.clientY > window.innerHeight - 86) scroller.scrollTop += 10;
+        }
+
+        const now = Date.now();
+        if (now - lastSwapTs < 170) return;
 
         const cards = Array.from(document.querySelectorAll('#dash-grid .widget[data-widget-id]:not(.widget-hidden)'));
         for (let i = 0; i < cards.length; i++) {
           const other = cards[i];
           if (other === cardEl) continue;
           const r = other.getBoundingClientRect();
-          if (ev.clientX >= r.left && ev.clientX <= r.right && ev.clientY >= r.top && ev.clientY <= r.bottom) {
+          const padX = Math.min(18, r.width * 0.08);
+          const padY = Math.min(18, r.height * 0.08);
+          if (
+            ev.clientX >= r.left + padX &&
+            ev.clientX <= r.right - padX &&
+            ev.clientY >= r.top + padY &&
+            ev.clientY <= r.bottom - padY
+          ) {
             const targetId = other.getAttribute('data-widget-id');
             if (targetId && targetId !== widgetId) {
-              reorderDashboardWidgetBefore(widgetId, targetId, { skipPersist: true, skipDraggedCard: cardEl });
-              baseRect = cardEl.getBoundingClientRect();
-              startX = ev.clientX;
-              startY = ev.clientY;
-              cardEl.dataset.dragTx = '0';
-              cardEl.dataset.dragTy = '0';
-              cardEl.style.transform = 'translate3d(0, 0, 0) scale(1.03)';
+              lastSwapTs = now;
+              if (typeof triggerHaptic === 'function') triggerHaptic(6);
+              reorderDashboardWidgetBefore(widgetId, targetId, { skipPersist: true });
             }
             break;
           }
@@ -11270,8 +11348,25 @@
         startX = ev.clientX;
         startY = ev.clientY;
         baseRect = cardEl.getBoundingClientRect();
+        lastSwapTs = 0;
+
+        beginDashGridReorderPhase();
         cardEl.setAttribute('draggable', 'false');
-        cardEl.classList.add('is-pointer-dragging');
+        try { handleEl.setPointerCapture(ev.pointerId); } catch (_) {}
+
+        ghostEl = cardEl.cloneNode(true);
+        ghostEl.removeAttribute('id');
+        ghostEl.classList.remove('is-pointer-dragging', 'is-dragging', 'is-drag-placeholder');
+        ghostEl.classList.add('widget-drag-ghost');
+        ghostEl.style.left = `${baseRect.left}px`;
+        ghostEl.style.top = `${baseRect.top}px`;
+        ghostEl.style.width = `${baseRect.width}px`;
+        ghostEl.style.height = `${baseRect.height}px`;
+        ghostEl.style.transform = 'translate3d(0, 0, 0) scale(1.03)';
+        document.body.appendChild(ghostEl);
+
+        cardEl.classList.add('is-drag-placeholder');
+        if (typeof triggerHaptic === 'function') triggerHaptic(10);
         window.addEventListener('pointermove', onMove, { passive: false });
         window.addEventListener('pointerup', onEnd);
         window.addEventListener('pointercancel', onEnd);
@@ -11506,11 +11601,15 @@
     function animateDashGridFlip(mutateFn, skipCardEl = null) {
       const grid = document.getElementById('dash-grid');
       if (!grid) { mutateFn(); return; }
+      beginDashGridReorderPhase();
       const cards = Array.from(grid.querySelectorAll('.widget[data-widget-id]:not(.widget-hidden)'));
       const firstRects = new Map();
       cards.forEach((el) => firstRects.set(el, el.getBoundingClientRect()));
       mutateFn();
-      if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+      if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        endDashGridReorderPhase(40);
+        return;
+      }
       const afterCards = Array.from(grid.querySelectorAll('.widget[data-widget-id]:not(.widget-hidden)'));
       afterCards.forEach((el) => {
         if (el === skipCardEl) return;
@@ -11523,7 +11622,7 @@
         el.style.transition = 'none';
         el.style.transform = `translate3d(${dx}px, ${dy}px, 0)`;
         void el.offsetWidth;
-        el.style.transition = 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1)';
+        el.style.transition = 'transform 240ms cubic-bezier(0.22, 1, 0.36, 1)';
         el.style.transform = 'translate3d(0, 0, 0)';
         const cleanup = () => {
           el.style.transition = '';
@@ -11531,8 +11630,9 @@
           el.removeEventListener('transitionend', cleanup);
         };
         el.addEventListener('transitionend', cleanup);
-        setTimeout(cleanup, 280);
+        setTimeout(cleanup, 300);
       });
+      endDashGridReorderPhase(280);
     }
 
     function reorderDashboardWidgetBefore(srcId, targetId, opts = {}) {
@@ -11572,7 +11672,9 @@
       const sizes = Array.isArray(meta.allowedSizes) && meta.allowedSizes.length ? meta.allowedSizes : ['1x1', '2x1'];
       const curIdx = sizes.indexOf(entry.size);
       entry.size = sizes[(curIdx + 1) % sizes.length];
-      applyDashboardLayout({ version: 1, widgets: list }, { persist: true });
+      animateDashGridFlip(() => {
+        applyDashboardLayout({ version: 1, widgets: list }, { persist: true });
+      });
     }
 
     function removeDashboardWidget(id) {
