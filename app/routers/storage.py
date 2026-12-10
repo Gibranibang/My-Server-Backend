@@ -2438,12 +2438,19 @@ def _queue_folders_metadata_prewarm(
         return 0
     cached = get_media_metadata_extended_batch([row[0] for row in scanned], db_path=target_db)
     to_queue: List[Tuple[str, str, bool, int, int, Optional[int]]] = []
+    regeo_updates: List[Tuple[str, int, int, Optional[int], Optional[float], Optional[float], Optional[str]]] = []
     for safe_rel, abs_p, is_vid, fs_mtime, file_size in scanned:
         hit = cached.get(safe_rel)
+        if hit and hit[0] == fs_mtime and hit[1] == file_size and hit[6] >= 3:
+            continue
         if hit and hit[0] == fs_mtime and hit[1] == file_size and hit[6] >= 2:
+            if hit[3] is not None and hit[4] is not None:
+                regeo_updates.append((safe_rel, fs_mtime, file_size, hit[2], hit[3], hit[4], _reverse_geocode_offline(hit[3], hit[4])))
             continue
         existing_taken = hit[2] if (hit and hit[0] == fs_mtime and hit[1] == file_size) else None
         to_queue.append((safe_rel, abs_p, is_vid, fs_mtime, file_size, existing_taken))
+    if regeo_updates:
+        upsert_media_metadata_extended_batch(regeo_updates, db_path=target_db)
     if not to_queue:
         return 0
     return _enqueue_metadata_prewarm(to_queue, db_path=target_db, force_start=force_start)
@@ -5168,41 +5175,130 @@ def _resolve_media_taken_at(abs_path: str, is_video: bool) -> Optional[int]:
 
 
 _OFFLINE_GEO_CITIES: Tuple[Tuple[str, float, float], ...] = (
-    # Indonesia (major cities & regions)
+    # South Sulawesi & West Sulawesi (detailed regencies, towns & highland areas)
     ("Makassar", -5.1477, 119.4327),
+    ("Gowa", -5.2250, 119.4750),
+    ("Malino", -5.2469, 119.8586),
     ("Maros", -5.0067, 119.5742),
-    ("Gowa", -5.2073, 119.4488),
+    ("Bantimurung", -5.0167, 119.6789),
+    ("Takalar", -5.4244, 119.4422),
+    ("Jeneponto", -5.6833, 119.7333),
+    ("Bantaeng", -5.5467, 119.9478),
+    ("Bulukumba", -5.5542, 120.1939),
+    ("Tanjung Bira", -5.6131, 120.4494),
+    ("Sinjai", -5.1244, 120.2533),
+    ("Bone", -4.5389, 120.3292),
+    ("Soppeng", -4.3514, 119.8878),
+    ("Wajo", -4.1292, 120.0297),
+    ("Pangkep", -4.8364, 119.5508),
+    ("Barru", -4.4075, 119.6194),
     ("Parepare", -4.0135, 119.6255),
+    ("Pinrang", -3.7889, 119.6500),
+    ("Sidrap", -3.9278, 119.7964),
+    ("Enrekang", -3.5625, 119.7764),
+    ("Tana Toraja", -3.0956, 119.8536),
+    ("Toraja Utara", -2.9711, 119.9039),
+    ("Palopo", -2.9945, 120.1969),
+    ("Masamba", -2.5536, 120.3211),
+    ("Malili", -2.6331, 121.0956),
+    ("Soroako", -2.5236, 121.3514),
+    ("Mamuju", -2.6778, 118.8872),
+    ("Majene", -3.5419, 118.9708),
+    ("Polewali Mandar", -3.4314, 119.3436),
+    # Sulawesi (other provinces)
+    ("Manado", 1.4748, 124.8421),
+    ("Tomohon", 1.3256, 124.8400),
+    ("Bitung", 1.4404, 125.1217),
+    ("Kotamobagu", 0.7333, 124.3167),
+    ("Gorontalo", 0.5435, 123.0568),
+    ("Palu", -0.9003, 119.8779),
+    ("Poso", -1.3958, 120.7525),
+    ("Luwuk", -0.9467, 122.7875),
+    ("Kendari", -3.9985, 122.5129),
+    ("Kolaka", -4.0606, 121.5944),
+    ("Baubau", -5.4633, 122.6050),
+    ("Wakatobi", -5.3133, 123.5917),
+    # Java, Madura & Banten
     ("Jakarta", -6.2088, 106.8456),
     ("Bogor", -6.5971, 106.8060),
+    ("Puncak", -6.7022, 106.9939),
     ("Depok", -6.4025, 106.7942),
     ("Tangerang", -6.1783, 106.6319),
+    ("Tangerang Selatan", -6.2886, 106.7179),
     ("Bekasi", -6.2383, 106.9756),
+    ("Serang", -6.1104, 106.1640),
+    ("Cilegon", -6.0023, 106.0111),
+    ("Karawang", -6.3227, 107.3376),
+    ("Purwakarta", -6.5569, 107.4439),
+    ("Sukabumi", -6.9277, 106.9300),
     ("Bandung", -6.9175, 107.6191),
+    ("Lembang", -6.8117, 107.6178),
+    ("Garut", -7.2279, 107.9087),
+    ("Tasikmalaya", -7.3274, 108.2207),
+    ("Cirebon", -6.7320, 108.5523),
+    ("Purwokerto", -7.4243, 109.2302),
+    ("Pekalongan", -6.8898, 109.6746),
     ("Semarang", -6.9667, 110.4167),
+    ("Magelang", -7.4797, 110.2177),
     ("Yogyakarta", -7.7956, 110.3695),
     ("Solo", -7.5755, 110.8243),
+    ("Madiun", -7.6298, 111.5239),
+    ("Kediri", -7.8480, 112.0178),
     ("Surabaya", -7.2575, 112.7521),
     ("Malang", -7.9666, 112.6326),
+    ("Batu", -7.8712, 112.5284),
+    ("Bromo", -7.9425, 112.9530),
+    ("Jember", -8.1724, 113.6995),
+    ("Banyuwangi", -8.2192, 114.3691),
+    # Bali & Nusa Tenggara
     ("Denpasar", -8.6705, 115.2126),
+    ("Kuta", -8.7180, 115.1686),
+    ("Canggu", -8.6478, 115.1385),
     ("Ubud", -8.5069, 115.2625),
+    ("Nusa Penida", -8.7278, 115.5444),
+    ("Singaraja", -8.1120, 115.0882),
+    ("Mataram", -8.5833, 116.1167),
     ("Lombok", -8.6500, 116.3249),
+    ("Kuta Mandalika", -8.8936, 116.2836),
+    ("Sumbawa Besar", -8.4931, 117.4203),
+    ("Bima", -8.4606, 118.7267),
     ("Labuan Bajo", -8.4964, 119.8877),
+    ("Ende", -8.8432, 121.6623),
+    ("Kupang", -10.1772, 123.6070),
+    # Sumatra & Kalimantan
+    ("Banda Aceh", 5.5483, 95.3238),
+    ("Sabang", 5.8942, 95.3214),
     ("Medan", 3.5952, 98.6722),
-    ("Palembang", -2.9761, 104.7754),
-    ("Padang", -0.9471, 100.4172),
+    ("Danau Toba", 2.6845, 98.8594),
     ("Pekanbaru", 0.5071, 101.4478),
     ("Batam", 1.0456, 104.0305),
+    ("Tanjungpinang", 0.9167, 104.4500),
+    ("Padang", -0.9471, 100.4172),
+    ("Bukittinggi", -0.3056, 100.3692),
+    ("Jambi", -1.6101, 103.6131),
+    ("Bengkulu", -3.7928, 102.2608),
+    ("Palembang", -2.9761, 104.7754),
+    ("Pangkalpinang", -2.1316, 106.1169),
+    ("Bandar Lampung", -5.4292, 105.2610),
     ("Pontianak", -0.0263, 109.3425),
+    ("Singkawang", 0.9061, 108.9858),
+    ("Palangkaraya", -2.2136, 113.9108),
     ("Banjarmasin", -3.3194, 114.5908),
+    ("Banjarbaru", -3.4408, 114.8325),
     ("Balikpapan", -1.2379, 116.8529),
+    ("IKN Nusantara", -0.9619, 116.7094),
     ("Samarinda", -0.5022, 117.1536),
-    ("Manado", 1.4748, 124.8421),
-    ("Kendari", -3.9985, 122.5129),
-    ("Palu", -0.9003, 119.8779),
-    ("Gorontalo", 0.5435, 123.0568),
+    ("Berau", 2.1500, 117.4833),
+    ("Tarakan", 3.3000, 117.6333),
+    # Maluku & Papua
+    ("Ternate", 0.7893, 127.3878),
     ("Ambon", -3.6954, 128.1814),
+    ("Sorong", -0.8762, 131.2558),
+    ("Raja Ampat", -0.4533, 130.8206),
+    ("Manokwari", -0.8615, 134.0620),
+    ("Timika", -4.5467, 136.8878),
     ("Jayapura", -2.5916, 140.6690),
+    ("Merauke", -8.4932, 140.4018),
     # Regional & International
     ("Singapore", 1.3521, 103.8198),
     ("Kuala Lumpur", 3.1390, 101.6869),
@@ -5265,7 +5361,7 @@ def _reverse_geocode_offline(lat: Optional[float], lon: Optional[float]) -> Opti
         if dist < best_dist:
             best_dist = dist
             best_name = name
-    if best_name and best_dist <= 65.0:
+    if best_name and best_dist <= 35.0:
         return best_name
     return f"Area {lat:.1f}°, {lon:.1f}°"
 
@@ -5864,8 +5960,15 @@ def _collect_sorted_gallery_items(
         location_name: Optional[str] = None
         if hit and hit[0] == fs_mtime and hit[1] == file_size:
             taken_at = hit[2]
-            if hit[6] >= 2:
+            if hit[6] >= 3:
                 lat, lon, location_name = hit[3], hit[4], hit[5]
+            elif hit[6] >= 2:
+                lat, lon = hit[3], hit[4]
+                if lat is not None and lon is not None:
+                    location_name = _reverse_geocode_offline(lat, lon)
+                else:
+                    location_name = hit[5]
+                meta_updates.append((safe_rel, fs_mtime, file_size, taken_at, lat, lon, location_name))
             else:
                 bg_meta_queue.append((safe_rel, c["abs_path"], c["is_vid"], fs_mtime, file_size, taken_at))
         elif time.monotonic() < extract_deadline:

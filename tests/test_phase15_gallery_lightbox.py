@@ -818,6 +818,9 @@ class TestPhase15GalleryLightbox(unittest.TestCase):
 
         # 2. Offline reverse geocoding
         self.assertEqual(storage._reverse_geocode_offline(-5.1477, 119.4327), "Makassar")
+        self.assertEqual(storage._reverse_geocode_offline(-5.2469, 119.8586), "Malino")
+        self.assertEqual(storage._reverse_geocode_offline(-5.0067, 119.5742), "Maros")
+        self.assertTrue(str(storage._reverse_geocode_offline(-6.0, 121.0) or "").startswith("Area "))
         self.assertIsNone(storage._reverse_geocode_offline(0.0, 0.0))
 
         # 3. Extended SQLite cache + location filter + location_trip memories
@@ -856,7 +859,23 @@ class TestPhase15GalleryLightbox(unittest.TestCase):
         cached = db.get_media_metadata_extended_batch([rel_path], db_path=self.db_path)
         self.assertIn(rel_path, cached)
         self.assertEqual(cached[rel_path][5], "Makassar")
-        self.assertEqual(cached[rel_path][6], 2)
+        self.assertGreaterEqual(cached[rel_path][6], 3)
+
+        # Verify legacy meta_version=2 cached coordinates (e.g. Malino mislabeled as Maros) auto-regeocode to Malino
+        with db.get_db(self.db_path) as conn:
+            conn.execute(
+                "UPDATE media_metadata SET lat = ?, lon = ?, location_name = ?, meta_version = 2 WHERE rel_path = ?",
+                (-5.2469, 119.8586, "Maros", rel_path),
+            )
+        st_malino, _, malino_listing = self._http_json(
+            "GET", "/api/v1/storage/gallery/media?location=Malino", token=self.alice_token
+        )
+        self.assertEqual(st_malino, 200)
+        self.assertTrue(
+            any(it.get("relative_path") == rel_path and it.get("location_name") == "Malino" for it in (malino_listing.get("items") or []))
+        )
+        # Restore Makassar row for remainder of test assertions
+        db.upsert_media_metadata_extended_batch(upsert_rows, db_path=self.db_path)
 
         st_loc, _, loc_listing = self._http_json(
             "GET", "/api/v1/storage/gallery/media?location=Makassar", token=self.alice_token

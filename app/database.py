@@ -3475,7 +3475,7 @@ def upsert_media_metadata_extended_batch(
     rows: List[Tuple[str, int, int, Optional[int], Optional[float], Optional[float], Optional[str]]],
     db_path: Optional[str] = None,
 ) -> None:
-    """Menyimpan atau memperbarui cache metadata lengkap beserta GPS lokasi ke SQLite (meta_version=2)."""
+    """Menyimpan atau memperbarui cache metadata lengkap beserta GPS lokasi ke SQLite (meta_version=3)."""
     if not rows:
         return
     resolved = _resolve_db_path(db_path)
@@ -3486,7 +3486,7 @@ def upsert_media_metadata_extended_batch(
                 INSERT INTO media_metadata (
                     rel_path, mtime, file_size, taken_at, lat, lon, location_name, meta_version, updated_at
                 )
-                VALUES (?, ?, ?, ?, ?, ?, ?, 2, CURRENT_TIMESTAMP)
+                VALUES (?, ?, ?, ?, ?, ?, ?, 3, CURRENT_TIMESTAMP)
                 ON CONFLICT(rel_path) DO UPDATE SET
                     mtime = excluded.mtime,
                     file_size = excluded.file_size,
@@ -3494,7 +3494,7 @@ def upsert_media_metadata_extended_batch(
                     lat = excluded.lat,
                     lon = excluded.lon,
                     location_name = excluded.location_name,
-                    meta_version = 2,
+                    meta_version = 3,
                     updated_at = CURRENT_TIMESTAMP
                 """,
                 [
