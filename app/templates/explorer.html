@@ -1024,8 +1024,9 @@
     }
     .sb-foot-row {
       display: grid;
-      grid-template-columns: 1fr 1fr;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
       gap: 6px;
+      width: 100%;
     }
     @media (max-width: 860px) {
       .sb-nav .nav-item {
@@ -1059,22 +1060,26 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 8px;
+      gap: 4px;
       min-height: 36px;
-      padding: 4px 12px;
+      padding: 4px 8px;
       border-radius: 8px;
       border: 1px solid var(--sb-line);
       background: var(--sb-ctrl-bg);
       color: var(--sb-muted);
-      font-size: 12px;
+      font-size: 11.5px;
       font-weight: 600;
       white-space: nowrap;
       width: 100%;
+      min-width: 0;
+      overflow: hidden;
       transition: background-color 150ms ease, color 150ms ease;
     }
     .foot-btn:hover { background: var(--sb-hover); color: var(--sb-ink); }
-    .foot-left { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
-    .foot-val { font-size: 12px; font-weight: 400; color: var(--sb-subtle); }
+    .foot-left { display: inline-flex; align-items: center; gap: 5px; min-width: 0; overflow: hidden; }
+    .foot-left svg { flex-shrink: 0; }
+    .foot-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+    .foot-val { font-size: 11px; font-weight: 500; color: var(--sb-subtle); flex-shrink: 0; }
 
     .account-bar {
       display: flex;
@@ -4322,15 +4327,11 @@
     .gallery-active-album-banner.is-visible { display: flex; }
     .gallery-load-newer-wrap {
       display: none;
+      align-items: center;
       justify-content: center;
-      padding: 6px 0 2px;
-    }
-    .gallery-load-newer-wrap .btn {
+      gap: 8px;
+      padding: 10px 0 6px;
       font-size: 12px;
-      min-height: 36px;
-      padding: 6px 14px;
-      border-radius: 999px;
-      opacity: 0.85;
     }
     .gallery-load-newer-wrap.is-visible { display: flex; }
     .gallery-timeline-scrubber {
@@ -4763,17 +4764,21 @@
       }
       .viewer-topbar {
         padding: env(safe-area-inset-top) 8px 0;
-        gap: 4px;
+        gap: 6px;
         flex-wrap: nowrap;
         width: 100%;
         box-sizing: border-box;
         overflow: hidden;
       }
       .viewer-topbar-left { min-width: 0; flex: 1 1 auto; gap: 6px; overflow: hidden; }
-      #viewerTitle { font-size: 13px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      #viewerTitle { font-size: 13px; min-width: 0; flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      #viewerCounter { font-size: 11px; }
       .viewer-topbar-actions { flex-shrink: 0; gap: 4px; }
-      .viewer-topbar .icon-btn { width: 38px; height: 38px; min-width: 38px; flex-shrink: 0; }
-      .viewer-topbar .btn-sm { min-height: 38px; min-width: 38px; padding: 0 8px; flex-shrink: 0; }
+      .viewer-topbar .icon-btn { width: 40px; height: 40px; min-width: 40px; flex-shrink: 0; }
+      .viewer-topbar .btn-sm { min-height: 40px; min-width: 40px; padding: 0 8px; flex-shrink: 0; }
+      #btnPdfOpenTab,
+      #viewerDownloadBtn,
+      #viewerFavBtn { display: none !important; }
       .viewer-stage { padding: 8px; }
       .pdf-hide-sm { display: none !important; }
       .gallery-toolbar {
@@ -5223,15 +5228,22 @@
     }
     #remoteTouchpadModal.is-gamepad-fullscreen .xb-editor-bar.is-visible {
       position: absolute;
-      top: max(8px, env(safe-area-inset-top));
+      top: 60%;
       left: 50%;
-      transform: translateX(-50%);
-      width: min(92vw, 680px);
+      transform: translate(-50%, -50%);
+      width: min(56vw, 420px);
+      max-width: 92vw;
       margin: 0;
-      padding: 6px 10px;
+      padding: 8px 10px;
       gap: 6px;
-      z-index: 40;
-      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22);
+      z-index: 45;
+      border-radius: 14px;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.28);
+      transition: opacity 140ms ease;
+    }
+    #remoteTouchpadModal.is-gamepad-fullscreen .xb-shell.is-dragging-ctrl .xb-editor-bar.is-visible {
+      opacity: 0.14 !important;
+      pointer-events: none !important;
     }
     .xb-immersive-hint {
       position: absolute;
@@ -5313,9 +5325,9 @@
     }
     .xb-editor-bar {
       display: none;
-      align-items: center;
-      gap: 8px;
-      flex-wrap: wrap;
+      flex-direction: column;
+      align-items: stretch;
+      gap: 6px;
       padding: 8px 10px;
       border-radius: 12px;
       border: 1px solid var(--accent-border);
@@ -5324,18 +5336,64 @@
     .xb-editor-bar.is-visible {
       display: flex;
     }
+    .xb-editor-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .xb-editor-grip {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      cursor: grab;
+      touch-action: none;
+      user-select: none;
+      padding: 2px 6px 2px 2px;
+      border-radius: 6px;
+      color: var(--ink-subtle);
+    }
+    .xb-editor-grip:active { cursor: grabbing; }
+    .xb-preset-select {
+      min-height: 30px;
+      max-width: 150px;
+      padding: 0 8px;
+      border-radius: 8px;
+      border: 1px solid var(--line-strong);
+      background: var(--bg-card);
+      color: var(--ink);
+      font-size: 11px;
+      font-weight: 700;
+    }
+    .xb-preset-inline-form {
+      display: none;
+      align-items: center;
+      gap: 6px;
+    }
+    .xb-preset-inline-form.is-open { display: flex; }
+    .xb-preset-inline-form input {
+      flex: 1;
+      min-width: 0;
+      min-height: 30px;
+      padding: 0 8px;
+      border-radius: 8px;
+      border: 1px solid var(--line-strong);
+      background: var(--bg-card);
+      color: var(--ink);
+      font-size: 12px;
+    }
     .xb-editor-sel {
       font-size: 12px;
       font-weight: 700;
       color: var(--ink);
-      min-width: 68px;
+      min-width: 64px;
     }
     .xb-editor-slider-wrap {
       display: flex;
       align-items: center;
       gap: 6px;
       flex: 1;
-      min-width: 130px;
+      min-width: 110px;
     }
     .xb-editor-slider-wrap input[type="range"] {
       flex: 1;
@@ -5343,8 +5401,8 @@
       min-height: 28px;
     }
     .xb-editor-btn {
-      min-height: 32px;
-      padding: 0 10px;
+      min-height: 30px;
+      padding: 0 9px;
       border-radius: 8px;
       border: 1px solid var(--line-strong);
       background: var(--bg-card);
@@ -5352,6 +5410,10 @@
       font-size: 11px;
       font-weight: 700;
       cursor: pointer;
+    }
+    .xb-editor-btn.is-danger {
+      color: var(--danger);
+      border-color: var(--line-strong);
     }
     .xb-editor-btn.is-primary {
       background: var(--accent);
@@ -6496,8 +6558,9 @@
               <button type="button" class="btn btn-sec" id="btnGalleryAlbumLoadMore" style="display: none;" onclick="loadMoreGalleryAlbum()">Load more</button>
             </div>
           </div>
-          <div class="gallery-load-newer-wrap" id="galleryLoadNewerWrap">
-            <button type="button" class="btn btn-sec btn-sm" id="btnGalleryLoadNewer" onclick="loadNewerGalleryMedia()">Load newer media</button>
+          <div class="gallery-load-newer-wrap" id="galleryLoadNewerWrap" aria-hidden="true">
+            <div class="spinner" style="width: 16px; height: 16px; border-width: 2px;"></div>
+            <span class="t-meta" id="btnGalleryLoadNewer" style="color: var(--ink-subtle);">Loading newer media...</span>
           </div>
 
           <div class="state-center" id="galleryLoadingState" role="status">
@@ -8319,7 +8382,6 @@
         lblGalleryPopFilters: 'galleryPopFilters',
         btnGalleryResetFilters: 'galleryResetBtn',
         btnGalleryBackToAlbums: 'allAlbumsBtn',
-        btnGalleryLoadNewer: 'loadNewerMediaBtn',
         lblExplorerLastOpened: 'lastOpenedLabel',
         acctSkelLabel: 'acctSwitchingTitle',
         acctSkelSub: 'acctSwitchingSub',
@@ -14944,11 +15006,10 @@
       if (!authToken || !galleryFolders.length || galleryStartOffset <= 0 || galleryLoading || galleryLoadingNewer) return;
       galleryLoadingNewer = true;
       const jumpSeq = galleryTimelineJumpSeq;
-      const btnNewer = document.getElementById('btnGalleryLoadNewer');
-      if (btnNewer) {
-        btnNewer.disabled = true;
-        btnNewer.textContent = currentLang === 'id' ? 'Memuat media lebih baru...' : 'Loading newer media...';
-      }
+      const newerWrap = document.getElementById('galleryLoadNewerWrap');
+      const lblNewer = document.getElementById('btnGalleryLoadNewer');
+      if (lblNewer) lblNewer.textContent = currentLang === 'id' ? 'Memuat media lebih baru...' : 'Loading newer media...';
+      if (newerWrap) newerWrap.classList.add('is-visible');
       const scrollBox = document.querySelector('#galleryView .content-scroll');
       const prevHeight = scrollBox ? scrollBox.scrollHeight : 0;
       const prevTop = scrollBox ? scrollBox.scrollTop : 0;
@@ -14965,8 +15026,6 @@
         const uniquePrefix = batch.filter((it) => it && !existingPaths.has(it.relative_path));
         galleryStartOffset = nextStart;
         galleryItems = uniquePrefix.concat(galleryItems);
-        const newerWrap = document.getElementById('galleryLoadNewerWrap');
-        if (newerWrap) newerWrap.classList.toggle('is-visible', galleryStartOffset > 0);
         renderGalleryMedia(false);
         if (scrollBox) {
           const diff = scrollBox.scrollHeight - prevHeight;
@@ -14975,9 +15034,13 @@
       } catch (e) {
       } finally {
         galleryLoadingNewer = false;
-        if (btnNewer) {
-          btnNewer.disabled = false;
-          btnNewer.textContent = t('loadNewerMediaBtn');
+        if (newerWrap) newerWrap.classList.remove('is-visible');
+        if (galleryStartOffset > 0 && scrollBox && scrollBox.scrollTop < 900 && activeView === 'gallery' && !galleryActiveAlbum) {
+          requestAnimationFrame(() => {
+            if (!galleryLoading && !galleryLoadingNewer && galleryStartOffset > 0 && scrollBox.scrollTop < 900) {
+              loadNewerGalleryMedia();
+            }
+          });
         }
       }
     }
@@ -15074,9 +15137,9 @@
       if (silent && gridWrap) gridWrap.classList.add('is-scrub-loading');
       if (!silent) setGalleryState('loading');
       try {
-        const prePad = startOffset > 0 ? 45 : 0;
+        const prePad = startOffset > 0 ? 90 : 0;
         const windowStart = Math.max(0, startOffset - prePad);
-        const windowLimit = (startOffset - windowStart) + 90;
+        const windowLimit = (startOffset - windowStart) + 120;
         const params = buildGalleryQueryParams({ offset: windowStart, limit: windowLimit });
         const res = await authFetch(`${backendOrigin}/api/v1/storage/gallery/media?${params.toString()}`);
         if (seq !== galleryTimelineJumpSeq) return;
@@ -15090,7 +15153,7 @@
         galleryHasMore = Boolean(data.has_more);
         galleryOffset = windowStart + batch.length;
         const newerWrap = document.getElementById('galleryLoadNewerWrap');
-        if (newerWrap) newerWrap.classList.toggle('is-visible', galleryStartOffset > 0);
+        if (newerWrap) newerWrap.classList.remove('is-visible');
         renderGalleryMedia(false, batch);
         if (scrollBox) {
           const targetHdr = monthKey
@@ -15100,8 +15163,11 @@
             const boxRect = scrollBox.getBoundingClientRect();
             const hdrSection = targetHdr.closest('.gallery-date-section') || targetHdr;
             scrollBox.scrollTop = Math.max(0, Math.round(hdrSection.getBoundingClientRect().top - boxRect.top + scrollBox.scrollTop));
+          } else if (startOffset > windowStart && batch.length > 0) {
+            const ratioInBatch = Math.max(0, Math.min(0.8, (startOffset - windowStart) / batch.length));
+            scrollBox.scrollTop = Math.round(scrollBox.scrollHeight * ratioInBatch);
           } else {
-            scrollBox.scrollTop = galleryStartOffset > 0 ? 12 : 0;
+            scrollBox.scrollTop = 0;
           }
         }
         markScrubTargetMonth(monthKey, galleryScrubberDragging);
@@ -15112,6 +15178,9 @@
         if (seq === galleryTimelineJumpSeq) {
           galleryLoading = false;
           if (gridWrap) gridWrap.classList.remove('is-scrub-loading');
+          if (galleryStartOffset > 0 && scrollBox && scrollBox.scrollTop < 1200) {
+            loadNewerGalleryMedia();
+          }
         }
       }
     }
@@ -15821,7 +15890,7 @@
           return;
         }
         if (galleryMainTab !== 'photos') return;
-        if (galleryStartOffset > 0 && !galleryLoading && !galleryLoadingNewer && scrollBox.scrollTop < 900) {
+        if (galleryStartOffset > 0 && !galleryLoading && !galleryLoadingNewer && scrollBox.scrollTop < 1400) {
           loadNewerGalleryMedia();
         }
         if (!galleryHasMore || galleryLoading) return;
@@ -16741,6 +16810,17 @@
       pill.appendChild(hdr);
 
       const actions = [
+        ...(isPdfExtension(item.extension) || pdfDocProxy ? [{
+          id: 'open_ext',
+          label: currentLang === 'id' ? 'Buka di Tab Baru' : (t('openInNewTab') || 'Open in New Tab'),
+          fn: () => {
+            const link = document.querySelector('#btnPdfOpenTab');
+            const targetUrl = (link && link.href && link.href !== '#')
+              ? link.href
+              : withAuthToken(`${backendOrigin}/api/v1/storage/stream?path=${encodeURIComponent(item.relative_path)}&inline=1`);
+            window.open(targetUrl, '_blank', 'noopener');
+          },
+        }] : []),
         { id: 'open_desktop', label: t('openOnLaptop') || 'Open on Desktop', fn: () => openItemOnDesktop(item) },
         { id: 'copy_desktop', label: t('copyDesktop') || 'Copy to Desktop', fn: () => copyItemToDesktopFolder(item) },
         { id: 'share', label: t('share'), fn: () => { pushSpaOverlayState('share-modal'); openShareModal(item); } },
@@ -21841,6 +21921,7 @@
     }
 
     const XB_LAYOUT_PREFIX = 'myserver_xbox_layout_v1_';
+    const XB_PRESET_STORE_KEY = 'myserver_xbox_presets_v1';
     const XB_CTRL_LABELS = {
       lt: 'LT', lb: 'LB', rt: 'RT', rb: 'RB',
       ls: 'Left Stick', l3: 'L3', dpad: 'D-Pad',
@@ -21889,6 +21970,96 @@
     let xbEditMode = false;
     let xbSelectedCtrlId = 'btn_a';
     let xbOrientBound = false;
+    let xbPresetInlineMode = '';
+
+    function cloneDefaultXboxLayout(orientKey) {
+      const defaults = XB_DEFAULT_LAYOUTS[orientKey] || XB_DEFAULT_LAYOUTS.portrait;
+      const out = {};
+      Object.keys(defaults).forEach((k) => {
+        out[k] = { ...defaults[k] };
+      });
+      return out;
+    }
+
+    function sanitizeXboxLayoutMap(parsed, orientKey) {
+      const out = cloneDefaultXboxLayout(orientKey);
+      const defaults = XB_DEFAULT_LAYOUTS[orientKey] || XB_DEFAULT_LAYOUTS.portrait;
+      if (parsed && typeof parsed === 'object') {
+        Object.keys(defaults).forEach((k) => {
+          if (parsed[k] && typeof parsed[k] === 'object') {
+            const x = Number(parsed[k].x);
+            const y = Number(parsed[k].y);
+            const s = Number(parsed[k].s);
+            if (Number.isFinite(x)) out[k].x = Math.max(4, Math.min(96, x));
+            if (Number.isFinite(y)) out[k].y = Math.max(6, Math.min(94, y));
+            if (Number.isFinite(s)) out[k].s = Math.max(0.6, Math.min(1.6, s));
+          }
+        });
+      }
+      return out;
+    }
+
+    function loadXboxPresetStore() {
+      let store = null;
+      try {
+        const raw = localStorage.getItem(XB_PRESET_STORE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && Array.isArray(parsed.items) && parsed.items.length) {
+            store = parsed;
+          }
+        }
+      } catch (_) {}
+      if (!store) {
+        let legacyLand = null;
+        let legacyPort = null;
+        try {
+          const rl = localStorage.getItem(XB_LAYOUT_PREFIX + 'landscape');
+          if (rl) legacyLand = JSON.parse(rl);
+          const rp = localStorage.getItem(XB_LAYOUT_PREFIX + 'portrait');
+          if (rp) legacyPort = JSON.parse(rp);
+        } catch (_) {}
+        store = {
+          activeId: 'default',
+          items: [
+            {
+              id: 'default',
+              name: 'Default',
+              builtin: true,
+              layouts: {
+                landscape: sanitizeXboxLayoutMap(legacyLand, 'landscape'),
+                portrait: sanitizeXboxLayoutMap(legacyPort, 'portrait'),
+              },
+            },
+          ],
+        };
+        try { localStorage.setItem(XB_PRESET_STORE_KEY, JSON.stringify(store)); } catch (_) {}
+      }
+      store.items = store.items.map((p) => ({
+        id: String(p.id || 'default'),
+        name: String(p.name || 'Preset').slice(0, 32),
+        builtin: Boolean(p.builtin || p.id === 'default'),
+        layouts: {
+          landscape: sanitizeXboxLayoutMap(p.layouts && p.layouts.landscape, 'landscape'),
+          portrait: sanitizeXboxLayoutMap(p.layouts && p.layouts.portrait, 'portrait'),
+        },
+      }));
+      if (!store.items.some((p) => p.id === store.activeId)) {
+        store.activeId = store.items[0].id;
+      }
+      return store;
+    }
+
+    function saveXboxPresetStore(store) {
+      try {
+        localStorage.setItem(XB_PRESET_STORE_KEY, JSON.stringify(store));
+      } catch (_) {}
+    }
+
+    function getActiveXboxPreset(store = null) {
+      const st = store || loadXboxPresetStore();
+      return st.items.find((p) => p.id === st.activeId) || st.items[0];
+    }
 
     function getXboxOrientationKey() {
       if (remoteGamepadFullscreen) return 'landscape';
@@ -21896,41 +22067,88 @@
     }
 
     function loadXboxLayout(orientKey) {
-      const defaults = XB_DEFAULT_LAYOUTS[orientKey] || XB_DEFAULT_LAYOUTS.portrait;
-      const out = {};
-      Object.keys(defaults).forEach((k) => {
-        out[k] = { ...defaults[k] };
-      });
-      try {
-        const raw = localStorage.getItem(XB_LAYOUT_PREFIX + orientKey);
-        if (raw) {
-          const parsed = JSON.parse(raw);
-          if (parsed && typeof parsed === 'object') {
-            Object.keys(defaults).forEach((k) => {
-              if (parsed[k] && typeof parsed[k] === 'object') {
-                const x = Number(parsed[k].x);
-                const y = Number(parsed[k].y);
-                const s = Number(parsed[k].s);
-                if (Number.isFinite(x)) out[k].x = Math.max(4, Math.min(96, x));
-                if (Number.isFinite(y)) out[k].y = Math.max(6, Math.min(94, y));
-                if (Number.isFinite(s)) out[k].s = Math.max(0.6, Math.min(1.6, s));
-              }
-            });
-          }
-        }
-      } catch (_) {}
-      return out;
+      const preset = getActiveXboxPreset();
+      const rawMap = preset && preset.layouts ? preset.layouts[orientKey] : null;
+      return sanitizeXboxLayoutMap(rawMap, orientKey);
     }
 
     function saveXboxLayout(orientKey, layoutObj) {
-      try {
-        localStorage.setItem(XB_LAYOUT_PREFIX + orientKey, JSON.stringify(layoutObj));
-      } catch (_) {}
+      const store = loadXboxPresetStore();
+      const target = getActiveXboxPreset(store);
+      if (!target) return;
+      target.layouts[orientKey] = sanitizeXboxLayoutMap(layoutObj, orientKey);
+      saveXboxPresetStore(store);
+    }
+
+    function selectXboxPreset(presetId) {
+      const store = loadXboxPresetStore();
+      if (!store.items.some((p) => p.id === presetId)) return;
+      store.activeId = presetId;
+      saveXboxPresetStore(store);
+      xbPresetInlineMode = '';
+      applyXboxLayoutToDom();
+    }
+
+    function openXboxPresetNamePrompt(mode) {
+      xbPresetInlineMode = mode === 'rename' ? 'rename' : 'new';
+      const wrap = document.querySelector('#xbPresetInlineForm');
+      const inp = document.querySelector('#xbPresetNameInput');
+      if (!wrap || !inp) return;
+      const cur = getActiveXboxPreset();
+      inp.value = xbPresetInlineMode === 'rename' && cur && !cur.builtin ? cur.name : '';
+      inp.placeholder = xbPresetInlineMode === 'rename' ? 'Rename preset...' : 'Preset name (e.g. Genshin)';
+      wrap.classList.add('is-open');
+      setTimeout(() => { try { inp.focus(); } catch (_) {} }, 30);
+    }
+
+    function cancelXboxPresetNamePrompt() {
+      xbPresetInlineMode = '';
+      const wrap = document.querySelector('#xbPresetInlineForm');
+      if (wrap) wrap.classList.remove('is-open');
+    }
+
+    function commitXboxPresetNamePrompt() {
+      const inp = document.querySelector('#xbPresetNameInput');
+      const rawName = inp ? inp.value.trim().slice(0, 28) : '';
+      if (!rawName) return;
+      const store = loadXboxPresetStore();
+      const cur = getActiveXboxPreset(store);
+      if (xbPresetInlineMode === 'rename' && cur && !cur.builtin) {
+        cur.name = rawName;
+      } else {
+        const newId = 'preset_' + Date.now();
+        store.items.push({
+          id: newId,
+          name: rawName,
+          builtin: false,
+          layouts: {
+            landscape: sanitizeXboxLayoutMap(cur && cur.layouts ? cur.layouts.landscape : null, 'landscape'),
+            portrait: sanitizeXboxLayoutMap(cur && cur.layouts ? cur.layouts.portrait : null, 'portrait'),
+          },
+        });
+        store.activeId = newId;
+      }
+      saveXboxPresetStore(store);
+      cancelXboxPresetNamePrompt();
+      applyXboxLayoutToDom();
+    }
+
+    function deleteActiveXboxPreset() {
+      const store = loadXboxPresetStore();
+      const cur = getActiveXboxPreset(store);
+      if (!cur || cur.builtin || store.items.length <= 1) return;
+      store.items = store.items.filter((p) => p.id !== cur.id);
+      store.activeId = store.items[0].id;
+      saveXboxPresetStore(store);
+      cancelXboxPresetNamePrompt();
+      applyXboxLayoutToDom();
     }
 
     function syncXboxEditorControls() {
       const orientKey = getXboxOrientationKey();
-      const layout = loadXboxLayout(orientKey);
+      const store = loadXboxPresetStore();
+      const activePreset = getActiveXboxPreset(store);
+      const layout = sanitizeXboxLayoutMap(activePreset && activePreset.layouts ? activePreset.layouts[orientKey] : null, orientKey);
       const badge = document.getElementById('xbOrientBadge');
       if (badge) badge.textContent = orientKey === 'landscape' ? 'Landscape' : 'Portrait';
       const selEl = document.getElementById('xbEditorSelLabel');
@@ -21941,6 +22159,23 @@
       const pct = Math.round((cfg.s || 1.0) * 100);
       if (slider) slider.value = String(pct);
       if (sizeVal) sizeVal.textContent = `${pct}%`;
+
+      [document.querySelector('#xbTopPresetSelect'), document.querySelector('#xbEditorPresetSelect')].forEach((sel) => {
+        if (!sel) return;
+        sel.innerHTML = '';
+        store.items.forEach((p) => {
+          const opt = document.createElement('option');
+          opt.value = p.id;
+          opt.textContent = p.name;
+          sel.appendChild(opt);
+        });
+        sel.value = activePreset.id;
+      });
+      const renBtn = document.querySelector('#xbPresetRenameBtn');
+      const delBtn = document.querySelector('#xbPresetDeleteBtn');
+      const canEditMeta = Boolean(activePreset && !activePreset.builtin);
+      if (renBtn) renBtn.style.display = canEditMeta ? 'inline-flex' : 'none';
+      if (delBtn) delBtn.style.display = canEditMeta ? 'inline-flex' : 'none';
     }
 
     function applyXboxLayoutToDom() {
@@ -21996,7 +22231,7 @@
 
     function resetAllXboxLayout() {
       const orientKey = getXboxOrientationKey();
-      try { localStorage.removeItem(XB_LAYOUT_PREFIX + orientKey); } catch (_) {}
+      saveXboxLayout(orientKey, cloneDefaultXboxLayout(orientKey));
       applyXboxLayoutToDom();
     }
 
@@ -22024,43 +22259,49 @@
         });
       }
 
+      const bar = document.getElementById('xbEditorBar');
+      const grip = document.querySelector('#xbEditorGrip');
+      if (bar && grip && grip.dataset.bound !== '1') {
+        grip.dataset.bound = '1';
+        let barPtr = null;
+        let barOffX = 0;
+        let barOffY = 0;
+        grip.addEventListener('pointerdown', (e) => {
+          if (!remoteGamepadFullscreen) return;
+          e.preventDefault();
+          e.stopPropagation();
+          const sRect = shell.getBoundingClientRect();
+          const bRect = bar.getBoundingClientRect();
+          barPtr = e.pointerId;
+          barOffX = e.clientX - bRect.left;
+          barOffY = e.clientY - bRect.top;
+          bar.style.transform = 'none';
+          bar.style.left = `${Math.max(6, Math.min(sRect.width - bRect.width - 6, bRect.left - sRect.left))}px`;
+          bar.style.top = `${Math.max(6, Math.min(sRect.height - bRect.height - 6, bRect.top - sRect.top))}px`;
+          try { grip.setPointerCapture(e.pointerId); } catch (_) {}
+        });
+        grip.addEventListener('pointermove', (e) => {
+          if (barPtr !== e.pointerId) return;
+          e.preventDefault();
+          const sRect = shell.getBoundingClientRect();
+          const bRect = bar.getBoundingClientRect();
+          const nx = Math.max(6, Math.min(sRect.width - bRect.width - 6, e.clientX - sRect.left - barOffX));
+          const ny = Math.max(6, Math.min(sRect.height - bRect.height - 6, e.clientY - sRect.top - barOffY));
+          bar.style.left = `${nx}px`;
+          bar.style.top = `${ny}px`;
+        });
+        const endBarDrag = (e) => {
+          if (barPtr === e.pointerId) barPtr = null;
+        };
+        grip.addEventListener('pointerup', endBarDrag);
+        grip.addEventListener('pointercancel', endBarDrag);
+        grip.addEventListener('lostpointercapture', endBarDrag);
+      }
+
       const canvas = document.getElementById('xbControllerCanvas');
       if (canvas) {
         let dragPtr = null;
         let dragCtrlId = null;
-        let canvasHoldTimer = null;
-        let canvasHoldPtr = null;
-        let canvasHoldX = 0;
-        let canvasHoldY = 0;
-        const clearCanvasHold = () => {
-          if (canvasHoldTimer) {
-            clearTimeout(canvasHoldTimer);
-            canvasHoldTimer = null;
-          }
-          canvasHoldPtr = null;
-        };
-        canvas.addEventListener('pointerdown', (e) => {
-          if (!remoteGamepadFullscreen || xbEditMode) return;
-          if (e.target && e.target.closest && e.target.closest('.xb-ctrl-item, .xb-fs-edit-fab, .xb-editor-bar')) return;
-          clearCanvasHold();
-          canvasHoldPtr = e.pointerId;
-          canvasHoldX = e.clientX;
-          canvasHoldY = e.clientY;
-          canvasHoldTimer = setTimeout(() => {
-            canvasHoldTimer = null;
-            canvasHoldPtr = null;
-            if (remoteGamepadFullscreen && !xbEditMode) {
-              remoteHaptic(16);
-              toggleXboxEditMode(true);
-            }
-          }, 500);
-        });
-        canvas.addEventListener('pointermove', (e) => {
-          if (!canvasHoldTimer || e.pointerId !== canvasHoldPtr) return;
-          if (Math.hypot(e.clientX - canvasHoldX, e.clientY - canvasHoldY) > 12) clearCanvasHold();
-        });
-        canvas.addEventListener('pointerup', clearCanvasHold);
-        canvas.addEventListener('pointercancel', clearCanvasHold);
 
         canvas.querySelectorAll('.xb-ctrl-item[data-xb-ctrl]').forEach((itemEl) => {
           itemEl.addEventListener('pointerdown', (e) => {
@@ -22070,6 +22311,7 @@
             dragPtr = e.pointerId;
             dragCtrlId = itemEl.getAttribute('data-xb-ctrl');
             xbSelectedCtrlId = dragCtrlId || 'btn_a';
+            shell.classList.add('is-dragging-ctrl');
             try { itemEl.setPointerCapture(e.pointerId); } catch (_) {}
             applyXboxLayoutToDom();
           });
@@ -22094,6 +22336,7 @@
             if (dragPtr === e.pointerId) {
               dragPtr = null;
               dragCtrlId = null;
+              shell.classList.remove('is-dragging-ctrl');
             }
           };
           itemEl.addEventListener('pointerup', endDrag);
@@ -22396,7 +22639,7 @@
       const isOnline = Boolean(remoteCtrlWs && remoteCtrlWs.readyState === WebSocket.OPEN);
       stage.innerHTML = `
         <div class="xb-shell${xbEditMode ? ' is-editing' : ''}" id="xbControllerShell">
-          <div class="xb-immersive-hint" id="xbImmersiveHint">Back to exit fullscreen · Tap Edit icon or hold canvas to customize</div>
+          <div class="xb-immersive-hint" id="xbImmersiveHint">Back to exit fullscreen · Tap Edit pill to customize</div>
           <button type="button" class="xb-fs-edit-fab" aria-label="Customize landscape layout" title="Customize Layout" onclick="toggleXboxEditMode(true)">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
             <span>Edit</span>
@@ -22408,6 +22651,7 @@
               <span class="xb-orient-badge" id="xbOrientBadge">Portrait</span>
             </div>
             <div style="display:inline-flex;align-items:center;gap:6px;">
+              <select class="xb-preset-select" id="xbTopPresetSelect" aria-label="Xbox Controller Preset" onchange="selectXboxPreset(this.value)"></select>
               <button type="button" class="xb-edit-btn${xbEditMode ? ' is-active' : ''}" id="xbEditLayoutBtn" aria-label="Edit Xbox button layout" title="Customize Layout" onclick="toggleXboxEditMode()">
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
               </button>
@@ -22418,16 +22662,31 @@
           </div>
 
           <div class="xb-editor-bar${xbEditMode ? ' is-visible' : ''}" id="xbEditorBar">
-            <span class="xb-editor-sel" id="xbEditorSelLabel">Button A</span>
-            <div class="xb-editor-slider-wrap">
-              <span class="t-meta" style="font-size:11px;">Size</span>
-              <input type="range" id="xbEditorSizeRange" min="60" max="160" step="5" value="100" oninput="updateSelectedXboxButtonScale(this.value)">
-              <span class="t-meta" id="xbEditorSizeVal" style="font-size:11px;min-width:34px;text-align:right;">100%</span>
+            <div class="xb-editor-row">
+              <span class="xb-editor-grip" id="xbEditorGrip" title="Drag editor bar">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="9" cy="6" r="1.6"/><circle cx="15" cy="6" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="18" r="1.6"/><circle cx="15" cy="18" r="1.6"/></svg>
+              </span>
+              <span class="xb-editor-sel" id="xbEditorSelLabel">Button A</span>
+              <div class="xb-editor-slider-wrap">
+                <input type="range" id="xbEditorSizeRange" min="60" max="160" step="5" value="100" oninput="updateSelectedXboxButtonScale(this.value)">
+                <span class="t-meta" id="xbEditorSizeVal" style="font-size:11px;min-width:34px;text-align:right;">100%</span>
+              </div>
+              <button type="button" class="xb-editor-btn is-primary" onclick="toggleXboxEditMode(false)">Done</button>
             </div>
-            <button type="button" class="xb-editor-btn js-xb-fs-toggle" onclick="setGamepadFullscreen(!remoteGamepadFullscreen)">${remoteGamepadFullscreen ? 'Exit FS' : 'Landscape'}</button>
-            <button type="button" class="xb-editor-btn" onclick="resetSelectedXboxButton()">Reset Btn</button>
-            <button type="button" class="xb-editor-btn" onclick="resetAllXboxLayout()">Reset All</button>
-            <button type="button" class="xb-editor-btn is-primary" onclick="toggleXboxEditMode(false)">Done</button>
+            <div class="xb-editor-row">
+              <select class="xb-preset-select" id="xbEditorPresetSelect" aria-label="Controller Preset" onchange="selectXboxPreset(this.value)"></select>
+              <button type="button" class="xb-editor-btn" onclick="openXboxPresetNamePrompt('new')">+ Preset</button>
+              <button type="button" class="xb-editor-btn" id="xbPresetRenameBtn" style="display:none;" onclick="openXboxPresetNamePrompt('rename')">Rename</button>
+              <button type="button" class="xb-editor-btn is-danger" id="xbPresetDeleteBtn" style="display:none;" onclick="deleteActiveXboxPreset()">Del</button>
+              <button type="button" class="xb-editor-btn js-xb-fs-toggle" onclick="setGamepadFullscreen(!remoteGamepadFullscreen)">${remoteGamepadFullscreen ? 'Exit FS' : 'Landscape'}</button>
+              <button type="button" class="xb-editor-btn" onclick="resetSelectedXboxButton()">Reset Btn</button>
+              <button type="button" class="xb-editor-btn" onclick="resetAllXboxLayout()">Reset All</button>
+            </div>
+            <div class="xb-preset-inline-form" id="xbPresetInlineForm">
+              <input type="text" id="xbPresetNameInput" maxlength="28" placeholder="Preset name" onkeydown="if(event.key==='Enter'){event.preventDefault();commitXboxPresetNamePrompt();}else if(event.key==='Escape'){cancelXboxPresetNamePrompt();}">
+              <button type="button" class="xb-editor-btn is-primary" onclick="commitXboxPresetNamePrompt()">Save</button>
+              <button type="button" class="xb-editor-btn" onclick="cancelXboxPresetNamePrompt()">Cancel</button>
+            </div>
           </div>
 
           <div class="xb-canvas${xbEditMode ? ' is-editing' : ''}" id="xbControllerCanvas">
