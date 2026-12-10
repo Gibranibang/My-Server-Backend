@@ -239,6 +239,75 @@ class TestDesktopOpenSseSecurity(unittest.TestCase):
             )
         self.assertEqual(ctx_exp.exception.status_code, 410)
 
+    def test_share_relay_and_share_to_desktop_own_and_cross_account(self):
+        app_db.get_or_create_user("alice", db_path=self.db_path, default_role="admin")
+        app_db.get_or_create_user("bob", db_path=self.db_path, default_role="user")
+        alice_jwt = {"sub": "alice", "role": "admin"}
+        bob_jwt = {"sub": "bob", "role": "user"}
+
+        q_alice = queue.Queue()
+        q_bob = queue.Queue()
+        auth.subscribe_realtime_events(
+            "s_alice_pc", q_alice, meta={"username": "alice", "device_id": "desktop-alice", "device_name": "Alice-PC", "channel": "desktop_agent", "allow_cross_open": False}
+        )
+        auth.subscribe_realtime_events(
+            "s_bob_pc", q_bob, meta={"username": "bob", "device_id": "desktop-bob", "device_name": "Bob-PC", "channel": "desktop_agent", "allow_cross_open": True}
+        )
+
+        # 1. Own-account Quick Share from staged relay file
+        relay_dir = storage_router._share_relay_dir()
+        relay_file_1 = os.path.join(relay_dir, "rly_own_001.bin")
+        with open(relay_file_1, "wb") as fh:
+            fh.write(b"phone-photo-bytes")
+        with storage_router._SHARE_RELAY_LOCK:
+            storage_router._SHARE_RELAY_FILES["rly_own_001"] = {
+                "relay_id": "rly_own_001",
+                "owner_username": "alice",
+                "file_name": "vacation.jpg",
+                "file_path": relay_file_1,
+                "file_size": 17,
+                "created_at": time.time(),
+                "expires_at": time.time() + 120,
+            }
+
+        own_res = storage_router.share_file_to_desktop_folder(
+            storage_router.ShareToDesktopRequest(relay_id="rly_own_001", device_id="desktop-alice"),
+            current_user=alice_jwt,
+        )
+        self.assertFalse(own_res["pending_approval"])
+        self.assertEqual(own_res["delivered"], 1)
+        sse_own = q_alice.get_nowait()
+        self.assertEqual(sse_own["type"], "desktop_share_save")
+        tok_own = sse_own["data"]["download_token"]
+
+        dl_own = storage_router.download_share_relay_file(tok_own, current_user=alice_jwt)
+        raw_dl_own = b"".join(dl_own.content) if hasattr(dl_own, "content") else b"".join(dl_own.body_iterator)
+        self.assertEqual(raw_dl_own, b"phone-photo-bytes")
+        self.assertFalse(os.path.exists(relay_file_1))
+        with self.assertRaises(auth.HTTPException) as ctx_replay_own:
+            storage_router.download_share_relay_file(tok_own, current_user=alice_jwt)
+        self.assertEqual(ctx_replay_own.exception.status_code, 410)
+
+        # 2. Cross-account Quick Share from NAS path -> approval required with transfer_mode=share_save
+        cross_res = storage_router.share_file_to_desktop_folder(
+            storage_router.ShareToDesktopRequest(path="DATA/Docs/secret.pdf", device_id="desktop-bob", target_username="bob"),
+            current_user=alice_jwt,
+        )
+        self.assertTrue(cross_res["pending_approval"])
+        sse_bob = q_bob.get_nowait()
+        self.assertEqual(sse_bob["type"], "desktop_cross_open_request")
+        self.assertEqual(sse_bob["data"]["transfer_mode"], "share_save")
+        approved = storage_router.respond_cross_open_request(
+            cross_res["request_id"],
+            storage_router.CrossOpenRespondRequest(decision="approve"),
+            x_myserver_device_id="desktop-bob",
+            current_user=bob_jwt,
+        )
+        self.assertEqual(approved["status"], "approved")
+        self.assertEqual(approved["transfer_mode"], "share_save")
+        dl_bob = storage_router.download_cross_open_file(approved["download_token"], current_user=bob_jwt)
+        self.assertEqual(b"".join(dl_bob.content), b"%PDF-1.4 test-cross-open")
+
 
 if __name__ == "__main__":
     unittest.main()

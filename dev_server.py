@@ -98,6 +98,7 @@ from app.routers.storage import (
     _build_batch_zip_spooled,
     _build_gallery_memories_payload,
     _build_gallery_timeline_payload,
+    _build_smart_widget_mix_payload,
     _build_storage_info_payload,
     _caller_grant_ceiling_rank,
     _collect_sorted_gallery_items,
@@ -1391,6 +1392,12 @@ class NativeBackupHandler(BaseHTTPRequestHandler):
                 return
             eff_user, allowed_list, is_admin, _, _ = auth_ctx
             user_rec = get_user_by_username(eff_user, db_path=db_path)
+            utc_raw = qs.get("utc_offset_sec", [""])[0]
+            try:
+                utc_off = int(utc_raw) if utc_raw != "" else None
+            except Exception:
+                utc_off = None
+            ref_raw = str(qs.get("refresh", ["false"])[0]).strip().lower()
             payload = _build_gallery_memories_payload(
                 storage_root=storage_dir,
                 db_path=db_path,
@@ -1398,6 +1405,45 @@ class NativeBackupHandler(BaseHTTPRequestHandler):
                 allowed_list=allowed_list,
                 is_admin=is_admin,
                 folder=qs.get("folder", [""])[0],
+                bypass_cache=ref_raw in ("1", "true", "yes", "on"),
+                local_date=qs.get("local_date", [None])[0],
+                utc_offset_sec=utc_off,
+            )
+            self._send_json(200, payload)
+            return
+
+        if path == "/api/v1/storage/gallery/widget-mix":
+            auth_ctx = self._require_auth_dev(qs)
+            if not auth_ctx:
+                return
+            eff_user, allowed_list, is_admin, _, _ = auth_ctx
+            user_rec = get_user_by_username(eff_user, db_path=db_path)
+            utc_raw = qs.get("utc_offset_sec", [""])[0]
+            seed_raw = qs.get("seed", [""])[0]
+            lim_raw = qs.get("limit", ["120"])[0]
+            try:
+                utc_off = int(utc_raw) if utc_raw != "" else None
+            except Exception:
+                utc_off = None
+            try:
+                seed_val = int(seed_raw) if seed_raw != "" else None
+            except Exception:
+                seed_val = None
+            try:
+                lim_val = max(10, min(200, int(lim_raw)))
+            except Exception:
+                lim_val = 120
+            payload = _build_smart_widget_mix_payload(
+                storage_root=storage_dir,
+                db_path=db_path,
+                user_rec=user_rec,
+                allowed_list=allowed_list,
+                is_admin=is_admin,
+                source=qs.get("source", ["auto"])[0],
+                limit=lim_val,
+                local_date=qs.get("local_date", [None])[0],
+                utc_offset_sec=utc_off,
+                seed=seed_val,
             )
             self._send_json(200, payload)
             return

@@ -352,44 +352,51 @@ class TestPhase15GalleryLightbox(unittest.TestCase):
 
         now_dt = datetime.now()
         from datetime import timedelta
-        # +-2 day fallback test: 1 day ago, 2 years ago
-        otd_dt = (now_dt - timedelta(days=1)).replace(year=now_dt.year - 2, hour=10, minute=0, second=0, microsecond=0)
-        this_month_dt = now_dt.replace(day=1, hour=9, minute=0, second=0, microsecond=0)
+        # Handle Feb 29 safely if ran on leap day
+        try:
+            otd_today_dt = now_dt.replace(year=now_dt.year - 2, hour=10, minute=0, second=0, microsecond=0)
+        except ValueError:
+            otd_today_dt = now_dt.replace(year=now_dt.year - 4, hour=10, minute=0, second=0, microsecond=0)
+        otd_yesterday_dt = (now_dt - timedelta(days=1)).replace(year=now_dt.year - 2, hour=10, minute=0, second=0, microsecond=0)
         old_other_dt = datetime(2020, ((now_dt.month + 4) % 12) + 1, 15, 10, 0, 0)
 
         f_otd = os.path.join(self.storage_dir, "DiskA", "Photos", "otd.png")
-        f_tm = os.path.join(self.storage_dir, "DiskA", "Photos", "thismonth.png")
+        f_otd_past = os.path.join(self.storage_dir, "DiskA", "Photos", "otd_yesterday.png")
         f_fav = os.path.join(self.storage_dir, "DiskA", "Photos", "favold.png")
         f_sec = os.path.join(self.storage_dir, "DiskB", "Secret", "sec_otd.png")
         png_bytes = _build_minimal_png(64, 64)
-        for p in (f_otd, f_tm, f_fav, f_sec):
+        for p in (f_otd, f_otd_past, f_fav, f_sec):
             with open(p, "wb") as f:
                 f.write(png_bytes)
 
-        os.utime(f_otd, (int(otd_dt.timestamp()), int(otd_dt.timestamp())))
-        os.utime(f_tm, (int(this_month_dt.timestamp()), int(this_month_dt.timestamp())))
+        os.utime(f_otd, (int(otd_today_dt.timestamp()), int(otd_today_dt.timestamp())))
+        os.utime(f_otd_past, (int(otd_yesterday_dt.timestamp()), int(otd_yesterday_dt.timestamp())))
         os.utime(f_fav, (int(old_other_dt.timestamp()), int(old_other_dt.timestamp())))
-        os.utime(f_sec, (int(otd_dt.timestamp()), int(otd_dt.timestamp())))
+        os.utime(f_sec, (int(otd_today_dt.timestamp()), int(otd_today_dt.timestamp())))
 
         st, _, _ = self._http_json("POST", "/api/v1/storage/gallery/favorite", {"path": "DiskA/Photos/favold.png", "favorite": True}, token=self.alice_token)
         self.assertEqual(st, 200)
 
-        st, _, mem = self._http_json("GET", "/api/v1/storage/gallery/memories", token=self.alice_token)
+        ymd = now_dt.strftime("%Y-%m-%d")
+        st, _, mem = self._http_json(
+            "GET",
+            f"/api/v1/storage/gallery/memories?local_date={ymd}&utc_offset_sec=0",
+            token=self.alice_token,
+        )
         self.assertEqual(st, 200)
         self.assertTrue(mem["configured"])
         by_kind = {m["kind"]: m for m in mem["memories"]}
         self.assertIn("on_this_day", by_kind)
-        self.assertIn("this_month", by_kind)
-        self.assertIn("favorites", by_kind)
-        self.assertIn("recent_highlights", by_kind)
-        self.assertIn("folder_spotlight", by_kind)
+        self.assertGreater(int(by_kind["on_this_day"].get("expires_at") or 0), int(time.time()))
+        # Permanent non-ephemeral categories must NOT clutter top strip
+        self.assertNotIn("recent_highlights", by_kind)
+        self.assertNotIn("folder_spotlight", by_kind)
 
         otd_names = [i["name"] for i in by_kind["on_this_day"]["items"]]
-        self.assertEqual(otd_names, ["otd.png"])  # current-year thismonth.png and DiskB sec_otd.png excluded
-        tm_names = [i["name"] for i in by_kind["this_month"]["items"]]
-        self.assertEqual(tm_names, ["thismonth.png"])
-        fav_names = [i["name"] for i in by_kind["favorites"]["items"]]
-        self.assertEqual(fav_names, ["favold.png"])
+        self.assertEqual(otd_names, ["otd.png"])  # yesterday & DiskB excluded
+        counts = mem.get("album_counts") or {}
+        self.assertEqual(int(counts.get("favorites") or 0), 1)
+        self.assertIsNotNone(counts.get("favorites_cover"))
 
     def test_04_storage_info_exif_png_mp4_and_acl(self):
         jpg_path = os.path.join(self.storage_dir, "DiskA", "Photos", "cam.jpg")
@@ -913,6 +920,58 @@ class TestPhase15GalleryLightbox(unittest.TestCase):
         ):
             self.assertIn(tok, html_src, f"Missing v2.3.7/v2.3.10 UI token: {tok}")
         self.assertNotIn(".sidebar:hover", html_src)
+
+    def test_13_smart_widget_mix_and_ephemeral_memories(self):
+        trip_a = os.path.join(self.storage_dir, "DiskA", "Photos", "TripA")
+        trip_b = os.path.join(self.storage_dir, "DiskA", "Photos", "TripB")
+        os.makedirs(trip_a, exist_ok=True)
+        os.makedirs(trip_b, exist_ok=True)
+        st, _, _ = self._http_json(
+            "PUT",
+            "/api/v1/storage/gallery/config",
+            {"folders": ["DiskA/Photos/TripA", "DiskA/Photos/TripB"]},
+            token=self.alice_token,
+        )
+        self.assertEqual(st, 200)
+
+        # Create sample images in both albums from distinct months
+        ts_a = int(datetime(2024, 6, 12, 10, 0, 0).timestamp())
+        ts_b = int(datetime(2025, 2, 18, 15, 0, 0).timestamp())
+        for idx in range(3):
+            pa = os.path.join(trip_a, f"a_{idx}.jpg")
+            with open(pa, "wb") as f:
+                f.write(_build_minimal_jpeg_with_exif(width=1200, height=900, make="TestCam", model="X1", date_str="2024:06:12 10:00:00"))
+            os.utime(pa, (ts_a + idx * 300, ts_a + idx * 300))
+
+            pb = os.path.join(trip_b, f"b_{idx}.jpg")
+            with open(pb, "wb") as f:
+                f.write(_build_minimal_jpeg_with_exif(width=1200, height=900, make="TestCam", model="X1", date_str="2025:02:18 15:00:00"))
+            os.utime(pb, (ts_b + idx * 300, ts_b + idx * 300))
+
+        st, _, mix = self._http_json(
+            "GET",
+            "/api/v1/storage/gallery/widget-mix?source=auto&limit=20&local_date=2025-07-10&utc_offset_sec=0&seed=42",
+            token=self.alice_token,
+        )
+        self.assertEqual(st, 200)
+        slides = mix.get("slides") or []
+        self.assertGreaterEqual(len(slides), 2)
+        folders_represented = {
+            (s.get("item") or {}).get("source_folder")
+            for s in slides
+            if isinstance(s, dict) and s.get("item")
+        }
+        self.assertIn("DiskA/Photos/TripA", folders_represented)
+        self.assertIn("DiskA/Photos/TripB", folders_represented)
+
+        # When no active moment falls on 2025-07-10 (all items months older), ephemeral memories strip hides
+        st_m, _, mem_off = self._http_json(
+            "GET",
+            "/api/v1/storage/gallery/memories?local_date=2025-07-10&utc_offset_sec=0",
+            token=self.alice_token,
+        )
+        self.assertEqual(st_m, 200)
+        self.assertEqual(mem_off.get("memories"), [])
 
 
 if __name__ == "__main__":

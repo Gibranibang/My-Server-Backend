@@ -402,7 +402,7 @@ def init_db(db_path: str = DB_PATH):
             conn.execute("ALTER TABLE public_shares ADD COLUMN max_upload_bytes INTEGER")
         conn.execute("UPDATE public_shares SET role = 'viewer' WHERE role IS NULL OR TRIM(role) = ''")
 
-        # Migrasi otomatis kolom lokasi GPS pada media_metadata
+        # Migrasi otomatis kolom lokasi GPS dan dimensi media pada media_metadata
         mm_cols = [r["name"] for r in conn.execute("PRAGMA table_info(media_metadata)").fetchall()]
         if "lat" not in mm_cols:
             conn.execute("ALTER TABLE media_metadata ADD COLUMN lat REAL")
@@ -412,6 +412,16 @@ def init_db(db_path: str = DB_PATH):
             conn.execute("ALTER TABLE media_metadata ADD COLUMN location_name TEXT")
         if "meta_version" not in mm_cols:
             conn.execute("ALTER TABLE media_metadata ADD COLUMN meta_version INTEGER DEFAULT 1")
+        if "width" not in mm_cols:
+            conn.execute("ALTER TABLE media_metadata ADD COLUMN width INTEGER")
+        if "height" not in mm_cols:
+            conn.execute("ALTER TABLE media_metadata ADD COLUMN height INTEGER")
+        if "duration_sec" not in mm_cols:
+            conn.execute("ALTER TABLE media_metadata ADD COLUMN duration_sec REAL")
+        if "camera_make" not in mm_cols:
+            conn.execute("ALTER TABLE media_metadata ADD COLUMN camera_make TEXT")
+        if "camera_model" not in mm_cols:
+            conn.execute("ALTER TABLE media_metadata ADD COLUMN camera_model TEXT")
     logger.info(f"Database initialized successfully at: {db_path}")
 
 
@@ -3498,6 +3508,81 @@ def upsert_media_metadata_extended_batch(
                         str(location_name) if location_name else None,
                     )
                     for rel_path, mtime, file_size, taken_at, lat, lon, location_name in rows
+                ],
+            )
+    except Exception:
+        pass
+
+
+def get_media_metadata_rich_batch(
+    rel_paths: List[str],
+    db_path: Optional[str] = None,
+) -> Dict[str, Dict[str, Any]]:
+    """Read optional extended visual/EXIF dimensions (width, height, duration_sec, camera) for smart curation."""
+    if not rel_paths:
+        return {}
+    resolved = _resolve_db_path(db_path)
+    result: Dict[str, Dict[str, Any]] = {}
+    unique_paths = list(dict.fromkeys(str(p) for p in rel_paths if p))
+    if not unique_paths:
+        return result
+    try:
+        with get_db(resolved) as conn:
+            chunk_size = 400
+            for idx in range(0, len(unique_paths), chunk_size):
+                chunk = unique_paths[idx: idx + chunk_size]
+                placeholders = ",".join("?" for _ in chunk)
+                rows = conn.execute(
+                    f"""
+                    SELECT rel_path, width, height, duration_sec, camera_make, camera_model
+                    FROM media_metadata WHERE rel_path IN ({placeholders})
+                    """,
+                    chunk,
+                ).fetchall()
+                for row in rows:
+                    result[str(row["rel_path"])] = {
+                        "width": int(row["width"]) if row["width"] is not None else None,
+                        "height": int(row["height"]) if row["height"] is not None else None,
+                        "duration_sec": float(row["duration_sec"]) if row["duration_sec"] is not None else None,
+                        "camera_make": str(row["camera_make"]) if row["camera_make"] else None,
+                        "camera_model": str(row["camera_model"]) if row["camera_model"] else None,
+                    }
+    except Exception:
+        pass
+    return result
+
+
+def upsert_media_metadata_rich_batch(
+    rows: List[Tuple[str, Optional[int], Optional[int], Optional[float], Optional[str], Optional[str]]],
+    db_path: Optional[str] = None,
+) -> None:
+    """Update optional width, height, duration_sec, and camera metadata fields in media_metadata."""
+    if not rows:
+        return
+    resolved = _resolve_db_path(db_path)
+    try:
+        with get_db(resolved) as conn:
+            conn.executemany(
+                """
+                UPDATE media_metadata
+                SET width = COALESCE(?, width),
+                    height = COALESCE(?, height),
+                    duration_sec = COALESCE(?, duration_sec),
+                    camera_make = COALESCE(?, camera_make),
+                    camera_model = COALESCE(?, camera_model),
+                    updated_at = CURRENT_TIMESTAMP
+                WHERE rel_path = ?
+                """,
+                [
+                    (
+                        int(width) if width is not None else None,
+                        int(height) if height is not None else None,
+                        float(duration_sec) if duration_sec is not None else None,
+                        str(camera_make).strip() if camera_make else None,
+                        str(camera_model).strip() if camera_model else None,
+                        str(rel_path),
+                    )
+                    for rel_path, width, height, duration_sec, camera_make, camera_model in rows
                 ],
             )
     except Exception:

@@ -4,12 +4,14 @@ Provides remote folder exploration and directory creation for Remote Folder Pick
 """
 
 import asyncio
+import calendar
 import concurrent.futures
 import email.utils
 import gc
 import os
 import json
 import queue
+import random
 import re
 import secrets
 import shutil
@@ -138,6 +140,7 @@ from app.database import (
     get_user_preference, set_user_preference, list_all_gallery_folders,
     get_media_metadata_batch, upsert_media_metadata_batch,
     get_media_metadata_extended_batch, upsert_media_metadata_extended_batch,
+    get_media_metadata_rich_batch, upsert_media_metadata_rich_batch,
     get_media_metadata_index_stats,
     toggle_media_favorite, get_user_favorite_paths,
     move_media_metadata_and_favorites, remove_media_metadata_and_favorites,
@@ -2284,9 +2287,10 @@ def _enqueue_thumbnail_prewarm(items: List[Tuple[str, str]], size: int = 256, fo
 
 
 def _meta_prewarm_worker(db_path: str) -> None:
-    """Worker latar prioritas rendah untuk membaca timestamp & lokasi GPS ke SQLite tanpa memblokir request Gallery."""
+    """Worker latar prioritas rendah untuk membaca timestamp, dimensi visual, EXIF, & lokasi GPS ke SQLite."""
     global _META_PREWARM_RUNNING, _META_PREWARM_PROCESSED
     pending_writes: List[Tuple[str, int, int, Optional[int], Optional[float], Optional[float], Optional[str]]] = []
+    pending_rich: List[Tuple[str, Optional[int], Optional[int], Optional[float], Optional[str], Optional[str]]] = []
     try:
         while True:
             try:
@@ -2302,10 +2306,29 @@ def _meta_prewarm_worker(db_path: str) -> None:
                         if taken_at is None:
                             taken_at = _resolve_media_taken_at(abs_path, is_vid)
                         lat, lon, location_name = _resolve_media_location(abs_path, is_vid)
+                        ext = os.path.splitext(abs_path)[1].lower()
+                        details = _extract_media_info_details(abs_path, ext, False)
                         pending_writes.append((safe_rel, fs_mtime, file_size, taken_at, lat, lon, location_name))
+                        if (
+                            details.get("width") is not None
+                            or details.get("duration_sec") is not None
+                            or details.get("camera_model")
+                            or details.get("camera_make")
+                        ):
+                            pending_rich.append((
+                                safe_rel,
+                                details.get("width"),
+                                details.get("height"),
+                                details.get("duration_sec"),
+                                details.get("camera_make"),
+                                details.get("camera_model"),
+                            ))
                         if len(pending_writes) >= 25:
                             upsert_media_metadata_extended_batch(pending_writes, db_path=db_path)
                             pending_writes.clear()
+                            if pending_rich:
+                                upsert_media_metadata_rich_batch(pending_rich, db_path=db_path)
+                                pending_rich.clear()
                         time.sleep(0.015)
                     except Exception:
                         pass
@@ -2316,6 +2339,9 @@ def _meta_prewarm_worker(db_path: str) -> None:
         if pending_writes:
             upsert_media_metadata_extended_batch(pending_writes, db_path=db_path)
             pending_writes.clear()
+        if pending_rich:
+            upsert_media_metadata_rich_batch(pending_rich, db_path=db_path)
+            pending_rich.clear()
     finally:
         with _META_PREWARM_LOCK:
             _META_PREWARM_RUNNING = False
@@ -3144,6 +3170,13 @@ class CrossOpenPrefRequest(BaseModel):
     allow_cross_open: bool = False
 
 
+class ShareToDesktopRequest(BaseModel):
+    path: Optional[str] = None
+    relay_id: Optional[str] = None
+    device_id: Optional[str] = ""
+    target_username: Optional[str] = None
+
+
 _CROSS_OPEN_LOCK = threading.Lock()
 _CROSS_OPEN_TTL_SEC = 60
 _CROSS_OPEN_TOKEN_TTL_SEC = 300
@@ -3151,14 +3184,62 @@ _CROSS_OPEN_MAX_PENDING = 200
 _CROSS_OPEN_REQUESTS: Dict[str, Dict[str, Any]] = {}
 _CROSS_OPEN_TOKENS: Dict[str, Dict[str, Any]] = {}
 
+_SHARE_RELAY_LOCK = threading.Lock()
+_SHARE_RELAY_TTL_SEC = 900
+_SHARE_RELAY_MAX_ITEMS = 120
+_SHARE_RELAY_FILES: Dict[str, Dict[str, Any]] = {}
+_SHARE_RELAY_TOKENS: Dict[str, Dict[str, Any]] = {}
+
+
+def _share_relay_dir() -> str:
+    base = os.path.dirname(os.path.abspath(_db_path()))
+    out = os.path.join(base, "share_relay_staging")
+    os.makedirs(out, exist_ok=True)
+    return out
+
+
+def _delete_relay_staging_file(file_path: Optional[str]) -> None:
+    if not file_path:
+        return
+    try:
+        real_root = os.path.realpath(_share_relay_dir())
+        real_target = os.path.realpath(file_path)
+        if (real_target == real_root or real_target.startswith(real_root + os.sep)) and os.path.isfile(real_target):
+            os.remove(real_target)
+    except OSError:
+        pass
+
+
+def _prune_share_relay_state(now: Optional[float] = None) -> None:
+    ts = float(now if now is not None else time.time())
+    to_unlink: List[str] = []
+    with _SHARE_RELAY_LOCK:
+        for rid, meta in list(_SHARE_RELAY_FILES.items()):
+            if ts > float(meta.get("expires_at") or 0.0) or not os.path.isfile(str(meta.get("file_path") or "")):
+                to_unlink.append(str(meta.get("file_path") or ""))
+                _SHARE_RELAY_FILES.pop(rid, None)
+        if len(_SHARE_RELAY_FILES) > _SHARE_RELAY_MAX_ITEMS:
+            oldest = sorted(_SHARE_RELAY_FILES.items(), key=lambda kv: float(kv[1].get("created_at") or 0.0))
+            for rid, meta in oldest[: len(_SHARE_RELAY_FILES) - _SHARE_RELAY_MAX_ITEMS]:
+                to_unlink.append(str(meta.get("file_path") or ""))
+                _SHARE_RELAY_FILES.pop(rid, None)
+        for tok, trec in list(_SHARE_RELAY_TOKENS.items()):
+            if trec.get("consumed") or ts > float(trec.get("expires_at") or 0.0):
+                _SHARE_RELAY_TOKENS.pop(tok, None)
+    for fp in to_unlink:
+        _delete_relay_staging_file(fp)
+
 
 def _prune_cross_open_state(now: Optional[float] = None) -> None:
     """Membersihkan permintaan dan token unduh sekali pakai cross-account yang sudah kedaluwarsa."""
     ts = float(now if now is not None else time.time())
+    expired_relays: List[str] = []
     with _CROSS_OPEN_LOCK:
         for req_id, rec in list(_CROSS_OPEN_REQUESTS.items()):
             if rec.get("status") == "pending" and ts > float(rec.get("expires_at") or 0.0):
                 rec["status"] = "expired"
+                if rec.get("relay_path"):
+                    expired_relays.append(str(rec.get("relay_path")))
             # Simpan status selesai/expired maksimal 5 menit untuk polling UI pengirim
             if rec.get("status") != "pending" and (ts - float(rec.get("expires_at") or ts)) > 300.0:
                 _CROSS_OPEN_REQUESTS.pop(req_id, None)
@@ -3169,6 +3250,9 @@ def _prune_cross_open_state(now: Optional[float] = None) -> None:
         for tok, trec in list(_CROSS_OPEN_TOKENS.items()):
             if trec.get("consumed") or ts > float(trec.get("expires_at") or 0.0):
                 _CROSS_OPEN_TOKENS.pop(tok, None)
+    for fp in expired_relays:
+        _delete_relay_staging_file(fp)
+    _prune_share_relay_state(ts)
 
 
 @router.get("/desktop-targets")
@@ -3273,6 +3357,7 @@ def open_item_on_desktop(
                 "file_name": file_name,
                 "file_size": file_size,
                 "start_seconds": safe_start,
+                "transfer_mode": "open",
                 "created_at": now,
                 "expires_at": expires_at,
                 "status": "pending",
@@ -3288,6 +3373,7 @@ def open_item_on_desktop(
             "file_name": file_name,
             "file_size": file_size,
             "start_seconds": safe_start,
+            "transfer_mode": "open",
             "expires_at": expires_at,
             "ttl_seconds": _CROSS_OPEN_TTL_SEC,
         }
@@ -3362,6 +3448,7 @@ def get_cross_open_request_status(
             "status": rec["status"],
             "target_username": rec["target_username"],
             "target_device_name": rec["target_device_name"],
+            "transfer_mode": rec.get("transfer_mode") or "open",
             "expires_at": rec["expires_at"],
         }
 
@@ -3399,27 +3486,44 @@ def respond_cross_open_request(
         if rec["status"] != "pending":
             raise HTTPException(status_code=409, detail=f"Request already {rec['status']}.")
 
+        transfer_mode = str(rec.get("transfer_mode") or "open")
+        relay_path = str(rec.get("relay_path") or "").strip()
+
         if decision == "decline":
             rec["status"] = "declined"
+            if relay_path:
+                _delete_relay_staging_file(relay_path)
             return {
                 "success": True,
                 "status": "declined",
                 "request_id": clean_req_id,
+                "transfer_mode": transfer_mode,
             }
 
-        storage_root = _storage_dir()
-        rel_p, abs_p = _resolve_storage_or_400(storage_root, rec["relative_path"])
-        if not os.path.isfile(abs_p):
-            rec["status"] = "expired"
-            raise HTTPException(status_code=404, detail="Source file is no longer available.")
+        rel_p = ""
+        if relay_path:
+            real_root = os.path.realpath(_share_relay_dir())
+            real_rp = os.path.realpath(relay_path)
+            if not (real_rp == real_root or real_rp.startswith(real_root + os.sep)) or not os.path.isfile(real_rp):
+                rec["status"] = "expired"
+                raise HTTPException(status_code=404, detail="Shared relay file is no longer available.")
+        else:
+            storage_root = _storage_dir()
+            rel_p, abs_p = _resolve_storage_or_400(storage_root, rec["relative_path"])
+            if not os.path.isfile(abs_p):
+                rec["status"] = "expired"
+                raise HTTPException(status_code=404, detail="Source file is no longer available.")
 
         dl_token = secrets.token_urlsafe(32)
         _CROSS_OPEN_TOKENS[dl_token] = {
             "relative_path": rel_p,
+            "relay_path": relay_path,
             "file_name": rec["file_name"],
+            "file_size": int(rec.get("file_size") or 0),
             "target_username": rec["target_username"],
             "target_device_id": rec["target_device_id"],
             "sender_username": rec["sender_username"],
+            "transfer_mode": transfer_mode,
             "expires_at": now + _CROSS_OPEN_TOKEN_TTL_SEC,
             "consumed": False,
         }
@@ -3430,7 +3534,9 @@ def respond_cross_open_request(
             "request_id": clean_req_id,
             "download_token": dl_token,
             "file_name": rec["file_name"],
+            "file_size": int(rec.get("file_size") or 0),
             "start_seconds": rec["start_seconds"],
+            "transfer_mode": transfer_mode,
         }
 
 
@@ -3459,14 +3565,22 @@ def download_cross_open_file(
         tok_rec["consumed"] = True
         _CROSS_OPEN_TOKENS.pop(clean_tok, None)
 
-    storage_root = _storage_dir()
-    _, abs_p = _resolve_storage_or_400(storage_root, tok_rec["relative_path"])
-    if not os.path.isfile(abs_p):
-        raise HTTPException(status_code=404, detail="Source file not found.")
+    relay_path = str(tok_rec.get("relay_path") or "").strip()
+    if relay_path:
+        real_root = os.path.realpath(_share_relay_dir())
+        abs_p = os.path.realpath(relay_path)
+        if not (abs_p == real_root or abs_p.startswith(real_root + os.sep)) or not os.path.isfile(abs_p):
+            raise HTTPException(status_code=404, detail="Shared relay file not found.")
+        filename = str(tok_rec.get("file_name") or os.path.basename(abs_p))
+    else:
+        storage_root = _storage_dir()
+        _, abs_p = _resolve_storage_or_400(storage_root, tok_rec["relative_path"])
+        if not os.path.isfile(abs_p):
+            raise HTTPException(status_code=404, detail="Source file not found.")
+        filename = os.path.basename(abs_p)
 
-    filename = os.path.basename(abs_p)
     file_size = os.path.getsize(abs_p)
-    mime_type, _ = mimetypes.guess_type(abs_p)
+    mime_type, _ = mimetypes.guess_type(filename)
     mime_type = mime_type or "application/octet-stream"
 
     try:
@@ -3475,18 +3589,22 @@ def download_cross_open_file(
             None,
             "CROSS_OPEN_DOWNLOAD",
             f"User '{caller_user}' menerima berkas lintas akun '{filename}' dari '{tok_rec['sender_username']}'",
-            {"path": tok_rec["relative_path"], "size": file_size},
+            {"path": tok_rec.get("relative_path") or "relay", "size": file_size},
         )
     except Exception:
         pass
 
     def _stream_once():
-        with open(abs_p, "rb") as fp:
-            while True:
-                chunk = fp.read(STREAM_CHUNK_SIZE)
-                if not chunk:
-                    break
-                yield chunk
+        try:
+            with open(abs_p, "rb") as fp:
+                while True:
+                    chunk = fp.read(STREAM_CHUNK_SIZE)
+                    if not chunk:
+                        break
+                    yield chunk
+        finally:
+            if relay_path:
+                _delete_relay_staging_file(abs_p)
 
     headers = {
         "Content-Disposition": build_content_disposition("attachment", filename),
@@ -3496,6 +3614,379 @@ def download_cross_open_file(
         "Cache-Control": "no-store",
     }
     return StreamingResponse(_stream_once(), media_type=mime_type, headers=headers)
+
+
+@router.post("/share-relay/upload")
+async def upload_share_relay_direct(
+    file: UploadFile = File(...),
+    filename: Optional[str] = Query(default=None),
+    current_user: Dict[str, Any] = Depends(get_current_user),
+):
+    """Upload phone-local file to temporary encrypted relay staging for direct Quick Share to Desktop."""
+    verify_active_jwt_user(current_user, allow_stream_scope=False)
+    eff_user, _, _ = _resolve_authenticated_acl(current_user, None, None)
+    caller_user = str(eff_user or current_user.get("username") or current_user.get("sub") or "").strip().lower()
+    raw_name = filename or getattr(file, "filename", "") or "shared_file"
+    clean_name = os.path.basename(str(raw_name).strip().replace("\\", "/"))
+    if not clean_name or clean_name in (".", ".."):
+        raise HTTPException(status_code=400, detail="Invalid file name.")
+
+    _prune_share_relay_state()
+    relay_id = "rly_" + uuid.uuid4().hex[:20]
+    relay_dir = _share_relay_dir()
+    dst_path = os.path.join(relay_dir, f"{relay_id}.bin")
+    tmp_path = f"{dst_path}.tmp"
+    max_upload = int(getattr(app.config, "MAX_UPLOAD_SIZE_BYTES", 2048 * 1024 * 1024))
+    bytes_written = 0
+    f_out = await asyncio.to_thread(open, tmp_path, "wb")
+    try:
+        while True:
+            chunk = await file.read(256 * 1024)
+            if not chunk:
+                break
+            bytes_written += len(chunk)
+            if bytes_written > max_upload:
+                raise HTTPException(status_code=413, detail="File exceeds relay upload size limit.")
+            await asyncio.to_thread(f_out.write, chunk)
+        await asyncio.to_thread(lambda: (f_out.flush(), f_out.close(), os.replace(tmp_path, dst_path)))
+    except Exception:
+        try:
+            f_out.close()
+        except Exception:
+            pass
+        if os.path.exists(tmp_path):
+            try:
+                await asyncio.to_thread(os.remove, tmp_path)
+            except Exception:
+                pass
+        raise
+
+    now = time.time()
+    with _SHARE_RELAY_LOCK:
+        _SHARE_RELAY_FILES[relay_id] = {
+            "relay_id": relay_id,
+            "owner_username": caller_user,
+            "file_name": clean_name,
+            "file_path": dst_path,
+            "file_size": bytes_written,
+            "created_at": now,
+            "expires_at": now + _SHARE_RELAY_TTL_SEC,
+        }
+    return {"success": True, "relay_id": relay_id, "file_name": clean_name, "size": bytes_written}
+
+
+@router.post("/share-relay/upload-chunk")
+async def upload_share_relay_chunk(
+    upload_id: str = Form(...),
+    chunk_index: int = Form(...),
+    total_chunks: int = Form(...),
+    file: UploadFile = File(...),
+    current_user: Dict[str, Any] = Depends(get_current_user),
+):
+    """Chunked relay upload endpoint for large Quick Share files over WAN."""
+    return await upload_explorer_chunk(
+        upload_id=upload_id,
+        chunk_index=chunk_index,
+        total_chunks=total_chunks,
+        file=file,
+        current_user=current_user,
+    )
+
+
+@router.post("/share-relay/upload-commit")
+def commit_share_relay_chunked_upload(
+    upload_id: str = Query(...),
+    filename: str = Query(...),
+    total_chunks: int = Query(...),
+    current_user: Dict[str, Any] = Depends(get_current_user),
+):
+    """Combine staged relay chunks into a single temporary relay item ready for Desktop delivery."""
+    verify_active_jwt_user(current_user, allow_stream_scope=False)
+    eff_user, _, _ = _resolve_authenticated_acl(current_user, None, None)
+    caller_user = str(eff_user or current_user.get("username") or current_user.get("sub") or "").strip().lower()
+    clean_uid = str(upload_id or "").strip()
+    if not _STORAGE_CHUNK_UPLOAD_ID_RE.match(clean_uid):
+        raise HTTPException(status_code=400, detail="Invalid upload_id.")
+    clean_name = os.path.basename(str(filename).strip().replace("\\", "/"))
+    if not clean_name or clean_name in (".", ".."):
+        raise HTTPException(status_code=400, detail="Invalid file name.")
+
+    chunk_dir = os.path.join(_temp_dir(), f"web_{clean_uid}")
+    for idx in range(total_chunks):
+        if not os.path.isfile(os.path.join(chunk_dir, f"part_{idx:06d}.tmp")):
+            raise HTTPException(status_code=400, detail=f"Missing upload chunk {idx}.")
+
+    _prune_share_relay_state()
+    relay_id = "rly_" + uuid.uuid4().hex[:20]
+    relay_dir = _share_relay_dir()
+    dst_path = os.path.join(relay_dir, f"{relay_id}.bin")
+    tmp_path = f"{dst_path}.tmp"
+    bytes_written = 0
+    try:
+        with open(tmp_path, "wb") as f_out:
+            for idx in range(total_chunks):
+                with open(os.path.join(chunk_dir, f"part_{idx:06d}.tmp"), "rb") as f_in:
+                    while buf := f_in.read(256 * 1024):
+                        f_out.write(buf)
+                        bytes_written += len(buf)
+            f_out.flush()
+        os.replace(tmp_path, dst_path)
+    except Exception:
+        if os.path.exists(tmp_path):
+            try:
+                os.remove(tmp_path)
+            except Exception:
+                pass
+        raise
+    shutil.rmtree(chunk_dir, ignore_errors=True)
+
+    now = time.time()
+    with _SHARE_RELAY_LOCK:
+        _SHARE_RELAY_FILES[relay_id] = {
+            "relay_id": relay_id,
+            "owner_username": caller_user,
+            "file_name": clean_name,
+            "file_path": dst_path,
+            "file_size": bytes_written,
+            "created_at": now,
+            "expires_at": now + _SHARE_RELAY_TTL_SEC,
+        }
+    return {"success": True, "relay_id": relay_id, "file_name": clean_name, "size": bytes_written}
+
+
+@router.get("/share-relay/download/{download_token}")
+def download_share_relay_file(
+    download_token: str,
+    current_user: Dict[str, Any] = Depends(get_current_user),
+):
+    """Single-use authenticated download for own-account phone-to-Desktop Quick Share relay transfers."""
+    eff_user, _, _ = _resolve_authenticated_acl(current_user, None, None)
+    caller_user = str(eff_user or (current_user.get("username") or current_user.get("sub") if isinstance(current_user, dict) else "") or "").strip().lower()
+    now = time.time()
+    _prune_share_relay_state(now)
+    clean_tok = str(download_token or "").strip()
+    if not clean_tok:
+        raise HTTPException(status_code=400, detail="Missing download token.")
+
+    with _SHARE_RELAY_LOCK:
+        trec = _SHARE_RELAY_TOKENS.get(clean_tok)
+        if not trec or trec.get("consumed") or now > float(trec.get("expires_at") or 0.0):
+            _SHARE_RELAY_TOKENS.pop(clean_tok, None)
+            raise HTTPException(status_code=410, detail="Relay token is invalid, expired, or already used.")
+        if caller_user != trec["target_username"]:
+            raise HTTPException(status_code=403, detail="Relay token belongs to a different account.")
+        trec["consumed"] = True
+        _SHARE_RELAY_TOKENS.pop(clean_tok, None)
+
+    relay_path = str(trec.get("file_path") or "").strip()
+    real_root = os.path.realpath(_share_relay_dir())
+    abs_p = os.path.realpath(relay_path)
+    if not (abs_p == real_root or abs_p.startswith(real_root + os.sep)) or not os.path.isfile(abs_p):
+        raise HTTPException(status_code=404, detail="Shared relay file not found.")
+
+    filename = str(trec.get("file_name") or "shared_file")
+    file_size = os.path.getsize(abs_p)
+    mime_type, _ = mimetypes.guess_type(filename)
+    mime_type = mime_type or "application/octet-stream"
+
+    def _stream_once():
+        try:
+            with open(abs_p, "rb") as fp:
+                while True:
+                    chunk = fp.read(STREAM_CHUNK_SIZE)
+                    if not chunk:
+                        break
+                    yield chunk
+        finally:
+            _delete_relay_staging_file(abs_p)
+
+    headers = {
+        "Content-Disposition": build_content_disposition("attachment", filename),
+        "Content-Length": str(file_size),
+        "Content-Type": mime_type,
+        "X-Content-Type-Options": "nosniff",
+        "Cache-Control": "no-store",
+    }
+    return StreamingResponse(_stream_once(), media_type=mime_type, headers=headers)
+
+
+@router.post("/share-to-desktop")
+def share_file_to_desktop_folder(
+    req: ShareToDesktopRequest,
+    current_user: Dict[str, Any] = Depends(get_current_user),
+):
+    """Send a NAS file or staged relay file directly to a Desktop PC's MyServer Share folder."""
+    eff_user, allowed_list, is_admin = _resolve_authenticated_acl(current_user, None, None)
+    caller_user = str(eff_user or current_user.get("username") or current_user.get("sub") or "").strip().lower()
+    user_rec = _resolve_caller_user_record(current_user, eff_user)
+    db_path = _db_path()
+
+    raw_p = str(getattr(req, "path", None) or "").strip()
+    relay_id = str(getattr(req, "relay_id", None) or "").strip()
+    if not raw_p and not relay_id:
+        raise HTTPException(status_code=400, detail="Either path or relay_id is required.")
+
+    rel_p = ""
+    relay_path = ""
+    file_name = ""
+    file_size = 0
+
+    if relay_id:
+        now_r = time.time()
+        _prune_share_relay_state(now_r)
+        with _SHARE_RELAY_LOCK:
+            rmeta = _SHARE_RELAY_FILES.get(relay_id)
+            if not rmeta:
+                raise HTTPException(status_code=404, detail="Staged share file expired or not found.")
+            if str(rmeta.get("owner_username") or "") != caller_user:
+                raise HTTPException(status_code=403, detail="Access denied to staged share file.")
+            relay_path = str(rmeta.get("file_path") or "")
+            file_name = str(rmeta.get("file_name") or "shared_file")
+            file_size = int(rmeta.get("file_size") or 0)
+            # Remove from raw lookup once claimed by dispatch
+            _SHARE_RELAY_FILES.pop(relay_id, None)
+        if not os.path.isfile(relay_path):
+            raise HTTPException(status_code=404, detail="Staged share file is unavailable.")
+    else:
+        storage_root = _storage_dir()
+        rel_p, abs_p = _resolve_storage_or_400(storage_root, raw_p)
+        if not rel_p:
+            raise HTTPException(status_code=400, detail="Path cannot be empty.")
+        perm = resolve_effective_path_permission(rel_p, user_rec, allowed_list, is_admin, db_path=db_path)
+        if perm["level"] == "none":
+            raise HTTPException(status_code=403, detail="Access denied for this path.")
+        if not os.path.exists(abs_p):
+            raise HTTPException(status_code=404, detail="File not found.")
+        if os.path.isdir(abs_p):
+            raise HTTPException(status_code=400, detail="Quick Share to Desktop supports individual files only.")
+        file_name = os.path.basename(abs_p)
+        try:
+            file_size = int(os.path.getsize(abs_p))
+        except OSError:
+            file_size = 0
+
+    clean_dev_id = str(req.device_id or "").strip()[:80]
+    req_target_user = str(getattr(req, "target_username", None) or "").strip().lower()
+
+    if req_target_user and req_target_user != caller_user:
+        if not clean_dev_id:
+            if relay_path:
+                _delete_relay_staging_file(relay_path)
+            raise HTTPException(status_code=400, detail="Target device_id is required for cross-account transfer.")
+        enforce_rate_limit(f"cross_open:{caller_user}", max_attempts=15, window_seconds=60.0)
+        tgt = find_active_sse_desktop_target(req_target_user, clean_dev_id)
+        if not tgt:
+            if relay_path:
+                _delete_relay_staging_file(relay_path)
+            raise HTTPException(status_code=404, detail="Target Desktop is offline.")
+        if not tgt.get("allow_cross_open"):
+            if relay_path:
+                _delete_relay_staging_file(relay_path)
+            raise HTTPException(status_code=403, detail="Target Desktop does not accept transfers from other accounts.")
+
+        now = time.time()
+        _prune_cross_open_state(now)
+        request_id = uuid.uuid4().hex[:16]
+        expires_at = int(now) + _CROSS_OPEN_TTL_SEC
+
+        with _CROSS_OPEN_LOCK:
+            _CROSS_OPEN_REQUESTS[request_id] = {
+                "request_id": request_id,
+                "sender_username": caller_user,
+                "sender_uid": int((user_rec or {}).get("id") or (current_user.get("uid") if isinstance(current_user, dict) else 0) or 0),
+                "target_username": req_target_user,
+                "target_device_id": clean_dev_id,
+                "target_device_name": str(tgt.get("device_name") or clean_dev_id),
+                "relative_path": rel_p,
+                "relay_id": relay_id,
+                "relay_path": relay_path,
+                "file_name": file_name,
+                "file_size": file_size,
+                "start_seconds": 0,
+                "transfer_mode": "share_save",
+                "created_at": now,
+                "expires_at": expires_at,
+                "status": "pending",
+            }
+
+        sse_cross_payload: Dict[str, Any] = {
+            "request_id": request_id,
+            "sender_username": caller_user,
+            "target_username": req_target_user,
+            "username": req_target_user,
+            "device_id": clean_dev_id,
+            "file_name": file_name,
+            "file_size": file_size,
+            "start_seconds": 0,
+            "transfer_mode": "share_save",
+            "expires_at": expires_at,
+            "ttl_seconds": _CROSS_OPEN_TTL_SEC,
+        }
+        delivered = publish_realtime_event(
+            "desktop_cross_open_request",
+            sse_cross_payload,
+            target_username=req_target_user,
+            target_device_id=clean_dev_id,
+            target_channel="desktop_agent",
+        )
+        return {
+            "success": True,
+            "pending_approval": True,
+            "request_id": request_id,
+            "target_username": req_target_user,
+            "target_device_name": str(tgt.get("device_name") or clean_dev_id),
+            "file_name": file_name,
+            "transfer_mode": "share_save",
+            "expires_in": _CROSS_OPEN_TTL_SEC,
+            "delivered": delivered,
+        }
+
+    # Same-account instant save to target Desktop MyServer Share folder
+    sse_payload: Dict[str, Any] = {
+        "username": caller_user,
+        "sender_username": caller_user,
+        "device_id": clean_dev_id,
+        "file_name": file_name,
+        "file_size": file_size,
+        "is_relay": bool(relay_path),
+    }
+    if relay_path:
+        dl_tok = secrets.token_urlsafe(28)
+        now_t = time.time()
+        with _SHARE_RELAY_LOCK:
+            _SHARE_RELAY_TOKENS[dl_tok] = {
+                "file_path": relay_path,
+                "file_name": file_name,
+                "target_username": caller_user,
+                "expires_at": now_t + 300.0,
+                "consumed": False,
+            }
+        sse_payload["download_token"] = dl_tok
+    else:
+        sse_payload["relative_path"] = rel_p
+        try:
+            uid_val = int((user_rec or {}).get("id") or (current_user.get("uid") if isinstance(current_user, dict) else 0) or 0)
+            sse_payload["stream_token"] = create_stream_token(caller_user, uid_val, rel_p, ttl_seconds=1800)
+        except Exception:
+            pass
+
+    delivered = publish_realtime_event(
+        "desktop_share_save",
+        sse_payload,
+        target_username=caller_user,
+        target_device_id=(clean_dev_id or None),
+        target_channel="desktop_agent",
+    )
+    if delivered <= 0 and relay_path:
+        _delete_relay_staging_file(relay_path)
+    return {
+        "success": True,
+        "pending_approval": False,
+        "file_name": file_name,
+        "relative_path": rel_p,
+        "transfer_mode": "share_save",
+        "delivered": delivered,
+    }
 
 
 @router.post("/move")
@@ -5355,6 +5846,7 @@ def _collect_sorted_gallery_items(
     ]
 
     cached_meta = get_media_metadata_extended_batch([c["relative_path"] for c in candidates], db_path=db_path)
+    rich_meta = get_media_metadata_rich_batch([c["relative_path"] for c in candidates], db_path=db_path)
     meta_updates: List[Tuple[str, int, int, Optional[int], Optional[float], Optional[float], Optional[str]]] = []
     bg_meta_queue: List[Tuple[str, str, bool, int, int, Optional[int]]] = []
     extract_deadline = time.monotonic() + 0.25
@@ -5366,6 +5858,7 @@ def _collect_sorted_gallery_items(
         fs_mtime = c["fs_mtime"]
         file_size = c["size"]
         hit = cached_meta.get(safe_rel)
+        rhit = rich_meta.get(safe_rel) or {}
         lat: Optional[float] = None
         lon: Optional[float] = None
         location_name: Optional[str] = None
@@ -5402,6 +5895,11 @@ def _collect_sorted_gallery_items(
             "lat": lat,
             "lon": lon,
             "location_name": location_name,
+            "width": rhit.get("width"),
+            "height": rhit.get("height"),
+            "duration_sec": rhit.get("duration_sec"),
+            "camera_make": rhit.get("camera_make"),
+            "camera_model": rhit.get("camera_model"),
             "extension": c["extension"],
             "mime_type": _guess_media_mime(c["name"]),
             "media_kind": "video" if c["is_vid"] else "image",
@@ -5698,6 +6196,173 @@ def get_gallery_timeline(
     )
 
 
+_SCREENSHOT_NAME_RE = re.compile(
+    r"(screenshot|screen_rec|screenrec|screencap|desktop_cap|sticker|favicon|^~\$|_thumb)",
+    re.IGNORECASE,
+)
+
+
+def _resolve_client_calendar(
+    local_date: Optional[str] = None,
+    utc_offset_sec: Optional[int] = None,
+) -> Tuple[datetime, int]:
+    """Resolve user local calendar datetime and UTC offset seconds."""
+    if utc_offset_sec is not None:
+        try:
+            offset_sec = max(-50400, min(50400, int(utc_offset_sec)))
+        except Exception:
+            offset_sec = 0
+    else:
+        try:
+            sys_off = datetime.now().astimezone().utcoffset()
+            offset_sec = int(sys_off.total_seconds()) if sys_off is not None else 0
+        except Exception:
+            offset_sec = 0
+    now_local = datetime.fromtimestamp(time.time() + offset_sec, tz=timezone.utc)
+    clean_ld = str(local_date or "").strip()[:10]
+    if clean_ld:
+        try:
+            parsed = datetime.strptime(clean_ld, "%Y-%m-%d")
+            now_local = parsed.replace(
+                hour=now_local.hour,
+                minute=now_local.minute,
+                second=now_local.second,
+                tzinfo=timezone.utc,
+            )
+        except ValueError:
+            pass
+    return now_local, offset_sec
+
+
+def _is_screenshot_or_junk(item: Dict[str, Any]) -> bool:
+    name = str(item.get("name") or "")
+    rel_p = str(item.get("relative_path") or "").replace("\\", "/").lower()
+    if _SCREENSHOT_NAME_RE.search(name):
+        return True
+    parts = [p for p in rel_p.split("/")[:-1] if p]
+    for p in parts:
+        if p in ("screenshots", "screen_recordings", "stickers", ".thumbnails", "thumbnails", "cache", "temp"):
+            return True
+    return False
+
+
+def _score_gallery_item(
+    item: Dict[str, Any],
+    cur_month: int = 0,
+    cur_day: int = 0,
+    offset_sec: int = 0,
+) -> float:
+    """Compute relevance/quality score using capture EXIF, favorites, GPS, dimensions, and duration."""
+    score = 50.0
+    if item.get("is_favorite"):
+        score += 45.0
+    if item.get("taken_at"):
+        score += 20.0
+    if item.get("camera_make") or item.get("camera_model"):
+        score += 15.0
+    if item.get("location_name"):
+        score += 18.0
+    w = item.get("width")
+    h = item.get("height")
+    if isinstance(w, int) and isinstance(h, int) and w > 0 and h > 0:
+        if min(w, h) >= 720:
+            score += 12.0
+        elif max(w, h) < 300:
+            score -= 10.0
+    size_b = int(item.get("size") or 0)
+    if size_b >= 800_000:
+        score += 8.0
+    if item.get("media_kind") == "video":
+        dur = item.get("duration_sec")
+        if isinstance(dur, (int, float)) and 3.0 <= float(dur) <= 120.0:
+            score += 12.0
+        else:
+            score += 4.0
+    if _is_screenshot_or_junk(item) and not item.get("is_favorite"):
+        score -= 48.0
+
+    eff_ts = int(item.get("mtime") or 0)
+    if eff_ts > 0 and cur_month > 0 and cur_day > 0:
+        try:
+            dt = datetime.fromtimestamp(eff_ts + offset_sec, tz=timezone.utc)
+            if dt.month == cur_month and dt.day == cur_day:
+                score += 24.0
+        except Exception:
+            pass
+    return score
+
+
+def _curate_moment_items(
+    items: List[Dict[str, Any]],
+    *,
+    max_items: int = 36,
+    cur_month: int = 0,
+    cur_day: int = 0,
+    offset_sec: int = 0,
+    balance_by_year: bool = False,
+) -> List[Dict[str, Any]]:
+    """Collapse 90s bursts into best frame per scene and distribute highlights across hours/years."""
+    if not items:
+        return []
+    burst_winners: Dict[Tuple[str, int], Tuple[float, Dict[str, Any]]] = {}
+    favorites_extra: List[Dict[str, Any]] = []
+    seen_rels: Set[str] = set()
+
+    for it in items:
+        rel_p = str(it.get("relative_path") or "")
+        parent = os.path.dirname(rel_p).replace("\\", "/").strip("/")
+        ts = int(it.get("mtime") or 0)
+        sc = _score_gallery_item(it, cur_month=cur_month, cur_day=cur_day, offset_sec=offset_sec)
+        bkey = (parent, ts // 90)
+        prev = burst_winners.get(bkey)
+        if prev is None or sc > prev[0]:
+            burst_winners[bkey] = (sc, it)
+        if it.get("is_favorite") and rel_p not in seen_rels:
+            favorites_extra.append(it)
+            seen_rels.add(rel_p)
+
+    pool: List[Tuple[float, Dict[str, Any]]] = list(burst_winners.values())
+    pool_rels = {str(it.get("relative_path") or "") for _, it in pool}
+    for fav_it in favorites_extra:
+        if str(fav_it.get("relative_path") or "") not in pool_rels:
+            pool.append((_score_gallery_item(fav_it, cur_month, cur_day, offset_sec), fav_it))
+            pool_rels.add(str(fav_it.get("relative_path") or ""))
+
+    if balance_by_year:
+        by_yr: Dict[int, List[Tuple[float, Dict[str, Any]]]] = {}
+        for sc, it in pool:
+            ts = int(it.get("mtime") or 0)
+            try:
+                yr = datetime.fromtimestamp(ts + offset_sec, tz=timezone.utc).year
+            except Exception:
+                yr = 0
+            by_yr.setdefault(yr, []).append((sc, it))
+        year_buckets = [
+            sorted(v, key=lambda x: (-x[0], -int(x[1].get("mtime") or 0)))
+            for _, v in sorted(by_yr.items(), key=lambda kv: -kv[0])
+        ]
+        picked: List[Dict[str, Any]] = []
+        ptrs = [0] * len(year_buckets)
+        while len(picked) < max_items:
+            progressed = False
+            for bi, bucket in enumerate(year_buckets):
+                if len(picked) >= max_items:
+                    break
+                if ptrs[bi] < len(bucket):
+                    picked.append(bucket[ptrs[bi]][1])
+                    ptrs[bi] += 1
+                    progressed = True
+            if not progressed:
+                break
+        picked.sort(key=lambda x: (-int(x.get("mtime") or 0), str(x.get("name") or "").lower()))
+        return picked
+
+    pool.sort(key=lambda x: (-x[0], -int(x[1].get("mtime") or 0)))
+    picked = [it for _, it in pool[:max_items]]
+    picked.sort(key=lambda x: (-int(x.get("mtime") or 0), str(x.get("name") or "").lower()))
+    return picked
+
+
 def _build_gallery_memories_payload(
     storage_root: str,
     db_path: str,
@@ -5706,7 +6371,10 @@ def _build_gallery_memories_payload(
     is_admin: bool,
     folder: Optional[str] = "",
     bypass_cache: bool = False,
+    local_date: Optional[str] = None,
+    utc_offset_sec: Optional[int] = None,
 ) -> Dict[str, Any]:
+    """Build ephemeral, date-relevant Google-Photos-style Memories strip and Albums metadata."""
     valid_folders, all_items = _collect_sorted_gallery_items(
         storage_root=storage_root,
         db_path=db_path,
@@ -5720,207 +6388,211 @@ def _build_gallery_memories_payload(
     if not valid_folders:
         return {"configured": False, "memories": []}
 
-    now_dt = datetime.now()
-    cur_year = now_dt.year
-    cur_month = now_dt.month
-    cur_day = now_dt.day
-    near_md = {
-        (now_dt + timedelta(days=delta)).strftime("%m-%d")
-        for delta in (-2, -1, 0, 1, 2)
-    }
+    now_local, offset_sec = _resolve_client_calendar(local_date=local_date, utc_offset_sec=utc_offset_sec)
+    cur_year = now_local.year
+    cur_month = now_local.month
+    cur_day = now_local.day
+    today_date = now_local.date()
+    end_of_today_utc = int(
+        datetime(cur_year, cur_month, cur_day, 23, 59, 59, tzinfo=timezone.utc).timestamp()
+    ) - offset_sec
 
     exact_otd: List[Dict[str, Any]] = []
-    near_otd: List[Dict[str, Any]] = []
+    recent_days_map: Dict[str, List[Dict[str, Any]]] = {}
     this_month_items: List[Dict[str, Any]] = []
-    favorite_items: List[Dict[str, Any]] = []
-
-    for item in all_items:
-        if item.get("is_favorite"):
-            favorite_items.append(item)
-        eff_mtime = int(item.get("mtime") or 0)
-        if eff_mtime <= 0:
-            continue
-        try:
-            dt = datetime.fromtimestamp(eff_mtime)
-        except Exception:
-            continue
-
-        if dt.year < cur_year:
-            if dt.month == cur_month and dt.day == cur_day:
-                exact_otd.append(item)
-            elif dt.strftime("%m-%d") in near_md:
-                near_otd.append(item)
-        if dt.year == cur_year and dt.month == cur_month:
-            this_month_items.append(item)
-
-    memories: List[Dict[str, Any]] = []
-
-    otd_items = (exact_otd if exact_otd else near_otd)[:25]
-    if otd_items:
-        memories.append({
-            "id": "on_this_day",
-            "kind": "on_this_day",
-            "title_en": "On This Day",
-            "title_id": "Pada Hari Ini",
-            "subtitle": f"{len(otd_items)} items",
-            "count": len(otd_items),
-            "cover_item": otd_items[0],
-            "items": otd_items,
-        })
-
-    if this_month_items:
-        this_month_sorted = sorted(
-            this_month_items,
-            key=lambda x: (0 if x.get("is_favorite") else 1, -int(x.get("mtime") or 0)),
-        )[:20]
-        memories.append({
-            "id": "this_month",
-            "kind": "this_month",
-            "title_en": "This Month",
-            "title_id": "Bulan Ini",
-            "subtitle": f"{_MONTH_NAMES_EN[cur_month]} {cur_year}",
-            "count": len(this_month_sorted),
-            "cover_item": this_month_sorted[0],
-            "items": this_month_sorted,
-        })
-
-    if favorite_items:
-        fav_slice = favorite_items[:25]
-        memories.append({
-            "id": "favorites",
-            "kind": "favorites",
-            "title_en": "Favorites",
-            "title_id": "Favorit",
-            "subtitle": f"{len(fav_slice)} items",
-            "count": len(fav_slice),
-            "cover_item": fav_slice[0],
-            "items": fav_slice,
-        })
-
-    # v2.3.2 Extra Gallery Slideshow Varieties
-    if all_items:
-        recent_slice = all_items[:18]
-        memories.append({
-            "id": "recent_highlights",
-            "kind": "recent_highlights",
-            "title_en": "Recent Highlights",
-            "title_id": "Sorotan Terbaru",
-            "subtitle": f"{len(recent_slice)} items",
-            "count": len(recent_slice),
-            "cover_item": recent_slice[0],
-            "items": recent_slice,
-        })
-
-    video_items = [
-        it for it in all_items
-        if str(it.get("media_kind") or "").lower() == "video"
-    ]
-    if video_items:
-        vid_slice = video_items[:18]
-        memories.append({
-            "id": "best_videos",
-            "kind": "best_videos",
-            "title_en": "Video Reels",
-            "title_id": "Sorotan Video",
-            "subtitle": f"{len(vid_slice)} items",
-            "count": len(vid_slice),
-            "cover_item": vid_slice[0],
-            "items": vid_slice,
-        })
-
-    this_year_items = []
-    older_30d_items = []
-    cutoff_30d = int((now_dt - timedelta(days=30)).timestamp())
-    for item in all_items:
-        eff_mtime = int(item.get("mtime") or 0)
-        if eff_mtime <= 0:
-            continue
-        try:
-            dt = datetime.fromtimestamp(eff_mtime)
-        except Exception:
-            continue
-        if dt.year == cur_year:
-            this_year_items.append(item)
-        if eff_mtime < cutoff_30d:
-            older_30d_items.append(item)
-
-    if len(this_year_items) >= 6:
-        yr_slice = this_year_items[:20]
-        memories.append({
-            "id": "year_in_review",
-            "kind": "year_in_review",
-            "title_en": "This Year",
-            "title_id": "Tahun Ini",
-            "subtitle": f"{cur_year} ({len(yr_slice)} items)",
-            "count": len(yr_slice),
-            "cover_item": yr_slice[0],
-            "items": yr_slice,
-        })
-
-    folder_buckets: Dict[str, List[Dict[str, Any]]] = {}
-    for item in all_items:
-        sf = str(item.get("source_folder") or "").strip()
-        if sf:
-            folder_buckets.setdefault(sf, []).append(item)
-    spotlight_added = 0
-    for idx, (sf, f_items) in enumerate(sorted(folder_buckets.items(), key=lambda kv: -len(kv[1]))):
-        if len(f_items) < 3 or spotlight_added >= 2:
-            continue
-        folder_name = sf.rstrip("/").split("/")[-1] or sf
-        f_slice = f_items[:18]
-        memories.append({
-            "id": f"folder_{idx}",
-            "kind": "folder_spotlight",
-            "title_en": f"Album: {folder_name}",
-            "title_id": f"Album: {folder_name}",
-            "subtitle": f"{len(f_slice)} items",
-            "count": len(f_slice),
-            "cover_item": f_slice[0],
-            "items": f_slice,
-        })
-        spotlight_added += 1
-
-    if len(older_30d_items) >= 4:
-        tb_slice = list(reversed(older_30d_items))[:18]
-        memories.append({
-            "id": "throwback",
-            "kind": "throwback",
-            "title_en": "Throwback",
-            "title_id": "Kilas Balik",
-            "subtitle": f"{len(tb_slice)} items",
-            "count": len(tb_slice),
-            "cover_item": tb_slice[0],
-            "items": tb_slice,
-        })
-
+    prev_month_items: List[Dict[str, Any]] = []
+    year_items: List[Dict[str, Any]] = []
     loc_buckets: Dict[str, List[Dict[str, Any]]] = {}
+
+    prev_year = cur_year if cur_month > 1 else cur_year - 1
+    prev_month = cur_month - 1 if cur_month > 1 else 12
+    review_year = cur_year - 1 if (cur_month == 1 and cur_day <= 7) else cur_year
+
     for item in all_items:
         loc_nm = str(item.get("location_name") or "").strip()
         if loc_nm:
             loc_buckets.setdefault(loc_nm, []).append(item)
-    loc_added = 0
-    for idx, (loc_nm, l_items) in enumerate(sorted(loc_buckets.items(), key=lambda kv: -len(kv[1]))):
-        if len(l_items) < 2 or loc_added >= 3:
+
+        eff_mtime = int(item.get("mtime") or 0)
+        if eff_mtime <= 0:
             continue
-        l_slice = l_items[:20]
+        try:
+            dt = datetime.fromtimestamp(eff_mtime + offset_sec, tz=timezone.utc)
+        except Exception:
+            continue
+
+        if dt.year < cur_year and dt.month == cur_month and dt.day == cur_day:
+            exact_otd.append(item)
+
+        delta_days = (today_date - dt.date()).days
+        if 1 <= delta_days <= 5 and (not _is_screenshot_or_junk(item) or item.get("is_favorite")):
+            d_key = dt.strftime("%Y-%m-%d")
+            recent_days_map.setdefault(d_key, []).append(item)
+
+        if dt.year == cur_year and dt.month == cur_month:
+            if not _is_screenshot_or_junk(item) or item.get("is_favorite"):
+                this_month_items.append(item)
+        if dt.year == prev_year and dt.month == prev_month:
+            if not _is_screenshot_or_junk(item) or item.get("is_favorite"):
+                prev_month_items.append(item)
+        if dt.year == review_year and (not _is_screenshot_or_junk(item) or item.get("is_favorite")):
+            year_items.append(item)
+
+    memories: List[Dict[str, Any]] = []
+
+    # 1. Exact "On This Day" across all past years (hides automatically after midnight)
+    otd_clean = [it for it in exact_otd if not _is_screenshot_or_junk(it) or it.get("is_favorite")]
+    otd_pool = otd_clean if otd_clean else exact_otd
+    otd_items = _curate_moment_items(
+        otd_pool, max_items=45, cur_month=cur_month, cur_day=cur_day, offset_sec=offset_sec, balance_by_year=True
+    )
+    if otd_items:
+        years_present = sorted({
+            datetime.fromtimestamp(int(it.get("mtime") or 0) + offset_sec, tz=timezone.utc).year
+            for it in otd_items
+            if int(it.get("mtime") or 0) > 0
+        })
+        if len(years_present) > 1:
+            sub_txt = f"{years_present[0]} - {years_present[-1]} ({len(otd_items)} items)"
+        elif len(years_present) == 1:
+            sub_txt = f"{years_present[0]} ({len(otd_items)} items)"
+        else:
+            sub_txt = f"{len(otd_items)} items"
         memories.append({
-            "id": f"loc_{idx}",
+            "id": f"on_this_day_{cur_month:02d}_{cur_day:02d}",
+            "kind": "on_this_day",
+            "title_en": "On This Day",
+            "title_id": "Pada Hari Ini",
+            "subtitle": sub_txt,
+            "count": len(otd_items),
+            "expires_at": end_of_today_utc,
+            "cover_item": otd_items[0],
+            "items": otd_items,
+        })
+
+    # 2. Recent GPS Trips (only shown for 14 days after trip activity, expires automatically after)
+    recent_loc_candidates: List[Tuple[int, str, List[Dict[str, Any]]]] = []
+    for loc_nm, l_items in loc_buckets.items():
+        if len(l_items) < 2:
+            continue
+        latest_ts = max((int(it.get("mtime") or 0) for it in l_items), default=0)
+        if latest_ts <= 0:
+            continue
+        try:
+            latest_dt = datetime.fromtimestamp(latest_ts + offset_sec, tz=timezone.utc)
+        except Exception:
+            continue
+        age_days = (today_date - latest_dt.date()).days
+        if 0 <= age_days <= 14:
+            recent_loc_candidates.append((latest_ts, loc_nm, l_items))
+    recent_loc_candidates.sort(key=lambda x: (-x[0], -len(x[2])))
+    for idx, (latest_ts, loc_nm, l_items) in enumerate(recent_loc_candidates[:2]):
+        l_slice = _curate_moment_items(
+            l_items, max_items=32, cur_month=cur_month, cur_day=cur_day, offset_sec=offset_sec
+        )
+        if not l_slice:
+            continue
+        memories.append({
+            "id": f"loc_recent_{idx}_{loc_nm.lower().replace(' ', '_')}",
             "kind": "location_trip",
             "location_name": loc_nm,
-            "title_en": f"Memories in {loc_nm}",
-            "title_id": f"Kenangan di {loc_nm}",
-            "subtitle": f"{len(l_items)} items",
-            "count": len(l_items),
+            "title_en": f"Trip to {loc_nm}",
+            "title_id": f"Perjalanan di {loc_nm}",
+            "subtitle": f"{len(l_slice)} items",
+            "count": len(l_slice),
+            "expires_at": int(latest_ts + 14 * 86400),
             "cover_item": l_slice[0],
             "items": l_slice,
         })
-        loc_added += 1
+
+    # 3. Recent Event Spotlight (dense shooting day within past 1..5 days; expires automatically after day 5)
+    best_recent_day = None
+    for d_key, d_items in recent_days_map.items():
+        curated_day = _curate_moment_items(
+            d_items, max_items=30, cur_month=cur_month, cur_day=cur_day, offset_sec=offset_sec
+        )
+        if len(curated_day) >= 6:
+            day_dt = datetime.strptime(d_key, "%Y-%m-%d")
+            day_score = len(curated_day) + (8 if any(it.get("is_favorite") for it in curated_day) else 0)
+            if best_recent_day is None or day_score > best_recent_day[0]:
+                best_recent_day = (day_score, day_dt, curated_day)
+    if best_recent_day is not None:
+        _, day_dt, day_items = best_recent_day
+        exp_ts = int(datetime(day_dt.year, day_dt.month, day_dt.day, 23, 59, 59, tzinfo=timezone.utc).timestamp()) + (5 * 86400) - offset_sec
+        label_en = f"{day_dt.day} {_MONTH_NAMES_EN[day_dt.month][:3]}"
+        memories.append({
+            "id": f"recent_event_{day_dt.strftime('%Y%m%d')}",
+            "kind": "recent_event",
+            "title_en": f"Highlights, {label_en}",
+            "title_id": f"Sorotan {label_en}",
+            "subtitle": f"{len(day_items)} moments",
+            "count": len(day_items),
+            "expires_at": exp_ts,
+            "cover_item": day_items[0],
+            "items": day_items,
+        })
+
+    # 4. Month Recap (only visible in last 3 days of the month OR first 3 days of next month)
+    days_in_cur_month = calendar.monthrange(cur_year, cur_month)[1]
+    if cur_day >= days_in_cur_month - 2 and len(this_month_items) >= 8:
+        m_items = _curate_moment_items(
+            this_month_items, max_items=32, cur_month=cur_month, cur_day=cur_day, offset_sec=offset_sec
+        )
+        next_m_dt = (datetime(cur_year, cur_month, 28, tzinfo=timezone.utc) + timedelta(days=7)).replace(day=4)
+        exp_ts = int(next_m_dt.timestamp()) - offset_sec
+        memories.append({
+            "id": f"month_recap_{cur_year}_{cur_month:02d}",
+            "kind": "this_month",
+            "title_en": f"{_MONTH_NAMES_EN[cur_month]} Recap",
+            "title_id": f"Kilas {_MONTH_NAMES_EN[cur_month]}",
+            "subtitle": f"{_MONTH_NAMES_EN[cur_month]} {cur_year}",
+            "count": len(m_items),
+            "expires_at": exp_ts,
+            "cover_item": m_items[0],
+            "items": m_items,
+        })
+    elif cur_day <= 3 and len(prev_month_items) >= 8:
+        m_items = _curate_moment_items(
+            prev_month_items, max_items=32, cur_month=cur_month, cur_day=cur_day, offset_sec=offset_sec
+        )
+        exp_ts = int(datetime(cur_year, cur_month, 3, 23, 59, 59, tzinfo=timezone.utc).timestamp()) - offset_sec
+        memories.append({
+            "id": f"month_recap_{prev_year}_{prev_month:02d}",
+            "kind": "this_month",
+            "title_en": f"{_MONTH_NAMES_EN[prev_month]} Recap",
+            "title_id": f"Kilas {_MONTH_NAMES_EN[prev_month]}",
+            "subtitle": f"{_MONTH_NAMES_EN[prev_month]} {prev_year}",
+            "count": len(m_items),
+            "expires_at": exp_ts,
+            "cover_item": m_items[0],
+            "items": m_items,
+        })
+
+    # 5. Year in Review (only active Dec 20 through Jan 7)
+    if ((cur_month == 12 and cur_day >= 20) or (cur_month == 1 and cur_day <= 7)) and len(year_items) >= 15:
+        yr_items = _curate_moment_items(
+            year_items, max_items=40, cur_month=cur_month, cur_day=cur_day, offset_sec=offset_sec
+        )
+        exp_ts = int(datetime(review_year + 1, 1, 7, 23, 59, 59, tzinfo=timezone.utc).timestamp()) - offset_sec
+        memories.append({
+            "id": f"year_in_review_{review_year}",
+            "kind": "year_in_review",
+            "title_en": f"{review_year} in Review",
+            "title_id": f"Kilas Balik {review_year}",
+            "subtitle": f"{len(yr_items)} highlights",
+            "count": len(yr_items),
+            "expires_at": exp_ts,
+            "cover_item": yr_items[0],
+            "items": yr_items,
+        })
 
     folder_counts: Dict[str, int] = {}
     parent_buckets: Dict[str, List[Dict[str, Any]]] = {}
     primary_buckets: Dict[str, Dict[str, Any]] = {}
     fav_total = 0
     vid_total = 0
+    fav_cover = None
+    vid_cover = None
     for item in all_items:
         sf = str(item.get("source_folder") or "").replace("\\", "/").strip("/")
         if sf:
@@ -5957,8 +6629,12 @@ def _build_gallery_memories_payload(
                 pb["sub_children"].add(sub_child)
         if item.get("is_favorite"):
             fav_total += 1
+            if fav_cover is None:
+                fav_cover = item
         if item.get("media_kind") == "video":
             vid_total += 1
+            if vid_cover is None:
+                vid_cover = item
 
     primary_albums = [
         {
@@ -5993,7 +6669,9 @@ def _build_gallery_memories_payload(
     album_counts = {
         "total": len(all_items),
         "favorites": fav_total,
+        "favorites_cover": fav_cover,
         "videos": vid_total,
+        "videos_cover": vid_cover,
         "folders": folder_counts,
         "primary_albums": primary_albums,
         "folder_albums": folder_albums,
@@ -6009,8 +6687,162 @@ def _build_gallery_memories_payload(
 
     return {
         "configured": True,
-        "memories": memories,
+        "local_date": now_local.strftime("%Y-%m-%d"),
+        "memories": memories[:5],
         "album_counts": album_counts,
+    }
+
+
+def _build_smart_widget_mix_payload(
+    storage_root: str,
+    db_path: str,
+    user_rec: Optional[Dict[str, Any]],
+    allowed_list: List[str],
+    is_admin: bool,
+    source: str = "auto",
+    limit: int = 120,
+    local_date: Optional[str] = None,
+    utc_offset_sec: Optional[int] = None,
+    seed: Optional[int] = None,
+) -> Dict[str, Any]:
+    """Generate stratified, high-quality slideshow items across all user albums and years for the Dashboard widget."""
+    clean_src = str(source or "auto").strip() or "auto"
+    folder_arg = clean_src[6:] if clean_src.startswith("album:") else ""
+    loc_arg = clean_src[9:] if clean_src.startswith("location:") else ""
+    fav_only = (clean_src == "favorites")
+
+    valid_folders, all_items = _collect_sorted_gallery_items(
+        storage_root=storage_root,
+        db_path=db_path,
+        user_rec=user_rec,
+        allowed_list=allowed_list,
+        is_admin=is_admin,
+        folder=folder_arg,
+        favorite_only=fav_only,
+        location=loc_arg,
+        sort="newest",
+        bypass_cache=False,
+    )
+    if not valid_folders:
+        return {"configured": False, "source": clean_src, "total_pool": 0, "slides": []}
+
+    now_local, offset_sec = _resolve_client_calendar(local_date=local_date, utc_offset_sec=utc_offset_sec)
+    cur_month = now_local.month
+    cur_day = now_local.day
+    rng = random.Random(seed if seed is not None else int(time.time() * 1000))
+
+    if clean_src == "timeline":
+        pool = list(all_items)
+        # Keep recent chronological order for explicit timeline mode
+        picked_items = pool[:limit]
+    else:
+        non_junk = [it for it in all_items if not _is_screenshot_or_junk(it) or it.get("is_favorite")]
+        pool = non_junk if len(non_junk) >= 10 else list(all_items)
+        if not pool:
+            return {"configured": True, "source": clean_src, "total_pool": 0, "slides": []}
+
+        # Deduplicate 90s burst clusters before stratifying across Album x Month
+        deduped = _curate_moment_items(
+            pool,
+            max_items=max(limit * 4, 600),
+            cur_month=cur_month,
+            cur_day=cur_day,
+            offset_sec=offset_sec,
+            balance_by_year=False,
+        )
+        if len(deduped) < min(len(pool), limit):
+            seen_d = {str(it.get("relative_path") or "") for it in deduped}
+            for it in pool:
+                rp = str(it.get("relative_path") or "")
+                if rp not in seen_d:
+                    deduped.append(it)
+                    seen_d.add(rp)
+                if len(deduped) >= max(limit * 3, 400):
+                    break
+
+        strata: Dict[Tuple[str, str], List[Tuple[float, Dict[str, Any]]]] = {}
+        for it in deduped:
+            rel_p = str(it.get("relative_path") or "")
+            album_dir = os.path.dirname(rel_p).replace("\\", "/").strip("/") or str(it.get("source_folder") or "root")
+            eff_ts = int(it.get("mtime") or 0)
+            try:
+                ym = datetime.fromtimestamp(eff_ts + offset_sec, tz=timezone.utc).strftime("%Y-%m") if eff_ts > 0 else "0000-00"
+            except Exception:
+                ym = "0000-00"
+            base_score = _score_gallery_item(it, cur_month=cur_month, cur_day=cur_day, offset_sec=offset_sec)
+            # Small jitter keeps repeated loads varied while favoring high-quality & geotagged photos
+            noisy_score = base_score + rng.uniform(-14.0, 14.0)
+            strata.setdefault((album_dir, ym), []).append((noisy_score, it))
+
+        buckets: List[List[Dict[str, Any]]] = []
+        for s_list in strata.values():
+            s_list.sort(key=lambda x: -x[0])
+            buckets.append([it for _, it in s_list])
+        rng.shuffle(buckets)
+
+        picked_items = []
+        ptrs = [0] * len(buckets)
+        seen_out: Set[str] = set()
+        while len(picked_items) < limit:
+            progressed = False
+            for bi, b_items in enumerate(buckets):
+                if len(picked_items) >= limit:
+                    break
+                while ptrs[bi] < len(b_items):
+                    cand = b_items[ptrs[bi]]
+                    ptrs[bi] += 1
+                    rp = str(cand.get("relative_path") or "")
+                    if rp not in seen_out:
+                        seen_out.add(rp)
+                        picked_items.append(cand)
+                        progressed = True
+                        break
+            if not progressed:
+                break
+
+    slides: List[Dict[str, Any]] = []
+    for it in picked_items:
+        rel_p = str(it.get("relative_path") or "")
+        parent_name = os.path.dirname(rel_p).replace("\\", "/").strip("/").rsplit("/", 1)[-1]
+        eff_ts = int(it.get("mtime") or 0)
+        yr_str = ""
+        is_otd = False
+        if eff_ts > 0:
+            try:
+                dt = datetime.fromtimestamp(eff_ts + offset_sec, tz=timezone.utc)
+                yr_str = str(dt.year)
+                is_otd = (dt.year < now_local.year and dt.month == cur_month and dt.day == cur_day)
+            except Exception:
+                pass
+        loc_nm = str(it.get("location_name") or "").strip()
+        if is_otd:
+            title_en = f"On This Day {yr_str}".strip()
+            title_id = f"Hari Ini di {yr_str}".strip()
+        elif loc_nm:
+            title_en = loc_nm
+            title_id = loc_nm
+        elif it.get("is_favorite"):
+            title_en = f"Favorite, {yr_str}" if yr_str else "Favorite"
+            title_id = f"Favorit, {yr_str}" if yr_str else "Favorit"
+        elif parent_name:
+            title_en = f"{parent_name}, {yr_str}" if yr_str else parent_name
+            title_id = title_en
+        else:
+            title_en = yr_str or "Gallery"
+            title_id = yr_str or "Galeri"
+
+        slides.append({
+            "item": it,
+            "title_en": title_en,
+            "title_id": title_id,
+            "total_pool": len(pool),
+        })
+
+    return {
+        "configured": True,
+        "source": clean_src,
+        "total_pool": len(pool),
+        "slides": slides,
     }
 
 
@@ -6018,9 +6850,11 @@ def _build_gallery_memories_payload(
 def get_gallery_memories(
     folder: Optional[str] = Query(default=""),
     refresh: bool = Query(default=False),
+    local_date: Optional[str] = Query(default=None),
+    utc_offset_sec: Optional[int] = Query(default=None),
     current_user: Dict[str, Any] = Depends(get_current_user),
 ):
-    """Mengambil koleksi kenangan (On This Day, This Month, Favorites) berbasis metadata SQLite."""
+    """Mengambil koleksi kenangan musiman & berbatas tanggal berbasis metadata EXIF/GPS/waktu."""
     eff_user, allowed_list, is_admin = _resolve_authenticated_acl(current_user, None, None)
     db_path = _db_path()
     user_rec = _resolve_caller_user_record(current_user, eff_user, db_path=db_path)
@@ -6033,6 +6867,36 @@ def get_gallery_memories(
         is_admin=is_admin,
         folder=folder,
         bypass_cache=bool(refresh),
+        local_date=local_date,
+        utc_offset_sec=utc_offset_sec,
+    )
+
+
+@router.get("/gallery/widget-mix")
+def get_gallery_widget_mix(
+    source: str = Query(default="auto"),
+    limit: int = Query(default=120, ge=10, le=200),
+    local_date: Optional[str] = Query(default=None),
+    utc_offset_sec: Optional[int] = Query(default=None),
+    seed: Optional[int] = Query(default=None),
+    current_user: Dict[str, Any] = Depends(get_current_user),
+):
+    """Fetch smart, stratified photo/video slideshow items across all user albums for the Dashboard widget."""
+    eff_user, allowed_list, is_admin = _resolve_authenticated_acl(current_user, None, None)
+    db_path = _db_path()
+    user_rec = _resolve_caller_user_record(current_user, eff_user, db_path=db_path)
+    storage_root = _storage_dir()
+    return _build_smart_widget_mix_payload(
+        storage_root=storage_root,
+        db_path=db_path,
+        user_rec=user_rec,
+        allowed_list=allowed_list,
+        is_admin=is_admin,
+        source=source,
+        limit=int(limit),
+        local_date=local_date,
+        utc_offset_sec=utc_offset_sec,
+        seed=seed,
     )
 
 

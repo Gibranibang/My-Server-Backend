@@ -5109,7 +5109,7 @@
       display: none !important;
     }
     #remoteTouchpadModal.is-gamepad-fullscreen .modal-body {
-      padding: max(6px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+      padding: max(2px, env(safe-area-inset-top)) max(6px, env(safe-area-inset-right)) max(4px, env(safe-area-inset-bottom)) max(6px, env(safe-area-inset-left));
       flex: 1 1 auto !important;
       height: 100% !important;
       min-height: 0 !important;
@@ -5122,6 +5122,7 @@
       min-height: 0 !important;
     }
     .xb-shell {
+      position: relative;
       display: flex;
       flex-direction: column;
       gap: 8px;
@@ -5144,7 +5145,34 @@
       height: 100% !important;
       min-height: 0 !important;
       justify-content: space-between;
-      padding: 8px 10px;
+      padding: 0 !important;
+      gap: 0 !important;
+      border: 0 !important;
+      border-radius: 0 !important;
+    }
+    #remoteTouchpadModal.is-gamepad-fullscreen .xb-shell:not(.is-editing) .xb-top-strip {
+      display: none !important;
+    }
+    .xb-immersive-hint {
+      position: absolute;
+      left: 50%;
+      bottom: 10px;
+      transform: translateX(-50%);
+      padding: 6px 12px;
+      border-radius: 999px;
+      border: 1px solid var(--line-strong);
+      background: var(--bg-card);
+      color: var(--ink);
+      font-size: 11px;
+      font-weight: 600;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 220ms ease;
+      z-index: 20;
+      white-space: nowrap;
+    }
+    .xb-immersive-hint.is-visible {
+      opacity: 0.92;
     }
     .xb-top-strip {
       display: flex;
@@ -11534,7 +11562,63 @@
       requestAnimationFrame(() => renderDashboardCharts());
     }
 
+    function bindDashWidgetLongPress() {
+      const grid = document.getElementById('dash-grid');
+      if (!grid || grid.dataset.lpEditBound === '1') return;
+      grid.dataset.lpEditBound = '1';
+      let lpTimer = null;
+      let startX = 0;
+      let startY = 0;
+      let activePtr = null;
+      let suppressClickUntil = 0;
+
+      const clearLp = () => {
+        if (lpTimer) { clearTimeout(lpTimer); lpTimer = null; }
+        activePtr = null;
+      };
+
+      grid.addEventListener('click', (ev) => {
+        if (Date.now() < suppressClickUntil) {
+          ev.preventDefault();
+          ev.stopPropagation();
+        }
+      }, true);
+
+      grid.addEventListener('pointerdown', (ev) => {
+        if (dashEditMode === true) return;
+        if (ev.pointerType === 'mouse' && ev.button !== 0) return;
+        const target = ev.target;
+        if (!target || target.closest('input, select, textarea, .widget-edit-bar, .dash-slide-source-bar')) return;
+        const card = target.closest('.widget[data-widget-id]:not(.widget-hidden)');
+        if (!card) return;
+        clearLp();
+        activePtr = ev.pointerId;
+        startX = ev.clientX;
+        startY = ev.clientY;
+        lpTimer = setTimeout(() => {
+          lpTimer = null;
+          activePtr = null;
+          if (dashEditMode === true || activeView !== 'home') return;
+          suppressClickUntil = Date.now() + 650;
+          if (typeof triggerHaptic === 'function') triggerHaptic(18);
+          setDashboardEditMode(true);
+        }, 430);
+      });
+
+      grid.addEventListener('pointermove', (ev) => {
+        if (!lpTimer || ev.pointerId !== activePtr) return;
+        if (Math.hypot(ev.clientX - startX, ev.clientY - startY) > 10) {
+          clearLp();
+        }
+      });
+
+      grid.addEventListener('pointerup', clearLp);
+      grid.addEventListener('pointercancel', clearLp);
+      window.addEventListener('blur', clearLp);
+    }
+
     function ensureDashboardLayoutApplied() {
+      bindDashWidgetLongPress();
       const effective = getEffectiveDashboardLayout();
       applyDashboardLayout(effective, { saveLocal: false, persist: false });
     }
@@ -11803,6 +11887,16 @@
     let dashSlideshowPaintSeq = 0;
     let dashSlideshowRenderedKey = '';
     let dashSlideshowMixCache = null;
+    let dashWidgetMixSlides = [];
+    let dashWidgetMixLoaded = false;
+    let dashWidgetMixSource = '';
+
+    function buildLocalDateQueryParams() {
+      const d = new Date();
+      const ymd = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      const utcOffsetSec = String(-d.getTimezoneOffset() * 60);
+      return { local_date: ymd, utc_offset_sec: utcOffsetSec };
+    }
 
     function shuffleSlideshowArray(arr) {
       const copy = Array.isArray(arr) ? arr.slice() : [];
@@ -11885,6 +11979,9 @@
       dashSlideshowIndex = 0;
       dashSlideshowFallbackLoaded = false;
       dashSlideshowFallbackItems = [];
+      dashWidgetMixSlides = [];
+      dashWidgetMixLoaded = false;
+      dashWidgetMixSource = '';
       renderDashGallerySlideshowWidget(true);
     }
 
@@ -11892,6 +11989,7 @@
       const out = [];
       const seen = new Set();
       const src = getDashSlideshowSource();
+      const maxSlides = 150;
       const isSlideMedia = (item) => {
         if (!item || !item.relative_path) return false;
         const extOrName = item.extension || item.name || item.relative_path;
@@ -11899,18 +11997,21 @@
       };
       const pushImg = (item, memIndex, title, count) => {
         if (!isSlideMedia(item) || seen.has(item.relative_path)) return;
-        if (out.length >= 36) return;
+        if (out.length >= maxSlides) return;
         seen.add(item.relative_path);
         out.push({ item, memIndex, title, count });
       };
 
+      if (dashWidgetMixLoaded && dashWidgetMixSource === src && Array.isArray(dashWidgetMixSlides) && dashWidgetMixSlides.length) {
+        dashWidgetMixSlides.forEach((s) => {
+          if (!s || !s.item) return;
+          const lbl = currentLang === 'id' ? (s.title_id || s.title_en || t('gallery')) : (s.title_en || s.title_id || t('gallery'));
+          pushImg(s.item, -1, lbl, Number(s.total_pool || dashWidgetMixSlides.length));
+        });
+        if (out.length) return out;
+      }
+
       if (src === 'favorites') {
-        if (Array.isArray(galleryMemories)) {
-          galleryMemories.forEach((mem, memIndex) => {
-            if (!mem || mem.kind !== 'favorites' || !Array.isArray(mem.items)) return;
-            mem.items.forEach((it) => pushImg(it, memIndex, getMemoryLocalizedTitle(mem), mem.count || mem.items.length));
-          });
-        }
         if (Array.isArray(dashSlideshowFallbackItems)) {
           dashSlideshowFallbackItems.forEach((it) => {
             if (it && it.is_favorite) pushImg(it, -1, t('favorites') || 'Favorites', dashSlideshowFallbackItems.length);
@@ -11923,12 +12024,6 @@
         if (Array.isArray(dashSlideshowFallbackItems)) {
           dashSlideshowFallbackItems.forEach((it) => pushImg(it, -1, t('gallery') || 'Gallery', dashSlideshowFallbackItems.length));
         }
-        if (out.length < 2 && Array.isArray(galleryMemories)) {
-          galleryMemories.forEach((mem, memIndex) => {
-            if (!mem || !Array.isArray(mem.items)) return;
-            mem.items.forEach((it) => pushImg(it, memIndex, getMemoryLocalizedTitle(mem), mem.count || mem.items.length));
-          });
-        }
         return out;
       }
 
@@ -11938,14 +12033,6 @@
         if (Array.isArray(dashSlideshowFallbackItems)) {
           dashSlideshowFallbackItems.forEach((it) => {
             if (matchLoc(it)) pushImg(it, -1, src.slice(9), dashSlideshowFallbackItems.length);
-          });
-        }
-        if (Array.isArray(galleryMemories)) {
-          galleryMemories.forEach((mem, memIndex) => {
-            if (!mem || !Array.isArray(mem.items)) return;
-            mem.items.forEach((it) => {
-              if (matchLoc(it)) pushImg(it, memIndex, src.slice(9), mem.count || mem.items.length);
-            });
           });
         }
         return out;
@@ -11959,44 +12046,36 @@
             if (matchFolder(it)) pushImg(it, -1, albumFolder, dashSlideshowFallbackItems.length);
           });
         }
-        if (Array.isArray(galleryMemories)) {
-          galleryMemories.forEach((mem, memIndex) => {
-            if (!mem || !Array.isArray(mem.items)) return;
-            mem.items.forEach((it) => {
-              if (matchFolder(it)) pushImg(it, memIndex, albumFolder, mem.count || mem.items.length);
-            });
-          });
-        }
         return out;
       }
 
-      // Default 'auto' (Truly Randomized Smart Mix across Memories + Broad Library Sample)
+      // Local fallback smart mix when widget-mix endpoint has not resolved yet
       const memSig = `${Array.isArray(galleryMemories) ? galleryMemories.length : 0}:${Array.isArray(dashSlideshowFallbackItems) ? dashSlideshowFallbackItems.length : 0}`;
       if (dashSlideshowMixCache && dashSlideshowMixCache.sig === memSig && dashSlideshowMixCache.slides.length) {
         return dashSlideshowMixCache.slides;
       }
       const buckets = [];
       if (Array.isArray(galleryMemories)) {
-        galleryMemories.forEach((mem, memIndex) => {
+        galleryMemories.forEach((mem) => {
           if (!mem || !Array.isArray(mem.items) || !mem.items.length) return;
           const title = getMemoryLocalizedTitle(mem);
           const count = Number(mem.count || mem.items.length);
-          const list = shuffleSlideshowArray(mem.items.filter(isSlideMedia)).map((item) => ({ item, memIndex, title, count }));
+          const list = shuffleSlideshowArray(mem.items.filter(isSlideMedia)).map((item) => ({ item, memIndex: -1, title, count }));
           if (list.length) buckets.push(list);
         });
       }
       if (Array.isArray(dashSlideshowFallbackItems) && dashSlideshowFallbackItems.length) {
         const list = shuffleSlideshowArray(dashSlideshowFallbackItems.filter(isSlideMedia)).map((item) => ({
-          item, memIndex: -1, title: t('gallery') || 'Gallery', count: dashSlideshowFallbackItems.length,
+          item, memIndex: -1, title: item.location_name || (t('gallery') || 'Gallery'), count: dashSlideshowFallbackItems.length,
         }));
         if (list.length) buckets.push(list);
       }
       const shuffledBuckets = shuffleSlideshowArray(buckets);
       const pointers = shuffledBuckets.map(() => 0);
       let advanced = true;
-      while (out.length < 36 && advanced) {
+      while (out.length < maxSlides && advanced) {
         advanced = false;
-        for (let bIdx = 0; bIdx < shuffledBuckets.length && out.length < 36; bIdx += 1) {
+        for (let bIdx = 0; bIdx < shuffledBuckets.length && out.length < maxSlides; bIdx += 1) {
           const b = shuffledBuckets[bIdx];
           while (pointers[bIdx] < b.length) {
             const candidate = b[pointers[bIdx]++];
@@ -12020,9 +12099,9 @@
       if (!isDashboardWidgetVisible('gallery_slideshow')) return;
       const src = getDashSlideshowSource();
       const needConfig = !Array.isArray(galleryFolders) || galleryFolders.length === 0;
-      const needMemories = !Array.isArray(galleryMemories) || galleryMemories.length === 0;
+      const needMix = !dashWidgetMixLoaded || dashWidgetMixSource !== src;
       const needFallback = !dashSlideshowFallbackLoaded;
-      if (!needMemories && !needFallback && !needConfig) return;
+      if (!needMix && !needFallback && !needConfig) return;
       dashSlideshowFetching = true;
       let changed = false;
       try {
@@ -12034,18 +12113,28 @@
             populateDashSlideshowSourceSelect();
           }
         }
-        if (needMemories) {
-          const res = await authFetch(`${backendOrigin}/api/v1/storage/gallery/memories`);
-          if (res.ok) {
-            const data = await res.json();
-            galleryMemories = Array.isArray(data.memories) ? data.memories : [];
+        const ldParams = buildLocalDateQueryParams();
+        if (needMix) {
+          const mixQs = new URLSearchParams({
+            source: src,
+            limit: '120',
+            local_date: ldParams.local_date,
+            utc_offset_sec: ldParams.utc_offset_sec,
+            seed: String(Date.now()),
+          });
+          const mixRes = await authFetch(`${backendOrigin}/api/v1/storage/gallery/widget-mix?${mixQs.toString()}`);
+          if (mixRes.ok) {
+            const mixData = await mixRes.json();
+            dashWidgetMixLoaded = true;
+            dashWidgetMixSource = src;
+            dashWidgetMixSlides = Array.isArray(mixData.slides) ? mixData.slides : [];
             dashSlideshowMixCache = null;
             changed = true;
           }
         }
-        if (!dashSlideshowFallbackLoaded) {
+        if (!dashSlideshowFallbackLoaded && (!dashWidgetMixLoaded || !dashWidgetMixSlides.length)) {
           dashSlideshowFallbackLoaded = true;
-          const qs = new URLSearchParams({ media_type: 'all', limit: '48', sort: 'newest' });
+          const qs = new URLSearchParams({ media_type: 'all', limit: '150', sort: 'newest' });
           if (src === 'favorites') qs.set('favorite_only', 'true');
           else if (src.startsWith('album:')) qs.set('folder', src.slice(6));
           else if (src.startsWith('location:')) qs.set('location', src.slice(9));
@@ -12095,7 +12184,8 @@
         stopDashGallerySlideshow();
         return;
       }
-      if (dashSlideshowSlides.length < 2 && !dashSlideshowFallbackLoaded) {
+      const src = getDashSlideshowSource();
+      if (!dashWidgetMixLoaded || dashWidgetMixSource !== src) {
         fetchDashGalleryMemoriesIfNeeded();
       }
       if (dashSlideshowSlides.length >= 2) {
@@ -12206,10 +12296,6 @@
       if (dashEditMode === true) return;
       if (dashSlideshowSlides.length > 0) {
         const cur = dashSlideshowSlides[dashSlideshowIndex] || dashSlideshowSlides[0];
-        if (cur && typeof cur.memIndex === 'number' && cur.memIndex >= 0 && galleryMemories[cur.memIndex]) {
-          openMemoriesStory(cur.memIndex);
-          return;
-        }
         if (cur && cur.item) {
           viewerMediaList = dashSlideshowSlides.map((s) => s.item).filter(Boolean);
           galleryImages = viewerMediaList;
@@ -13339,7 +13425,7 @@
         actions.push({ id: 'open_laptop', label: t('openOnLaptop'), fn: () => openInLaptop(item) });
       }
       if ((activeView === 'explorer' || activeView === 'shared-with-me') && currentPath !== '.trash' && item && item.relative_path) {
-        actions.push({ id: 'copy_desktop', label: t('copyDesktop'), fn: () => copyToDesktopClipboard(item) });
+        actions.push({ id: 'copy_desktop', label: t('copyDesktop'), fn: () => copyItemToDesktopFolder(item) });
         actions.push({ id: 'open_windows_explorer', label: t('openOnLaptop') || 'Open on Desktop', fn: () => openItemOnDesktop(item) });
       }
       const canDelete = activeView === 'explorer' && (
@@ -13480,8 +13566,9 @@
       return h > 0 ? `${h}:${pad(m)}:${pad(r)}` : `${pad(m)}:${pad(r)}`;
     }
 
-    function pollCrossOpenStatus(requestId, deviceName) {
+    function pollCrossOpenStatus(requestId, deviceName, pickerMode = 'open') {
       if (!requestId) return;
+      const isShareMode = pickerMode === 'share_save';
       let attempts = 0;
       const timer = setInterval(async () => {
         attempts += 1;
@@ -13500,7 +13587,9 @@
             clearInterval(timer);
             showToast(
               currentLang === 'id' ? 'Disetujui' : 'Approved',
-              currentLang === 'id' ? `${deviceName || 'Desktop'} menerima dan membuka berkas.` : `${deviceName || 'Desktop'} accepted and opened the file.`,
+              isShareMode
+                ? (currentLang === 'id' ? `${deviceName || 'Desktop'} menerima dan menyimpan berkas.` : `${deviceName || 'Desktop'} accepted and saved the file.`)
+                : (currentLang === 'id' ? `${deviceName || 'Desktop'} menerima dan membuka berkas.` : `${deviceName || 'Desktop'} accepted and opened the file.`),
               'ok'
             );
           } else if (st.status === 'declined') {
@@ -13551,7 +13640,7 @@
             'ok'
           );
           if (data.request_id) {
-            pollCrossOpenStatus(data.request_id, deviceName || `@${targetUsername}`);
+            pollCrossOpenStatus(data.request_id, deviceName || `@${targetUsername}`, 'open');
           }
           return;
         }
@@ -13579,33 +13668,91 @@
       }
     }
 
-    function showDesktopTargetPicker(item, data, startSeconds = 0) {
-      let modal = document.getElementById('desktopTargetPickerModal');
+    async function dispatchShareItemToDesktop(item, deviceId, deviceName, targetUsername = '') {
+      try {
+        const bodyObj = { path: item.relative_path, device_id: deviceId || '' };
+        if (targetUsername) bodyObj.target_username = targetUsername;
+        const res = await authFetch(`${backendOrigin}/api/v1/storage/share-to-desktop`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(bodyObj),
+        });
+        if (!res.ok) {
+          const errData = await res.json().catch(() => ({}));
+          showToast(
+            currentLang === 'id' ? 'Gagal Mengirim' : 'Transfer Failed',
+            errData.detail || 'Could not send file to Desktop',
+            'err'
+          );
+          return;
+        }
+        const data = await res.json().catch(() => ({}));
+        if (data && data.pending_approval) {
+          const targetLabel = deviceName ? `${deviceName} (@${targetUsername})` : `@${targetUsername}`;
+          showToast(
+            currentLang === 'id' ? 'Menunggu Persetujuan' : 'Waiting for Approval',
+            currentLang === 'id' ? `Menunggu ${targetLabel} menerima berkas (60 detik)...` : `Waiting for ${targetLabel} to accept (60s)...`,
+            'ok'
+          );
+          if (data.request_id) {
+            pollCrossOpenStatus(data.request_id, deviceName || `@${targetUsername}`, 'share_save');
+          }
+          return;
+        }
+        if (data && Number(data.delivered || 0) > 0) {
+          const targetLabel = deviceName ? ` (${deviceName})` : '';
+          showToast(
+            currentLang === 'id' ? 'Dikirim ke Desktop' : 'Sent to Desktop',
+            currentLang === 'id' ? `Menyimpan ke folder MyServer Share${targetLabel}...` : `Saving to MyServer Share${targetLabel}...`,
+            'ok'
+          );
+        } else {
+          showToast(
+            currentLang === 'id' ? 'Desktop Offline' : 'Desktop Offline',
+            currentLang === 'id' ? 'MyServer Desktop sedang tidak terhubung.' : 'MyServer Desktop is not connected.',
+            'err'
+          );
+        }
+      } catch (e) {
+        showToast(
+          currentLang === 'id' ? 'Koneksi Gagal' : 'Connection Failed',
+          currentLang === 'id' ? 'Gagal menghubungi Desktop.' : 'Failed to reach Desktop.',
+          'err'
+        );
+      }
+    }
+
+    let desktopTargetPickerModalRef = null;
+
+    function showDesktopTargetPicker(item, data, startSeconds = 0, pickerMode = 'open') {
+      const isShareMode = pickerMode === 'share_save';
+      let modal = desktopTargetPickerModalRef;
       if (!modal) {
         modal = document.createElement('div');
-        modal.id = 'desktopTargetPickerModal';
         modal.className = 'modal-backdrop';
         modal.setAttribute('role', 'dialog');
         modal.setAttribute('aria-modal', 'true');
         modal.onclick = (ev) => { if (ev.target === modal) modal.classList.remove('active'); };
         modal.innerHTML = `<div class="modal-dialog" onclick="stopSheetProp(event)">
           <div class="modal-header">
-            <span class="t-heading" id="desktopTargetPickerTitle">Open on Desktop</span>
-            <button type="button" class="icon-btn" aria-label="Close" onclick="document.getElementById('desktopTargetPickerModal').classList.remove('active')">
+            <span class="t-heading js-dtp-title">Open on Desktop</span>
+            <button type="button" class="icon-btn js-dtp-close" aria-label="Close">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
             </button>
           </div>
-          <div class="modal-body" id="desktopTargetPickerList"></div>
+          <div class="modal-body js-dtp-list"></div>
         </div>`;
+        modal.querySelector('.js-dtp-close').onclick = () => modal.classList.remove('active');
         document.body.appendChild(modal);
+        desktopTargetPickerModalRef = modal;
         document.addEventListener('keydown', (ev) => {
           if (ev.key === 'Escape' && modal.classList.contains('active')) {
             modal.classList.remove('active');
           }
         });
       }
-      const titleEl = document.getElementById('desktopTargetPickerTitle');
-      const listEl = document.getElementById('desktopTargetPickerList');
+      const titleEl = modal.querySelector('.js-dtp-title');
+      const listEl = modal.querySelector('.js-dtp-list');
 
       const rawTargets = Array.isArray(data && data.targets) ? data.targets : [];
       const ownDevices = Array.isArray(data && data.own_devices)
@@ -13656,7 +13803,7 @@
         if (item && item.is_dir) {
           showToast(
             currentLang === 'id' ? 'Folder Tidak Didukung' : 'Folders Not Supported',
-            currentLang === 'id' ? 'Buka lintas akun hanya mendukung berkas satuan.' : 'Cross-account open only supports individual files.',
+            currentLang === 'id' ? 'Pengiriman lintas akun hanya mendukung berkas satuan.' : 'Cross-account transfer only supports individual files.',
             'warn'
           );
           return;
@@ -13664,8 +13811,20 @@
         renderConfirmCrossOpen(dev, ownerUsername || dev.owner_username || '');
       }
 
+      function dispatchTarget(deviceId, deviceName, ownerUsername) {
+        if (isShareMode) {
+          dispatchShareItemToDesktop(item, deviceId, deviceName, ownerUsername);
+        } else {
+          dispatchOpenItemOnDesktop(item, deviceId, deviceName, startSeconds, ownerUsername);
+        }
+      }
+
       function renderPickerList() {
-        if (titleEl) titleEl.textContent = currentLang === 'id' ? 'Buka di Desktop' : 'Open on Desktop';
+        if (titleEl) {
+          titleEl.textContent = isShareMode
+            ? (currentLang === 'id' ? 'Salin ke Desktop' : 'Copy to Desktop')
+            : (currentLang === 'id' ? 'Buka di Desktop' : 'Open on Desktop');
+        }
         if (!listEl) return;
         listEl.innerHTML = '';
 
@@ -13679,7 +13838,9 @@
         bTitle.textContent = (item && (item.name || item.relative_path)) || 'File';
         const bSub = document.createElement('span');
         bSub.className = 't-meta';
-        bSub.textContent = currentLang === 'id' ? 'Pilih Desktop tujuan' : 'Choose a target Desktop';
+        bSub.textContent = isShareMode
+          ? (currentLang === 'id' ? 'Simpan ke folder MyServer Share di Desktop tujuan' : 'Save to MyServer Share folder on target Desktop')
+          : (currentLang === 'id' ? 'Pilih Desktop tujuan' : 'Choose a target Desktop');
         bMeta.appendChild(bTitle);
         bMeta.appendChild(bSub);
         banner.appendChild(bMeta);
@@ -13699,12 +13860,12 @@
           ownDevices.forEach((tgt) => {
             const btn = createDeviceButton(
               tgt.device_name || tgt.device_id,
-              currentLang === 'id' ? 'Buka langsung' : 'Open',
+              isShareMode ? (currentLang === 'id' ? 'Simpan' : 'Save') : (currentLang === 'id' ? 'Buka langsung' : 'Open'),
               true
             );
             btn.onclick = () => {
               modal.classList.remove('active');
-              dispatchOpenItemOnDesktop(item, tgt.device_id, tgt.device_name || '', startSeconds, '');
+              dispatchTarget(tgt.device_id, tgt.device_name || '', '');
             };
             listEl.appendChild(btn);
           });
@@ -13771,7 +13932,11 @@
       }
 
       function renderConfirmCrossOpen(tgt, ownerUsername) {
-        if (titleEl) titleEl.textContent = currentLang === 'id' ? 'Konfirmasi Kirim ke Akun Lain' : 'Confirm Send to Other Account';
+        if (titleEl) {
+          titleEl.textContent = isShareMode
+            ? (currentLang === 'id' ? 'Kirim ke Desktop Akun Lain' : 'Send to Another Account')
+            : (currentLang === 'id' ? 'Buka di Desktop Akun Lain' : 'Open on Another Account');
+        }
         if (!listEl) return;
         listEl.innerHTML = '';
         const info = document.createElement('div');
@@ -13780,9 +13945,15 @@
         const fileName = (item && (item.name || item.relative_path)) || 'file';
         const devLabel = tgt.device_name || tgt.device_id;
         const ownerLabel = ownerUsername ? `@${ownerUsername}` : '';
-        info.textContent = currentLang === 'id'
-          ? `Kirim "${fileName}" untuk dibuka di ${devLabel} (${ownerLabel})? Penerima memiliki waktu 60 detik untuk menyetujui.`
-          : `Send "${fileName}" to open on ${devLabel} (${ownerLabel})? The recipient has 60 seconds to approve.`;
+        if (isShareMode) {
+          info.textContent = currentLang === 'id'
+            ? `Kirim "${fileName}" ke folder MyServer Share di ${devLabel} (${ownerLabel})? Penerima akan melihat permintaan Terima atau Tolak selama 60 detik.`
+            : `Send "${fileName}" to the MyServer Share folder on ${devLabel} (${ownerLabel})? The recipient will see a 60-second Accept or Decline prompt.`;
+        } else {
+          info.textContent = currentLang === 'id'
+            ? `Kirim "${fileName}" untuk dibuka di ${devLabel} (${ownerLabel})? Penerima memiliki waktu 60 detik untuk menyetujui.`
+            : `Send "${fileName}" to open on ${devLabel} (${ownerLabel})? The recipient has 60 seconds to approve.`;
+        }
         listEl.appendChild(info);
 
         const row = document.createElement('div');
@@ -13798,10 +13969,10 @@
         sendBtn.type = 'button';
         sendBtn.className = 'btn btn-primary';
         sendBtn.style.minHeight = '44px';
-        sendBtn.textContent = currentLang === 'id' ? 'Kirim Permintaan' : 'Send Request';
+        sendBtn.textContent = currentLang === 'id' ? 'Kirim' : 'Send';
         sendBtn.onclick = () => {
           modal.classList.remove('active');
-          dispatchOpenItemOnDesktop(item, tgt.device_id, tgt.device_name || '', startSeconds, ownerUsername);
+          dispatchTarget(tgt.device_id, tgt.device_name || '', ownerUsername);
         };
         row.appendChild(backBtn);
         row.appendChild(sendBtn);
@@ -13812,8 +13983,16 @@
       modal.classList.add('active');
     }
 
-    async function openItemOnDesktop(item, startSeconds = 0) {
+    async function launchDesktopTargetFlow(item, startSeconds = 0, pickerMode = 'open') {
       if (!item || !item.relative_path) return;
+      if (pickerMode === 'share_save' && item.is_dir) {
+        showToast(
+          currentLang === 'id' ? 'Folder Tidak Didukung' : 'Folders Not Supported',
+          currentLang === 'id' ? 'Salin ke Desktop hanya mendukung berkas satuan.' : 'Copy to Desktop only supports individual files.',
+          'warn'
+        );
+        return;
+      }
       try {
         const tRes = await authFetch(`${backendOrigin}/api/v1/storage/desktop-targets?include_cross_account=1`);
         if (tRes && tRes.ok) {
@@ -13829,12 +14008,16 @@
             );
             return;
           }
-          showDesktopTargetPicker(item, tData, startSeconds);
+          showDesktopTargetPicker(item, tData, startSeconds, pickerMode);
           return;
         }
         let localDevId = '';
         try { localDevId = localStorage.getItem('myserver_desktop_device_id') || ''; } catch (e) {}
-        await dispatchOpenItemOnDesktop(item, localDevId, '', startSeconds, '');
+        if (pickerMode === 'share_save') {
+          await dispatchShareItemToDesktop(item, localDevId, '', '');
+        } else {
+          await dispatchOpenItemOnDesktop(item, localDevId, '', startSeconds, '');
+        }
       } catch (e) {
         showToast(
           currentLang === 'id' ? 'Koneksi Gagal' : 'Connection Failed',
@@ -13842,6 +14025,18 @@
           'err'
         );
       }
+    }
+
+    async function openItemOnDesktop(item, startSeconds = 0) {
+      return launchDesktopTargetFlow(item, startSeconds, 'open');
+    }
+
+    async function copyItemToDesktopFolder(item) {
+      return launchDesktopTargetFlow(item, 0, 'share_save');
+    }
+
+    async function copyToDesktopClipboard(item) {
+      return copyItemToDesktopFolder(item);
     }
 
     function continueActiveVideoOnDesktop() {
@@ -13854,25 +14049,6 @@
         try { vid.pause(); } catch (e) {}
       }
       openItemOnDesktop(item, sec);
-    }
-
-    async function copyToDesktopClipboard(item) {
-      if (!item || !item.relative_path) return;
-      try {
-        const res = await authFetch(`${backendOrigin}/api/v1/storage/desktop-clipboard`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ paths: [item.relative_path] }),
-        });
-        if (!res.ok) {
-          const errData = await res.json().catch(() => ({}));
-          showToast(t('permDenied'), errData.detail || item.name, 'err');
-          return;
-        }
-        showToast(t('copiedDesktopToast'), item.name);
-      } catch (err) {
-        showToast(t('connFailed'), item.name, 'err');
-      }
     }
 
     // Gallery (v2.1.0)
@@ -14255,7 +14431,7 @@
       const smartAlbums = [];
       const favItems = galleryItems.filter((it) => it && it.is_favorite);
       const favMem = galleryMemories.find((m) => m && m.kind === 'favorites');
-      const favCover = favItems[0] || (favMem && favMem.cover_item) || null;
+      const favCover = favItems[0] || counts.favorites_cover || (favMem && favMem.cover_item) || null;
       const realFavCount = counts.favorites != null ? Number(counts.favorites) : favItems.length;
       smartAlbums.push({
         key: 'favorites',
@@ -14273,7 +14449,7 @@
         title: t('allVideosAlbum'),
         badge: 'Video',
         countLabel: realVidCount ? `${realVidCount} ${t(realVidCount === 1 ? 'itemSingular' : 'itemsPlural')}` : '',
-        cover: vidItems[0] || null,
+        cover: vidItems[0] || counts.videos_cover || null,
         action: () => openGalleryAlbum({ title: t('allVideosAlbum'), mediaType: 'video' })
       });
 
@@ -14960,11 +15136,18 @@
         return;
       }
       try {
-        const qs = forceRefresh ? '?refresh=true' : '';
-        const res = await authFetch(`${backendOrigin}/api/v1/storage/gallery/memories${qs}`);
+        const ld = buildLocalDateQueryParams();
+        const qs = new URLSearchParams({
+          local_date: ld.local_date,
+          utc_offset_sec: ld.utc_offset_sec,
+        });
+        if (forceRefresh) qs.set('refresh', 'true');
+        const res = await authFetch(`${backendOrigin}/api/v1/storage/gallery/memories?${qs.toString()}`);
         if (!res.ok) return;
         const data = await res.json();
-        galleryMemories = Array.isArray(data.memories) ? data.memories : [];
+        const nowTs = Math.floor(Date.now() / 1000);
+        const rawMem = Array.isArray(data.memories) ? data.memories : [];
+        galleryMemories = rawMem.filter((m) => m && (!m.expires_at || Number(m.expires_at) > nowTs));
         galleryAlbumCounts = data.album_counts || null;
         renderGalleryMemoriesStrip();
         if (galleryMainTab === 'albums' && !galleryActiveAlbum) {
@@ -14976,11 +15159,12 @@
     function getMemoryLocalizedTitle(mem) {
       if (!mem) return t('memories');
       if (mem.kind === 'on_this_day') return t('onThisDay');
-      if (mem.kind === 'this_month') return t('thisMonth');
+      if (mem.kind === 'this_month') return currentLang === 'id' ? (mem.title_id || t('thisMonth')) : (mem.title_en || t('thisMonth'));
+      if (mem.kind === 'recent_event') return currentLang === 'id' ? (mem.title_id || 'Sorotan') : (mem.title_en || 'Highlights');
       if (mem.kind === 'favorites') return t('favorites');
       if (mem.kind === 'recent_highlights') return currentLang === 'id' ? 'Sorotan Terbaru' : 'Recent Highlights';
       if (mem.kind === 'best_videos') return currentLang === 'id' ? 'Sorotan Video' : 'Video Reels';
-      if (mem.kind === 'year_in_review') return currentLang === 'id' ? 'Tahun Ini' : 'This Year';
+      if (mem.kind === 'year_in_review') return currentLang === 'id' ? (mem.title_id || 'Tahun Ini') : (mem.title_en || 'This Year');
       if (mem.kind === 'throwback') return currentLang === 'id' ? 'Kilas Balik' : 'Throwback';
       if (mem.kind === 'location_trip') {
         const loc = mem.location_name || '';
@@ -14995,14 +15179,18 @@
     function renderGalleryMemoriesStrip() {
       const strip = document.getElementById('galleryMemoriesStrip');
       if (!strip) return;
-      if (!galleryMemories.length) {
+      const nowTs = Math.floor(Date.now() / 1000);
+      const activeList = Array.isArray(galleryMemories)
+        ? galleryMemories.filter((m) => m && Array.isArray(m.items) && m.items.length > 0 && (!m.expires_at || Number(m.expires_at) > nowTs))
+        : [];
+      if (!activeList.length) {
         strip.innerHTML = '';
         strip.style.display = 'none';
         return;
       }
       strip.innerHTML = '';
-      galleryMemories.forEach((mem, idx) => {
-        if (!mem || !Array.isArray(mem.items) || !mem.items.length) return;
+      activeList.forEach((mem) => {
+        const origIdx = galleryMemories.indexOf(mem);
         const card = document.createElement('button');
         card.type = 'button';
         card.className = 'memory-card';
@@ -15019,7 +15207,7 @@
         scrim.innerHTML = `<div class="memory-card-title truncate">${escapeHtml(titleTxt)}</div><div class="memory-card-sub truncate">${escapeHtml(subTxt)}</div>`;
         card.appendChild(img);
         card.appendChild(scrim);
-        card.onclick = () => openMemoriesStory(idx);
+        card.onclick = () => openMemoriesStory(origIdx >= 0 ? origIdx : mem);
         strip.appendChild(card);
       });
       strip.style.display = strip.children.length > 0 ? 'flex' : 'none';
@@ -16345,6 +16533,8 @@
       pill.appendChild(hdr);
 
       const actions = [
+        { id: 'open_desktop', label: t('openOnLaptop') || 'Open on Desktop', fn: () => openItemOnDesktop(item) },
+        { id: 'copy_desktop', label: t('copyDesktop') || 'Copy to Desktop', fn: () => copyItemToDesktopFolder(item) },
         { id: 'share', label: t('share'), fn: () => { pushSpaOverlayState('share-modal'); openShareModal(item); } },
         { id: 'download', label: t('downloadFile'), fn: () => downloadItem(item) },
         { id: 'info', label: t('mediaInfo'), fn: () => { pushSpaOverlayState('media-info'); openMediaInfoModal(item); } },
@@ -19299,6 +19489,10 @@
     document.addEventListener('click', closeAllPopovers);
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
+        if (typeof remoteGamepadFullscreen !== 'undefined' && remoteGamepadFullscreen) {
+          setGamepadFullscreen(false);
+          return;
+        }
         closeAllPopovers();
         closeMobileDrawer();
         closeFabSheet();
@@ -19923,6 +20117,14 @@
           }
           if (document.getElementById('memoriesStoryModal').classList.contains('active')) {
             closeMemoriesStory();
+            return;
+          }
+          if (typeof remoteGamepadFullscreen !== 'undefined' && remoteGamepadFullscreen) {
+            setGamepadFullscreen(false, { fromPopstate: true });
+            return;
+          }
+          if (document.getElementById('remoteTouchpadModal')?.classList.contains('active')) {
+            closeRemoteTouchpadModal();
             return;
           }
           const openModal = document.querySelector('.modal-backdrop.active');
@@ -21166,10 +21368,36 @@
       if (notifyServer) sendRemoteEvent({ type: 'gamepad_release' });
     }
 
-    function setGamepadFullscreen(enable) {
-      remoteGamepadFullscreen = Boolean(enable);
+    let xbImmersiveHintTimer = null;
+
+    function setGamepadFullscreen(enable, opts) {
+      const next = Boolean(enable);
+      if (next && xbEditMode) {
+        toggleXboxEditMode(false);
+      }
+      const changed = next !== remoteGamepadFullscreen;
+      remoteGamepadFullscreen = next;
       const modal = document.getElementById('remoteTouchpadModal');
       if (modal) modal.classList.toggle('is-gamepad-fullscreen', remoteGamepadFullscreen);
+      if (changed && remoteGamepadFullscreen && !(opts && opts.fromPopstate)) {
+        try { pushSpaOverlayState('gamepad-fs'); } catch (_) {}
+      }
+      const hintEl = document.querySelector('#xbImmersiveHint');
+      if (xbImmersiveHintTimer) {
+        clearTimeout(xbImmersiveHintTimer);
+        xbImmersiveHintTimer = null;
+      }
+      if (hintEl) {
+        if (remoteGamepadFullscreen) {
+          hintEl.classList.add('is-visible');
+          xbImmersiveHintTimer = setTimeout(() => {
+            hintEl.classList.remove('is-visible');
+            xbImmersiveHintTimer = null;
+          }, 2600);
+        } else {
+          hintEl.classList.remove('is-visible');
+        }
+      }
       try {
         if (window.MyServerNativeAndroid) {
           if (remoteGamepadFullscreen && typeof window.MyServerNativeAndroid.enterGamepadLandscape === 'function') {
@@ -21183,6 +21411,12 @@
         if (remoteLayoutId === 'xbox') applyXboxLayoutToDom();
       }, 120);
     }
+
+    window.exitGamepadFullscreenFromNative = function () {
+      if (remoteGamepadFullscreen) {
+        setGamepadFullscreen(false, { fromPopstate: true });
+      }
+    };
 
     async function refreshRemoteTargets() {
       const sel = document.getElementById('remoteTargetSelect');
@@ -21408,22 +21642,22 @@
     };
     const XB_DEFAULT_LAYOUTS = {
       landscape: {
-        lt: { x: 10, y: 10, s: 1.0 },
-        lb: { x: 24, y: 10, s: 1.0 },
-        rb: { x: 76, y: 10, s: 1.0 },
-        rt: { x: 90, y: 10, s: 1.0 },
-        ls: { x: 17, y: 42, s: 1.0 },
-        l3: { x: 29, y: 55, s: 1.0 },
-        dpad: { x: 24, y: 78, s: 1.0 },
-        guide: { x: 50, y: 26, s: 1.0 },
-        view: { x: 41, y: 46, s: 1.0 },
-        menu: { x: 59, y: 46, s: 1.0 },
-        btn_y: { x: 82, y: 26, s: 1.0 },
-        btn_x: { x: 74, y: 41, s: 1.0 },
-        btn_b: { x: 90, y: 41, s: 1.0 },
-        btn_a: { x: 82, y: 56, s: 1.0 },
-        rs: { x: 76, y: 78, s: 1.0 },
-        r3: { x: 63, y: 86, s: 1.0 },
+        lt: { x: 8, y: 11, s: 1.04 },
+        lb: { x: 21, y: 11, s: 1.04 },
+        rb: { x: 79, y: 11, s: 1.04 },
+        rt: { x: 92, y: 11, s: 1.04 },
+        ls: { x: 16, y: 40, s: 1.08 },
+        l3: { x: 31, y: 53, s: 1.0 },
+        dpad: { x: 26, y: 76, s: 1.05 },
+        guide: { x: 50, y: 20, s: 1.0 },
+        view: { x: 41, y: 38, s: 1.0 },
+        menu: { x: 59, y: 38, s: 1.0 },
+        btn_y: { x: 83, y: 25, s: 1.06 },
+        btn_x: { x: 74, y: 41, s: 1.06 },
+        btn_b: { x: 92, y: 41, s: 1.06 },
+        btn_a: { x: 83, y: 57, s: 1.06 },
+        rs: { x: 73, y: 76, s: 1.08 },
+        r3: { x: 60, y: 85, s: 1.0 },
       },
       portrait: {
         lt: { x: 12, y: 8, s: 0.95 },
@@ -21521,9 +21755,11 @@
     function toggleXboxEditMode(forceState) {
       xbEditMode = typeof forceState === 'boolean' ? forceState : !xbEditMode;
       if (xbEditMode) resetAllGamepadInputs(true);
+      const shell = document.querySelector('#xbControllerShell');
       const canvas = document.getElementById('xbControllerCanvas');
       const bar = document.getElementById('xbEditorBar');
       const btn = document.getElementById('xbEditLayoutBtn');
+      if (shell) shell.classList.toggle('is-editing', xbEditMode);
       if (canvas) canvas.classList.toggle('is-editing', xbEditMode);
       if (bar) bar.classList.toggle('is-visible', xbEditMode);
       if (btn) btn.classList.toggle('is-active', xbEditMode);
@@ -21907,7 +22143,8 @@
 
       const isOnline = Boolean(remoteCtrlWs && remoteCtrlWs.readyState === WebSocket.OPEN);
       stage.innerHTML = `
-        <div class="xb-shell" id="xbControllerShell">
+        <div class="xb-shell${xbEditMode ? ' is-editing' : ''}" id="xbControllerShell">
+          <div class="xb-immersive-hint" id="xbImmersiveHint">Press Back or swipe edge to exit fullscreen</div>
           <div class="xb-top-strip">
             <div class="xb-center-pill">
               <span class="dtp-online-dot" id="xbStatusDot" style="background:${isOnline ? 'var(--ok-ink)' : 'var(--danger)'};"></span>
@@ -22047,6 +22284,7 @@
       renderRemoteLayoutChooser();
       renderRemoteStage();
       document.getElementById('remoteTouchpadModal')?.classList.add('active');
+      try { pushSpaOverlayState('modal:remoteTouchpad'); } catch (_) {}
       const targets = await refreshRemoteTargets();
       if (targets.length === 1 && (!remoteCtrlWs || remoteCtrlWs.readyState !== WebSocket.OPEN)) {
         toggleRemoteControlSession();
