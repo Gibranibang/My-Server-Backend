@@ -5226,6 +5226,120 @@
     #remoteTouchpadModal.is-gamepad-fullscreen .xb-shell:not(.is-editing) .xb-fs-edit-fab {
       display: inline-flex;
     }
+    .xb-fs-gyro-pill {
+      display: none;
+      position: absolute;
+      top: max(8px, env(safe-area-inset-top));
+      left: 34%;
+      transform: translateX(-50%);
+      min-height: 44px;
+      height: 44px;
+      padding: 0 12px;
+      border-radius: 999px;
+      border: 1px solid var(--accent-border);
+      background: var(--bg-card);
+      color: var(--ink);
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      font-size: 11px;
+      font-weight: 700;
+      opacity: 0.86;
+      z-index: 40;
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+    .xb-fs-gyro-pill:active { opacity: 1; }
+    #remoteTouchpadModal.is-gamepad-fullscreen .xb-shell:not(.is-editing).is-gyro-on .xb-fs-gyro-pill {
+      display: inline-flex;
+    }
+    .xb-gyro-mini-track {
+      width: 34px;
+      height: 5px;
+      border-radius: 999px;
+      background: var(--line-strong);
+      position: relative;
+      overflow: hidden;
+    }
+    .xb-gyro-mini-dot {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      left: 50%;
+      width: 8px;
+      border-radius: 999px;
+      background: var(--accent);
+      transform: translateX(-50%);
+    }
+    .xb-gyro-popover {
+      display: none;
+      position: absolute;
+      top: 52px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: min(92vw, 360px);
+      padding: 12px;
+      border-radius: 14px;
+      border: 1px solid var(--accent-border);
+      background: var(--bg-surface);
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.28);
+      z-index: 50;
+      flex-direction: column;
+      gap: 9px;
+    }
+    .xb-gyro-popover.is-open { display: flex; }
+    .xb-gyro-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 12px;
+    }
+    .xb-gyro-slider-row {
+      display: grid;
+      grid-template-columns: 98px 1fr 44px;
+      align-items: center;
+      gap: 6px;
+      font-size: 11px;
+    }
+    .xb-gyro-slider-row input[type="range"] {
+      width: 100%;
+      accent-color: var(--accent);
+      min-height: 26px;
+    }
+    .xb-gyro-meter {
+      width: 100%;
+      height: 10px;
+      border-radius: 999px;
+      background: var(--bg-card);
+      border: 1px solid var(--line);
+      position: relative;
+      overflow: hidden;
+    }
+    .xb-gyro-meter-center {
+      position: absolute;
+      left: 50%;
+      top: 0;
+      bottom: 0;
+      width: 2px;
+      background: var(--line-strong);
+      transform: translateX(-50%);
+    }
+    .xb-gyro-meter-needle {
+      position: absolute;
+      top: 1px;
+      bottom: 1px;
+      left: 50%;
+      width: 14px;
+      border-radius: 999px;
+      background: var(--accent);
+      transform: translateX(-50%);
+    }
+    .xb-gyro-btn.is-active {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: var(--btn-primary-ink);
+    }
     #remoteTouchpadModal.is-gamepad-fullscreen .xb-editor-bar.is-visible {
       position: absolute;
       top: 60%;
@@ -21569,6 +21683,7 @@
       heldRt: new Set(),
       rafPending: false,
       lastSentJson: '',
+      touchLeftActive: false,
     };
 
     function remoteHaptic(ms = 10) {
@@ -21922,6 +22037,14 @@
 
     const XB_LAYOUT_PREFIX = 'myserver_xbox_layout_v1_';
     const XB_PRESET_STORE_KEY = 'myserver_xbox_presets_v1';
+    const XB_DEFAULT_GYRO_CFG = {
+      enabled: false,
+      maxAngle: 45,
+      deadzone: 2.5,
+      linearity: 1.35,
+      smoothing: 0.32,
+      invert: false,
+    };
     const XB_CTRL_LABELS = {
       lt: 'LT', lb: 'LB', rt: 'RT', rb: 'RB',
       ls: 'Left Stick', l3: 'L3', dpad: 'D-Pad',
@@ -21999,6 +22122,23 @@
       return out;
     }
 
+    function sanitizeXboxGyroCfg(raw, forceDefaultOn = false) {
+      const base = { ...XB_DEFAULT_GYRO_CFG, enabled: forceDefaultOn ? true : false };
+      if (!raw || typeof raw !== 'object') return base;
+      const maxAngle = Number(raw.maxAngle);
+      const deadzone = Number(raw.deadzone);
+      const linearity = Number(raw.linearity);
+      const smoothing = Number(raw.smoothing);
+      return {
+        enabled: typeof raw.enabled === 'boolean' ? raw.enabled : base.enabled,
+        maxAngle: Number.isFinite(maxAngle) ? Math.max(20, Math.min(90, maxAngle)) : base.maxAngle,
+        deadzone: Number.isFinite(deadzone) ? Math.max(0, Math.min(10, deadzone)) : base.deadzone,
+        linearity: Number.isFinite(linearity) ? Math.max(1.0, Math.min(2.4, Math.round(linearity * 20) / 20)) : base.linearity,
+        smoothing: Number.isFinite(smoothing) ? Math.max(0, Math.min(0.75, Math.round(smoothing * 20) / 20)) : base.smoothing,
+        invert: Boolean(raw.invert),
+      };
+    }
+
     function loadXboxPresetStore() {
       let store = null;
       try {
@@ -22026,9 +22166,20 @@
               id: 'default',
               name: 'Default',
               builtin: true,
+              gyro: sanitizeXboxGyroCfg(null, false),
               layouts: {
                 landscape: sanitizeXboxLayoutMap(legacyLand, 'landscape'),
                 portrait: sanitizeXboxLayoutMap(legacyPort, 'portrait'),
+              },
+            },
+            {
+              id: 'racing_gyro',
+              name: 'Racing (Gyro)',
+              builtin: true,
+              gyro: sanitizeXboxGyroCfg(null, true),
+              layouts: {
+                landscape: sanitizeXboxLayoutMap(null, 'landscape'),
+                portrait: sanitizeXboxLayoutMap(null, 'portrait'),
               },
             },
           ],
@@ -22038,12 +22189,25 @@
       store.items = store.items.map((p) => ({
         id: String(p.id || 'default'),
         name: String(p.name || 'Preset').slice(0, 32),
-        builtin: Boolean(p.builtin || p.id === 'default'),
+        builtin: Boolean(p.builtin || p.id === 'default' || p.id === 'racing_gyro'),
+        gyro: sanitizeXboxGyroCfg(p.gyro, p.id === 'racing_gyro' && !p.gyro),
         layouts: {
           landscape: sanitizeXboxLayoutMap(p.layouts && p.layouts.landscape, 'landscape'),
           portrait: sanitizeXboxLayoutMap(p.layouts && p.layouts.portrait, 'portrait'),
         },
       }));
+      if (!store.items.some((p) => p.id === 'racing_gyro')) {
+        store.items.splice(1, 0, {
+          id: 'racing_gyro',
+          name: 'Racing (Gyro)',
+          builtin: true,
+          gyro: sanitizeXboxGyroCfg(null, true),
+          layouts: {
+            landscape: sanitizeXboxLayoutMap(null, 'landscape'),
+            portrait: sanitizeXboxLayoutMap(null, 'portrait'),
+          },
+        });
+      }
       if (!store.items.some((p) => p.id === store.activeId)) {
         store.activeId = store.items[0].id;
       }
@@ -22080,6 +22244,209 @@
       saveXboxPresetStore(store);
     }
 
+    let xbGyroLoopRaf = null;
+    let xbGyroFilteredNorm = 0;
+    let xbGyroWebBound = false;
+    let xbGyroWebRawDeg = 0;
+    let xbGyroWebZeroDeg = 0;
+    let xbGyroPopoverOpen = false;
+
+    function getActiveXboxGyroCfg() {
+      const preset = getActiveXboxPreset();
+      return sanitizeXboxGyroCfg(preset ? preset.gyro : null, false);
+    }
+
+    function updateXboxGyroConfig(patch) {
+      const store = loadXboxPresetStore();
+      const preset = getActiveXboxPreset(store);
+      if (!preset) return;
+      preset.gyro = sanitizeXboxGyroCfg({ ...(preset.gyro || XB_DEFAULT_GYRO_CFG), ...(patch || {}) }, false);
+      saveXboxPresetStore(store);
+      syncXboxGyroUi();
+      syncXboxGyroLifecycle();
+    }
+
+    function computeGyroNormalizedAxis(rawDeg, cfg) {
+      let sign = rawDeg < 0 ? -1 : 1;
+      if (cfg.invert) sign = -sign;
+      const absDeg = Math.abs(rawDeg);
+      const dz = Number(cfg.deadzone || 0);
+      const maxA = Math.max(dz + 10, Number(cfg.maxAngle || 45));
+      if (absDeg <= dz) return 0;
+      const linear = Math.max(0, Math.min(1, (absDeg - dz) / (maxA - dz)));
+      const curved = Math.pow(linear, Number(cfg.linearity || 1));
+      return sign * curved;
+    }
+
+    function onWebGyroOrientation(ev) {
+      if (!ev) return;
+      const orient = (window.screen && window.screen.orientation && typeof window.screen.orientation.angle === 'number')
+        ? window.screen.orientation.angle
+        : (typeof window.orientation === 'number' ? window.orientation : 0);
+      const b = Number(ev.beta || 0);
+      const g = Number(ev.gamma || 0);
+      let raw = 0;
+      if (orient === 90) raw = b;
+      else if (orient === -90 || orient === 270) raw = -b;
+      else if (orient === 180) raw = -g;
+      else raw = g;
+      if (Number.isFinite(raw)) xbGyroWebRawDeg = raw;
+    }
+
+    function readRawGyroAngleDeg() {
+      if (window.MyServerNativeAndroid && typeof window.MyServerNativeAndroid.getGyroSteerDeg === 'function') {
+        const val = Number(window.MyServerNativeAndroid.getGyroSteerDeg());
+        return Number.isFinite(val) ? val : 0;
+      }
+      let diff = xbGyroWebRawDeg - xbGyroWebZeroDeg;
+      while (diff > 180) diff -= 360;
+      while (diff < -180) diff += 360;
+      return diff;
+    }
+
+    function recenterXboxGyro() {
+      remoteHaptic(14);
+      xbGyroFilteredNorm = 0;
+      if (window.MyServerNativeAndroid && typeof window.MyServerNativeAndroid.recenterGyroSteer === 'function') {
+        window.MyServerNativeAndroid.recenterGyroSteer();
+      } else {
+        xbGyroWebZeroDeg = xbGyroWebRawDeg;
+      }
+      if (!xbState.touchLeftActive) {
+        xbState.lx = 0;
+        sendGamepadStateNow(true);
+      }
+    }
+
+    function syncXboxGyroUi() {
+      const cfg = getActiveXboxGyroCfg();
+      const shell = document.querySelector('#xbControllerShell');
+      if (shell) shell.classList.toggle('is-gyro-on', Boolean(cfg.enabled));
+      const tBtn = document.querySelector('#xbGyroToggleBtn');
+      if (tBtn) {
+        tBtn.classList.toggle('is-active', Boolean(cfg.enabled));
+        tBtn.setAttribute('aria-pressed', String(Boolean(cfg.enabled)));
+      }
+      const chk = document.querySelector('#xbGyroEnabledChk');
+      if (chk) chk.checked = Boolean(cfg.enabled);
+      const invChk = document.querySelector('#xbGyroInvertChk');
+      if (invChk) invChk.checked = Boolean(cfg.invert);
+      const maxInp = document.querySelector('#xbGyroMaxAngleRange');
+      const maxVal = document.querySelector('#xbGyroMaxAngleVal');
+      if (maxInp) maxInp.value = String(cfg.maxAngle);
+      if (maxVal) maxVal.textContent = `${cfg.maxAngle}°`;
+      const dzInp = document.querySelector('#xbGyroDeadzoneRange');
+      const dzVal = document.querySelector('#xbGyroDeadzoneVal');
+      if (dzInp) dzInp.value = String(cfg.deadzone);
+      if (dzVal) dzVal.textContent = `${cfg.deadzone}°`;
+      const linInp = document.querySelector('#xbGyroLinearityRange');
+      const linVal = document.querySelector('#xbGyroLinearityVal');
+      if (linInp) linInp.value = String(cfg.linearity);
+      if (linVal) linVal.textContent = `${cfg.linearity.toFixed(2)}x`;
+      const smInp = document.querySelector('#xbGyroSmoothRange');
+      const smVal = document.querySelector('#xbGyroSmoothVal');
+      const smPct = Math.round((cfg.smoothing || 0) * 100);
+      if (smInp) smInp.value = String(smPct);
+      if (smVal) smVal.textContent = `${smPct}%`;
+      const pop = document.querySelector('#xbGyroPopover');
+      if (pop) pop.classList.toggle('is-open', Boolean(xbGyroPopoverOpen));
+    }
+
+    async function toggleXboxGyroEnabled(forceState) {
+      const cur = getActiveXboxGyroCfg();
+      const next = typeof forceState === 'boolean' ? forceState : !cur.enabled;
+      if (next && typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function' && !(window.MyServerNativeAndroid && typeof window.MyServerNativeAndroid.startGyroSteer === 'function')) {
+        try { await DeviceOrientationEvent.requestPermission(); } catch (_) {}
+      }
+      updateXboxGyroConfig({ enabled: next });
+      if (next) recenterXboxGyro();
+    }
+
+    function toggleXboxGyroPopover(forceState) {
+      xbGyroPopoverOpen = typeof forceState === 'boolean' ? forceState : !xbGyroPopoverOpen;
+      syncXboxGyroUi();
+      syncXboxGyroLifecycle();
+    }
+
+    function stopXboxGyroLoop(zeroAxis = true) {
+      if (xbGyroLoopRaf) {
+        cancelAnimationFrame(xbGyroLoopRaf);
+        xbGyroLoopRaf = null;
+      }
+      xbGyroFilteredNorm = 0;
+      if (window.MyServerNativeAndroid && typeof window.MyServerNativeAndroid.stopGyroSteer === 'function') {
+        try { window.MyServerNativeAndroid.stopGyroSteer(); } catch (_) {}
+      }
+      if (xbGyroWebBound) {
+        xbGyroWebBound = false;
+        window.removeEventListener('deviceorientation', onWebGyroOrientation);
+      }
+      if (zeroAxis && !xbState.touchLeftActive) {
+        if (xbState.lx !== 0) {
+          xbState.lx = 0;
+          sendGamepadStateNow(true);
+        }
+        const knob = document.querySelector('#xbLeftStick .xb-stick-knob');
+        if (knob) knob.style.transform = 'translate3d(0px, 0px, 0)';
+      }
+    }
+
+    function stepXboxGyroFrame() {
+      xbGyroLoopRaf = null;
+      const modal = document.getElementById('remoteTouchpadModal');
+      const cfg = getActiveXboxGyroCfg();
+      const modalOpen = Boolean(modal && modal.classList.contains('active'));
+      const shouldRun = modalOpen && remoteLayoutId === 'xbox' && !document.hidden && (cfg.enabled || xbGyroPopoverOpen);
+      if (!shouldRun) {
+        stopXboxGyroLoop(true);
+        return;
+      }
+      const rawDeg = readRawGyroAngleDeg();
+      const rawNorm = computeGyroNormalizedAxis(rawDeg, cfg);
+      const alpha = Math.max(0, Math.min(0.75, Number(cfg.smoothing || 0)));
+      xbGyroFilteredNorm = alpha * xbGyroFilteredNorm + (1 - alpha) * rawNorm;
+      if (Math.abs(xbGyroFilteredNorm) < 0.004 && rawNorm === 0) xbGyroFilteredNorm = 0;
+      const targetLx = Math.max(-32768, Math.min(32767, Math.round(xbGyroFilteredNorm * 32767)));
+
+      const pctPos = (50 + xbGyroFilteredNorm * 42).toFixed(1);
+      const needle = document.querySelector('#xbGyroMeterNeedle');
+      if (needle) needle.style.left = `${pctPos}%`;
+      const fsDot = document.querySelector('#xbFsGyroDot');
+      if (fsDot) fsDot.style.left = `${pctPos}%`;
+      const angLbl = document.querySelector('#xbGyroLiveAngleLbl');
+      if (angLbl) angLbl.textContent = `${rawDeg >= 0 ? '+' : ''}${rawDeg.toFixed(1)}°`;
+
+      if (cfg.enabled && !xbEditMode && !xbState.touchLeftActive) {
+        if (targetLx !== xbState.lx) {
+          xbState.lx = targetLx;
+          sendGamepadStateNow(false);
+        }
+        const knob = document.querySelector('#xbLeftStick .xb-stick-knob');
+        if (knob) knob.style.transform = `translate3d(${(xbGyroFilteredNorm * 14).toFixed(1)}px, 0px, 0)`;
+      }
+      xbGyroLoopRaf = requestAnimationFrame(stepXboxGyroFrame);
+    }
+
+    function syncXboxGyroLifecycle() {
+      const modal = document.getElementById('remoteTouchpadModal');
+      const cfg = getActiveXboxGyroCfg();
+      const modalOpen = Boolean(modal && modal.classList.contains('active'));
+      const shouldRun = modalOpen && remoteLayoutId === 'xbox' && !document.hidden && (cfg.enabled || xbGyroPopoverOpen);
+      if (!shouldRun) {
+        stopXboxGyroLoop(true);
+        return;
+      }
+      if (window.MyServerNativeAndroid && typeof window.MyServerNativeAndroid.startGyroSteer === 'function') {
+        window.MyServerNativeAndroid.startGyroSteer(false);
+      } else if (!xbGyroWebBound) {
+        xbGyroWebBound = true;
+        window.addEventListener('deviceorientation', onWebGyroOrientation);
+      }
+      if (!xbGyroLoopRaf) {
+        xbGyroLoopRaf = requestAnimationFrame(stepXboxGyroFrame);
+      }
+    }
+
     function selectXboxPreset(presetId) {
       const store = loadXboxPresetStore();
       if (!store.items.some((p) => p.id === presetId)) return;
@@ -22087,6 +22454,8 @@
       saveXboxPresetStore(store);
       xbPresetInlineMode = '';
       applyXboxLayoutToDom();
+      syncXboxGyroUi();
+      syncXboxGyroLifecycle();
     }
 
     function openXboxPresetNamePrompt(mode) {
@@ -22121,6 +22490,7 @@
           id: newId,
           name: rawName,
           builtin: false,
+          gyro: sanitizeXboxGyroCfg(cur ? cur.gyro : null, false),
           layouts: {
             landscape: sanitizeXboxLayoutMap(cur && cur.layouts ? cur.layouts.landscape : null, 'landscape'),
             portrait: sanitizeXboxLayoutMap(cur && cur.layouts ? cur.layouts.portrait : null, 'portrait'),
@@ -22131,6 +22501,7 @@
       saveXboxPresetStore(store);
       cancelXboxPresetNamePrompt();
       applyXboxLayoutToDom();
+      syncXboxGyroLifecycle();
     }
 
     function deleteActiveXboxPreset() {
@@ -22176,6 +22547,7 @@
       const canEditMeta = Boolean(activePreset && !activePreset.builtin);
       if (renBtn) renBtn.style.display = canEditMeta ? 'inline-flex' : 'none';
       if (delBtn) delBtn.style.display = canEditMeta ? 'inline-flex' : 'none';
+      if (typeof syncXboxGyroUi === 'function') syncXboxGyroUi();
     }
 
     function applyXboxLayoutToDom() {
@@ -22207,6 +22579,7 @@
       if (bar) bar.classList.toggle('is-visible', xbEditMode);
       if (btn) btn.classList.toggle('is-active', xbEditMode);
       applyXboxLayoutToDom();
+      syncXboxGyroLifecycle();
     }
 
     function updateSelectedXboxButtonScale(pctVal) {
@@ -22421,6 +22794,7 @@
 
         function resetStick() {
           activePointer = null;
+          if (axis === 'left') xbState.touchLeftActive = false;
           base.classList.remove('is-active');
           if (knob) knob.style.transform = 'translate3d(0px, 0px, 0)';
           if (axis === 'left') { xbState.lx = 0; xbState.ly = 0; }
@@ -22432,6 +22806,7 @@
           if (xbEditMode) return;
           e.preventDefault();
           activePointer = e.pointerId;
+          if (axis === 'left') xbState.touchLeftActive = true;
           try { base.setPointerCapture(e.pointerId); } catch (_) {}
           base.classList.add('is-active');
           updateFromPointer(e.clientX, e.clientY);
@@ -22509,7 +22884,17 @@
         dpad.addEventListener('lostpointercapture', releaseDpad);
       }
 
+      const fsGyroPill = shell.querySelector('#xbFsGyroPill');
+      if (fsGyroPill) {
+        fsGyroPill.addEventListener('pointerdown', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          recenterXboxGyro();
+        });
+      }
+
       applyXboxLayoutToDom();
+      syncXboxGyroLifecycle();
     }
 
     function renderRemoteLayoutChooser() {
@@ -22532,6 +22917,7 @@
       if (!stage) return;
 
       if (remoteLayoutId !== 'xbox') {
+        stopXboxGyroLoop(true);
         resetAllGamepadInputs(true);
         if (remoteGamepadFullscreen) setGamepadFullscreen(false);
       }
@@ -22644,14 +23030,21 @@
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
             <span>Edit</span>
           </button>
+          <button type="button" class="xb-fs-gyro-pill" id="xbFsGyroPill" aria-label="Recenter gyro steering" title="Recenter Gyro Steering">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.2"/><path d="M3.5 12h6M14.5 12h6M12 14.5v6"/></svg>
+            <span>Recenter</span>
+            <span class="xb-gyro-mini-track"><span class="xb-gyro-mini-dot" id="xbFsGyroDot"></span></span>
+          </button>
           <div class="xb-top-strip">
             <div class="xb-center-pill">
               <span class="dtp-online-dot" id="xbStatusDot" style="background:${isOnline ? 'var(--ok-ink)' : 'var(--danger)'};"></span>
               <span class="xb-status-text" id="xbStatusText">${isOnline ? (remoteGamepadBackendLabel || 'Connected') : 'Offline'}</span>
               <span class="xb-orient-badge" id="xbOrientBadge">Portrait</span>
             </div>
-            <div style="display:inline-flex;align-items:center;gap:6px;">
+            <div style="display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;">
               <select class="xb-preset-select" id="xbTopPresetSelect" aria-label="Xbox Controller Preset" onchange="selectXboxPreset(this.value)"></select>
+              <button type="button" class="xb-editor-btn xb-gyro-btn" id="xbGyroToggleBtn" aria-pressed="false" title="Toggle Gyro Wheel Steer" onclick="toggleXboxGyroEnabled()">Gyro</button>
+              <button type="button" class="xb-editor-btn" id="xbGyroCalBtn" title="Gyro Calibration" onclick="toggleXboxGyroPopover()">Cal</button>
               <button type="button" class="xb-edit-btn${xbEditMode ? ' is-active' : ''}" id="xbEditLayoutBtn" aria-label="Edit Xbox button layout" title="Customize Layout" onclick="toggleXboxEditMode()">
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
               </button>
@@ -22659,6 +23052,25 @@
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg>
               </button>
             </div>
+          </div>
+
+          <div class="xb-gyro-popover" id="xbGyroPopover">
+            <div class="xb-gyro-row">
+              <strong>Gyro Wheel Steer</strong>
+              <div style="display:flex;align-items:center;gap:6px;">
+                <label style="display:inline-flex;align-items:center;gap:4px;font-size:11px;font-weight:700;cursor:pointer;">
+                  <input type="checkbox" id="xbGyroEnabledChk" onchange="toggleXboxGyroEnabled(this.checked)"> On
+                </label>
+                <button type="button" class="xb-editor-btn is-primary" onclick="recenterXboxGyro()">Recenter</button>
+                <button type="button" class="xb-editor-btn" onclick="toggleXboxGyroPopover(false)">Close</button>
+              </div>
+            </div>
+            <div class="xb-gyro-meter"><div class="xb-gyro-meter-center"></div><div class="xb-gyro-meter-needle" id="xbGyroMeterNeedle"></div></div>
+            <div class="xb-gyro-slider-row"><span>Steer Tilt</span><span id="xbGyroLiveAngleLbl" class="mono">0.0°</span><label style="display:inline-flex;align-items:center;gap:3px;font-size:11px;cursor:pointer;"><input type="checkbox" id="xbGyroInvertChk" onchange="updateXboxGyroConfig({invert:this.checked})">Inv</label></div>
+            <div class="xb-gyro-slider-row"><span>Max Angle</span><input type="range" id="xbGyroMaxAngleRange" min="20" max="90" step="5" value="45" oninput="updateXboxGyroConfig({maxAngle:Number(this.value)})"><span id="xbGyroMaxAngleVal">45°</span></div>
+            <div class="xb-gyro-slider-row"><span>Deadzone</span><input type="range" id="xbGyroDeadzoneRange" min="0" max="10" step="0.5" value="2.5" oninput="updateXboxGyroConfig({deadzone:Number(this.value)})"><span id="xbGyroDeadzoneVal">2.5°</span></div>
+            <div class="xb-gyro-slider-row"><span>Linearity</span><input type="range" id="xbGyroLinearityRange" min="1" max="2.4" step="0.05" value="1.35" oninput="updateXboxGyroConfig({linearity:Number(this.value)})"><span id="xbGyroLinearityVal">1.35x</span></div>
+            <div class="xb-gyro-slider-row"><span>Smoothing</span><input type="range" id="xbGyroSmoothRange" min="0" max="75" step="5" value="32" oninput="updateXboxGyroConfig({smoothing:Number(this.value)/100})"><span id="xbGyroSmoothVal">32%</span></div>
           </div>
 
           <div class="xb-editor-bar${xbEditMode ? ' is-visible' : ''}" id="xbEditorBar">
@@ -22678,6 +23090,7 @@
               <button type="button" class="xb-editor-btn" onclick="openXboxPresetNamePrompt('new')">+ Preset</button>
               <button type="button" class="xb-editor-btn" id="xbPresetRenameBtn" style="display:none;" onclick="openXboxPresetNamePrompt('rename')">Rename</button>
               <button type="button" class="xb-editor-btn is-danger" id="xbPresetDeleteBtn" style="display:none;" onclick="deleteActiveXboxPreset()">Del</button>
+              <button type="button" class="xb-editor-btn" onclick="toggleXboxGyroPopover()">Gyro</button>
               <button type="button" class="xb-editor-btn js-xb-fs-toggle" onclick="setGamepadFullscreen(!remoteGamepadFullscreen)">${remoteGamepadFullscreen ? 'Exit FS' : 'Landscape'}</button>
               <button type="button" class="xb-editor-btn" onclick="resetSelectedXboxButton()">Reset Btn</button>
               <button type="button" class="xb-editor-btn" onclick="resetAllXboxLayout()">Reset All</button>
@@ -22791,7 +23204,12 @@
     }
 
     document.addEventListener('visibilitychange', () => {
-      if (document.hidden) resetAllGamepadInputs(true);
+      if (document.hidden) {
+        stopXboxGyroLoop(true);
+        resetAllGamepadInputs(true);
+      } else {
+        syncXboxGyroLifecycle();
+      }
     });
 
     async function openRemoteTouchpadModal() {
@@ -22809,6 +23227,8 @@
 
     function closeRemoteTouchpadModal() {
       xbEditMode = false;
+      xbGyroPopoverOpen = false;
+      stopXboxGyroLoop(true);
       setGamepadFullscreen(false);
       disconnectRemoteControlSession();
       document.getElementById('remoteTouchpadModal')?.classList.remove('active');
