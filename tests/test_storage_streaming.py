@@ -274,6 +274,41 @@ class TestStorageStreamingAndSecurity(unittest.TestCase):
         self.assertTrue(os.path.exists(dev_fresh), "Fresh .part file must survive dev_server temp GC")
         self.assertFalse(os.path.exists(dev_expired), "Expired .part file must be purged by dev_server temp GC")
 
+    def test_07_open_ended_range_cap_vs_full_range(self):
+        """Native players (cap_open_ended=False) receive full open-ended range while browsers stay capped."""
+        from unittest.mock import patch
+        from app.routers import storage as st_mod
+
+        sample_path = os.path.join(self.temp_dir, "sample.mkv")
+        total_size = 1024 * 1024  # 1 MB
+        with open(sample_path, "wb") as fh:
+            fh.write(b"\x1a\x45\xdf\xa3" + b"\x00" * (total_size - 4))
+
+        with patch.object(st_mod, "OPEN_ENDED_RANGE_MAX_BYTES", 256 * 1024):
+            capped_resp = st_mod.stream_file_range(
+                sample_path,
+                range_header="bytes=0-",
+                method="HEAD",
+                cap_open_ended=True,
+            )
+            self.assertEqual(capped_resp.status_code, 206)
+            self.assertEqual(
+                capped_resp.headers.get("content-range") or capped_resp.headers.get("Content-Range"),
+                f"bytes 0-{256 * 1024 - 1}/{total_size}",
+            )
+
+            full_resp = st_mod.stream_file_range(
+                sample_path,
+                range_header="bytes=0-",
+                method="HEAD",
+                cap_open_ended=False,
+            )
+            self.assertEqual(full_resp.status_code, 206)
+            self.assertEqual(
+                full_resp.headers.get("content-range") or full_resp.headers.get("Content-Range"),
+                f"bytes 0-{total_size - 1}/{total_size}",
+            )
+
 
 if __name__ == "__main__":
     unittest.main()

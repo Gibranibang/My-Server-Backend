@@ -5088,8 +5088,8 @@
     .xb-shell {
       display: flex;
       flex-direction: column;
-      gap: 10px;
-      padding: 12px;
+      gap: 8px;
+      padding: 10px;
       border-radius: 16px;
       border: 1px solid var(--line-strong);
       background: linear-gradient(180deg, var(--bg-card) 0%, var(--sec-surface) 100%);
@@ -5097,45 +5097,24 @@
       user-select: none;
       -webkit-user-select: none;
     }
+    .xb-shell button:hover,
+    .xb-shell button:active,
+    .xb-shell .is-pressed {
+      transform: none !important;
+      opacity: 1 !important;
+    }
     #remoteTouchpadModal.is-gamepad-fullscreen .xb-shell {
       flex: 1;
       height: 100%;
       justify-content: space-between;
-      padding: 10px 14px;
+      padding: 8px 10px;
     }
-    .xb-top-bar {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-      align-items: center;
-      gap: 8px;
-    }
-    .xb-shoulder-pair {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 6px;
-    }
-    .xb-shoulder-btn {
-      min-height: 44px;
-      border-radius: 10px;
-      border: 1px solid var(--line-strong);
-      background: var(--bg-surface);
-      color: var(--ink);
-      font-weight: 700;
-      font-size: 13px;
-      letter-spacing: 0.03em;
+    .xb-top-strip {
       display: flex;
       align-items: center;
-      justify-content: center;
-      touch-action: none;
-    }
-    .xb-shoulder-btn.is-trigger {
-      background: var(--sec-surface);
-    }
-    .xb-shoulder-btn.is-pressed {
-      background: var(--accent);
-      border-color: var(--accent);
-      color: var(--btn-primary-ink);
-      transform: translateY(1px);
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
     }
     .xb-center-pill {
       display: inline-flex;
@@ -5148,6 +5127,17 @@
       background: var(--bg-surface);
       min-width: 0;
     }
+    .xb-orient-badge {
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: var(--bg-card);
+      border: 1px solid var(--line);
+      color: var(--ink-subtle);
+    }
     .xb-status-text {
       font-size: 11px;
       font-weight: 600;
@@ -5157,7 +5147,8 @@
       text-overflow: ellipsis;
       max-width: 110px;
     }
-    .xb-fs-btn {
+    .xb-fs-btn,
+    .xb-edit-btn {
       width: 32px;
       height: 32px;
       border-radius: 999px;
@@ -5170,31 +5161,136 @@
       cursor: pointer;
       flex-shrink: 0;
     }
-    .xb-body {
-      display: grid;
-      grid-template-columns: 1fr auto 1fr;
-      align-items: center;
-      gap: 10px;
-      flex: 1;
-      min-height: 0;
+    .xb-edit-btn.is-active {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: var(--btn-primary-ink);
     }
-    .xb-side-col {
-      display: grid;
-      grid-template-rows: 1fr 1fr;
-      gap: 10px;
+    .xb-editor-bar {
+      display: none;
       align-items: center;
-      justify-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      padding: 8px 10px;
+      border-radius: 12px;
+      border: 1px solid var(--accent-border);
+      background: var(--bg-surface);
     }
-    .xb-stick-wrap {
-      position: relative;
+    .xb-editor-bar.is-visible {
+      display: flex;
+    }
+    .xb-editor-sel {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--ink);
+      min-width: 68px;
+    }
+    .xb-editor-slider-wrap {
       display: flex;
       align-items: center;
+      gap: 6px;
+      flex: 1;
+      min-width: 130px;
+    }
+    .xb-editor-slider-wrap input[type="range"] {
+      flex: 1;
+      accent-color: var(--accent);
+      min-height: 28px;
+    }
+    .xb-editor-btn {
+      min-height: 32px;
+      padding: 0 10px;
+      border-radius: 8px;
+      border: 1px solid var(--line-strong);
+      background: var(--bg-card);
+      color: var(--ink);
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .xb-editor-btn.is-primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: var(--btn-primary-ink);
+    }
+    .xb-canvas {
+      position: relative;
+      width: 100%;
+      flex: 1;
+      min-height: 400px;
+      border-radius: 12px;
+      overflow: hidden;
+      touch-action: none;
+      background: rgba(0, 0, 0, 0.04);
+    }
+    #remoteTouchpadModal.is-gamepad-fullscreen .xb-canvas {
+      min-height: 0;
+      height: 100%;
+    }
+    @media (orientation: landscape) {
+      #remoteTouchpadModal:not(.is-gamepad-fullscreen) .xb-canvas {
+        min-height: 320px;
+      }
+    }
+    .xb-canvas.is-editing {
+      background-image: radial-gradient(circle, rgba(148, 163, 184, 0.35) 1px, transparent 1px);
+      background-size: 20px 20px;
+      border: 1px dashed var(--accent-border);
+    }
+    .xb-ctrl-item {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      transform: translate(-50%, -50%) scale(1);
+      transform-origin: center center;
+      touch-action: none;
+      z-index: 2;
+    }
+    .xb-canvas.is-editing .xb-ctrl-item {
+      cursor: grab;
+      padding: 4px;
+      border-radius: 14px;
+      outline: 1.5px dashed rgba(148, 163, 184, 0.7);
+      outline-offset: 2px;
+    }
+    .xb-canvas.is-editing .xb-ctrl-item > * {
+      pointer-events: none;
+    }
+    .xb-canvas.is-editing .xb-ctrl-item.is-selected {
+      outline: 2.5px solid var(--accent);
+      background: var(--accent-soft);
+      z-index: 5;
+    }
+    .xb-shoulder-btn {
+      min-width: 58px;
+      min-height: 44px;
+      padding: 0 14px;
+      border-radius: 10px;
+      border: 1.5px solid var(--line-strong);
+      background: var(--bg-surface);
+      color: var(--ink);
+      font-weight: 700;
+      font-size: 13px;
+      letter-spacing: 0.03em;
+      display: inline-flex;
+      align-items: center;
       justify-content: center;
+      touch-action: none;
+    }
+    .xb-shoulder-btn.is-trigger {
+      min-width: 64px;
+      background: var(--sec-surface);
+    }
+    .xb-shoulder-btn.is-pressed {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: var(--btn-primary-ink);
+      box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.25);
     }
     .xb-stick-base {
       position: relative;
-      width: clamp(92px, 24vw, 126px);
-      height: clamp(92px, 24vw, 126px);
+      width: 96px;
+      height: 96px;
       border-radius: 999px;
       border: 2px solid var(--line-strong);
       background: radial-gradient(circle at 50% 45%, var(--bg-surface) 0%, var(--sec-surface) 100%);
@@ -5223,17 +5319,14 @@
       color: var(--ink-subtle);
     }
     .xb-thumb-click {
-      position: absolute;
-      right: -8px;
-      bottom: -6px;
-      min-width: 34px;
-      height: 28px;
-      padding: 0 7px;
+      min-width: 40px;
+      height: 36px;
+      padding: 0 10px;
       border-radius: 999px;
-      border: 1px solid var(--line-strong);
+      border: 1.5px solid var(--line-strong);
       background: var(--bg-surface);
       color: var(--ink-subtle);
-      font-size: 10px;
+      font-size: 11px;
       font-weight: 700;
       display: inline-flex;
       align-items: center;
@@ -5244,13 +5337,14 @@
       background: var(--accent);
       color: var(--btn-primary-ink);
       border-color: var(--accent);
+      box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.25);
     }
     .xb-dpad-pad {
       position: relative;
-      width: clamp(96px, 24vw, 124px);
-      height: clamp(96px, 24vw, 124px);
+      width: 102px;
+      height: 102px;
       border-radius: 999px;
-      border: 1px solid var(--line-strong);
+      border: 1.5px solid var(--line-strong);
       background: var(--bg-surface);
       touch-action: none;
     }
@@ -5274,13 +5368,6 @@
       border-color: var(--accent);
       color: var(--btn-primary-ink);
     }
-    .xb-center-col {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      gap: 12px;
-    }
     .xb-guide-btn {
       width: 46px;
       height: 46px;
@@ -5297,17 +5384,13 @@
       background: #107C10;
       border-color: #22C55E;
       color: #FFFFFF;
-    }
-    .xb-sys-row {
-      display: flex;
-      align-items: center;
-      gap: 8px;
+      box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.28);
     }
     .xb-sys-btn {
-      width: 38px;
-      height: 38px;
+      width: 40px;
+      height: 40px;
       border-radius: 999px;
-      border: 1px solid var(--line-strong);
+      border: 1.5px solid var(--line-strong);
       background: var(--bg-surface);
       color: var(--ink);
       display: inline-flex;
@@ -5319,17 +5402,11 @@
       background: var(--accent);
       border-color: var(--accent);
       color: var(--btn-primary-ink);
-    }
-    .xb-abxy-diamond {
-      position: relative;
-      width: clamp(112px, 28vw, 138px);
-      height: clamp(112px, 28vw, 138px);
-      flex-shrink: 0;
+      box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.25);
     }
     .xb-face-btn {
-      position: absolute;
-      width: 42px;
-      height: 42px;
+      width: 44px;
+      height: 44px;
       border-radius: 999px;
       border: 2px solid currentColor;
       background: var(--bg-surface);
@@ -5341,26 +5418,14 @@
       touch-action: none;
       box-shadow: 0 2px 6px rgba(0, 0, 0, 0.16);
     }
-    .xb-face-y { left: 50%; top: 0; transform: translateX(-50%); color: #EAB308; }
-    .xb-face-x { left: 0; top: 50%; transform: translateY(-50%); color: #3B82F6; }
-    .xb-face-b { right: 0; top: 50%; transform: translateY(-50%); color: #EF4444; }
-    .xb-face-a { left: 50%; bottom: 0; transform: translateX(-50%); color: #22C55E; }
-    .xb-face-y.is-pressed { background: #EAB308; color: #0F172A; }
-    .xb-face-x.is-pressed { background: #3B82F6; color: #FFFFFF; }
-    .xb-face-b.is-pressed { background: #EF4444; color: #FFFFFF; }
-    .xb-face-a.is-pressed { background: #22C55E; color: #052E16; }
-
-    @media (max-width: 480px) {
-      #remoteTouchpadModal:not(.is-gamepad-fullscreen) .xb-body {
-        grid-template-columns: 1fr 1fr;
-        grid-template-rows: auto auto;
-      }
-      #remoteTouchpadModal:not(.is-gamepad-fullscreen) .xb-center-col {
-        grid-column: 1 / -1;
-        order: -1;
-        flex-direction: row;
-      }
-    }
+    .xb-face-y { color: #EAB308; }
+    .xb-face-x { color: #3B82F6; }
+    .xb-face-b { color: #EF4444; }
+    .xb-face-a { color: #22C55E; }
+    .xb-face-y.is-pressed { background: #EAB308; color: #0F172A; box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.25); }
+    .xb-face-x.is-pressed { background: #3B82F6; color: #FFFFFF; box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.25); }
+    .xb-face-b.is-pressed { background: #EF4444; color: #FFFFFF; box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.25); }
+    .xb-face-a.is-pressed { background: #22C55E; color: #052E16; box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.25); }
   </style>
 </head>
 <body>
@@ -20999,6 +21064,9 @@
           }
         }
       } catch (_) {}
+      setTimeout(() => {
+        if (remoteLayoutId === 'xbox') applyXboxLayoutToDom();
+      }, 120);
     }
 
     async function refreshRemoteTargets() {
@@ -21215,14 +21283,226 @@
       window.addEventListener('mouseup', onWinUp);
     }
 
+    const XB_LAYOUT_PREFIX = 'myserver_xbox_layout_v1_';
+    const XB_CTRL_LABELS = {
+      lt: 'LT', lb: 'LB', rt: 'RT', rb: 'RB',
+      ls: 'Left Stick', l3: 'L3', dpad: 'D-Pad',
+      rs: 'Right Stick', r3: 'R3',
+      btn_y: 'Button Y', btn_x: 'Button X', btn_b: 'Button B', btn_a: 'Button A',
+      view: 'View', guide: 'Xbox Guide', menu: 'Menu',
+    };
+    const XB_DEFAULT_LAYOUTS = {
+      landscape: {
+        lt: { x: 10, y: 10, s: 1.0 },
+        lb: { x: 24, y: 10, s: 1.0 },
+        rb: { x: 76, y: 10, s: 1.0 },
+        rt: { x: 90, y: 10, s: 1.0 },
+        ls: { x: 17, y: 42, s: 1.0 },
+        l3: { x: 29, y: 55, s: 1.0 },
+        dpad: { x: 24, y: 78, s: 1.0 },
+        guide: { x: 50, y: 26, s: 1.0 },
+        view: { x: 41, y: 46, s: 1.0 },
+        menu: { x: 59, y: 46, s: 1.0 },
+        btn_y: { x: 82, y: 26, s: 1.0 },
+        btn_x: { x: 74, y: 41, s: 1.0 },
+        btn_b: { x: 90, y: 41, s: 1.0 },
+        btn_a: { x: 82, y: 56, s: 1.0 },
+        rs: { x: 76, y: 78, s: 1.0 },
+        r3: { x: 63, y: 86, s: 1.0 },
+      },
+      portrait: {
+        lt: { x: 12, y: 8, s: 0.95 },
+        lb: { x: 30, y: 8, s: 0.95 },
+        rb: { x: 70, y: 8, s: 0.95 },
+        rt: { x: 88, y: 8, s: 0.95 },
+        guide: { x: 50, y: 12, s: 0.95 },
+        view: { x: 39, y: 21, s: 0.95 },
+        menu: { x: 61, y: 21, s: 0.95 },
+        ls: { x: 22, y: 42, s: 0.95 },
+        l3: { x: 38, y: 53, s: 0.95 },
+        btn_y: { x: 78, y: 31, s: 0.95 },
+        btn_x: { x: 67, y: 42, s: 0.95 },
+        btn_b: { x: 89, y: 42, s: 0.95 },
+        btn_a: { x: 78, y: 53, s: 0.95 },
+        dpad: { x: 24, y: 77, s: 0.95 },
+        rs: { x: 76, y: 77, s: 0.95 },
+        r3: { x: 59, y: 86, s: 0.95 },
+      },
+    };
+    let xbEditMode = false;
+    let xbSelectedCtrlId = 'btn_a';
+    let xbOrientBound = false;
+
+    function getXboxOrientationKey() {
+      if (remoteGamepadFullscreen) return 'landscape';
+      return window.innerWidth > window.innerHeight ? 'landscape' : 'portrait';
+    }
+
+    function loadXboxLayout(orientKey) {
+      const defaults = XB_DEFAULT_LAYOUTS[orientKey] || XB_DEFAULT_LAYOUTS.portrait;
+      const out = {};
+      Object.keys(defaults).forEach((k) => {
+        out[k] = { ...defaults[k] };
+      });
+      try {
+        const raw = localStorage.getItem(XB_LAYOUT_PREFIX + orientKey);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && typeof parsed === 'object') {
+            Object.keys(defaults).forEach((k) => {
+              if (parsed[k] && typeof parsed[k] === 'object') {
+                const x = Number(parsed[k].x);
+                const y = Number(parsed[k].y);
+                const s = Number(parsed[k].s);
+                if (Number.isFinite(x)) out[k].x = Math.max(4, Math.min(96, x));
+                if (Number.isFinite(y)) out[k].y = Math.max(6, Math.min(94, y));
+                if (Number.isFinite(s)) out[k].s = Math.max(0.6, Math.min(1.6, s));
+              }
+            });
+          }
+        }
+      } catch (_) {}
+      return out;
+    }
+
+    function saveXboxLayout(orientKey, layoutObj) {
+      try {
+        localStorage.setItem(XB_LAYOUT_PREFIX + orientKey, JSON.stringify(layoutObj));
+      } catch (_) {}
+    }
+
+    function syncXboxEditorControls() {
+      const orientKey = getXboxOrientationKey();
+      const layout = loadXboxLayout(orientKey);
+      const badge = document.getElementById('xbOrientBadge');
+      if (badge) badge.textContent = orientKey === 'landscape' ? 'Landscape' : 'Portrait';
+      const selEl = document.getElementById('xbEditorSelLabel');
+      const slider = document.getElementById('xbEditorSizeRange');
+      const sizeVal = document.getElementById('xbEditorSizeVal');
+      const cfg = layout[xbSelectedCtrlId] || { s: 1.0 };
+      if (selEl) selEl.textContent = XB_CTRL_LABELS[xbSelectedCtrlId] || xbSelectedCtrlId;
+      const pct = Math.round((cfg.s || 1.0) * 100);
+      if (slider) slider.value = String(pct);
+      if (sizeVal) sizeVal.textContent = `${pct}%`;
+    }
+
+    function applyXboxLayoutToDom() {
+      const canvas = document.getElementById('xbControllerCanvas');
+      if (!canvas) return;
+      const orientKey = getXboxOrientationKey();
+      const layout = loadXboxLayout(orientKey);
+      canvas.querySelectorAll('.xb-ctrl-item[data-xb-ctrl]').forEach((el) => {
+        const id = el.getAttribute('data-xb-ctrl');
+        const cfg = layout[id];
+        if (!cfg) return;
+        el.style.left = `${cfg.x}%`;
+        el.style.top = `${cfg.y}%`;
+        el.style.transform = `translate(-50%, -50%) scale(${cfg.s})`;
+        el.classList.toggle('is-selected', xbEditMode && id === xbSelectedCtrlId);
+      });
+      syncXboxEditorControls();
+    }
+
+    function toggleXboxEditMode(forceState) {
+      xbEditMode = typeof forceState === 'boolean' ? forceState : !xbEditMode;
+      if (xbEditMode) resetAllGamepadInputs(true);
+      const canvas = document.getElementById('xbControllerCanvas');
+      const bar = document.getElementById('xbEditorBar');
+      const btn = document.getElementById('xbEditLayoutBtn');
+      if (canvas) canvas.classList.toggle('is-editing', xbEditMode);
+      if (bar) bar.classList.toggle('is-visible', xbEditMode);
+      if (btn) btn.classList.toggle('is-active', xbEditMode);
+      applyXboxLayoutToDom();
+    }
+
+    function updateSelectedXboxButtonScale(pctVal) {
+      const orientKey = getXboxOrientationKey();
+      const layout = loadXboxLayout(orientKey);
+      const s = Math.max(0.6, Math.min(1.6, Number(pctVal) / 100));
+      if (!layout[xbSelectedCtrlId]) return;
+      layout[xbSelectedCtrlId].s = Math.round(s * 100) / 100;
+      saveXboxLayout(orientKey, layout);
+      applyXboxLayoutToDom();
+    }
+
+    function resetSelectedXboxButton() {
+      const orientKey = getXboxOrientationKey();
+      const defaults = XB_DEFAULT_LAYOUTS[orientKey] || XB_DEFAULT_LAYOUTS.portrait;
+      if (!defaults[xbSelectedCtrlId]) return;
+      const layout = loadXboxLayout(orientKey);
+      layout[xbSelectedCtrlId] = { ...defaults[xbSelectedCtrlId] };
+      saveXboxLayout(orientKey, layout);
+      applyXboxLayoutToDom();
+    }
+
+    function resetAllXboxLayout() {
+      const orientKey = getXboxOrientationKey();
+      try { localStorage.removeItem(XB_LAYOUT_PREFIX + orientKey); } catch (_) {}
+      applyXboxLayoutToDom();
+    }
+
     function bindXboxControllerInteractions() {
       const shell = document.getElementById('xbControllerShell');
       if (!shell || shell.dataset.bound === '1') return;
       shell.dataset.bound = '1';
 
+      if (!xbOrientBound) {
+        xbOrientBound = true;
+        const onOrientRefresh = () => {
+          if (remoteLayoutId === 'xbox') applyXboxLayoutToDom();
+        };
+        window.addEventListener('resize', onOrientRefresh);
+        window.addEventListener('orientationchange', onOrientRefresh);
+      }
+
+      const canvas = document.getElementById('xbControllerCanvas');
+      if (canvas) {
+        let dragPtr = null;
+        let dragCtrlId = null;
+        canvas.querySelectorAll('.xb-ctrl-item[data-xb-ctrl]').forEach((itemEl) => {
+          itemEl.addEventListener('pointerdown', (e) => {
+            if (!xbEditMode) return;
+            e.preventDefault();
+            e.stopPropagation();
+            dragPtr = e.pointerId;
+            dragCtrlId = itemEl.getAttribute('data-xb-ctrl');
+            xbSelectedCtrlId = dragCtrlId || 'btn_a';
+            try { itemEl.setPointerCapture(e.pointerId); } catch (_) {}
+            applyXboxLayoutToDom();
+          });
+          itemEl.addEventListener('pointermove', (e) => {
+            if (!xbEditMode || dragPtr !== e.pointerId || !dragCtrlId) return;
+            e.preventDefault();
+            const rect = canvas.getBoundingClientRect();
+            if (rect.width <= 0 || rect.height <= 0) return;
+            const nx = Math.max(4, Math.min(96, ((e.clientX - rect.left) / rect.width) * 100));
+            const ny = Math.max(6, Math.min(94, ((e.clientY - rect.top) / rect.height) * 100));
+            const orientKey = getXboxOrientationKey();
+            const layout = loadXboxLayout(orientKey);
+            if (layout[dragCtrlId]) {
+              layout[dragCtrlId].x = Math.round(nx * 10) / 10;
+              layout[dragCtrlId].y = Math.round(ny * 10) / 10;
+              saveXboxLayout(orientKey, layout);
+              itemEl.style.left = `${layout[dragCtrlId].x}%`;
+              itemEl.style.top = `${layout[dragCtrlId].y}%`;
+            }
+          });
+          const endDrag = (e) => {
+            if (dragPtr === e.pointerId) {
+              dragPtr = null;
+              dragCtrlId = null;
+            }
+          };
+          itemEl.addEventListener('pointerup', endDrag);
+          itemEl.addEventListener('pointercancel', endDrag);
+          itemEl.addEventListener('lostpointercapture', endDrag);
+        });
+      }
+
       shell.querySelectorAll('[data-xb-bit]').forEach((btn) => {
         const bit = Number(btn.getAttribute('data-xb-bit'));
         btn.addEventListener('pointerdown', (e) => {
+          if (xbEditMode) return;
           e.preventDefault();
           try { btn.setPointerCapture(e.pointerId); } catch (_) {}
           xbState.heldBits.set(e.pointerId, bit);
@@ -21245,6 +21525,7 @@
         const side = btn.getAttribute('data-xb-trig');
         const setRef = side === 'lt' ? xbState.heldLt : xbState.heldRt;
         btn.addEventListener('pointerdown', (e) => {
+          if (xbEditMode) return;
           e.preventDefault();
           try { btn.setPointerCapture(e.pointerId); } catch (_) {}
           setRef.add(e.pointerId);
@@ -21302,7 +21583,7 @@
         }
 
         base.addEventListener('pointerdown', (e) => {
-          if (e.target && e.target.closest && e.target.closest('[data-xb-bit]')) return;
+          if (xbEditMode) return;
           e.preventDefault();
           activePointer = e.pointerId;
           try { base.setPointerCapture(e.pointerId); } catch (_) {}
@@ -21366,6 +21647,7 @@
         }
 
         dpad.addEventListener('pointerdown', (e) => {
+          if (xbEditMode) return;
           e.preventDefault();
           activeDpadPtr = e.pointerId;
           try { dpad.setPointerCapture(e.pointerId); } catch (_) {}
@@ -21380,6 +21662,8 @@
         dpad.addEventListener('pointercancel', releaseDpad);
         dpad.addEventListener('lostpointercapture', releaseDpad);
       }
+
+      applyXboxLayoutToDom();
     }
 
     function renderRemoteLayoutChooser() {
@@ -21509,32 +21793,57 @@
       const isOnline = Boolean(remoteCtrlWs && remoteCtrlWs.readyState === WebSocket.OPEN);
       stage.innerHTML = `
         <div class="xb-shell" id="xbControllerShell">
-          <div class="xb-top-bar">
-            <div class="xb-shoulder-pair">
-              <button type="button" class="xb-shoulder-btn is-trigger" data-xb-trig="lt">LT</button>
-              <button type="button" class="xb-shoulder-btn" data-xb-bit="${XB_BTN.LB}">LB</button>
-            </div>
+          <div class="xb-top-strip">
             <div class="xb-center-pill">
               <span class="dtp-online-dot" id="xbStatusDot" style="background:${isOnline ? 'var(--ok-ink)' : 'var(--danger)'};"></span>
               <span class="xb-status-text" id="xbStatusText">${isOnline ? (remoteGamepadBackendLabel || 'Connected') : 'Offline'}</span>
+              <span class="xb-orient-badge" id="xbOrientBadge">Portrait</span>
+            </div>
+            <div style="display:inline-flex;align-items:center;gap:6px;">
+              <button type="button" class="xb-edit-btn${xbEditMode ? ' is-active' : ''}" id="xbEditLayoutBtn" aria-label="Edit Xbox button layout" title="Customize Layout" onclick="toggleXboxEditMode()">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+              </button>
               <button type="button" class="xb-fs-btn" aria-label="Toggle controller fullscreen" title="Fullscreen Landscape" onclick="setGamepadFullscreen(!remoteGamepadFullscreen)">
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg>
               </button>
             </div>
-            <div class="xb-shoulder-pair">
-              <button type="button" class="xb-shoulder-btn" data-xb-bit="${XB_BTN.RB}">RB</button>
-              <button type="button" class="xb-shoulder-btn is-trigger" data-xb-trig="rt">RT</button>
-            </div>
           </div>
 
-          <div class="xb-body">
-            <div class="xb-side-col">
-              <div class="xb-stick-wrap">
-                <div class="xb-stick-base" id="xbLeftStick">
-                  <div class="xb-stick-knob">LS</div>
-                </div>
-                <button type="button" class="xb-thumb-click" data-xb-bit="${XB_BTN.L3}">L3</button>
+          <div class="xb-editor-bar${xbEditMode ? ' is-visible' : ''}" id="xbEditorBar">
+            <span class="xb-editor-sel" id="xbEditorSelLabel">Button A</span>
+            <div class="xb-editor-slider-wrap">
+              <span class="t-meta" style="font-size:11px;">Size</span>
+              <input type="range" id="xbEditorSizeRange" min="60" max="160" step="5" value="100" oninput="updateSelectedXboxButtonScale(this.value)">
+              <span class="t-meta" id="xbEditorSizeVal" style="font-size:11px;min-width:34px;text-align:right;">100%</span>
+            </div>
+            <button type="button" class="xb-editor-btn" onclick="resetSelectedXboxButton()">Reset Btn</button>
+            <button type="button" class="xb-editor-btn" onclick="resetAllXboxLayout()">Reset All</button>
+            <button type="button" class="xb-editor-btn is-primary" onclick="toggleXboxEditMode(false)">Done</button>
+          </div>
+
+          <div class="xb-canvas${xbEditMode ? ' is-editing' : ''}" id="xbControllerCanvas">
+            <div class="xb-ctrl-item" data-xb-ctrl="lt">
+              <button type="button" class="xb-shoulder-btn is-trigger" data-xb-trig="lt">LT</button>
+            </div>
+            <div class="xb-ctrl-item" data-xb-ctrl="lb">
+              <button type="button" class="xb-shoulder-btn" data-xb-bit="${XB_BTN.LB}">LB</button>
+            </div>
+            <div class="xb-ctrl-item" data-xb-ctrl="rb">
+              <button type="button" class="xb-shoulder-btn" data-xb-bit="${XB_BTN.RB}">RB</button>
+            </div>
+            <div class="xb-ctrl-item" data-xb-ctrl="rt">
+              <button type="button" class="xb-shoulder-btn is-trigger" data-xb-trig="rt">RT</button>
+            </div>
+
+            <div class="xb-ctrl-item" data-xb-ctrl="ls">
+              <div class="xb-stick-base" id="xbLeftStick">
+                <div class="xb-stick-knob">LS</div>
               </div>
+            </div>
+            <div class="xb-ctrl-item" data-xb-ctrl="l3">
+              <button type="button" class="xb-thumb-click" data-xb-bit="${XB_BTN.L3}">L3</button>
+            </div>
+            <div class="xb-ctrl-item" data-xb-ctrl="dpad">
               <div class="xb-dpad-pad" id="xbDpadPad" aria-label="D-Pad">
                 <div class="xb-dpad-arm xb-dpad-up"><svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor"><path d="M6 2 10 8H2z"/></svg></div>
                 <div class="xb-dpad-arm xb-dpad-down"><svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor"><path d="M6 10 2 4h8z"/></svg></div>
@@ -21544,35 +21853,44 @@
               </div>
             </div>
 
-            <div class="xb-center-col">
+            <div class="xb-ctrl-item" data-xb-ctrl="guide">
               <button type="button" class="xb-guide-btn" data-xb-bit="${XB_BTN.GUIDE}" aria-label="Xbox Guide" title="Guide">
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
                   <circle cx="12" cy="12" r="9"/><path d="M7.5 8.5c2 1.2 6.8 6.2 8.5 8.5M16.5 8.5c-2 1.2-6.8 6.2-8.5 8.5"/>
                 </svg>
               </button>
-              <div class="xb-sys-row">
-                <button type="button" class="xb-sys-btn" data-xb-bit="${XB_BTN.BACK}" aria-label="View" title="View">
-                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="11" height="11" rx="2"/><path d="M9 19h10a2 2 0 0 0 2-2V7"/></svg>
-                </button>
-                <button type="button" class="xb-sys-btn" data-xb-bit="${XB_BTN.START}" aria-label="Menu" title="Menu">
-                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/></svg>
-                </button>
-              </div>
+            </div>
+            <div class="xb-ctrl-item" data-xb-ctrl="view">
+              <button type="button" class="xb-sys-btn" data-xb-bit="${XB_BTN.BACK}" aria-label="View" title="View">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="11" height="11" rx="2"/><path d="M9 19h10a2 2 0 0 0 2-2V7"/></svg>
+              </button>
+            </div>
+            <div class="xb-ctrl-item" data-xb-ctrl="menu">
+              <button type="button" class="xb-sys-btn" data-xb-bit="${XB_BTN.START}" aria-label="Menu" title="Menu">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/></svg>
+              </button>
             </div>
 
-            <div class="xb-side-col">
-              <div class="xb-abxy-diamond">
-                <button type="button" class="xb-face-btn xb-face-y" data-xb-bit="${XB_BTN.Y}">Y</button>
-                <button type="button" class="xb-face-btn xb-face-x" data-xb-bit="${XB_BTN.X}">X</button>
-                <button type="button" class="xb-face-btn xb-face-b" data-xb-bit="${XB_BTN.B}">B</button>
-                <button type="button" class="xb-face-btn xb-face-a" data-xb-bit="${XB_BTN.A}">A</button>
+            <div class="xb-ctrl-item" data-xb-ctrl="btn_y">
+              <button type="button" class="xb-face-btn xb-face-y" data-xb-bit="${XB_BTN.Y}">Y</button>
+            </div>
+            <div class="xb-ctrl-item" data-xb-ctrl="btn_x">
+              <button type="button" class="xb-face-btn xb-face-x" data-xb-bit="${XB_BTN.X}">X</button>
+            </div>
+            <div class="xb-ctrl-item" data-xb-ctrl="btn_b">
+              <button type="button" class="xb-face-btn xb-face-b" data-xb-bit="${XB_BTN.B}">B</button>
+            </div>
+            <div class="xb-ctrl-item" data-xb-ctrl="btn_a">
+              <button type="button" class="xb-face-btn xb-face-a" data-xb-bit="${XB_BTN.A}">A</button>
+            </div>
+
+            <div class="xb-ctrl-item" data-xb-ctrl="rs">
+              <div class="xb-stick-base" id="xbRightStick">
+                <div class="xb-stick-knob">RS</div>
               </div>
-              <div class="xb-stick-wrap">
-                <div class="xb-stick-base" id="xbRightStick">
-                  <div class="xb-stick-knob">RS</div>
-                </div>
-                <button type="button" class="xb-thumb-click" data-xb-bit="${XB_BTN.R3}">R3</button>
-              </div>
+            </div>
+            <div class="xb-ctrl-item" data-xb-ctrl="r3">
+              <button type="button" class="xb-thumb-click" data-xb-bit="${XB_BTN.R3}">R3</button>
             </div>
           </div>
         </div>`;
@@ -21621,6 +21939,7 @@
     }
 
     function closeRemoteTouchpadModal() {
+      xbEditMode = false;
       setGamepadFullscreen(false);
       disconnectRemoteControlSession();
       document.getElementById('remoteTouchpadModal')?.classList.remove('active');

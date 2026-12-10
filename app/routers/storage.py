@@ -1334,6 +1334,7 @@ def stream_media(
     username: Optional[str] = Query(default=None),
     allowed_disks: Optional[str] = Query(default=None),
     inline: bool = Query(default=False),
+    full_range: bool = Query(default=False),
     current_user: Dict[str, Any] = Depends(get_current_user),
 ):
     """
@@ -1365,6 +1366,10 @@ def stream_media(
     req_headers = getattr(request, "headers", None) if request is not None else None
     req_method = getattr(request, "method", "GET") if request is not None else "GET"
     range_header = req_headers.get("range") if req_headers is not None else None
+    ua = str((req_headers.get("user-agent") if req_headers is not None else "") or "").lower()
+    is_native_player = bool(full_range) or any(
+        k in ua for k in ("exoplayer", "androidxmedia3", "myserverandroid-media3", "vlc", "mpv", "lavf")
+    )
     session_id = (req_headers.get("x-session-id") if req_headers is not None else None) or f"sess_{abs(hash(target_file))}_{int(time.time() // 60)}"
     client_ip = request.client.host if (request is not None and request.client and request.client.host) else "unknown"
     try:
@@ -1374,7 +1379,15 @@ def stream_media(
                 log_activity(None, None, "STORAGE_STREAM", f"User '{eff_user or 'anonymous'}' memutar stream '{os.path.basename(target_file)}'", {"path": canonical_rel, "ip": client_ip})
     except Exception:
         pass
-    return stream_file_range(target_file, range_header, request_headers=req_headers, method=req_method, inline=inline, request=request, cap_open_ended=True)
+    return stream_file_range(
+        target_file,
+        range_header,
+        request_headers=req_headers,
+        method=req_method,
+        inline=inline,
+        request=request,
+        cap_open_ended=(not is_native_player),
+    )
 
 
 @router.get("/player", response_class=HTMLResponse)
