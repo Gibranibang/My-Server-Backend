@@ -93,6 +93,8 @@ class TestRemoteInputRelay(unittest.TestCase):
         )
         self.assertIsNone(remote.sanitize_remote_event({"type": "gamepad_state", "lx": "nan_invalid"}))
         self.assertEqual(remote.sanitize_remote_event({"type": "gamepad_release"}), {"type": "gamepad_release"})
+        self.assertEqual(remote.sanitize_remote_event({"type": "gamepad_prepare"}), {"type": "gamepad_prepare"})
+        self.assertEqual(remote.sanitize_remote_event({"type": "gamepad_disconnect"}), {"type": "gamepad_disconnect"})
 
     def test_remote_targets_isolated_per_user(self):
         remote._REMOTE_AGENTS[("alice", "desktop-a")] = {"ws": object(), "device_name": "Alice-PC", "connected_at": 100}

@@ -185,8 +185,8 @@ def sanitize_remote_event(raw: Any) -> Optional[Dict[str, Any]]:
         if act == "move" and dx == 0 and dy == 0:
             return None
         return {"type": "laser", "action": act, "dx": dx, "dy": dy}
-    if ev_type == "gamepad_release":
-        return {"type": "gamepad_release"}
+    if ev_type in ("gamepad_release", "gamepad_prepare", "gamepad_disconnect"):
+        return {"type": ev_type}
     return None
 
 

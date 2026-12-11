@@ -198,7 +198,8 @@ class TestBackendConfigSecurity(unittest.TestCase):
             with zipfile.ZipFile(zip_path, "r") as zf:
                 infos = zf.infolist()
                 names = [i.filename for i in infos]
-                self.assertEqual(len(names), 37, f"Expected exactly 37 files in ZimaOS zip, got {len(names)}: {names}")
+                self.assertEqual(len(names), 38, f"Expected exactly 38 files in ZimaOS zip, got {len(names)}: {names}")
+                self.assertIn("app/routers/remote.py", names)
                 self.assertIn("app/routers/share.py", names)
                 self.assertIn("app/services/dashboard_service.py", names)
                 self.assertIn("app/static/icons/icon-192.png", names)
