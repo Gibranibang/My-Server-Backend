@@ -36,6 +36,9 @@ _ALLOWED_MEDIA_ACTIONS = {
     "seek_back",
     "seek_fwd",
     "fullscreen",
+    "present_start",
+    "present_current",
+    "blackout",
 }
 _ALLOWED_KEYS = {
     "enter",
@@ -51,7 +54,10 @@ _ALLOWED_KEYS = {
     "end",
     "pageup",
     "pagedown",
+    "f5",
+    "f11",
 }
+_ALLOWED_LASER_ACTIONS = {"start", "move", "stop"}
 _IDLE_TIMEOUT_SEC = 900.0
 _MAX_MSG_BYTES = 512
 _MAX_AGENT_MSG_BYTES = 1024
@@ -167,6 +173,18 @@ def sanitize_remote_event(raw: Any) -> Optional[Dict[str, Any]]:
             "rx": rx,
             "ry": ry,
         }
+    if ev_type == "laser":
+        act = str(raw.get("action") or "move").strip().lower()
+        if act not in _ALLOWED_LASER_ACTIONS:
+            return None
+        try:
+            dx = max(-250, min(250, int(round(float(raw.get("dx", 0))))))
+            dy = max(-250, min(250, int(round(float(raw.get("dy", 0))))))
+        except Exception:
+            return None
+        if act == "move" and dx == 0 and dy == 0:
+            return None
+        return {"type": "laser", "action": act, "dx": dx, "dy": dy}
     if ev_type == "gamepad_release":
         return {"type": "gamepad_release"}
     return None
