@@ -3151,6 +3151,7 @@ def copy_to_desktop_clipboard(
     delivered = publish_realtime_event(
         "desktop_clipboard_copy",
         {"username": eff_user, "items": validated_items},
+        target_username=eff_user,
     )
     return {
         "success": True,

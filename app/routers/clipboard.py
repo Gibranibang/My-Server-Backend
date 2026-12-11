@@ -166,7 +166,7 @@ async def push_clipboard(
         }
         _append_item(user_k, item)
         pub = _public_item(item)
-        publish_realtime_event("clipboard_updated", {"user": user_k, "item": pub})
+        publish_realtime_event("clipboard_updated", {"user": user_k, "item": pub}, target_username=user_k)
         return {"status": "ok", "item": pub}
 
     try:
@@ -192,7 +192,7 @@ async def push_clipboard(
     }
     _append_item(user_k, item)
     pub = _public_item(item)
-    publish_realtime_event("clipboard_updated", {"user": user_k, "item": pub})
+    publish_realtime_event("clipboard_updated", {"user": user_k, "item": pub}, target_username=user_k)
     return {"status": "ok", "item": pub}
 
 
@@ -246,7 +246,7 @@ async def clear_clipboard_history(current_user: Dict[str, Any] = Depends(get_cur
         removed_items = _CLIP_STORE.pop(user_k, [])
     for it in removed_items:
         _remove_file_safe(it.get("file_path"))
-    publish_realtime_event("clipboard_updated", {"user": user_k, "cleared": True})
+    publish_realtime_event("clipboard_updated", {"user": user_k, "cleared": True}, target_username=user_k)
     return {"status": "ok", "deleted_count": len(removed_items)}
 
 

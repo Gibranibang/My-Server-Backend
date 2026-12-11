@@ -160,6 +160,43 @@ class TestClipboardMultiDeviceAndTTL(unittest.TestCase):
             delete_paths.index("/api/v1/clipboard/{clip_id}"),
         )
 
+    def test_clipboard_sse_events_isolated_to_owner_username(self):
+        if not _HAS_FASTAPI:
+            return
+        import asyncio
+        from unittest import mock
+        from app import auth as auth_mod
+
+        q_alice = asyncio.Queue()
+        q_bob = asyncio.Queue()
+        auth_mod.subscribe_realtime_events("sub-alice", q_alice, loop=None, meta={"username": "alice", "device_id": "d-a"})
+        auth_mod.subscribe_realtime_events("sub-bob", q_bob, loop=None, meta={"username": "bob", "device_id": "d-b"})
+        try:
+            class _FakeReq:
+                headers = {"content-type": "application/json"}
+
+                async def json(self):
+                    return {"kind": "text", "text": "rahasia-alice", "device_name": "PC-Alice", "device_id": "pc-a"}
+
+            with mock.patch.object(clip_mod, "verify_active_jwt_user", return_value=None):
+                res = asyncio.run(clip_mod.push_clipboard(_FakeReq(), current_user={"username": "Alice", "sub": "Alice"}))
+            self.assertEqual(res["status"], "ok")
+            self.assertEqual(q_alice.qsize(), 1)
+            self.assertEqual(q_bob.qsize(), 0)
+            evt = q_alice.get_nowait()
+            self.assertEqual(evt["data"]["user"], "alice")
+            self.assertEqual(evt["data"]["item"]["text"], "rahasia-alice")
+
+            with mock.patch.object(clip_mod, "verify_active_jwt_user", return_value=None):
+                asyncio.run(clip_mod.clear_clipboard_history(current_user={"username": "Alice", "sub": "Alice"}))
+            self.assertEqual(q_alice.qsize(), 1)
+            self.assertEqual(q_bob.qsize(), 0)
+        finally:
+            auth_mod.unsubscribe_realtime_events("sub-alice")
+            auth_mod.unsubscribe_realtime_events("sub-bob")
+            with clip_mod._CLIP_LOCK:
+                clip_mod._CLIP_STORE.pop("alice", None)
+
 
 if __name__ == "__main__":
     unittest.main()

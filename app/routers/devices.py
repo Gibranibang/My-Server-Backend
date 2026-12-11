@@ -487,6 +487,7 @@ def delete_device(
         publish_realtime_event(
             "device_revoked",
             {"device_id": device_id, "username": target_username},
+            target_username=target_username,
         )
     except Exception:
         pass

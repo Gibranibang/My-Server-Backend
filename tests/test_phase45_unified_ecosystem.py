@@ -110,6 +110,7 @@ class TestPhase45UnifiedEcosystem(unittest.TestCase):
         pub_mock.assert_called_once_with(
             "device_revoked",
             {"device_id": "desktop-revoke1", "username": "admin"},
+            target_username="admin",
         )
 
     def test_open_on_desktop_enforces_acl_and_broadcasts_sse(self):
