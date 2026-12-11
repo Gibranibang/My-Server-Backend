@@ -136,6 +136,14 @@ def sanitize_remote_event(raw: Any) -> Optional[Dict[str, Any]]:
         if dx == 0 and dy == 0:
             return None
         return {"type": "scroll", "dx": dx, "dy": dy}
+    if ev_type == "zoom":
+        try:
+            delta = max(-240, min(240, int(round(float(raw.get("delta", 0))))))
+        except Exception:
+            return None
+        if delta == 0:
+            return None
+        return {"type": "zoom", "delta": delta}
     if ev_type == "media":
         act = str(raw.get("action") or "").strip().lower()
         if act not in _ALLOWED_MEDIA_ACTIONS:

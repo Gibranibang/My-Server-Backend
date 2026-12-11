@@ -53,6 +53,8 @@ class TestRemoteInputRelay(unittest.TestCase):
     def test_sanitize_remote_event_allowlist_and_clamping(self):
         self.assertEqual(remote.sanitize_remote_event({"type": "move", "dx": 999, "dy": -500}), {"type": "move", "dx": 200, "dy": -200})
         self.assertIsNone(remote.sanitize_remote_event({"type": "move", "dx": 0, "dy": 0}))
+        self.assertEqual(remote.sanitize_remote_event({"type": "zoom", "delta": 999}), {"type": "zoom", "delta": 240})
+        self.assertIsNone(remote.sanitize_remote_event({"type": "zoom", "delta": 0}))
         self.assertEqual(remote.sanitize_remote_event({"type": "click", "button": "right", "action": "click"}), {"type": "click", "button": "right", "action": "click"})
         self.assertIsNone(remote.sanitize_remote_event({"type": "click", "button": "evil", "action": "click"}))
         self.assertEqual(remote.sanitize_remote_event({"type": "media", "action": "play_pause"}), {"type": "media", "action": "play_pause"})
