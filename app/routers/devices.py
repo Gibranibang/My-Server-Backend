@@ -23,7 +23,7 @@ except ImportError:
 
         get = post = put = delete = patch = _reg
 
-from app.auth import get_control_plane_user, publish_realtime_event, HTTPException, status
+from app.auth import get_control_plane_user, publish_realtime_event, disconnect_realtime_subscribers, _SSE_LOCK, _SSE_SUBSCRIBERS, HTTPException, status
 from app.models import DeviceRegisterRequest, DeviceResponse, DeviceHeartbeatRequest
 from app.config import is_admin_username, SERVER_VERSION
 import app.database as _app_db
@@ -172,7 +172,18 @@ def record_authenticated_client_device(
         mac_addr = _lookup_lan_mac_from_arp(client_ip)
         dev_name, dev_type = _parse_client_ua(ua)
         header_dev_id = _resolve_header_device_id(request)
+        use_header_id = False
         if header_dev_id:
+            if header_dev_id.startswith("desktop-") and "myserver" not in ua.lower():
+                with get_db(db_path or _current_db_path()) as conn:
+                    owner_row = conn.execute(
+                        "SELECT user_id FROM devices WHERE device_id = ? LIMIT 1",
+                        (header_dev_id,),
+                    ).fetchone()
+                use_header_id = owner_row is None or int(owner_row["user_id"] or 0) == int(user_id)
+            else:
+                use_header_id = True
+        if use_header_id:
             dev_id = header_dev_id
             ch_name = "desktop_agent" if (header_dev_id.startswith("desktop-") and "myserver" in ua.lower()) else "web_session"
         else:
@@ -213,6 +224,10 @@ def register_device(
     req_user_clean = str(raw_req_user).strip().lower() if raw_req_user is not None else ""
     username_supplied = ("username" in fields_set) if fields_set is not None else (raw_req_user is not None)
 
+    req_ip = _resolve_client_ip(request, "")
+    client_ip = _resolve_client_ip(request, getattr(req, "ip_address", ""))
+    mac_addr = str(getattr(req, "mac_address", "") or "").strip() or _lookup_lan_mac_from_arp(client_ip)
+
     if not is_admin:
         if username_supplied and req_user_clean and req_user_clean != caller_name:
             raise HTTPException(
@@ -221,23 +236,51 @@ def register_device(
             )
         with get_db(_current_db_path()) as conn:
             existing_dev = conn.execute(
-                "SELECT user_id FROM devices WHERE device_id = ?",
+                "SELECT user_id, ip_address, mac_address, known_ips FROM devices WHERE device_id = ?",
                 (req.device_id,),
             ).fetchone()
+            has_linked_tasks = False
+            if existing_dev is not None and int(existing_dev["user_id"] or -1) != caller_uid:
+                t_row = conn.execute(
+                    "SELECT 1 FROM backup_tasks WHERE device_id = ? LIMIT 1",
+                    (req.device_id,),
+                ).fetchone()
+                has_linked_tasks = t_row is not None
         if existing_dev is not None and int(existing_dev["user_id"] or -1) != caller_uid:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="ID perangkat sudah terdaftar milik pengguna lain.",
-            )
+            can_reclaim_desktop = False
+            if str(req.device_id).startswith("desktop-") and not has_linked_tasks:
+                ex_mac = str(existing_dev["mac_address"] or "").strip().upper()
+                ex_ips = set(_parse_known_ips([existing_dev["ip_address"], *_parse_known_ips(existing_dev["known_ips"])]))
+                in_ips = {ip for ip in (req_ip, client_ip, *(getattr(req, "known_ips", None) or [])) if ip}
+                same_hw = (
+                    (mac_addr and ex_mac and mac_addr.upper() == ex_mac)
+                    or bool(ex_ips and in_ips and (ex_ips & in_ips))
+                    or req_ip in ("127.0.0.1", "::1", "localhost")
+                )
+                other_live_sse = False
+                if same_hw:
+                    with _SSE_LOCK:
+                        for _, entry in _SSE_SUBSCRIBERS.items():
+                            meta = entry[2] if len(entry) >= 3 and isinstance(entry[2], dict) else {}
+                            if (
+                                str(meta.get("channel") or "").strip().lower() == "desktop_agent"
+                                and str(meta.get("device_id") or "").strip() == str(req.device_id).strip()
+                                and str(meta.get("username") or "").strip().lower() not in ("", caller_name)
+                            ):
+                                other_live_sse = True
+                                break
+                can_reclaim_desktop = bool(same_hw and not other_live_sse)
+            if not can_reclaim_desktop:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="ID perangkat sudah terdaftar milik pengguna lain.",
+                )
         eff_username = caller_name
         user_id = caller_uid
     else:
         eff_username = req_user_clean or caller_name
         user_id = caller_uid if eff_username == caller_name else get_or_create_user(eff_username, db_path=_current_db_path())
 
-    req_ip = _resolve_client_ip(request, "")
-    client_ip = _resolve_client_ip(request, getattr(req, "ip_address", ""))
-    mac_addr = str(getattr(req, "mac_address", "") or "").strip() or _lookup_lan_mac_from_arp(client_ip)
     all_ips = [ip for ip in [client_ip, req_ip, *(getattr(req, "known_ips", None) or [])] if ip]
     ch_name = getattr(req, "channel", None) or (
         "desktop_agent" if str(req.device_id).startswith("desktop-") else ("smb" if req.device_type == "smb" else "web_session")
@@ -489,6 +532,15 @@ def delete_device(
             {"device_id": device_id, "username": target_username},
             target_username=target_username,
         )
+    except Exception:
+        pass
+    try:
+        disconnect_realtime_subscribers(target_username, device_id=device_id)
+    except Exception:
+        pass
+    try:
+        from app.routers.remote import disconnect_remote_agent
+        disconnect_remote_agent(target_username, device_id=device_id)
     except Exception:
         pass
 

@@ -3266,9 +3266,12 @@ def _prune_cross_open_state(now: Optional[float] = None) -> None:
 @router.get("/desktop-targets")
 def get_desktop_targets(
     include_cross_account: bool = Query(default=False),
+    response: Response = None,
     current_user: Dict[str, Any] = Depends(get_current_user),
 ):
     """Mengembalikan daftar PC Desktop online milik akun pemilik sesi (dan opsional akun lain yang opt-in)."""
+    if response is not None:
+        response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate"
     caller_user = str(current_user.get("username") or current_user.get("sub") or "").strip().lower()
     inc_cross = bool(include_cross_account) if isinstance(include_cross_account, bool) else False
     return list_grouped_sse_desktop_targets(caller_user, include_cross_account=inc_cross)

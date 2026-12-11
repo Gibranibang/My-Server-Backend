@@ -401,19 +401,90 @@ _SSE_LOCK = threading.Lock()
 _SSE_SUBSCRIBERS: Dict[str, Any] = {}
 
 
+def _signal_sse_queue(q_obj: Any, loop: Any, item: Any) -> bool:
+    """Push an event payload or shutdown sentinel (None) safely onto an SSE queue."""
+    try:
+        if loop is not None and not loop.is_closed():
+            def _put_safe(q=q_obj, payload=item):
+                try:
+                    if q.full():
+                        q.get_nowait()
+                    q.put_nowait(payload)
+                except Exception:
+                    pass
+            loop.call_soon_threadsafe(_put_safe)
+        else:
+            if hasattr(q_obj, "full") and q_obj.full():
+                q_obj.get_nowait()
+            q_obj.put_nowait(item)
+        return True
+    except Exception:
+        return False
+
+
 def subscribe_realtime_events(
     sub_id: str,
     queue_obj: Any,
     loop: Any = None,
     meta: Optional[Dict[str, Any]] = None,
 ) -> None:
+    meta_dict = dict(meta or {})
+    new_ch = str(meta_dict.get("channel") or "").strip().lower()
+    new_user = str(meta_dict.get("username") or "").strip().lower()
+    new_dev = str(meta_dict.get("device_id") or "").strip()
+    stale_entries = []
     with _SSE_LOCK:
-        _SSE_SUBSCRIBERS[sub_id] = (queue_obj, loop, dict(meta or {}))
+        # Evict stale half-open desktop_agent SSE streams for the exact same (username, device_id)
+        if new_ch == "desktop_agent" and new_user and new_dev:
+            for old_id, old_entry in list(_SSE_SUBSCRIBERS.items()):
+                if old_id == sub_id:
+                    continue
+                old_meta = old_entry[2] if len(old_entry) >= 3 and isinstance(old_entry[2], dict) else {}
+                if (
+                    str(old_meta.get("channel") or "").strip().lower() == "desktop_agent"
+                    and str(old_meta.get("username") or "").strip().lower() == new_user
+                    and str(old_meta.get("device_id") or "").strip() == new_dev
+                ):
+                    stale_entries.append(_SSE_SUBSCRIBERS.pop(old_id))
+        _SSE_SUBSCRIBERS[sub_id] = (queue_obj, loop, meta_dict)
+    for old_entry in stale_entries:
+        old_q = old_entry[0]
+        old_loop = old_entry[1] if len(old_entry) >= 2 else None
+        _signal_sse_queue(old_q, old_loop, None)
 
 
 def unsubscribe_realtime_events(sub_id: str) -> None:
     with _SSE_LOCK:
         _SSE_SUBSCRIBERS.pop(sub_id, None)
+
+
+def disconnect_realtime_subscribers(
+    username: str,
+    device_id: Optional[str] = None,
+    channel: Optional[str] = None,
+) -> int:
+    """Immediately close and remove active SSE subscribers owned by username (optionally scoped by device/channel)."""
+    want_user = str(username or "").strip().lower()
+    want_dev = str(device_id or "").strip() or None
+    want_ch = str(channel or "").strip().lower() or None
+    if not want_user:
+        return 0
+    removed = []
+    with _SSE_LOCK:
+        for sub_id, entry in list(_SSE_SUBSCRIBERS.items()):
+            meta = entry[2] if len(entry) >= 3 and isinstance(entry[2], dict) else {}
+            if str(meta.get("username") or "").strip().lower() != want_user:
+                continue
+            if want_dev and str(meta.get("device_id") or "").strip() != want_dev:
+                continue
+            if want_ch and str(meta.get("channel") or "").strip().lower() != want_ch:
+                continue
+            removed.append(_SSE_SUBSCRIBERS.pop(sub_id))
+    for entry in removed:
+        q_obj = entry[0]
+        loop = entry[1] if len(entry) >= 2 else None
+        _signal_sse_queue(q_obj, loop, None)
+    return len(removed)
 
 
 def list_active_sse_desktop_targets(username: str, include_cross_account: bool = False) -> list:
@@ -556,21 +627,8 @@ def publish_realtime_event(
             continue
         if want_ch and str(meta.get("channel") or "").strip().lower() != want_ch:
             continue
-        try:
-            if loop is not None and not loop.is_closed():
-                def _put_safe(q=q_obj, item=evt):
-                    try:
-                        if q.full():
-                            q.get_nowait()
-                        q.put_nowait(item)
-                    except Exception:
-                        pass
-                loop.call_soon_threadsafe(_put_safe)
-            else:
-                if hasattr(q_obj, "full") and q_obj.full():
-                    q_obj.get_nowait()
-                q_obj.put_nowait(evt)
+        if _signal_sse_queue(q_obj, loop, evt):
             delivered += 1
-        except Exception:
+        else:
             unsubscribe_realtime_events(sub_id)
     return delivered

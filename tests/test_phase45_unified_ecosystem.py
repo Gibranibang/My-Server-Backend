@@ -141,6 +141,94 @@ class TestPhase45UnifiedEcosystem(unittest.TestCase):
         self.assertEqual(res_seek["start_seconds"], 125)
         self.assertEqual(pub_seek.call_args[0][1]["start_seconds"], 125)
 
+    def test_sse_disconnect_and_same_pc_multi_account_device_switch(self):
+        import queue
+        from app import auth as app_auth
+
+        uid_alice = int(app_db.get_or_create_user("alice", db_path=self.db_path, default_role="user"))
+        uid_bob = int(app_db.get_or_create_user("bob", db_path=self.db_path, default_role="user"))
+
+        with app_auth._SSE_LOCK:
+            app_auth._SSE_SUBSCRIBERS.clear()
+        try:
+            q_old = queue.Queue()
+            q_new = queue.Queue()
+            q_bob = queue.Queue()
+            app_auth.subscribe_realtime_events(
+                "s1", q_old, meta={"username": "alice", "device_id": "desktop-hw1", "device_name": "PC", "channel": "desktop_agent"}
+            )
+            # Reconnecting same (alice, desktop-hw1) immediately evicts old stream with None sentinel
+            app_auth.subscribe_realtime_events(
+                "s2", q_new, meta={"username": "alice", "device_id": "desktop-hw1", "device_name": "PC", "channel": "desktop_agent"}
+            )
+            self.assertIsNone(q_old.get_nowait())
+
+            # Caller-scoped disconnect closes ONLY alice's desktop_agent, never bob's
+            app_auth.subscribe_realtime_events(
+                "s_bob", q_bob, meta={"username": "bob", "device_id": "desktop-hw1", "device_name": "PC", "channel": "desktop_agent"}
+            )
+            disconnected = app_auth.disconnect_realtime_subscribers("alice", device_id="desktop-hw1", channel="desktop_agent")
+            self.assertEqual(disconnected, 1)
+            self.assertIsNone(q_new.get_nowait())
+            self.assertTrue(q_bob.empty())
+            bob_targets = app_auth.list_grouped_sse_desktop_targets("bob", include_cross_account=True)
+            self.assertEqual(len(bob_targets["own_devices"]), 1)
+            self.assertEqual(len(bob_targets["other_accounts"]), 0)
+
+            # Register desktop-hw1 for alice, then browser login from bob on same LAN IP must NOT hijack desktop-hw1
+            caller_alice = {"username": "alice", "user_id": uid_alice, "is_admin": False}
+            register_device(
+                DeviceRegisterRequest(
+                    device_id="desktop-hw1",
+                    device_name="HomePC",
+                    device_type="windows",
+                    app_version="4.11.19",
+                    username="alice",
+                    ip_address="192.168.1.50",
+                    mac_address="AA:BB:CC:DD:EE:01",
+                    known_ips=["192.168.1.50"],
+                    channel="desktop_agent",
+                ),
+                request=None,
+                caller=caller_alice,
+            )
+
+            class _BobWebReq:
+                headers = {
+                    "user-agent": "Mozilla/5.0 Chrome/131.0",
+                    "x-real-ip": "192.168.1.50",
+                    "x-myserver-device-id": "desktop-hw1",
+                }
+                client = None
+
+            record_authenticated_client_device(uid_bob, "bob", _BobWebReq(), db_path=self.db_path)
+            with app_db.get_db(self.db_path) as conn:
+                row = conn.execute("SELECT user_id FROM devices WHERE device_id = 'desktop-hw1'").fetchone()
+            self.assertEqual(int(row["user_id"]), uid_alice)
+
+            # Switching account on same hardware (no live SSE for alice, no linked backup_tasks) allows bob to reclaim desktop-hw1
+            app_auth.disconnect_realtime_subscribers("bob", device_id="desktop-hw1")
+            caller_bob = {"username": "bob", "user_id": uid_bob, "is_admin": False}
+            res_bob = register_device(
+                DeviceRegisterRequest(
+                    device_id="desktop-hw1",
+                    device_name="HomePC",
+                    device_type="windows",
+                    app_version="4.11.19",
+                    username="bob",
+                    ip_address="192.168.1.50",
+                    mac_address="AA:BB:CC:DD:EE:01",
+                    known_ips=["192.168.1.50"],
+                    channel="desktop_agent",
+                ),
+                request=None,
+                caller=caller_bob,
+            )
+            self.assertEqual(res_bob.username, "bob")
+        finally:
+            with app_auth._SSE_LOCK:
+                app_auth._SSE_SUBSCRIBERS.clear()
+
 
 if __name__ == "__main__":
     unittest.main()

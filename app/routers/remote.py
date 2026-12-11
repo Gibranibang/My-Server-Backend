@@ -12,6 +12,10 @@ import time
 from typing import Any, Dict, Optional, Tuple
 
 from fastapi import APIRouter, Depends, Query, WebSocket, WebSocketDisconnect
+try:
+    from fastapi import Response
+except ImportError:
+    Response = object
 
 from app.auth import get_current_user, verify_access_token, verify_active_jwt_user
 
@@ -205,9 +209,46 @@ def list_remote_targets_for_user(username: str) -> list:
     return out
 
 
+def _schedule_ws_close(ws: Any, code: int = 4001) -> None:
+    if ws is None:
+        return
+    try:
+        loop = asyncio.get_running_loop()
+        loop.create_task(ws.close(code=code))
+        return
+    except Exception:
+        pass
+
+
+def disconnect_remote_agent(username: str, device_id: Optional[str] = None) -> int:
+    """Immediately drop active Remote Input agent/controller WebSockets for username (and optional device_id)."""
+    want_user = str(username or "").strip().lower()
+    want_dev = str(device_id or "").strip() or None
+    if not want_user:
+        return 0
+    closed = 0
+    for key in list(_REMOTE_AGENTS.keys()):
+        u, dev_id = key
+        if u != want_user:
+            continue
+        if want_dev and dev_id != want_dev:
+            continue
+        entry = _REMOTE_AGENTS.pop(key, None)
+        if entry:
+            closed += 1
+            _schedule_ws_close(entry.get("controller_ws"), code=4001)
+            _schedule_ws_close(entry.get("ws"), code=4001)
+    return closed
+
+
 @router.get("/targets")
-def get_remote_targets(current_user: Dict[str, Any] = Depends(get_current_user)):
+def get_remote_targets(
+    response: Response = None,
+    current_user: Dict[str, Any] = Depends(get_current_user),
+):
     """Return active opt-in Remote Input Desktop agents owned by the current authenticated user."""
+    if response is not None:
+        response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate"
     caller_user = str(current_user.get("username") or current_user.get("sub") or "").strip().lower()
     return {"targets": list_remote_targets_for_user(caller_user)}
 

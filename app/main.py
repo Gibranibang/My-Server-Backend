@@ -17,6 +17,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse, Response, StreamingResponse
 
 from app.auth import (
+    disconnect_realtime_subscribers,
     get_current_user,
     subscribe_realtime_events,
     unsubscribe_realtime_events,
@@ -280,6 +281,8 @@ async def stream_realtime_events(
                     break
                 try:
                     evt = await asyncio.wait_for(q.get(), timeout=15.0)
+                    if evt is None:
+                        break
                     evt_name = str(evt.get("type") or "update")
                     yield f"event: {evt_name}\ndata: {json.dumps(evt)}\n\n"
                 except asyncio.TimeoutError:
@@ -296,6 +299,36 @@ async def stream_realtime_events(
             "Connection": "keep-alive",
         },
     )
+
+
+@app.post("/api/v1/events/disconnect", include_in_schema=False)
+def disconnect_realtime_event_session(
+    request: Request,
+    current_user: dict = Depends(get_current_user),
+):
+    """Memutus sesi SSE dan Remote Input Agent milik akun terautentikasi secara instan saat ganti akun/keluar."""
+    user_rec = verify_active_jwt_user(current_user, allow_stream_scope=False)
+    caller_user = str(user_rec.get("username") or current_user.get("sub") or "").strip().lower()
+    caller_uid = int(user_rec.get("id") or 0)
+    dev_id = str(request.headers.get("X-MyServer-Device-Id") or "").strip()[:80]
+    ch = "desktop_agent" if dev_id.startswith("desktop-") else None
+    n_sse = disconnect_realtime_subscribers(caller_user, device_id=(dev_id or None), channel=ch)
+    n_ws = remote.disconnect_remote_agent(caller_user, device_id=(dev_id or None))
+    if dev_id and dev_id.startswith("desktop-") and caller_uid > 0:
+        try:
+            with get_db(DB_PATH) as conn:
+                conn.execute(
+                    """
+                    DELETE FROM devices
+                    WHERE device_id = ?
+                      AND user_id = ?
+                      AND NOT EXISTS (SELECT 1 FROM backup_tasks bt WHERE bt.device_id = devices.device_id)
+                    """,
+                    (dev_id, caller_uid),
+                )
+        except Exception:
+            pass
+    return {"status": "ok", "disconnected_sse": n_sse, "disconnected_remote": n_ws}
 
 # Registrasi Router Endpoints
 app.include_router(system.router)

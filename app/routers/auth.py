@@ -16,6 +16,7 @@ from app.auth import (
     create_access_token,
     create_refresh_token,
     create_stream_token,
+    disconnect_realtime_subscribers,
     enforce_rate_limit,
     get_current_user,
     reset_rate_limit_bucket,
@@ -470,6 +471,17 @@ def revoke_all_my_sessions(current_user: Dict[str, Any] = Depends(get_current_us
     """Mencabut seluruh JWT & refresh token pengguna yang sedang login."""
     user_rec = verify_active_jwt_user(current_user, allow_stream_scope=False)
     new_ver = bump_user_token_version(int(user_rec["id"]))
+    uname = str(user_rec.get("username") or "").strip().lower()
+    if uname:
+        try:
+            disconnect_realtime_subscribers(uname)
+        except Exception:
+            pass
+        try:
+            from app.routers.remote import disconnect_remote_agent
+            disconnect_remote_agent(uname)
+        except Exception:
+            pass
     return {"status": "ok", "token_version": new_ver, "message": "Seluruh sesi aktif telah dicabut."}
 
 
@@ -1077,6 +1089,17 @@ def delete_user_account(user_id: int, current_user: Dict[str, Any] = Depends(get
 
     success = delete_user_by_id(user_id)
     if success:
+        uname_del = str(user_rec.get("username") or "").strip().lower()
+        if uname_del:
+            try:
+                disconnect_realtime_subscribers(uname_del)
+            except Exception:
+                pass
+            try:
+                from app.routers.remote import disconnect_remote_agent
+                disconnect_remote_agent(uname_del)
+            except Exception:
+                pass
         try:
             remove_unix_and_samba_user(user_rec["username"])
             sync_samba_configuration()

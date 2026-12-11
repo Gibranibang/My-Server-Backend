@@ -1180,14 +1180,29 @@ def upsert_device(
         matched_by_identity = existing_row is not None
 
         if existing_row is None and mac_clean:
-            existing_row = conn.execute(
+            mac_cand = conn.execute(
                 "SELECT * FROM devices WHERE UPPER(TRIM(mac_address)) = ? ORDER BY last_seen DESC LIMIT 1",
                 (mac_clean,),
             ).fetchone()
+            if mac_cand is not None:
+                mac_ch = _parse_channels(mac_cand["channels"])
+                if not (
+                    int(mac_cand["user_id"] or 0) != int(user_id)
+                    and ("desktop_agent" in mac_ch or str(mac_cand["device_id"]).startswith("desktop-"))
+                    and eff_channel != "desktop_agent"
+                ):
+                    existing_row = mac_cand
 
         if existing_row is None and (non_loop_ips or ip_clean):
             all_rows = conn.execute("SELECT * FROM devices ORDER BY last_seen DESC").fetchall()
             for cand in all_rows:
+                cand_ch = _parse_channels(cand["channels"])
+                if (
+                    int(cand["user_id"] or 0) != int(user_id)
+                    and ("desktop_agent" in cand_ch or str(cand["device_id"]).startswith("desktop-"))
+                    and eff_channel != "desktop_agent"
+                ):
+                    continue
                 cand_ips = set(_parse_known_ips([cand["ip_address"], *_parse_known_ips(cand["known_ips"])]))
                 if non_loop_ips and any(ip in cand_ips for ip in non_loop_ips):
                     existing_row = cand
@@ -1255,15 +1270,27 @@ def upsert_device(
                     (user_id, ip_clean, target_id),
                 )
             else:
-                conn.execute(
-                    """
-                    DELETE FROM devices
-                    WHERE LOWER(TRIM(REPLACE(ip_address, '::ffff:', ''))) = ?
-                      AND device_id != ?
-                      AND NOT EXISTS (SELECT 1 FROM backup_tasks bt WHERE bt.device_id = devices.device_id)
-                    """,
-                    (ip_clean, target_id),
-                )
+                if eff_channel == "desktop_agent":
+                    conn.execute(
+                        """
+                        DELETE FROM devices
+                        WHERE LOWER(TRIM(REPLACE(ip_address, '::ffff:', ''))) = ?
+                          AND device_id != ?
+                          AND NOT EXISTS (SELECT 1 FROM backup_tasks bt WHERE bt.device_id = devices.device_id)
+                        """,
+                        (ip_clean, target_id),
+                    )
+                else:
+                    conn.execute(
+                        """
+                        DELETE FROM devices
+                        WHERE LOWER(TRIM(REPLACE(ip_address, '::ffff:', ''))) = ?
+                          AND device_id != ?
+                          AND (user_id = ? OR (channels NOT LIKE '%desktop_agent%' AND device_id NOT LIKE 'desktop-%'))
+                          AND NOT EXISTS (SELECT 1 FROM backup_tasks bt WHERE bt.device_id = devices.device_id)
+                        """,
+                        (ip_clean, target_id, user_id),
+                    )
 
         row = conn.execute("""
             SELECT d.*, u.username 
