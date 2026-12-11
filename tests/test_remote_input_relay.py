@@ -64,6 +64,8 @@ class TestRemoteInputRelay(unittest.TestCase):
         self.assertEqual(remote.sanitize_remote_event({"type": "key", "name": "f5"}), {"type": "key", "name": "f5"})
         self.assertIsNone(remote.sanitize_remote_event({"type": "key", "name": "alt_f4"}))
         self.assertEqual(remote.sanitize_remote_event({"type": "laser", "action": "start", "dx": 0, "dy": 0}), {"type": "laser", "action": "start", "dx": 0, "dy": 0})
+        self.assertEqual(remote.sanitize_remote_event({"type": "laser", "action": "scope_active", "dx": 0, "dy": 0}), {"type": "laser", "action": "scope_active", "dx": 0, "dy": 0})
+        self.assertEqual(remote.sanitize_remote_event({"type": "laser", "action": "scope_all", "dx": 0, "dy": 0}), {"type": "laser", "action": "scope_all", "dx": 0, "dy": 0})
         self.assertEqual(remote.sanitize_remote_event({"type": "laser", "action": "move", "dx": 900, "dy": -900}), {"type": "laser", "action": "move", "dx": 250, "dy": -250})
         self.assertIsNone(remote.sanitize_remote_event({"type": "laser", "action": "move", "dx": 0, "dy": 0}))
         self.assertIsNone(remote.sanitize_remote_event({"type": "laser", "action": "invalid"}))

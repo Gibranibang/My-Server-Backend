@@ -214,7 +214,7 @@ class TestZimaOSComposeAndInstaller(unittest.TestCase):
         self.assertIn("ffmpeg", joined)
         self.assertIn("MALLOC_ARENA_MAX=2", joined)
         self.assertIn(
-            'CMD ["sh", "-c", "exec uvicorn app.main:app --host 0.0.0.0 --port ${MYSERVER_PORT} --timeout-keep-alive 75 --limit-concurrency 64 --proxy-headers --forwarded-allow-ips=\'*\' --timeout-graceful-shutdown 30"]',
+            'CMD ["sh", "-c", "exec uvicorn app.main:app --host 0.0.0.0 --port ${MYSERVER_PORT} --timeout-keep-alive 75 --limit-concurrency 512 --proxy-headers --forwarded-allow-ips=\'*\' --timeout-graceful-shutdown 30"]',
             joined,
         )
         cmd_line = [ln for ln in non_comment_lines if ln.startswith("CMD ")][0]

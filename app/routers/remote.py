@@ -57,7 +57,7 @@ _ALLOWED_KEYS = {
     "f5",
     "f11",
 }
-_ALLOWED_LASER_ACTIONS = {"start", "move", "stop"}
+_ALLOWED_LASER_ACTIONS = {"start", "move", "stop", "scope_active", "scope_all"}
 _IDLE_TIMEOUT_SEC = 900.0
 _MAX_MSG_BYTES = 512
 _MAX_AGENT_MSG_BYTES = 1024

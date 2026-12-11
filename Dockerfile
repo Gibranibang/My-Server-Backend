@@ -38,4 +38,4 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
 
 EXPOSE 8080
 
-CMD ["sh", "-c", "exec uvicorn app.main:app --host 0.0.0.0 --port ${MYSERVER_PORT} --timeout-keep-alive 75 --limit-concurrency 64 --proxy-headers --forwarded-allow-ips='*' --timeout-graceful-shutdown 30"]
+CMD ["sh", "-c", "exec uvicorn app.main:app --host 0.0.0.0 --port ${MYSERVER_PORT} --timeout-keep-alive 75 --limit-concurrency 512 --proxy-headers --forwarded-allow-ips='*' --timeout-graceful-shutdown 30"]
