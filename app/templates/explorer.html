@@ -4654,9 +4654,8 @@
       .app-frame.is-collapsed .brand-compact { display: none !important; }
       .app-frame.is-collapsed .brand-link.img-broken .brand-logo { display: none !important; }
       .app-frame.is-collapsed .brand-link.img-broken .brand-wordmark { display: inline-flex !important; }
-      .app-frame.is-collapsed .sb-search { padding: 12px 0 4px !important; }
-      .app-frame.is-collapsed .sb-search-box { display: flex !important; }
-      .app-frame.is-collapsed .search-mini-btn { display: none !important; }
+      .sb-search,
+      .app-frame.is-collapsed .sb-search { display: none !important; }
       .app-frame.is-collapsed .sb-nav { padding: 12px 0 !important; gap: 8px !important; }
       .app-frame.is-collapsed .nav-item {
         width: 100% !important;
@@ -5862,7 +5861,21 @@
           </button>
         </div>
 
-        <nav class="sb-nav has-sliding-indicator" aria-label="Menu" style="padding-top:10px;">
+        <div class="sb-search">
+          <label class="sb-search-box" aria-label="Search files">
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+              <circle cx="7" cy="7" r="4.5"/><line x1="10.4" y1="10.4" x2="13.8" y2="13.8"/>
+            </svg>
+            <input class="sb-search-input" id="search-input" type="search" placeholder="Search files...">
+          </label>
+          <button class="icon-btn search-mini-btn" id="btn-search-expand" type="button" aria-label="Search files" title="Search files">
+            <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+              <circle cx="7" cy="7" r="4.5"/><line x1="10.4" y1="10.4" x2="13.8" y2="13.8"/>
+            </svg>
+          </button>
+        </div>
+
+        <nav class="sb-nav has-sliding-indicator" aria-label="Menu">
           <div class="sb-active-indicator" id="sidebarActiveIndicator" aria-hidden="true"></div>
           <ul class="nav-list">
             <li>
