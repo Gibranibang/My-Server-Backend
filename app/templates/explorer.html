@@ -2109,6 +2109,7 @@
       display: flex;
       flex-direction: column;
       justify-content: flex-start;
+      gap: 6px;
     }
     #dashTransferCard .w-head {
       flex-wrap: nowrap;
@@ -11732,19 +11733,12 @@
       if (!hudPill || !hudText) return;
 
       const active = webTransferQueue.find((q) => q.status === 'uploading' || q.status === 'paused' || q.status === 'queued');
-      const remoteAct = !active && Array.isArray(remoteActiveTransfers)
-        ? remoteActiveTransfers.find((r) => r && ['uploading', 'hashing', 'scanning', 'paused'].includes(String(r.state || '')))
-        : null;
-      if ((!active && !remoteAct) || activeView === 'home') {
+      if (!active || activeView === 'home') {
         hudPill.classList.remove('visible');
         return;
       }
-      if (active) {
-        const prefix = active.paused ? t('paused') : t('upload');
-        hudText.textContent = `${prefix}: ${Math.round(active.progress || 0)}%`;
-      } else {
-        hudText.textContent = `${remoteAct.device_name || 'Backup'}: ${Math.round(remoteAct.progress_pct || 0)}%`;
-      }
+      const prefix = active.paused ? t('paused') : t('upload');
+      hudText.textContent = `${prefix}: ${Math.round(active.progress || 0)}%`;
       hudPill.classList.add('visible');
     }
 
