@@ -369,6 +369,22 @@ class BackupMetadataPreservationTests(unittest.TestCase):
                 self.assertEqual(res_reset.uploaded_chunks, [])
                 self.assertEqual(res_reset.missing_chunks, [0, 1])
 
+                # Switching chunk size (e.g. 2MB -> 4MB LAN) changes total_chunks and auto-resets stale session
+                with open(os.path.join(temp_root, uid, "chunk_000000.part"), "wb") as fp:
+                    fp.write(b"old2mb")
+                save_chunk_record(uid, 0, "h0", 6, db_path=db_p)
+                req_resplit = InitUploadRequest(
+                    task_id="task_rec_1",
+                    relative_path="DCIM/a.jpg",
+                    file_size=len(payload),
+                    file_hash=fhash,
+                    total_chunks=1,
+                )
+                res_resplit = b_mod.init_upload(req_resplit, user_rec)
+                self.assertEqual(res_resplit.total_chunks, 1)
+                self.assertEqual(res_resplit.uploaded_chunks, [])
+                self.assertEqual(res_resplit.missing_chunks, [0])
+
     def test_commit_file_disk_full_507_and_size_mismatch_400(self):
         with tempfile.TemporaryDirectory() as tmp:
             b_mod = _load_backup_module(tmp)

@@ -1430,6 +1430,9 @@ def create_upload_session(upload_id: str, task_id: str, relative_path: str, file
             INSERT INTO upload_sessions (upload_id, task_id, relative_path, file_size, file_hash, total_chunks, status)
             VALUES (?, ?, ?, ?, ?, ?, 'uploading')
             ON CONFLICT(upload_id) DO UPDATE SET
+                file_size = excluded.file_size,
+                file_hash = excluded.file_hash,
+                total_chunks = excluded.total_chunks,
                 status = 'uploading',
                 updated_at = CURRENT_TIMESTAMP;
         """, (upload_id, task_id, relative_path, file_size, file_hash, total_chunks))

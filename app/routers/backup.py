@@ -169,7 +169,20 @@ def init_upload(req: InitUploadRequest, current_user: Dict[str, Any] = Depends(g
     try:
         with lock:
             session_temp_dir = os.path.join(TEMP_DIR, upload_id)
-            if getattr(req, "force_reset", False):
+            needs_reset = bool(getattr(req, "force_reset", False))
+            if not needs_reset:
+                with get_db(DB_PATH) as conn:
+                    existing = conn.execute(
+                        "SELECT total_chunks, file_size FROM upload_sessions WHERE upload_id = ?",
+                        (upload_id,),
+                    ).fetchone()
+                if existing and (
+                    int(existing["total_chunks"] or 0) != int(req.total_chunks)
+                    or int(existing["file_size"] or 0) != int(req.file_size)
+                ):
+                    needs_reset = True
+
+            if needs_reset:
                 shutil.rmtree(session_temp_dir, ignore_errors=True)
                 reset_upload_session_chunks(upload_id, db_path=DB_PATH)
 
