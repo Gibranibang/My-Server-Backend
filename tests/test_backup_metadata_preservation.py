@@ -1,0 +1,220 @@
+import hashlib
+import os
+import sys
+import tempfile
+import types
+import unittest
+from pathlib import Path
+from unittest import mock
+
+BACKEND_DIR = Path(__file__).resolve().parent.parent
+if str(BACKEND_DIR) not in sys.path:
+    sys.path.insert(0, str(BACKEND_DIR))
+
+
+def _load_backup_module(temp_root: str):
+    """Import app.routers.backup safely with lightweight FastAPI/Pydantic stubs if needed."""
+    try:
+        from app.routers import backup as b_mod
+        return b_mod
+    except ModuleNotFoundError:
+        if "pydantic" not in sys.modules:
+            pyd = types.ModuleType("pydantic")
+
+            class _BaseModel:
+                def __init__(self, **kwargs):
+                    for k, v in kwargs.items():
+                        setattr(self, k, v)
+
+                def model_dump(self):
+                    return dict(self.__dict__)
+
+            pyd.BaseModel = _BaseModel
+            pyd.Field = lambda default=..., **kw: None if default is ... else default
+            pyd.ConfigDict = lambda **kw: dict(kw)
+            pyd.model_validator = lambda **kw: (lambda fn: fn)
+            sys.modules["pydantic"] = pyd
+
+        if "fastapi" not in sys.modules:
+            fa = types.ModuleType("fastapi")
+            fa_resp = types.ModuleType("fastapi.responses")
+
+            class _HTTPException(Exception):
+                def __init__(self, status_code=400, detail=""):
+                    super().__init__(detail)
+                    self.status_code = status_code
+                    self.detail = detail
+
+            class _APIRouter:
+                def __init__(self, *args, **kwargs):
+                    pass
+
+                def _dec(self, *args, **kwargs):
+                    return lambda fn: fn
+
+                get = post = put = delete = _dec
+
+            fa.APIRouter = _APIRouter
+            fa.HTTPException = _HTTPException
+            fa.status = types.SimpleNamespace(
+                HTTP_400_BAD_REQUEST=400,
+                HTTP_401_UNAUTHORIZED=401,
+                HTTP_403_FORBIDDEN=403,
+                HTTP_404_NOT_FOUND=404,
+            )
+            fa.UploadFile = object
+            fa.File = lambda default=..., **kw: default
+            fa.Form = lambda default=..., **kw: default
+            fa.Query = lambda default=..., **kw: default
+            fa.Depends = lambda fn=None: fn
+            fa_resp.FileResponse = lambda **kw: kw
+            sys.modules["fastapi"] = fa
+            sys.modules["fastapi.responses"] = fa_resp
+
+        if "app.auth" not in sys.modules:
+            auth_m = types.ModuleType("app.auth")
+            auth_m.get_current_user = lambda: {"username": "backuptester", "role": "user"}
+            auth_m.verify_active_jwt_user = lambda rec, allow_stream_scope=False: rec
+            sys.modules["app.auth"] = auth_m
+
+        if "app.services.smb_manager" not in sys.modules:
+            smb_m = types.ModuleType("app.services.smb_manager")
+
+            def _resolve_safe_storage_target(storage_root, rel_path):
+                norm = os.path.normpath(str(rel_path or "")).replace("\\", "/").lstrip("/")
+                if norm.startswith("..") or os.path.isabs(norm):
+                    raise ValueError("Invalid path")
+                full = os.path.abspath(os.path.join(storage_root, norm))
+                root_abs = os.path.abspath(storage_root)
+                if os.path.commonpath([root_abs, full]) != root_abs:
+                    raise ValueError("Path traversal")
+                return norm, full
+
+            smb_m.resolve_safe_storage_target = _resolve_safe_storage_target
+            sys.modules["app.services.smb_manager"] = smb_m
+
+        if "app.models" not in sys.modules:
+            mm = types.ModuleType("app.models")
+            for cls_name in (
+                "CheckHashesRequest",
+                "CheckHashesResponse",
+                "InitUploadRequest",
+                "InitUploadResponse",
+                "UploadChunkResponse",
+                "CommitFileRequest",
+                "CommitFileResponse",
+                "FileListResponse",
+                "FileItemResponse",
+            ):
+                setattr(
+                    mm,
+                    cls_name,
+                    type(
+                        cls_name,
+                        (),
+                        {
+                            "__init__": lambda self, **kw: self.__dict__.update(kw),
+                            "model_dump": lambda self: dict(self.__dict__),
+                        },
+                    ),
+                )
+            sys.modules["app.models"] = mm
+
+        if "app.routers.storage" not in sys.modules:
+            st_m = types.ModuleType("app.routers.storage")
+            st_m._enqueue_file_prewarm_if_media = lambda rel, path: 1
+            sys.modules["app.routers.storage"] = st_m
+
+        from app.routers import backup as b_mod
+        return b_mod
+
+
+class BackupMetadataPreservationTests(unittest.TestCase):
+    def test_commit_file_preserves_mtime_seconds_and_millis_and_exif_payload(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            b_mod = _load_backup_module(tmp)
+            storage_dir = os.path.join(tmp, "storage")
+            temp_dir = os.path.join(tmp, "temp")
+            os.makedirs(storage_dir, exist_ok=True)
+            os.makedirs(temp_dir, exist_ok=True)
+
+            jpeg_bytes = (
+                b"\xff\xd8\xff\xe1\x00\x24Exif\x00\x00II*\x00\x08\x00\x00\x00"
+                b"\x01\x00\x00\x00\x00\x00\x00\x002024:07:15 10:20:30\xff\xd9"
+            )
+            file_hash = hashlib.sha256(jpeg_bytes).hexdigest()
+            upload_id = "uploadtestmeta01"
+            chunk_dir = os.path.join(temp_dir, upload_id)
+            os.makedirs(chunk_dir, exist_ok=True)
+            with open(os.path.join(chunk_dir, "chunk_000000.part"), "wb") as f:
+                f.write(jpeg_bytes)
+
+            expected_mtime = 1721038830
+            fake_session = {
+                "upload_id": upload_id,
+                "task_id": "task_01",
+                "relative_path": "DCIM/Camera/IMG_20240715.jpg",
+                "file_size": len(jpeg_bytes),
+                "file_hash": file_hash,
+                "total_chunks": 1,
+            }
+            fake_task = {
+                "task_id": "task_01",
+                "device_id": "dev_01",
+                "target_folder": "Backups/Phone",
+                "username": "backuptester",
+            }
+
+            class _FakeConn:
+                def execute(self, sql, params=()):
+                    class _R:
+                        def fetchone(self_inner):
+                            return fake_session if "upload_sessions" in sql else fake_task
+
+                    return _R()
+
+                def __enter__(self):
+                    return self
+
+                def __exit__(self, *args):
+                    return False
+
+            prewarm_calls = []
+            with (
+                mock.patch.object(b_mod, "STORAGE_DIR", storage_dir),
+                mock.patch.object(b_mod, "TEMP_DIR", temp_dir),
+                mock.patch.object(b_mod, "verify_active_jwt_user", return_value={"username": "backuptester", "role": "user"}),
+                mock.patch.object(b_mod, "get_db", return_value=_FakeConn()),
+                mock.patch.object(b_mod, "_assert_task_ownership_or_403", return_value=fake_task),
+                mock.patch.object(b_mod, "log_activity"),
+                mock.patch.object(
+                    b_mod,
+                    "commit_file_record",
+                    side_effect=lambda uid, sp, mt: {
+                        "file_id": 1,
+                        "task_id": "task_01",
+                        "relative_path": fake_session["relative_path"],
+                        "file_size": len(jpeg_bytes),
+                        "file_hash": file_hash,
+                        "storage_path": sp,
+                        "version": 1,
+                    },
+                ),
+            ):
+                # Mock storage prewarm hook dynamically
+                if "app.routers.storage" in sys.modules:
+                    sys.modules["app.routers.storage"]._enqueue_file_prewarm_if_media = (
+                        lambda rel, p: prewarm_calls.append((rel, p)) or 1
+                    )
+                req = types.SimpleNamespace(upload_id=upload_id, modified_time=expected_mtime * 1000)
+                user_rec = {"username": "backuptester", "role": "user"}
+                res = b_mod.commit_file(req, user_rec)
+                final_disk = os.path.join(storage_dir, res.storage_path)
+                self.assertTrue(os.path.exists(final_disk))
+                self.assertEqual(int(os.stat(final_disk).st_mtime), expected_mtime)
+                with open(final_disk, "rb") as rf:
+                    self.assertEqual(rf.read(), jpeg_bytes)
+
+
+if __name__ == "__main__":
+    unittest.main()

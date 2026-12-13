@@ -8268,7 +8268,7 @@
       <div class="modal-body" style="display:flex;flex-direction:column;gap:10px;">
         <div class="rc-conn-bar" style="display:flex;flex-direction:column;gap:8px;">
           <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-            <select id="remoteTargetSelect" class="form-input" style="flex:1;min-width:150px;min-height:44px;"></select>
+            <select id="remoteTargetSelect" class="form-input" style="flex:1;min-width:150px;min-height:44px;" onchange="onRemoteTargetSelectionChange()"></select>
             <button type="button" class="btn btn-sec btn-sm" style="min-height:44px;" onclick="refreshRemoteTargets()">Refresh</button>
             <button type="button" class="btn btn-primary btn-sm" id="btnRemoteConnectToggle" style="min-height:44px;" onclick="toggleRemoteControlSession()">Connect</button>
           </div>
@@ -22896,6 +22896,9 @@
           opt.textContent = t.device_name || t.device_id;
           sel.appendChild(opt);
         });
+        if (remoteConnectedTargetId && targets.some((t) => String(t.device_id) === String(remoteConnectedTargetId))) {
+          sel.value = remoteConnectedTargetId;
+        }
         return targets;
       } catch (e) {
         const opt = document.createElement('option');
@@ -22946,6 +22949,7 @@
     }
 
     let remoteDirectUdpCheckTimer = null;
+    let remoteConnectedTargetId = '';
     let rcGamepadMountedOnServer = false;
     let rcPcEnsureDisconnected = false;
 
@@ -22984,14 +22988,29 @@
 
     function disconnectRemoteControlSession() {
       stopDirectUdpClient();
+      if (rcGamepadMountedOnServer && remoteCtrlWs && remoteCtrlWs.readyState === WebSocket.OPEN) {
+        try { sendRemoteEvent({ type: 'gamepad_disconnect' }); } catch (_) {}
+      }
       rcGamepadMountedOnServer = false;
       resetAllGamepadInputs(true);
       remoteGamepadBackendLabel = '';
+      remoteConnectedTargetId = '';
       if (remoteCtrlWs) {
-        try { remoteCtrlWs.close(); } catch (e) {}
+        const closingWs = remoteCtrlWs;
         remoteCtrlWs = null;
+        try { closingWs.close(); } catch (e) {}
       }
       updateRemoteStatusUi('Disconnected', false);
+    }
+
+    function onRemoteTargetSelectionChange() {
+      const sel = document.getElementById('remoteTargetSelect');
+      const nextId = sel ? String(sel.value || '').trim() : '';
+      if (remoteCtrlWs && remoteCtrlWs.readyState <= WebSocket.OPEN && nextId && nextId !== remoteConnectedTargetId) {
+        disconnectRemoteControlSession();
+        updateRemoteStatusUi('Switching device...', false);
+        toggleRemoteControlSession();
+      }
     }
 
     function toggleRemoteControlSession() {
@@ -23010,6 +23029,7 @@
         : backendOrigin;
       const wsBase = String(baseOrigin || '').replace(/^http/i, 'ws').replace(/\/+$/, '');
       const wsUrl = `${wsBase}/api/v1/remote/ws/control?token=${encodeURIComponent(authToken || '')}&target_device_id=${encodeURIComponent(targetId)}`;
+      remoteConnectedTargetId = targetId;
       updateRemoteStatusUi('Connecting...', false);
       try {
         const ws = new WebSocket(wsUrl);
@@ -23065,17 +23085,21 @@
           } catch (_) {}
         };
         ws.onclose = () => {
+          if (remoteCtrlWs !== ws) return;
           stopDirectUdpClient();
           rcGamepadMountedOnServer = false;
-          if (remoteCtrlWs === ws) remoteCtrlWs = null;
+          remoteCtrlWs = null;
+          remoteConnectedTargetId = '';
           resetAllGamepadInputs(false);
           remoteGamepadBackendLabel = '';
           updateRemoteStatusUi('Disconnected', false);
         };
         ws.onerror = () => {
+          if (remoteCtrlWs !== ws) return;
           stopDirectUdpClient();
           rcGamepadMountedOnServer = false;
-          if (remoteCtrlWs === ws) remoteCtrlWs = null;
+          remoteCtrlWs = null;
+          remoteConnectedTargetId = '';
           resetAllGamepadInputs(false);
           remoteGamepadBackendLabel = '';
           updateRemoteStatusUi('Connection failed', false);

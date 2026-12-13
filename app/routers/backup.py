@@ -295,6 +295,14 @@ def commit_file(req: CommitFileRequest, current_user: Dict[str, Any] = Depends(g
                         detail="Hash berkas gabungan tidak cocok dengan ekspektasi sesi!"
                     )
                 os.replace(tmp_final_path, final_full_path)
+                try:
+                    raw_mtime = float(req.modified_time or 0)
+                    if raw_mtime > 10**11:
+                        raw_mtime = raw_mtime / 1000.0
+                    if 946684800.0 <= raw_mtime <= 4102444800.0:
+                        os.utime(final_full_path, (raw_mtime, raw_mtime))
+                except OSError:
+                    pass
             except Exception:
                 if os.path.exists(tmp_final_path):
                     try:
@@ -308,6 +316,12 @@ def commit_file(req: CommitFileRequest, current_user: Dict[str, Any] = Depends(g
             committed = commit_file_record(clean_uid, final_storage_rel, req.modified_time)
             if not committed:
                 raise HTTPException(status_code=500, detail="Gagal mencatat berkas ke katalog database")
+
+            try:
+                from app.routers.storage import _enqueue_file_prewarm_if_media
+                _enqueue_file_prewarm_if_media(final_storage_rel, final_full_path)
+            except Exception:
+                pass
 
             log_activity(
                 device_id=task["device_id"],
