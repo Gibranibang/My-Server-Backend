@@ -5164,6 +5164,8 @@
     }
     .xb-shell {
       position: relative;
+      flex: 1 1 auto;
+      min-height: 360px;
       display: flex;
       flex-direction: column;
       gap: 8px;
@@ -5175,10 +5177,12 @@
       user-select: none;
       -webkit-user-select: none;
     }
-    .xb-shell button:hover,
-    .xb-shell button:active,
-    .xb-shell .is-pressed {
+    .xb-canvas button:hover,
+    .xb-canvas button:active,
+    .xb-canvas .is-pressed {
       transform: none !important;
+    }
+    .xb-ctrl-item.is-pressed-wrap {
       opacity: 1 !important;
     }
     #remoteTouchpadModal.is-gamepad-fullscreen .xb-shell {
@@ -5199,7 +5203,7 @@
       position: absolute;
       top: max(8px, env(safe-area-inset-top));
       left: 50%;
-      transform: translateX(-50%);
+      transform: translateX(-50%) !important;
       min-width: 72px;
       min-height: 44px;
       height: 44px;
@@ -5213,14 +5217,18 @@
       gap: 6px;
       font-size: 12px;
       font-weight: 700;
-      opacity: 0.78;
+      opacity: 0.82;
       z-index: 40;
       cursor: pointer;
       touch-action: manipulation;
+      transition: border-color 120ms ease, background-color 120ms ease, opacity 120ms ease;
     }
     .xb-fs-edit-fab:hover,
     .xb-fs-edit-fab:active {
+      transform: translateX(-50%) !important;
       opacity: 0.98 !important;
+      border-color: var(--accent-border);
+      background: var(--bg-surface);
     }
     #remoteTouchpadModal.is-gamepad-fullscreen .xb-shell:not(.is-editing) .xb-fs-edit-fab {
       display: inline-flex;
@@ -5230,7 +5238,7 @@
       position: absolute;
       top: max(8px, env(safe-area-inset-top));
       left: 34%;
-      transform: translateX(-50%);
+      transform: translateX(-50%) !important;
       min-height: 44px;
       height: 44px;
       padding: 0 12px;
@@ -5247,8 +5255,14 @@
       z-index: 40;
       cursor: pointer;
       touch-action: manipulation;
+      transition: border-color 120ms ease, background-color 120ms ease, opacity 120ms ease;
     }
-    .xb-fs-gyro-pill:active { opacity: 1; }
+    .xb-fs-gyro-pill:hover,
+    .xb-fs-gyro-pill:active {
+      transform: translateX(-50%) !important;
+      opacity: 1 !important;
+      border-color: var(--accent);
+    }
     #remoteTouchpadModal.is-gamepad-fullscreen .xb-shell:not(.is-editing).is-gyro-on .xb-fs-gyro-pill {
       display: inline-flex;
     }
@@ -5343,11 +5357,11 @@
     }
     #remoteTouchpadModal.is-gamepad-fullscreen .xb-editor-bar.is-visible {
       position: absolute;
-      top: 60%;
+      top: 10px;
       left: 50%;
-      transform: translate(-50%, -50%);
-      width: min(56vw, 420px);
-      max-width: 92vw;
+      transform: translateX(-50%);
+      width: min(86vw, 480px);
+      max-width: calc(100vw - 16px);
       margin: 0;
       padding: 8px 10px;
       gap: 6px;
@@ -5383,21 +5397,51 @@
     }
     .xb-top-strip {
       display: flex;
+      flex-direction: column;
+      align-items: stretch;
+      gap: 6px;
+    }
+    .xb-top-row-main {
+      display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 8px;
-      flex-wrap: wrap;
+      min-width: 0;
+    }
+    .xb-top-row-actions {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+    .xb-top-row-tools {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+    }
+    .xb-top-row-tools .xb-preset-select {
+      flex: 1 1 0;
+      min-width: 0;
+      max-width: none;
+      height: 34px;
+    }
+    .xb-top-row-tools .xb-editor-btn {
+      height: 34px;
+      min-height: 34px;
+      padding: 0 10px;
     }
     .xb-center-pill {
       display: inline-flex;
       align-items: center;
-      justify-content: center;
+      justify-content: flex-start;
       gap: 6px;
-      padding: 4px 8px;
+      padding: 4px 9px;
       border-radius: 999px;
       border: 1px solid var(--line);
       background: var(--bg-surface);
       min-width: 0;
+      flex: 1 1 auto;
     }
     .xb-orient-badge {
       font-size: 10px;
@@ -5409,6 +5453,7 @@
       background: var(--bg-card);
       border: 1px solid var(--line);
       color: var(--ink-subtle);
+      flex-shrink: 0;
     }
     .xb-status-text {
       font-size: 11px;
@@ -5417,12 +5462,13 @@
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
-      max-width: 110px;
+      min-width: 0;
+      flex: 1 1 auto;
     }
     .xb-fs-btn,
     .xb-edit-btn {
-      width: 32px;
-      height: 32px;
+      width: 34px;
+      height: 34px;
       border-radius: 999px;
       border: 1px solid var(--line);
       background: var(--bg-card);
@@ -5432,6 +5478,14 @@
       justify-content: center;
       cursor: pointer;
       flex-shrink: 0;
+      transform: none !important;
+      transition: border-color 120ms ease, background-color 120ms ease, color 120ms ease;
+    }
+    .xb-fs-btn:hover,
+    .xb-edit-btn:hover {
+      border-color: var(--accent-border);
+      background: var(--accent-soft);
+      transform: none !important;
     }
     .xb-edit-btn.is-active {
       background: var(--accent);
@@ -5447,6 +5501,8 @@
       border-radius: 12px;
       border: 1px solid var(--accent-border);
       background: var(--bg-surface);
+      position: relative;
+      z-index: 45;
     }
     .xb-editor-bar.is-visible {
       display: flex;
@@ -5455,21 +5511,105 @@
       display: flex;
       align-items: center;
       gap: 6px;
+      flex-wrap: nowrap;
+      min-width: 0;
+    }
+    .xb-editor-row.is-wrap {
       flex-wrap: wrap;
+    }
+    .xb-editor-style-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding-top: 2px;
+      border-top: 1px solid var(--line);
+      flex-wrap: wrap;
+    }
+    .xb-shape-seg {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      padding: 2px;
+      border-radius: 8px;
+      background: var(--seg-track);
+      border: 1px solid var(--line);
+      flex-shrink: 0;
+    }
+    .xb-shape-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      height: 26px;
+      min-width: 30px;
+      padding: 0 7px;
+      border-radius: 6px;
+      border: 0;
+      background: transparent;
+      color: var(--ink-subtle);
+      font-size: 10px;
+      font-weight: 700;
+      cursor: pointer;
+      transform: none !important;
+      transition: background-color 110ms ease, color 110ms ease;
+    }
+    .xb-shape-btn:hover {
+      color: var(--ink);
+      background: var(--bg-card);
+      transform: none !important;
+    }
+    .xb-shape-btn.is-active {
+      background: var(--accent);
+      color: var(--btn-primary-ink);
+    }
+    .xb-editor-touch-grid {
+      display: none;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 8px;
+      align-items: center;
+      padding: 4px 2px 2px;
+      border-top: 1px solid var(--line);
+    }
+    .xb-editor-touch-grid.is-visible {
+      display: grid;
+    }
+    .xb-editor-touch-field {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 0;
+    }
+    .xb-editor-touch-field-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 10px;
+      font-weight: 700;
+      color: var(--ink-subtle);
+    }
+    .xb-editor-touch-field input[type="range"] {
+      width: 100%;
+      accent-color: var(--accent);
+      min-height: 22px;
+      margin: 0;
     }
     .xb-editor-grip {
       display: inline-flex;
       align-items: center;
-      gap: 5px;
+      justify-content: center;
       cursor: grab;
       touch-action: none;
       user-select: none;
-      padding: 2px 6px 2px 2px;
+      width: 24px;
+      height: 28px;
       border-radius: 6px;
       color: var(--ink-subtle);
+      flex-shrink: 0;
     }
     .xb-editor-grip:active { cursor: grabbing; }
     .xb-preset-select {
+      height: 30px;
       min-height: 30px;
       max-width: 150px;
       padding: 0 8px;
@@ -5479,6 +5619,7 @@
       color: var(--ink);
       font-size: 11px;
       font-weight: 700;
+      min-width: 0;
     }
     .xb-preset-inline-form {
       display: none;
@@ -5501,21 +5642,31 @@
       font-size: 12px;
       font-weight: 700;
       color: var(--ink);
-      min-width: 64px;
+      max-width: 110px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      flex-shrink: 0;
     }
     .xb-editor-slider-wrap {
       display: flex;
       align-items: center;
       gap: 6px;
-      flex: 1;
-      min-width: 110px;
+      flex: 1 1 0;
+      min-width: 72px;
     }
     .xb-editor-slider-wrap input[type="range"] {
       flex: 1;
+      min-width: 48px;
       accent-color: var(--accent);
       min-height: 28px;
     }
     .xb-editor-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      height: 30px;
       min-height: 30px;
       padding: 0 9px;
       border-radius: 8px;
@@ -5524,7 +5675,25 @@
       color: var(--ink);
       font-size: 11px;
       font-weight: 700;
+      line-height: 1;
+      white-space: nowrap;
+      flex-shrink: 0;
       cursor: pointer;
+      box-sizing: border-box;
+      transform: none !important;
+      transition: border-color 110ms ease, background-color 110ms ease, color 110ms ease;
+    }
+    .xb-editor-btn:hover:not(:disabled) {
+      border-color: var(--accent-border);
+      background: var(--accent-soft);
+      transform: none !important;
+    }
+    .xb-editor-btn:active:not(:disabled) {
+      transform: none !important;
+    }
+    .xb-editor-btn:disabled {
+      opacity: 0.42;
+      cursor: not-allowed;
     }
     .xb-editor-btn.is-danger {
       color: var(--danger);
@@ -5535,20 +5704,181 @@
       border-color: var(--accent);
       color: var(--btn-primary-ink);
     }
+    .xb-editor-btn.is-primary:hover:not(:disabled) {
+      background: var(--accent);
+      filter: brightness(1.06);
+    }
+    .xb-editor-dropdown {
+      display: none;
+      flex-direction: column;
+      gap: 6px;
+      padding: 8px;
+      border-radius: 10px;
+      border: 1px solid var(--line-strong);
+      background: var(--bg-card);
+      max-height: 210px;
+      overflow-y: auto;
+    }
+    .xb-editor-dropdown.is-open {
+      display: flex;
+    }
+    .xb-add-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 6px;
+    }
+    .xb-add-item-btn {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      justify-content: center;
+      gap: 2px;
+      min-height: 38px;
+      padding: 6px 8px;
+      border-radius: 8px;
+      border: 1px solid var(--line-strong);
+      background: var(--bg-surface);
+      color: var(--ink);
+      text-align: left;
+      cursor: pointer;
+      transform: none !important;
+    }
+    .xb-add-item-btn:hover {
+      border-color: var(--accent-border);
+      background: var(--accent-soft);
+      transform: none !important;
+    }
+    .xb-add-item-btn.is-touch-zone {
+      border-color: var(--accent-border);
+      background: var(--accent-soft);
+    }
+    .xb-add-item-name {
+      font-size: 11px;
+      font-weight: 700;
+      line-height: 1.2;
+    }
+    .xb-add-item-sub {
+      font-size: 10px;
+      color: var(--ink-subtle);
+      line-height: 1.15;
+    }
+    .xb-share-code-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--accent-border);
+      background: var(--accent-soft);
+      color: var(--ink);
+      font-family: ui-monospace, monospace;
+      font-size: 13px;
+      font-weight: 800;
+      letter-spacing: 0.06em;
+    }
     .xb-canvas {
       position: relative;
       width: 100%;
-      flex: 1;
-      min-height: 400px;
+      flex: 1 1 auto;
+      min-height: 360px;
       border-radius: 12px;
       overflow: hidden;
       touch-action: none;
       background: rgba(0, 0, 0, 0.04);
     }
+    .xb-touch-box-item {
+      z-index: 1 !important;
+    }
+    .xb-touch-area {
+      width: 100%;
+      height: 100%;
+      border-radius: 14px;
+      border: 1px dashed rgba(148, 163, 184, 0.34);
+      background: rgba(148, 163, 184, 0.05);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-start;
+      gap: 2px;
+      padding: 8px;
+      position: relative;
+      overflow: hidden;
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+      transition: border-color 120ms ease, background-color 120ms ease;
+    }
+    .xb-canvas.is-editing .xb-touch-area {
+      justify-content: center;
+      border: 1.5px dashed var(--line-strong);
+      background: rgba(148, 163, 184, 0.11);
+    }
+    .xb-touch-area.is-active {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+    }
+    .xb-touch-area-lbl {
+      font-size: 10px;
+      font-weight: 700;
+      color: var(--ink);
+      opacity: 0.65;
+      pointer-events: none;
+      text-align: center;
+    }
+    .xb-touch-area-sub {
+      font-size: 9px;
+      color: var(--ink-subtle);
+      opacity: 0.65;
+      pointer-events: none;
+      text-align: center;
+    }
+    .xb-canvas.is-editing .xb-touch-area-lbl,
+    .xb-canvas.is-editing .xb-touch-area-sub {
+      opacity: 1;
+      font-size: 11px;
+    }
+    .xb-touch-pip {
+      position: absolute;
+      width: 24px;
+      height: 24px;
+      border-radius: 999px;
+      background: var(--accent);
+      opacity: 0;
+      transform: translate(-50%, -50%) scale(0.7);
+      pointer-events: none;
+      transition: opacity 90ms ease;
+    }
+    .xb-touch-area.is-active .xb-touch-pip {
+      opacity: 0.42;
+      transform: translate(-50%, -50%) scale(1);
+    }
+    .xb-resize-handle {
+      display: none;
+      position: absolute;
+      right: 8px;
+      bottom: 8px;
+      width: 26px;
+      height: 26px;
+      border-radius: 999px;
+      background: var(--accent);
+      color: var(--btn-primary-ink);
+      border: 2px solid var(--bg-surface);
+      align-items: center;
+      justify-content: center;
+      cursor: nwse-resize;
+      touch-action: none;
+      z-index: 8;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
+    }
+    .xb-canvas.is-editing .xb-touch-box-item .xb-resize-handle {
+      display: flex;
+      pointer-events: auto !important;
+    }
     #remoteTouchpadModal.is-gamepad-fullscreen .xb-canvas {
       flex: 1 1 auto !important;
-      min-height: 220px !important;
+      min-height: 0 !important;
       height: 100% !important;
+      border-radius: 0 !important;
     }
     @media (orientation: landscape) {
       #remoteTouchpadModal:not(.is-gamepad-fullscreen) .xb-canvas {
@@ -5567,7 +5897,9 @@
       transform: translate(-50%, -50%) scale(1);
       transform-origin: center center;
       touch-action: none;
-      z-index: 2;
+      z-index: 3;
+      opacity: var(--ctrl-alpha, 1);
+      transition: opacity 90ms ease;
     }
     .xb-canvas.is-editing .xb-ctrl-item {
       cursor: grab;
@@ -5575,6 +5907,12 @@
       border-radius: 14px;
       outline: 1.5px dashed rgba(148, 163, 184, 0.7);
       outline-offset: 2px;
+      z-index: 4;
+    }
+    .xb-canvas.is-editing .xb-touch-box-item {
+      padding: 0;
+      outline-offset: -3px;
+      z-index: 1 !important;
     }
     .xb-canvas.is-editing .xb-ctrl-item > * {
       pointer-events: none;
@@ -5582,7 +5920,123 @@
     .xb-canvas.is-editing .xb-ctrl-item.is-selected {
       outline: 2.5px solid var(--accent);
       background: var(--accent-soft);
-      z-index: 5;
+      z-index: 6;
+      opacity: 1;
+    }
+    .xb-canvas.is-editing .xb-touch-box-item.is-selected {
+      background: transparent;
+      z-index: 1 !important;
+    }
+    .xb-canvas.is-editing .xb-touch-box-item.is-selected .xb-touch-area {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+    }
+    .ctrl-shape-circle {
+      border-radius: 999px !important;
+      min-width: 46px !important;
+      width: 46px !important;
+      height: 46px !important;
+      padding: 0 4px !important;
+    }
+    .ctrl-shape-square {
+      border-radius: 12px !important;
+      min-width: 46px !important;
+      width: 46px !important;
+      height: 46px !important;
+      padding: 0 4px !important;
+    }
+    .ctrl-shape-rect {
+      border-radius: 10px !important;
+      min-width: 66px !important;
+      width: auto !important;
+      height: 40px !important;
+      padding: 0 13px !important;
+    }
+    .pc-key-btn {
+      min-width: 46px;
+      min-height: 44px;
+      border: 1.5px solid var(--line-strong);
+      background: var(--bg-surface);
+      color: var(--ink);
+      font-weight: 800;
+      font-size: 13px;
+      letter-spacing: 0.02em;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      touch-action: none;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.14), inset 0 -2px 0 rgba(0, 0, 0, 0.14);
+      transition: background-color 80ms ease, border-color 80ms ease, color 80ms ease;
+    }
+    .pc-key-btn.is-mouse {
+      background: var(--sec-surface);
+      border-color: var(--line-strong);
+    }
+    .pc-key-btn .pc-ico-pressed { display: none; }
+    .pc-key-btn.is-pressed .pc-ico-idle { display: none; }
+    .pc-key-btn.is-pressed .pc-ico-pressed { display: inline-flex; }
+    .pc-key-btn.is-pressed {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: var(--btn-primary-ink);
+      box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.25), 0 0 12px color-mix(in srgb, var(--accent) 45%, transparent);
+    }
+    .pc-key-btn.is-mouse-lmb.is-pressed {
+      background: #EF4444;
+      border-color: #FCA5A5;
+      color: #FFFFFF;
+      box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.28), 0 0 14px rgba(239, 68, 68, 0.45);
+    }
+    .pc-key-btn.is-mouse-rmb.is-pressed {
+      background: #3B82F6;
+      border-color: #93C5FD;
+      color: #FFFFFF;
+      box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.28), 0 0 14px rgba(59, 130, 246, 0.45);
+    }
+    .pc-wasd-pad {
+      position: relative;
+      width: 112px;
+      height: 112px;
+      border-radius: 999px;
+      border: 1.5px solid var(--line-strong);
+      background: radial-gradient(circle at 50% 50%, var(--bg-surface) 0%, var(--sec-surface) 100%);
+      touch-action: none;
+    }
+    .pc-wasd-dir {
+      position: absolute;
+      font-size: 11px;
+      font-weight: 800;
+      color: var(--ink-subtle);
+      width: 24px;
+      height: 24px;
+      border-radius: 6px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      pointer-events: none;
+    }
+    .pc-wasd-w { top: 6px; left: 50%; transform: translateX(-50%); }
+    .pc-wasd-s { bottom: 6px; left: 50%; transform: translateX(-50%); }
+    .pc-wasd-a { left: 6px; top: 50%; transform: translateY(-50%); }
+    .pc-wasd-d { right: 6px; top: 50%; transform: translateY(-50%); }
+    .pc-wasd-dir.is-active {
+      background: var(--accent);
+      color: var(--btn-primary-ink);
+    }
+    .pc-wasd-knob {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 36px;
+      height: 36px;
+      margin: -18px 0 0 -18px;
+      border-radius: 999px;
+      border: 2px solid var(--line-strong);
+      background: var(--bg-card);
+      box-shadow: 0 3px 8px rgba(0, 0, 0, 0.22);
+      pointer-events: none;
+      will-change: transform;
     }
     .xb-shoulder-btn {
       min-width: 58px;
@@ -21649,7 +22103,9 @@
     let remoteCtrlWs = null;
     let remoteMoveAccX = 0;
     let remoteMoveAccY = 0;
+    let remoteScrollAccX = 0;
     let remoteScrollAccY = 0;
+    let remoteZoomAcc = 0;
     let remoteRafScheduled = false;
     let remoteModalTab = 'control';
     let remoteLayoutId = 'balanced';
@@ -21670,7 +22126,8 @@
       { id: 'balanced', name: 'Balanced', desc: 'Touchpad + Media transport + Quick keyboard' },
       { id: 'full', name: 'Full', desc: 'Touchpad + Middle click + Full media + Nav keys & text' },
       { id: 'media', name: 'Media & Presentation', desc: 'Large Play/Pause, volume, seek, slides & fullscreen' },
-      { id: 'xbox', name: 'Xbox Controller', desc: 'Authentic multi-touch Xbox 360 gamepad with dual sticks' },
+      { id: 'xbox', name: 'Xbox Controller', desc: 'Authentic multi-touch Xbox 360 gamepad with gyro & presets' },
+      { id: 'pc_gaming', name: 'PC Gaming Keys & Aim', desc: 'WASD, Sprint/Jump/Fire & Mouse Look touchpad for PC games' },
     ];
 
     const XB_BTN = {
@@ -21691,6 +22148,19 @@
       Y: 0x8000,
     };
 
+    const PC_KEY_VK = {
+      esc: 0x1B, escape: 0x1B, tab: 0x09, caps: 0x14, shift: 0xA0, lshift: 0xA0, rshift: 0xA1,
+      ctrl: 0xA2, lctrl: 0xA2, rctrl: 0xA3, alt: 0xA4, lalt: 0xA4, ralt: 0xA5,
+      space: 0x20, enter: 0x0D, backspace: 0x08, insert: 0x2D, delete: 0x2E,
+      home: 0x24, end: 0x23, pageup: 0x21, pagedown: 0x22,
+      up: 0x26, down: 0x28, left: 0x25, right: 0x27,
+      minus: 0xBD, equal: 0xBB, lbracket: 0xDB, rbracket: 0xDD,
+      semicolon: 0xBA, quote: 0xDE, comma: 0xBC, period: 0xBE, slash: 0xBF, backtick: 0xC0,
+    };
+    for (let c = 97; c <= 122; c++) PC_KEY_VK[String.fromCharCode(c)] = 0x41 + (c - 97);
+    for (let d = 0; d <= 9; d++) PC_KEY_VK[String(d)] = 0x30 + d;
+    for (let f = 1; f <= 12; f++) PC_KEY_VK[`f${f}`] = 0x70 + f - 1;
+
     const xbState = {
       buttons: 0,
       lt: 0,
@@ -21707,6 +22177,10 @@
       lastSentJson: '',
       touchLeftActive: false,
     };
+
+    const pcKeyRefCounts = new Map();
+    const pcMouseRefCounts = new Map();
+    const pcPadHeldKeys = new Set();
 
     function remoteHaptic(ms = 10) {
       try {
@@ -21733,7 +22207,14 @@
       }
     }
 
+    function getActiveControllerType() {
+      return remoteLayoutId === 'pc_gaming' ? 'pc' : 'xbox';
+    }
+
     function formatXboxStatusText() {
+      if (getActiveControllerType() === 'pc') {
+        return isDirectUdpReady() ? 'PC Keys (Direct)' : 'PC Keys Ready';
+      }
       const base = remoteGamepadBackendLabel || 'Connected';
       return isDirectUdpReady() ? `${base} (Direct)` : base;
     }
@@ -21817,6 +22298,143 @@
       });
     }
 
+    function sendMouseMoveDelta(dx, dy) {
+      if (!dx && !dy) return;
+      try {
+        if (
+          isDirectUdpReady()
+          && window.MyServerNativeAndroid
+          && typeof window.MyServerNativeAndroid.sendDirectMouseMoveUdp === 'function'
+          && window.MyServerNativeAndroid.sendDirectMouseMoveUdp(dx, dy)
+        ) {
+          return;
+        }
+      } catch (_) {}
+      sendRemoteEvent({ type: 'move', dx, dy });
+    }
+
+    function sendRemoteScrollDelta(dx, dy) {
+      if (!dx && !dy) return;
+      try {
+        if (
+          isDirectUdpReady()
+          && window.MyServerNativeAndroid
+          && typeof window.MyServerNativeAndroid.sendDirectScrollUdp === 'function'
+          && window.MyServerNativeAndroid.sendDirectScrollUdp(dx, dy)
+        ) {
+          return;
+        }
+      } catch (_) {}
+      sendRemoteEvent({ type: 'scroll', dx, dy });
+    }
+
+    function sendRemoteZoomDelta(delta) {
+      if (!delta) return;
+      try {
+        if (
+          isDirectUdpReady()
+          && window.MyServerNativeAndroid
+          && typeof window.MyServerNativeAndroid.sendDirectZoomUdp === 'function'
+          && window.MyServerNativeAndroid.sendDirectZoomUdp(delta)
+        ) {
+          return;
+        }
+      } catch (_) {}
+      sendRemoteEvent({ type: 'zoom', delta });
+    }
+
+    function sendRemoteClickEvent(button, action) {
+      const btn = button === 'right' ? 'right' : (button === 'middle' ? 'middle' : 'left');
+      const act = (action === 'down' || action === 'up' || action === 'dblclick') ? action : 'click';
+      try {
+        if (
+          isDirectUdpReady()
+          && window.MyServerNativeAndroid
+          && typeof window.MyServerNativeAndroid.sendDirectClickUdp === 'function'
+        ) {
+          const btnIdx = btn === 'right' ? 1 : (btn === 'middle' ? 2 : 0);
+          const actIdx = act === 'down' ? 1 : (act === 'up' ? 2 : (act === 'dblclick' ? 3 : 0));
+          if (window.MyServerNativeAndroid.sendDirectClickUdp(btnIdx, actIdx)) {
+            return;
+          }
+        }
+      } catch (_) {}
+      sendRemoteEvent({ type: 'click', button: btn, action: act });
+    }
+
+    function sendPcKeyAction(keyName, action) {
+      const name = String(keyName || '').trim().toLowerCase();
+      if (!name) return;
+      const act = (action === 'down' || action === 'up') ? action : 'press';
+      const vk = PC_KEY_VK[name] || 0;
+      try {
+        if (
+          vk > 0
+          && isDirectUdpReady()
+          && window.MyServerNativeAndroid
+          && typeof window.MyServerNativeAndroid.sendDirectKeyUdp === 'function'
+        ) {
+          const actCode = act === 'up' ? 0 : (act === 'down' ? 1 : 2);
+          if (window.MyServerNativeAndroid.sendDirectKeyUdp(vk, actCode)) return;
+        }
+      } catch (_) {}
+      sendRemoteEvent({ type: 'key', name, action: act });
+    }
+
+    function acquirePcKey(keyName) {
+      const next = (pcKeyRefCounts.get(keyName) || 0) + 1;
+      pcKeyRefCounts.set(keyName, next);
+      if (next === 1) sendPcKeyAction(keyName, 'down');
+    }
+
+    function releasePcKey(keyName) {
+      const cur = pcKeyRefCounts.get(keyName) || 0;
+      if (cur <= 1) {
+        pcKeyRefCounts.delete(keyName);
+        if (cur === 1) sendPcKeyAction(keyName, 'up');
+      } else {
+        pcKeyRefCounts.set(keyName, cur - 1);
+      }
+    }
+
+    function acquirePcMouse(button) {
+      const next = (pcMouseRefCounts.get(button) || 0) + 1;
+      pcMouseRefCounts.set(button, next);
+      if (next === 1) sendRemoteClickEvent(button, 'down');
+    }
+
+    function releasePcMouse(button) {
+      const cur = pcMouseRefCounts.get(button) || 0;
+      if (cur <= 1) {
+        pcMouseRefCounts.delete(button);
+        if (cur === 1) sendRemoteClickEvent(button, 'up');
+      } else {
+        pcMouseRefCounts.set(button, cur - 1);
+      }
+    }
+
+    function releaseAllPcInputs(notifyServer = true) {
+      const heldMice = Array.from(pcMouseRefCounts.keys());
+      const hadKeys = pcKeyRefCounts.size > 0;
+      pcKeyRefCounts.clear();
+      pcMouseRefCounts.clear();
+      pcPadHeldKeys.clear();
+      document.querySelectorAll('#xbControllerShell .pc-wasd-dir.is-active').forEach((el) => el.classList.remove('is-active'));
+      const wKnob = document.querySelector('#pcWasdKnob');
+      if (wKnob) wKnob.style.transform = 'translate3d(0px, 0px, 0)';
+      if (notifyServer) {
+        if (hadKeys) {
+          try {
+            if (isDirectUdpReady() && window.MyServerNativeAndroid && typeof window.MyServerNativeAndroid.sendDirectKeyUdp === 'function') {
+              window.MyServerNativeAndroid.sendDirectKeyUdp(0, 3);
+            }
+          } catch (_) {}
+          sendRemoteEvent({ type: 'key_release_all' });
+        }
+        heldMice.forEach((btn) => sendRemoteClickEvent(btn, 'up'));
+      }
+    }
+
     function resetAllGamepadInputs(notifyServer = true) {
       xbState.buttons = 0;
       xbState.lt = 0;
@@ -21833,9 +22451,11 @@
       xbLastStateKey = '';
       xbLastBtnStateKey = '';
       document.querySelectorAll('.xb-shell .is-pressed').forEach((el) => el.classList.remove('is-pressed'));
+      document.querySelectorAll('.xb-shell .is-pressed-wrap').forEach((el) => el.classList.remove('is-pressed-wrap'));
       document.querySelectorAll('.xb-stick-knob').forEach((k) => { k.style.transform = 'translate3d(0px,0px,0)'; });
       document.querySelectorAll('.xb-stick-base.is-active').forEach((b) => b.classList.remove('is-active'));
-      if (notifyServer) {
+      releaseAllPcInputs(notifyServer);
+      if (notifyServer && getActiveControllerType() === 'xbox') {
         if (isDirectUdpReady()) {
           try { window.MyServerNativeAndroid.sendDirectReleaseUdp(); } catch (_) {}
         }
@@ -21882,7 +22502,7 @@
         }
       } catch (_) {}
       setTimeout(() => {
-        if (remoteLayoutId === 'xbox') applyXboxLayoutToDom();
+        if (remoteLayoutId === 'xbox' || remoteLayoutId === 'pc_gaming') applyXboxLayoutToDom();
       }, 120);
     }
 
@@ -21935,12 +22555,17 @@
       remoteRafScheduled = false;
       const dx = Math.trunc(remoteMoveAccX);
       const dy = Math.trunc(remoteMoveAccY);
-      const sdy = Math.trunc(remoteScrollAccY);
+      const sx = Math.trunc(remoteScrollAccX);
+      const sy = Math.trunc(remoteScrollAccY);
+      const zm = Math.trunc(remoteZoomAcc);
       remoteMoveAccX -= dx;
       remoteMoveAccY -= dy;
-      remoteScrollAccY -= sdy;
-      if (dx !== 0 || dy !== 0) sendRemoteEvent({ type: 'move', dx, dy });
-      if (sdy !== 0) sendRemoteEvent({ type: 'scroll', dx: 0, dy: sdy });
+      remoteScrollAccX -= sx;
+      remoteScrollAccY -= sy;
+      remoteZoomAcc -= zm;
+      if (dx !== 0 || dy !== 0) sendMouseMoveDelta(dx, dy);
+      if (sx !== 0 || sy !== 0) sendRemoteScrollDelta(sx, sy);
+      if (zm !== 0) sendRemoteZoomDelta(zm);
     }
 
     function scheduleRemoteBatch() {
@@ -21959,6 +22584,25 @@
     }
 
     let remoteDirectUdpCheckTimer = null;
+    let rcGamepadMountedOnServer = false;
+
+    function syncRemoteXboxLifecycle() {
+      const connected = Boolean(remoteCtrlWs && remoteCtrlWs.readyState === WebSocket.OPEN);
+      if (!connected) {
+        rcGamepadMountedOnServer = false;
+        return;
+      }
+      if (remoteLayoutId === 'xbox') {
+        if (!rcGamepadMountedOnServer) {
+          rcGamepadMountedOnServer = true;
+          sendRemoteEvent({ type: 'gamepad_prepare' });
+        }
+      } else if (rcGamepadMountedOnServer) {
+        rcGamepadMountedOnServer = false;
+        remoteGamepadBackendLabel = '';
+        sendRemoteEvent({ type: 'gamepad_disconnect' });
+      }
+    }
 
     function stopDirectUdpClient() {
       if (remoteDirectUdpCheckTimer) {
@@ -21974,6 +22618,7 @@
 
     function disconnectRemoteControlSession() {
       stopDirectUdpClient();
+      rcGamepadMountedOnServer = false;
       resetAllGamepadInputs(true);
       remoteGamepadBackendLabel = '';
       if (remoteCtrlWs) {
@@ -22005,7 +22650,9 @@
         remoteCtrlWs = ws;
         ws.onopen = () => {
           if (remoteCtrlWs !== ws) return;
+          rcGamepadMountedOnServer = false;
           updateRemoteStatusUi('Connected to Desktop.', true);
+          syncRemoteXboxLifecycle();
         };
         ws.onmessage = (evt) => {
           if (remoteCtrlWs !== ws) return;
@@ -22053,6 +22700,7 @@
         };
         ws.onclose = () => {
           stopDirectUdpClient();
+          rcGamepadMountedOnServer = false;
           if (remoteCtrlWs === ws) remoteCtrlWs = null;
           resetAllGamepadInputs(false);
           remoteGamepadBackendLabel = '';
@@ -22060,6 +22708,7 @@
         };
         ws.onerror = () => {
           stopDirectUdpClient();
+          rcGamepadMountedOnServer = false;
           if (remoteCtrlWs === ws) remoteCtrlWs = null;
           resetAllGamepadInputs(false);
           remoteGamepadBackendLabel = '';
@@ -22075,6 +22724,17 @@
       if (!surf || surf.dataset.bound === '1') return;
       surf.dataset.bound = '1';
       let lastX = 0, lastY = 0, startTime = 0, movedDist = 0, maxFingers = 0;
+      let twoMode = '', twoMidX = 0, twoMidY = 0, twoSpan = 0, twoInitMidX = 0, twoInitMidY = 0, twoInitSpan = 0;
+
+      const twoMetrics = (list) => {
+        if (!list || list.length < 2) return null;
+        const a = list[0], b = list[1];
+        return {
+          midX: (a.clientX + b.clientX) * 0.5,
+          midY: (a.clientY + b.clientY) * 0.5,
+          span: Math.hypot(b.clientX - a.clientX, b.clientY - a.clientY),
+        };
+      };
 
       surf.addEventListener('touchstart', (e) => {
         if (!e.touches || !e.touches.length) return;
@@ -22087,12 +22747,55 @@
           startTime = Date.now();
           movedDist = 0;
           maxFingers = 1;
+          twoMode = '';
+        } else {
+          const m = twoMetrics(e.touches);
+          if (m) {
+            twoMode = '';
+            twoMidX = twoInitMidX = m.midX;
+            twoMidY = twoInitMidY = m.midY;
+            twoSpan = twoInitSpan = m.span;
+          }
         }
       }, { passive: false });
 
       surf.addEventListener('touchmove', (e) => {
         if (!e.touches || !e.touches.length) return;
         e.preventDefault();
+        if (e.touches.length >= 2) {
+          maxFingers = Math.max(maxFingers, e.touches.length);
+          const m = twoMetrics(e.touches);
+          if (!m) return;
+          if (!twoInitSpan) {
+            twoMidX = twoInitMidX = m.midX;
+            twoMidY = twoInitMidY = m.midY;
+            twoSpan = twoInitSpan = m.span;
+            return;
+          }
+          const mdx = m.midX - twoMidX;
+          const mdy = m.midY - twoMidY;
+          const dSpan = m.span - twoSpan;
+          twoMidX = m.midX;
+          twoMidY = m.midY;
+          twoSpan = m.span;
+          movedDist += Math.hypot(mdx, mdy) + Math.abs(dSpan) * 0.5;
+          if (!twoMode) {
+            const spanShift = Math.abs(m.span - twoInitSpan);
+            const panShift = Math.hypot(m.midX - twoInitMidX, m.midY - twoInitMidY);
+            if (spanShift >= 10 || panShift >= 8) {
+              twoMode = (spanShift > panShift * 1.15 && spanShift >= 10) ? 'pinch' : 'scroll';
+            }
+          }
+          if (twoMode === 'pinch') {
+            remoteZoomAcc += dSpan * 1.85;
+            scheduleRemoteBatch();
+          } else if (twoMode === 'scroll') {
+            remoteScrollAccX += mdx * 3.0;
+            remoteScrollAccY += mdy * 3.2;
+            scheduleRemoteBatch();
+          }
+          return;
+        }
         const t = e.touches[0];
         const dxRaw = t.clientX - lastX;
         const dyRaw = t.clientY - lastY;
@@ -22100,22 +22803,25 @@
         lastY = t.clientY;
         movedDist += Math.abs(dxRaw) + Math.abs(dyRaw);
         const sens = Number(document.getElementById('remoteSensitivitySelect')?.value || 1.4);
-        if (e.touches.length >= 2) {
-          maxFingers = Math.max(maxFingers, e.touches.length);
-          remoteScrollAccY += dyRaw * 2.2;
-          scheduleRemoteBatch();
-        } else {
-          remoteMoveAccX += dxRaw * sens;
-          remoteMoveAccY += dyRaw * sens;
-          scheduleRemoteBatch();
-        }
+        remoteMoveAccX += dxRaw * sens;
+        remoteMoveAccY += dyRaw * sens;
+        scheduleRemoteBatch();
       }, { passive: false });
 
       surf.addEventListener('touchend', (e) => {
-        if (e.touches && e.touches.length > 0) return;
+        if (e.touches && e.touches.length > 0) {
+          twoMode = '';
+          twoInitSpan = 0;
+          const t = e.touches[0];
+          lastX = t.clientX;
+          lastY = t.clientY;
+          return;
+        }
+        twoMode = '';
+        twoInitSpan = 0;
         const elapsed = Date.now() - startTime;
         if (movedDist < 12 && elapsed < 260) {
-          sendRemoteEvent({ type: 'click', button: maxFingers >= 2 ? 'right' : 'left', action: 'click' });
+          sendRemoteClickEvent(maxFingers >= 2 ? 'right' : 'left', 'click');
         }
         maxFingers = 0;
       });
@@ -22144,7 +22850,7 @@
         if (!mouseDown) return;
         mouseDown = false;
         if (movedDist < 6 && (Date.now() - startTime) < 250) {
-          sendRemoteEvent({ type: 'click', button: 'left', action: 'click' });
+          sendRemoteClickEvent('left', 'click');
         }
       };
       window.addEventListener('mousemove', onWinMove);
@@ -22153,6 +22859,7 @@
 
     const XB_LAYOUT_PREFIX = 'myserver_xbox_layout_v1_';
     const XB_PRESET_STORE_KEY = 'myserver_xbox_presets_v1';
+    const PC_PRESET_STORE_KEY = 'myserver_pc_presets_v1';
     const XB_DEFAULT_GYRO_CFG = {
       enabled: false,
       maxAngle: 45,
@@ -22171,12 +22878,26 @@
       smoothing: 0.25,
       invert: false,
     };
+
     const XB_CTRL_LABELS = {
       lt: 'LT', lb: 'LB', rt: 'RT', rb: 'RB',
       ls: 'Left Stick', l3: 'L3', dpad: 'D-Pad',
       rs: 'Right Stick', r3: 'R3',
       btn_y: 'Button Y', btn_x: 'Button X', btn_b: 'Button B', btn_a: 'Button A',
       view: 'View', guide: 'Xbox Guide', menu: 'Menu',
+      touch_rs: 'RS Touch Aim',
+      touch_ls: 'LS Touch Move',
+    };
+    const XB_CTRL_DESCS = {
+      touch_rs: '50% right screen look swipe zone (back layer)',
+      touch_ls: '50% left screen floating move zone (back layer)',
+    };
+    const XB_TOUCH_BOX_IDS = new Set(['touch_rs', 'touch_ls']);
+    const XB_NO_SHAPE_IDS = new Set(['ls', 'rs', 'dpad', 'touch_rs', 'touch_ls']);
+    const XB_DEFAULT_SHAPES = {
+      lt: 'rect', lb: 'rect', rt: 'rect', rb: 'rect',
+      l3: 'circle', r3: 'circle', btn_y: 'circle', btn_x: 'circle',
+      btn_b: 'circle', btn_a: 'circle', view: 'circle', guide: 'circle', menu: 'circle',
     };
     const XB_DEFAULT_LAYOUTS = {
       landscape: {
@@ -22196,52 +22917,273 @@
         btn_a: { x: 83, y: 57, s: 1.06 },
         rs: { x: 73, y: 76, s: 1.08 },
         r3: { x: 60, y: 85, s: 1.0 },
+        touch_rs: { x: 75, y: 50, s: 1.0, w: 50, h: 100, sens: 4.0, opacity: 0.85, hidden: true },
+        touch_ls: { x: 25, y: 50, s: 1.0, w: 50, h: 100, sens: 4.0, opacity: 0.85, hidden: true },
       },
       portrait: {
-        lt: { x: 12, y: 8, s: 0.95 },
-        lb: { x: 30, y: 8, s: 0.95 },
-        rb: { x: 70, y: 8, s: 0.95 },
-        rt: { x: 88, y: 8, s: 0.95 },
-        guide: { x: 50, y: 12, s: 0.95 },
-        view: { x: 39, y: 21, s: 0.95 },
-        menu: { x: 61, y: 21, s: 0.95 },
-        ls: { x: 22, y: 42, s: 0.95 },
-        l3: { x: 38, y: 53, s: 0.95 },
-        btn_y: { x: 78, y: 31, s: 0.95 },
-        btn_x: { x: 67, y: 42, s: 0.95 },
-        btn_b: { x: 89, y: 42, s: 0.95 },
-        btn_a: { x: 78, y: 53, s: 0.95 },
-        dpad: { x: 24, y: 77, s: 0.95 },
-        rs: { x: 76, y: 77, s: 0.95 },
-        r3: { x: 59, y: 86, s: 0.95 },
+        lt: { x: 12, y: 9, s: 0.92 },
+        lb: { x: 30, y: 9, s: 0.92 },
+        rb: { x: 70, y: 9, s: 0.92 },
+        rt: { x: 88, y: 9, s: 0.92 },
+        guide: { x: 50, y: 12, s: 0.90 },
+        view: { x: 38, y: 22, s: 0.92 },
+        menu: { x: 62, y: 22, s: 0.92 },
+        ls: { x: 22, y: 42, s: 0.92 },
+        l3: { x: 38, y: 54, s: 0.90 },
+        btn_y: { x: 78, y: 31, s: 0.92 },
+        btn_x: { x: 67, y: 42, s: 0.92 },
+        btn_b: { x: 89, y: 42, s: 0.92 },
+        btn_a: { x: 78, y: 53, s: 0.92 },
+        dpad: { x: 24, y: 74, s: 0.92 },
+        rs: { x: 76, y: 73, s: 0.92 },
+        r3: { x: 56, y: 84, s: 0.90 },
+        touch_rs: { x: 75, y: 50, s: 1.0, w: 50, h: 100, sens: 4.0, opacity: 0.85, hidden: true },
+        touch_ls: { x: 25, y: 50, s: 1.0, w: 50, h: 100, sens: 4.0, opacity: 0.85, hidden: true },
       },
     };
-    let xbEditMode = false;
-    let xbSelectedCtrlId = 'btn_a';
-    let xbOrientBound = false;
-    let xbPresetInlineMode = '';
 
-    function cloneDefaultXboxLayout(orientKey) {
-      const defaults = XB_DEFAULT_LAYOUTS[orientKey] || XB_DEFAULT_LAYOUTS.portrait;
+    const PC_CTRL_META = {
+      touch_look: { label: 'Mouse Look Aim', desc: 'Touchpad camera aim zone (back layer)', kind: 'touch_look' },
+      wasd_pad: { label: 'WASD Analog Pad', desc: '360° virtual stick mapped to W/A/S/D', kind: 'wasd_pad' },
+      mouse_lmb: { label: 'Fire (LMB)', short: 'LMB', desc: 'Hold Left Mouse Button', kind: 'mouse', button: 'left' },
+      mouse_rmb: { label: 'Aim (RMB)', short: 'RMB', desc: 'Hold Right Mouse Button', kind: 'mouse', button: 'right' },
+      mouse_mmb: { label: 'Middle Click', short: 'MMB', desc: 'Middle Mouse Button', kind: 'mouse', button: 'middle' },
+      wheel_up: { label: 'Scroll Up', short: 'Wh+', desc: 'Mouse Wheel Up / Prev Weapon', kind: 'wheel', delta: 120 },
+      wheel_down: { label: 'Scroll Dn', short: 'Wh-', desc: 'Mouse Wheel Down / Next Weapon', kind: 'wheel', delta: -120 },
+      key_w: { label: 'W', key: 'w', kind: 'key' },
+      key_a: { label: 'A', key: 'a', kind: 'key' },
+      key_s: { label: 'S', key: 's', kind: 'key' },
+      key_d: { label: 'D', key: 'd', kind: 'key' },
+      key_shift: { label: 'Shift', short: 'Shift', desc: 'Sprint / Boost', key: 'shift', kind: 'key' },
+      key_ctrl: { label: 'Ctrl', short: 'Ctrl', desc: 'Crouch / Slide', key: 'ctrl', kind: 'key' },
+      key_alt: { label: 'Alt', short: 'Alt', desc: 'Walk / Free Look', key: 'alt', kind: 'key' },
+      key_space: { label: 'Space', short: 'Space', desc: 'Jump / Dodge', key: 'space', kind: 'key' },
+      key_e: { label: 'E', key: 'e', kind: 'key' },
+      key_r: { label: 'R', key: 'r', kind: 'key' },
+      key_f: { label: 'F', key: 'f', kind: 'key' },
+      key_q: { label: 'Q', key: 'q', kind: 'key' },
+      key_c: { label: 'C', key: 'c', kind: 'key' },
+      key_v: { label: 'V', key: 'v', kind: 'key' },
+      key_g: { label: 'G', key: 'g', kind: 'key' },
+      key_x: { label: 'X', key: 'x', kind: 'key' },
+      key_z: { label: 'Z', key: 'z', kind: 'key' },
+      key_m: { label: 'M', key: 'm', kind: 'key' },
+      key_i: { label: 'I', key: 'i', kind: 'key' },
+      key_b: { label: 'B', key: 'b', kind: 'key' },
+      key_tab: { label: 'Tab', short: 'Tab', key: 'tab', kind: 'key' },
+      key_esc: { label: 'Esc', short: 'Esc', key: 'esc', kind: 'key' },
+      key_enter: { label: 'Enter', short: 'Ent', key: 'enter', kind: 'key' },
+      key_1: { label: '1', key: '1', kind: 'key' },
+      key_2: { label: '2', key: '2', kind: 'key' },
+      key_3: { label: '3', key: '3', kind: 'key' },
+      key_4: { label: '4', key: '4', kind: 'key' },
+      key_5: { label: '5', key: '5', kind: 'key' },
+      key_f1: { label: 'F1', key: 'f1', kind: 'key' },
+      key_f2: { label: 'F2', key: 'f2', kind: 'key' },
+      key_f3: { label: 'F3', key: 'f3', kind: 'key' },
+      key_f4: { label: 'F4', key: 'f4', kind: 'key' },
+      key_f5: { label: 'F5', key: 'f5', kind: 'key' },
+      key_up: { label: 'Arrow Up', short: 'Up', key: 'up', kind: 'key' },
+      key_down: { label: 'Arrow Dn', short: 'Dn', key: 'down', kind: 'key' },
+      key_left: { label: 'Arrow L', short: 'Left', key: 'left', kind: 'key' },
+      key_right: { label: 'Arrow R', short: 'Right', key: 'right', kind: 'key' },
+    };
+    const PC_TOUCH_BOX_IDS = new Set(['touch_look']);
+    const PC_NO_SHAPE_IDS = new Set(['touch_look', 'wasd_pad']);
+    const PC_DEFAULT_SHAPES = {
+      mouse_lmb: 'circle', mouse_rmb: 'circle', mouse_mmb: 'circle',
+      key_space: 'rect', key_shift: 'rect', key_ctrl: 'rect', key_alt: 'rect',
+      key_tab: 'rect', key_esc: 'rect', key_enter: 'rect',
+      key_w: 'square', key_a: 'square', key_s: 'square', key_d: 'square',
+      key_e: 'circle', key_r: 'circle', key_f: 'circle', key_q: 'circle',
+    };
+
+    function buildPcDefaultLayout(orientKey, variant = 'fps') {
+      const isLand = orientKey === 'landscape';
+      const isStick = variant === 'wasd_stick';
+      const base = isLand ? {
+        touch_look: { x: 75, y: 50, s: 1.0, w: 50, h: 100, sens: 1.8, opacity: 0.72 },
+        wasd_pad: { x: 18, y: 56, s: 1.05, hidden: !isStick },
+        key_w: { x: 18, y: 38, s: 1.0, shape: 'square', hidden: isStick },
+        key_a: { x: 10, y: 58, s: 1.0, shape: 'square', hidden: isStick },
+        key_s: { x: 18, y: 58, s: 1.0, shape: 'square', hidden: isStick },
+        key_d: { x: 26, y: 58, s: 1.0, shape: 'square', hidden: isStick },
+        key_shift: { x: 10, y: 80, s: 0.96, shape: 'rect' },
+        key_ctrl: { x: 26, y: 80, s: 0.96, shape: 'rect' },
+        key_tab: { x: 40, y: 12, s: 0.92, shape: 'rect' },
+        key_esc: { x: 60, y: 12, s: 0.92, shape: 'rect' },
+        key_q: { x: 66, y: 36, s: 0.96, shape: 'circle' },
+        key_e: { x: 76, y: 24, s: 0.98, shape: 'circle' },
+        key_r: { x: 88, y: 24, s: 0.98, shape: 'circle' },
+        key_f: { x: 92, y: 42, s: 0.96, shape: 'circle' },
+        mouse_rmb: { x: 72, y: 56, s: 1.06, shape: 'circle' },
+        mouse_lmb: { x: 86, y: 52, s: 1.18, shape: 'circle' },
+        key_space: { x: 80, y: 80, s: 1.05, shape: 'rect' },
+      } : {
+        touch_look: { x: 66, y: 44, s: 1.0, w: 68, h: 48, sens: 1.8, opacity: 0.72 },
+        wasd_pad: { x: 22, y: 74, s: 0.95, hidden: !isStick },
+        key_tab: { x: 14, y: 10, s: 0.88, shape: 'rect' },
+        key_esc: { x: 86, y: 10, s: 0.88, shape: 'rect' },
+        key_w: { x: 22, y: 60, s: 0.92, shape: 'square', hidden: isStick },
+        key_a: { x: 10, y: 74, s: 0.92, shape: 'square', hidden: isStick },
+        key_s: { x: 22, y: 74, s: 0.92, shape: 'square', hidden: isStick },
+        key_d: { x: 34, y: 74, s: 0.92, shape: 'square', hidden: isStick },
+        key_shift: { x: 14, y: 88, s: 0.88, shape: 'rect' },
+        key_ctrl: { x: 34, y: 88, s: 0.88, shape: 'rect' },
+        key_e: { x: 60, y: 28, s: 0.92, shape: 'circle' },
+        key_r: { x: 76, y: 28, s: 0.92, shape: 'circle' },
+        key_q: { x: 90, y: 28, s: 0.90, shape: 'circle' },
+        key_f: { x: 90, y: 48, s: 0.90, shape: 'circle' },
+        mouse_rmb: { x: 60, y: 68, s: 0.98, shape: 'circle' },
+        mouse_lmb: { x: 82, y: 66, s: 1.12, shape: 'circle' },
+        key_space: { x: 74, y: 88, s: 0.96, shape: 'rect' },
+      };
       const out = {};
-      Object.keys(defaults).forEach((k) => {
-        out[k] = { ...defaults[k] };
+      Object.keys(PC_CTRL_META).forEach((k, idx) => {
+        if (base[k]) {
+          out[k] = { s: 1.0, opacity: 1.0, hidden: false, ...base[k] };
+        } else {
+          const row = Math.floor(idx / 6);
+          const col = idx % 6;
+          out[k] = {
+            x: 20 + col * 12,
+            y: 25 + (row % 4) * 16,
+            s: 0.95,
+            shape: PC_DEFAULT_SHAPES[k] || 'square',
+            opacity: 1.0,
+            hidden: true,
+          };
+        }
       });
       return out;
     }
 
-    function sanitizeXboxLayoutMap(parsed, orientKey) {
-      const out = cloneDefaultXboxLayout(orientKey);
-      const defaults = XB_DEFAULT_LAYOUTS[orientKey] || XB_DEFAULT_LAYOUTS.portrait;
+    const CTRL_PROFILES = {
+      xbox: {
+        type: 'xbox',
+        storeKey: XB_PRESET_STORE_KEY,
+        labels: XB_CTRL_LABELS,
+        descs: XB_CTRL_DESCS,
+        touchIds: XB_TOUCH_BOX_IDS,
+        noShapeIds: XB_NO_SHAPE_IDS,
+        defaultShapes: XB_DEFAULT_SHAPES,
+        defaultSelected: 'btn_a',
+        getDefaultLayout: (orientKey) => XB_DEFAULT_LAYOUTS[orientKey] || XB_DEFAULT_LAYOUTS.portrait,
+        builtinFactories: () => [
+          {
+            id: 'default',
+            name: 'Default',
+            builtin: true,
+            gyro: sanitizeXboxGyroCfg(null, false),
+            layouts: {
+              landscape: sanitizeCtrlLayoutMap(null, 'xbox', 'landscape'),
+              portrait: sanitizeCtrlLayoutMap(null, 'xbox', 'portrait'),
+            },
+          },
+          {
+            id: 'racing_gyro',
+            name: 'Racing (Gyro)',
+            builtin: true,
+            gyro: sanitizeXboxGyroCfg(null, true),
+            layouts: {
+              landscape: sanitizeCtrlLayoutMap(null, 'xbox', 'landscape'),
+              portrait: sanitizeCtrlLayoutMap(null, 'xbox', 'portrait'),
+            },
+          },
+        ],
+      },
+      pc: {
+        type: 'pc',
+        storeKey: PC_PRESET_STORE_KEY,
+        labels: Object.fromEntries(Object.entries(PC_CTRL_META).map(([k, v]) => [k, v.label])),
+        descs: Object.fromEntries(Object.entries(PC_CTRL_META).map(([k, v]) => [k, v.desc || 'Holdable PC keyboard key'])),
+        touchIds: PC_TOUCH_BOX_IDS,
+        noShapeIds: PC_NO_SHAPE_IDS,
+        defaultShapes: PC_DEFAULT_SHAPES,
+        defaultSelected: 'mouse_lmb',
+        getDefaultLayout: (orientKey) => buildPcDefaultLayout(orientKey, 'fps'),
+        builtinFactories: () => [
+          {
+            id: 'pc_fps',
+            name: 'FPS / TPS Keys',
+            builtin: true,
+            gyro: sanitizeXboxGyroCfg(null, false),
+            layouts: {
+              landscape: sanitizeCtrlLayoutMap(buildPcDefaultLayout('landscape', 'fps'), 'pc', 'landscape'),
+              portrait: sanitizeCtrlLayoutMap(buildPcDefaultLayout('portrait', 'fps'), 'pc', 'portrait'),
+            },
+          },
+          {
+            id: 'pc_wasd_stick',
+            name: 'WASD Stick + Aim',
+            builtin: true,
+            gyro: sanitizeXboxGyroCfg(null, false),
+            layouts: {
+              landscape: sanitizeCtrlLayoutMap(buildPcDefaultLayout('landscape', 'wasd_stick'), 'pc', 'landscape'),
+              portrait: sanitizeCtrlLayoutMap(buildPcDefaultLayout('portrait', 'wasd_stick'), 'pc', 'portrait'),
+            },
+          },
+        ],
+      },
+    };
+
+    let xbEditMode = false;
+    let xbEditEnteredAtMs = 0;
+    let xbSelectedCtrlId = 'btn_a';
+    let xbOrientBound = false;
+    let xbPresetInlineMode = '';
+    let xbAddMenuOpen = false;
+    let xbToolsMenuOpen = false;
+    let xbShareMenuOpen = false;
+    let xbCloudSyncTimers = {};
+
+    function getActiveCtrlProfile() {
+      return CTRL_PROFILES[getActiveControllerType()] || CTRL_PROFILES.xbox;
+    }
+
+    function cloneDefaultCtrlLayout(ctrlType, orientKey) {
+      const prof = CTRL_PROFILES[ctrlType] || CTRL_PROFILES.xbox;
+      const defaults = prof.getDefaultLayout(orientKey);
+      const out = {};
+      Object.keys(defaults).forEach((k) => {
+        const d = defaults[k];
+        out[k] = {
+          ...d,
+          hidden: Boolean(d.hidden),
+          opacity: typeof d.opacity === 'number' ? d.opacity : (prof.touchIds.has(k) ? 0.78 : 1.0),
+          shape: prof.noShapeIds.has(k) ? undefined : (d.shape || prof.defaultShapes[k] || 'circle'),
+        };
+      });
+      return out;
+    }
+
+    function sanitizeCtrlLayoutMap(parsed, ctrlType, orientKey) {
+      const prof = CTRL_PROFILES[ctrlType] || CTRL_PROFILES.xbox;
+      const out = cloneDefaultCtrlLayout(ctrlType, orientKey);
+      const defaults = prof.getDefaultLayout(orientKey);
       if (parsed && typeof parsed === 'object') {
         Object.keys(defaults).forEach((k) => {
-          if (parsed[k] && typeof parsed[k] === 'object') {
-            const x = Number(parsed[k].x);
-            const y = Number(parsed[k].y);
-            const s = Number(parsed[k].s);
-            if (Number.isFinite(x)) out[k].x = Math.max(4, Math.min(96, x));
-            if (Number.isFinite(y)) out[k].y = Math.max(6, Math.min(94, y));
-            if (Number.isFinite(s)) out[k].s = Math.max(0.6, Math.min(1.6, s));
+          const raw = parsed[k];
+          if (!raw || typeof raw !== 'object') return;
+          const x = Number(raw.x);
+          const y = Number(raw.y);
+          const s = Number(raw.s);
+          const op = Number(raw.opacity);
+          if (Number.isFinite(x)) out[k].x = Math.max(4, Math.min(96, x));
+          if (Number.isFinite(y)) out[k].y = Math.max(6, Math.min(94, y));
+          if (Number.isFinite(s)) out[k].s = Math.max(0.6, Math.min(1.6, s));
+          if (Number.isFinite(op)) out[k].opacity = Math.max(0.2, Math.min(1.0, Math.round(op * 20) / 20));
+          if (typeof raw.hidden === 'boolean') out[k].hidden = raw.hidden;
+          if (!prof.noShapeIds.has(k) && typeof raw.shape === 'string' && ['circle', 'square', 'rect'].includes(raw.shape)) {
+            out[k].shape = raw.shape;
+          }
+          if (prof.touchIds.has(k)) {
+            const w = Number(raw.w);
+            const h = Number(raw.h);
+            const sens = Number(raw.sens);
+            if (Number.isFinite(w)) out[k].w = Math.max(14, Math.min(100, Math.round(w * 10) / 10));
+            if (Number.isFinite(h)) out[k].h = Math.max(14, Math.min(100, Math.round(h * 10) / 10));
+            if (Number.isFinite(sens)) out[k].sens = Math.max(0.2, Math.min(50.0, Math.round(sens * 10) / 10));
           }
         });
       }
@@ -22267,10 +23209,11 @@
       };
     }
 
-    function loadXboxPresetStore() {
+    function loadCtrlPresetStore(ctrlType = getActiveControllerType()) {
+      const prof = CTRL_PROFILES[ctrlType] || CTRL_PROFILES.xbox;
       let store = null;
       try {
-        const raw = localStorage.getItem(XB_PRESET_STORE_KEY);
+        const raw = localStorage.getItem(prof.storeKey);
         if (raw) {
           const parsed = JSON.parse(raw);
           if (parsed && Array.isArray(parsed.items) && parsed.items.length) {
@@ -22279,77 +23222,52 @@
         }
       } catch (_) {}
       if (!store) {
-        let legacyLand = null;
-        let legacyPort = null;
-        try {
-          const rl = localStorage.getItem(XB_LAYOUT_PREFIX + 'landscape');
-          if (rl) legacyLand = JSON.parse(rl);
-          const rp = localStorage.getItem(XB_LAYOUT_PREFIX + 'portrait');
-          if (rp) legacyPort = JSON.parse(rp);
-        } catch (_) {}
-        store = {
-          activeId: 'default',
-          items: [
-            {
-              id: 'default',
-              name: 'Default',
-              builtin: true,
-              gyro: sanitizeXboxGyroCfg(null, false),
-              layouts: {
-                landscape: sanitizeXboxLayoutMap(legacyLand, 'landscape'),
-                portrait: sanitizeXboxLayoutMap(legacyPort, 'portrait'),
-              },
-            },
-            {
-              id: 'racing_gyro',
-              name: 'Racing (Gyro)',
-              builtin: true,
-              gyro: sanitizeXboxGyroCfg(null, true),
-              layouts: {
-                landscape: sanitizeXboxLayoutMap(null, 'landscape'),
-                portrait: sanitizeXboxLayoutMap(null, 'portrait'),
-              },
-            },
-          ],
-        };
-        try { localStorage.setItem(XB_PRESET_STORE_KEY, JSON.stringify(store)); } catch (_) {}
+        const builtins = prof.builtinFactories();
+        if (ctrlType === 'xbox') {
+          try {
+            const rl = localStorage.getItem(XB_LAYOUT_PREFIX + 'landscape');
+            const rp = localStorage.getItem(XB_LAYOUT_PREFIX + 'portrait');
+            if (rl) builtins[0].layouts.landscape = sanitizeCtrlLayoutMap(JSON.parse(rl), 'xbox', 'landscape');
+            if (rp) builtins[0].layouts.portrait = sanitizeCtrlLayoutMap(JSON.parse(rp), 'xbox', 'portrait');
+          } catch (_) {}
+        }
+        store = { activeId: builtins[0].id, items: builtins };
+        try { localStorage.setItem(prof.storeKey, JSON.stringify(store)); } catch (_) {}
       }
+      const builtins = prof.builtinFactories();
+      const builtinIds = new Set(builtins.map((b) => b.id));
       store.items = store.items.map((p) => ({
-        id: String(p.id || 'default'),
+        id: String(p.id || builtins[0].id),
         name: String(p.name || 'Preset').slice(0, 32),
-        builtin: Boolean(p.builtin || p.id === 'default' || p.id === 'racing_gyro'),
+        builtin: Boolean(p.builtin || builtinIds.has(p.id)),
+        shareCode: String(p.shareCode || ''),
+        updatedAt: Number(p.updatedAt || 0),
         gyro: sanitizeXboxGyroCfg(p.gyro, p.id === 'racing_gyro'),
         layouts: {
-          landscape: sanitizeXboxLayoutMap(p.layouts && p.layouts.landscape, 'landscape'),
-          portrait: sanitizeXboxLayoutMap(p.layouts && p.layouts.portrait, 'portrait'),
+          landscape: sanitizeCtrlLayoutMap(p.layouts && p.layouts.landscape, ctrlType, 'landscape'),
+          portrait: sanitizeCtrlLayoutMap(p.layouts && p.layouts.portrait, ctrlType, 'portrait'),
         },
       }));
-      if (!store.items.some((p) => p.id === 'racing_gyro')) {
-        store.items.splice(1, 0, {
-          id: 'racing_gyro',
-          name: 'Racing (Gyro)',
-          builtin: true,
-          gyro: sanitizeXboxGyroCfg(null, true),
-          layouts: {
-            landscape: sanitizeXboxLayoutMap(null, 'landscape'),
-            portrait: sanitizeXboxLayoutMap(null, 'portrait'),
-          },
-        });
-      }
+      builtins.forEach((b, idx) => {
+        if (!store.items.some((p) => p.id === b.id)) {
+          store.items.splice(Math.min(idx, store.items.length), 0, b);
+        }
+      });
       if (!store.items.some((p) => p.id === store.activeId)) {
         store.activeId = store.items[0].id;
       }
       return store;
     }
 
-    function saveXboxPresetStore(store) {
+    function saveCtrlPresetStore(store, ctrlType = getActiveControllerType()) {
+      const prof = CTRL_PROFILES[ctrlType] || CTRL_PROFILES.xbox;
       try {
-        localStorage.setItem(XB_PRESET_STORE_KEY, JSON.stringify(store));
+        localStorage.setItem(prof.storeKey, JSON.stringify(store));
       } catch (_) {}
     }
 
-    function getActiveXboxPreset(store = null) {
-      const st = store || loadXboxPresetStore();
+    function getActiveCtrlPreset(store = null, ctrlType = getActiveControllerType()) {
+      const st = store || loadCtrlPresetStore(ctrlType);
       return st.items.find((p) => p.id === st.activeId) || st.items[0];
     }
 
@@ -22358,18 +23276,238 @@
       return window.innerWidth > window.innerHeight ? 'landscape' : 'portrait';
     }
 
-    function loadXboxLayout(orientKey) {
-      const preset = getActiveXboxPreset();
+    function loadCtrlLayout(orientKey, ctrlType = getActiveControllerType()) {
+      const preset = getActiveCtrlPreset(null, ctrlType);
       const rawMap = preset && preset.layouts ? preset.layouts[orientKey] : null;
-      return sanitizeXboxLayoutMap(rawMap, orientKey);
+      return sanitizeCtrlLayoutMap(rawMap, ctrlType, orientKey);
     }
 
-    function saveXboxLayout(orientKey, layoutObj) {
-      const store = loadXboxPresetStore();
-      const target = getActiveXboxPreset(store);
+    function saveCtrlLayout(orientKey, layoutObj, ctrlType = getActiveControllerType()) {
+      const store = loadCtrlPresetStore(ctrlType);
+      const target = getActiveCtrlPreset(store, ctrlType);
       if (!target) return;
-      target.layouts[orientKey] = sanitizeXboxLayoutMap(layoutObj, orientKey);
-      saveXboxPresetStore(store);
+      target.layouts[orientKey] = sanitizeCtrlLayoutMap(layoutObj, ctrlType, orientKey);
+      target.updatedAt = Math.floor(Date.now() / 1000);
+      saveCtrlPresetStore(store, ctrlType);
+      scheduleCloudSyncPreset(target, ctrlType);
+    }
+
+    function loadXboxLayout(orientKey) { return loadCtrlLayout(orientKey, getActiveControllerType()); }
+    function saveXboxLayout(orientKey, obj) { return saveCtrlLayout(orientKey, obj, getActiveControllerType()); }
+    function getActiveXboxPreset(store = null) { return getActiveCtrlPreset(store, getActiveControllerType()); }
+
+    async function pushPresetToCloud(preset, ctrlType = getActiveControllerType()) {
+      if (!preset || typeof authFetch !== 'function' || typeof backendOrigin !== 'string' || !backendOrigin) return null;
+      try {
+        const res = await authFetch(`${backendOrigin}/api/v1/remote/presets`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            id: preset.id,
+            controller_type: ctrlType,
+            name: preset.name,
+            payload: { gyro: preset.gyro, layouts: preset.layouts },
+          }),
+        });
+        if (!res.ok) return null;
+        const data = await res.json();
+        return data && data.preset ? data.preset : null;
+      } catch (_) {
+        return null;
+      }
+    }
+
+    function scheduleCloudSyncPreset(preset, ctrlType = getActiveControllerType()) {
+      if (!preset) return;
+      const key = `${ctrlType}:${preset.id}`;
+      if (xbCloudSyncTimers[key]) clearTimeout(xbCloudSyncTimers[key]);
+      xbCloudSyncTimers[key] = setTimeout(() => {
+        delete xbCloudSyncTimers[key];
+        pushPresetToCloud(preset, ctrlType);
+      }, 650);
+    }
+
+    async function syncCloudPresetsForType(ctrlType = getActiveControllerType()) {
+      if (typeof authFetch !== 'function' || typeof backendOrigin !== 'string' || !backendOrigin) return;
+      try {
+        const res = await authFetch(`${backendOrigin}/api/v1/remote/presets?controller_type=${encodeURIComponent(ctrlType)}`, { cache: 'no-store' });
+        if (!res.ok) return;
+        const data = await res.json();
+        const cloudItems = Array.isArray(data && data.presets) ? data.presets : [];
+        if (!cloudItems.length) return;
+        const store = loadCtrlPresetStore(ctrlType);
+        let changed = false;
+        cloudItems.forEach((cp) => {
+          const parts = String(cp.id || '').split(':');
+          const localId = parts.length >= 3 ? parts.slice(2).join(':') : String(cp.id || '');
+          if (!localId) return;
+          const payload = cp.payload && typeof cp.payload === 'object' ? cp.payload : {};
+          const existing = store.items.find((it) => it.id === localId);
+          if (existing) {
+            if (Number(cp.updated_at || 0) > Number(existing.updatedAt || 0)) {
+              existing.name = String(cp.name || existing.name).slice(0, 32);
+              existing.gyro = sanitizeXboxGyroCfg(payload.gyro || existing.gyro, localId === 'racing_gyro');
+              existing.layouts = {
+                landscape: sanitizeCtrlLayoutMap(payload.layouts && payload.layouts.landscape, ctrlType, 'landscape'),
+                portrait: sanitizeCtrlLayoutMap(payload.layouts && payload.layouts.portrait, ctrlType, 'portrait'),
+              };
+              existing.shareCode = String(cp.share_code || existing.shareCode || '');
+              existing.updatedAt = Number(cp.updated_at || 0);
+              changed = true;
+            }
+          } else {
+            store.items.push({
+              id: localId,
+              name: String(cp.name || 'Cloud Preset').slice(0, 32),
+              builtin: false,
+              shareCode: String(cp.share_code || ''),
+              updatedAt: Number(cp.updated_at || 0),
+              gyro: sanitizeXboxGyroCfg(payload.gyro, false),
+              layouts: {
+                landscape: sanitizeCtrlLayoutMap(payload.layouts && payload.layouts.landscape, ctrlType, 'landscape'),
+                portrait: sanitizeCtrlLayoutMap(payload.layouts && payload.layouts.portrait, ctrlType, 'portrait'),
+              },
+            });
+            changed = true;
+          }
+        });
+        if (changed) {
+          saveCtrlPresetStore(store, ctrlType);
+          if (getActiveControllerType() === ctrlType && (remoteLayoutId === 'xbox' || remoteLayoutId === 'pc_gaming')) {
+            applyXboxLayoutToDom();
+          }
+        }
+      } catch (_) {}
+    }
+
+    async function generatePresetShareCode() {
+      const ctrlType = getActiveControllerType();
+      const preset = getActiveCtrlPreset(null, ctrlType);
+      if (!preset) return;
+      const outEl = document.getElementById('xbShareCodeOutput');
+      const boxEl = document.getElementById('xbShareCodeRow');
+      await pushPresetToCloud(preset, ctrlType);
+      try {
+        const res = await authFetch(`${backendOrigin}/api/v1/remote/presets/${encodeURIComponent(preset.id)}/share`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ controller_type: ctrlType }),
+        });
+        if (res.ok) {
+          const data = await res.json();
+          const code = String(data.share_code || '').trim();
+          if (code) {
+            const store = loadCtrlPresetStore(ctrlType);
+            const cur = getActiveCtrlPreset(store, ctrlType);
+            if (cur) { cur.shareCode = code; saveCtrlPresetStore(store, ctrlType); }
+            if (outEl) outEl.textContent = code;
+            if (boxEl) boxEl.style.display = 'flex';
+            if (typeof showToast === 'function') showToast(`Share code ready: ${code}`, 'ok');
+            return;
+          }
+        }
+      } catch (_) {}
+      if (typeof showToast === 'function') showToast('Connect to server to generate share code, or use Copy JSON.', 'warn');
+    }
+
+    async function copyPresetShareCode() {
+      const code = String(document.getElementById('xbShareCodeOutput')?.textContent || '').trim();
+      if (!code) return;
+      try { await navigator.clipboard.writeText(code); } catch (_) {}
+      if (typeof showToast === 'function') showToast(`Copied ${code}`, 'ok');
+    }
+
+    async function copyPresetJsonExport() {
+      const ctrlType = getActiveControllerType();
+      const preset = getActiveCtrlPreset(null, ctrlType);
+      if (!preset) return;
+      const json = JSON.stringify({ v: 1, controller_type: ctrlType, name: preset.name, gyro: preset.gyro, layouts: preset.layouts });
+      try {
+        if (window.MyServerNativeAndroid && typeof window.MyServerNativeAndroid.setClipboardText === 'function') {
+          window.MyServerNativeAndroid.setClipboardText(json);
+        } else {
+          await navigator.clipboard.writeText(json);
+        }
+        if (typeof showToast === 'function') showToast('Preset JSON copied', 'ok');
+      } catch (_) {}
+    }
+
+    async function importPresetFromCodeOrJson() {
+      const inp = document.getElementById('xbShareImportInput');
+      const raw = String(inp ? inp.value : '').trim();
+      if (!raw) return;
+      const ctrlType = getActiveControllerType();
+      if (raw.startsWith('{')) {
+        try {
+          const obj = JSON.parse(raw);
+          const impType = (obj.controller_type === 'pc' || obj.controller_type === 'xbox') ? obj.controller_type : ctrlType;
+          const store = loadCtrlPresetStore(impType);
+          const newId = 'imp_' + Date.now();
+          const newPreset = {
+            id: newId,
+            name: String(obj.name || 'Imported Preset').slice(0, 32),
+            builtin: false,
+            updatedAt: Math.floor(Date.now() / 1000),
+            gyro: sanitizeXboxGyroCfg(obj.gyro, false),
+            layouts: {
+              landscape: sanitizeCtrlLayoutMap(obj.layouts && obj.layouts.landscape, impType, 'landscape'),
+              portrait: sanitizeCtrlLayoutMap(obj.layouts && obj.layouts.portrait, impType, 'portrait'),
+            },
+          };
+          store.items.push(newPreset);
+          store.activeId = newId;
+          saveCtrlPresetStore(store, impType);
+          pushPresetToCloud(newPreset, impType);
+          if (inp) inp.value = '';
+          if (impType === ctrlType) applyXboxLayoutToDom();
+          if (typeof showToast === 'function') showToast(`Imported "${newPreset.name}"`, 'ok');
+          return;
+        } catch (_) {
+          if (typeof showToast === 'function') showToast('Invalid preset JSON format.', 'warn');
+          return;
+        }
+      }
+      try {
+        const res = await authFetch(`${backendOrigin}/api/v1/remote/presets/import`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ share_code: raw.toUpperCase() }),
+        });
+        if (!res.ok) {
+          if (typeof showToast === 'function') showToast('Share code not found.', 'warn');
+          return;
+        }
+        const data = await res.json();
+        const cp = data && data.preset;
+        if (!cp) return;
+        const impType = (cp.controller_type === 'pc' || cp.controller_type === 'xbox') ? cp.controller_type : ctrlType;
+        const parts = String(cp.id || '').split(':');
+        const localId = String(cp.local_id || (parts.length >= 3 ? parts.slice(2).join(':') : 'shared_' + Date.now()));
+        const payload = cp.payload || {};
+        const store = loadCtrlPresetStore(impType);
+        store.items.push({
+          id: localId,
+          name: String(cp.name || 'Shared Preset').slice(0, 32),
+          builtin: false,
+          updatedAt: Number(cp.updated_at || Math.floor(Date.now() / 1000)),
+          gyro: sanitizeXboxGyroCfg(payload.gyro, false),
+          layouts: {
+            landscape: sanitizeCtrlLayoutMap(payload.layouts && payload.layouts.landscape, impType, 'landscape'),
+            portrait: sanitizeCtrlLayoutMap(payload.layouts && payload.layouts.portrait, impType, 'portrait'),
+          },
+        });
+        store.activeId = localId;
+        saveCtrlPresetStore(store, impType);
+        if (inp) inp.value = '';
+        if (impType !== ctrlType) {
+          selectRemoteLayout(impType === 'pc' ? 'pc_gaming' : 'xbox');
+        } else {
+          applyXboxLayoutToDom();
+        }
+        if (typeof showToast === 'function') showToast(`Imported "${cp.name}"`, 'ok');
+      } catch (_) {
+        if (typeof showToast === 'function') showToast('Import failed. Check connection.', 'warn');
+      }
     }
 
     let xbGyroLoopRaf = null;
@@ -22377,6 +23515,8 @@
     let xbGyroWebBound = false;
     let xbGyroWebRawDeg = 0;
     let xbGyroWebZeroDeg = 0;
+    let xbGyroWebHasSample = false;
+    let xbGyroWebAutoZeroPending = false;
     let xbGyroPopoverOpen = false;
     const xbWebEuro = { init: false, ts: 0, prevRaw: 0, prevFilt: 0, prevDx: 0 };
 
@@ -22416,7 +23556,7 @@
     }
 
     function getActiveXboxGyroCfg() {
-      const preset = getActiveXboxPreset();
+      const preset = getActiveCtrlPreset(null, 'xbox');
       return sanitizeXboxGyroCfg(preset ? preset.gyro : null, false);
     }
 
@@ -22429,11 +23569,13 @@
     }
 
     function updateXboxGyroConfig(patch) {
-      const store = loadXboxPresetStore();
-      const preset = getActiveXboxPreset(store);
+      const store = loadCtrlPresetStore('xbox');
+      const preset = getActiveCtrlPreset(store, 'xbox');
       if (!preset) return;
       preset.gyro = sanitizeXboxGyroCfg({ ...(preset.gyro || XB_DEFAULT_GYRO_CFG), ...(patch || {}) }, false);
-      saveXboxPresetStore(store);
+      preset.updatedAt = Math.floor(Date.now() / 1000);
+      saveCtrlPresetStore(store, 'xbox');
+      scheduleCloudSyncPreset(preset, 'xbox');
       syncNativeGyroFilterConfig(preset.gyro);
       syncXboxGyroUi();
       syncXboxGyroLifecycle();
@@ -22453,19 +23595,57 @@
       return sign * Math.max(0, Math.min(1, outMag));
     }
 
+    function getWebScreenOrientationAngle() {
+      const ua = navigator.userAgent || '';
+      const isAppleTouch = /iPad|iPhone|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && (navigator.maxTouchPoints || 0) > 1);
+      if (isAppleTouch && typeof window.orientation === 'number') {
+        return window.orientation;
+      }
+      if (window.screen && window.screen.orientation && typeof window.screen.orientation.angle === 'number') {
+        return window.screen.orientation.angle;
+      }
+      return typeof window.orientation === 'number' ? window.orientation : 0;
+    }
+
     function onWebGyroOrientation(ev) {
       if (!ev) return;
-      const orient = (window.screen && window.screen.orientation && typeof window.screen.orientation.angle === 'number')
-        ? window.screen.orientation.angle
-        : (typeof window.orientation === 'number' ? window.orientation : 0);
-      const b = Number(ev.beta || 0);
-      const g = Number(ev.gamma || 0);
-      let raw = 0;
-      if (orient === 90) raw = b;
-      else if (orient === -90 || orient === 270) raw = -b;
-      else if (orient === 180) raw = -g;
-      else raw = g;
-      if (Number.isFinite(raw)) xbGyroWebRawDeg = raw;
+      const bDeg = Number(ev.beta);
+      const gDeg = Number(ev.gamma);
+      if (!Number.isFinite(bDeg) || !Number.isFinite(gDeg)) return;
+      // Compute 3D Earth-Up unit vector in device frame from W3C Z-X'-Y'' Euler angles.
+      // Avoids +/-90 deg gimbal lock and 180 deg sign flip on iPadOS / mobile browsers when held tilted.
+      const b = bDeg * (Math.PI / 180);
+      const g = gDeg * (Math.PI / 180);
+      const ux = -Math.cos(b) * Math.sin(g);
+      const uy = Math.sin(b);
+      const uz = Math.cos(b) * Math.cos(g);
+      const orient = getWebScreenOrientationAngle();
+      let steerRight = 0;
+      let perp = 1;
+      if (orient === 90) {
+        steerRight = uy;
+        perp = Math.hypot(ux, uz);
+      } else if (orient === -90 || orient === 270) {
+        steerRight = -uy;
+        perp = Math.hypot(ux, uz);
+      } else if (orient === 180) {
+        steerRight = ux;
+        perp = Math.hypot(uy, uz);
+      } else {
+        steerRight = -ux;
+        perp = Math.hypot(uy, uz);
+      }
+      const raw = Math.atan2(steerRight, perp) * (180 / Math.PI);
+      if (Number.isFinite(raw)) {
+        xbGyroWebRawDeg = raw;
+        if (!xbGyroWebHasSample) {
+          xbGyroWebHasSample = true;
+          if (xbGyroWebAutoZeroPending) {
+            xbGyroWebAutoZeroPending = false;
+            xbGyroWebZeroDeg = raw;
+          }
+        }
+      }
     }
 
     function readRawGyroAngleDeg() {
@@ -22473,6 +23653,7 @@
         const val = Number(window.MyServerNativeAndroid.getGyroSteerDeg());
         return Number.isFinite(val) ? val : 0;
       }
+      if (!xbGyroWebHasSample) return 0;
       let diff = xbGyroWebRawDeg - xbGyroWebZeroDeg;
       while (diff > 180) diff -= 360;
       while (diff < -180) diff += 360;
@@ -22482,10 +23663,14 @@
     function recenterXboxGyro() {
       remoteHaptic(14);
       xbGyroFilteredNorm = 0;
+      xbWebEuro.init = false;
       if (window.MyServerNativeAndroid && typeof window.MyServerNativeAndroid.recenterGyroSteer === 'function') {
         window.MyServerNativeAndroid.recenterGyroSteer();
-      } else {
+      } else if (xbGyroWebHasSample) {
+        xbGyroWebAutoZeroPending = false;
         xbGyroWebZeroDeg = xbGyroWebRawDeg;
+      } else {
+        xbGyroWebAutoZeroPending = true;
       }
       if (!xbState.touchLeftActive) {
         xbState.lx = 0;
@@ -22496,7 +23681,7 @@
     function syncXboxGyroUi() {
       const cfg = getActiveXboxGyroCfg();
       const shell = document.querySelector('#xbControllerShell');
-      if (shell) shell.classList.toggle('is-gyro-on', Boolean(cfg.enabled));
+      if (shell && getActiveControllerType() === 'xbox') shell.classList.toggle('is-gyro-on', Boolean(cfg.enabled));
       const tBtn = document.querySelector('#xbGyroToggleBtn');
       if (tBtn) {
         tBtn.classList.toggle('is-active', Boolean(cfg.enabled));
@@ -22532,18 +23717,42 @@
       if (pop) pop.classList.toggle('is-open', Boolean(xbGyroPopoverOpen));
     }
 
+    async function requestWebGyroPermissionIfNeeded() {
+      if (window.MyServerNativeAndroid && typeof window.MyServerNativeAndroid.startGyroSteer === 'function') return true;
+      if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+        try {
+          const perm = await DeviceOrientationEvent.requestPermission();
+          if (perm !== 'granted') {
+            if (typeof showToast === 'function') showToast('Motion & Orientation permission denied in browser.', 'warn');
+            return false;
+          }
+        } catch (_) {
+          if (typeof showToast === 'function') showToast('Enable Motion & Orientation access over HTTPS.', 'warn');
+          return false;
+        }
+      }
+      return true;
+    }
+
     async function toggleXboxGyroEnabled(forceState) {
       const cur = getActiveXboxGyroCfg();
       const next = typeof forceState === 'boolean' ? forceState : !cur.enabled;
-      if (next && typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function' && !(window.MyServerNativeAndroid && typeof window.MyServerNativeAndroid.startGyroSteer === 'function')) {
-        try { await DeviceOrientationEvent.requestPermission(); } catch (_) {}
+      if (next) {
+        const ok = await requestWebGyroPermissionIfNeeded();
+        if (!ok) {
+          syncXboxGyroUi();
+          return;
+        }
       }
       updateXboxGyroConfig({ enabled: next });
       if (next) recenterXboxGyro();
     }
 
-    function toggleXboxGyroPopover(forceState) {
+    async function toggleXboxGyroPopover(forceState) {
       xbGyroPopoverOpen = typeof forceState === 'boolean' ? forceState : !xbGyroPopoverOpen;
+      if (xbGyroPopoverOpen) {
+        await requestWebGyroPermissionIfNeeded();
+      }
       syncXboxGyroUi();
       syncXboxGyroLifecycle();
     }
@@ -22554,6 +23763,9 @@
         xbGyroLoopRaf = null;
       }
       xbGyroFilteredNorm = 0;
+      xbGyroWebHasSample = false;
+      xbGyroWebAutoZeroPending = false;
+      xbWebEuro.init = false;
       if (window.MyServerNativeAndroid && typeof window.MyServerNativeAndroid.stopGyroSteer === 'function') {
         try { window.MyServerNativeAndroid.stopGyroSteer(); } catch (_) {}
       }
@@ -22620,6 +23832,8 @@
       if (window.MyServerNativeAndroid && typeof window.MyServerNativeAndroid.startGyroSteer === 'function') {
         window.MyServerNativeAndroid.startGyroSteer(false);
       } else if (!xbGyroWebBound) {
+        xbGyroWebHasSample = false;
+        xbGyroWebAutoZeroPending = true;
         xbGyroWebBound = true;
         window.addEventListener('deviceorientation', onWebGyroOrientation);
       }
@@ -22629,14 +23843,18 @@
     }
 
     function selectXboxPreset(presetId) {
-      const store = loadXboxPresetStore();
+      const ctrlType = getActiveControllerType();
+      const store = loadCtrlPresetStore(ctrlType);
       if (!store.items.some((p) => p.id === presetId)) return;
       store.activeId = presetId;
-      saveXboxPresetStore(store);
+      saveCtrlPresetStore(store, ctrlType);
       xbPresetInlineMode = '';
+      releaseAllPcInputs(true);
       applyXboxLayoutToDom();
-      syncXboxGyroUi();
-      syncXboxGyroLifecycle();
+      if (ctrlType === 'xbox') {
+        syncXboxGyroUi();
+        syncXboxGyroLifecycle();
+      }
     }
 
     function openXboxPresetNamePrompt(mode) {
@@ -22646,7 +23864,7 @@
       if (!wrap || !inp) return;
       const cur = getActiveXboxPreset();
       inp.value = xbPresetInlineMode === 'rename' && cur && !cur.builtin ? cur.name : '';
-      inp.placeholder = xbPresetInlineMode === 'rename' ? 'Rename preset...' : 'Preset name (e.g. Genshin)';
+      inp.placeholder = xbPresetInlineMode === 'rename' ? 'Rename preset...' : 'Preset name (e.g. Valorant)';
       wrap.classList.add('is-open');
       setTimeout(() => { try { inp.focus(); } catch (_) {} }, 30);
     }
@@ -22658,59 +23876,136 @@
     }
 
     function commitXboxPresetNamePrompt() {
+      const ctrlType = getActiveControllerType();
       const inp = document.querySelector('#xbPresetNameInput');
       const rawName = inp ? inp.value.trim().slice(0, 28) : '';
       if (!rawName) return;
-      const store = loadXboxPresetStore();
-      const cur = getActiveXboxPreset(store);
+      const store = loadCtrlPresetStore(ctrlType);
+      const cur = getActiveCtrlPreset(store, ctrlType);
       if (xbPresetInlineMode === 'rename' && cur && !cur.builtin) {
         cur.name = rawName;
+        cur.updatedAt = Math.floor(Date.now() / 1000);
+        saveCtrlPresetStore(store, ctrlType);
+        pushPresetToCloud(cur, ctrlType);
       } else {
         const newId = 'preset_' + Date.now();
-        store.items.push({
+        const created = {
           id: newId,
           name: rawName,
           builtin: false,
+          shareCode: '',
+          updatedAt: Math.floor(Date.now() / 1000),
           gyro: sanitizeXboxGyroCfg(cur ? cur.gyro : null, false),
           layouts: {
-            landscape: sanitizeXboxLayoutMap(cur && cur.layouts ? cur.layouts.landscape : null, 'landscape'),
-            portrait: sanitizeXboxLayoutMap(cur && cur.layouts ? cur.layouts.portrait : null, 'portrait'),
+            landscape: sanitizeCtrlLayoutMap(cur && cur.layouts ? cur.layouts.landscape : null, ctrlType, 'landscape'),
+            portrait: sanitizeCtrlLayoutMap(cur && cur.layouts ? cur.layouts.portrait : null, ctrlType, 'portrait'),
           },
-        });
+        };
+        store.items.push(created);
         store.activeId = newId;
+        saveCtrlPresetStore(store, ctrlType);
+        pushPresetToCloud(created, ctrlType);
       }
-      saveXboxPresetStore(store);
       cancelXboxPresetNamePrompt();
       applyXboxLayoutToDom();
-      syncXboxGyroLifecycle();
+      if (ctrlType === 'xbox') syncXboxGyroLifecycle();
+      if (typeof showToast === 'function') showToast('Preset saved & synced', 'ok');
     }
 
     function deleteActiveXboxPreset() {
-      const store = loadXboxPresetStore();
-      const cur = getActiveXboxPreset(store);
+      const ctrlType = getActiveControllerType();
+      const store = loadCtrlPresetStore(ctrlType);
+      const cur = getActiveCtrlPreset(store, ctrlType);
       if (!cur || cur.builtin || store.items.length <= 1) return;
-      store.items = store.items.filter((p) => p.id !== cur.id);
+      const delId = cur.id;
+      store.items = store.items.filter((p) => p.id !== delId);
       store.activeId = store.items[0].id;
-      saveXboxPresetStore(store);
+      saveCtrlPresetStore(store, ctrlType);
       cancelXboxPresetNamePrompt();
       applyXboxLayoutToDom();
+      if (typeof authFetch === 'function' && backendOrigin) {
+        authFetch(`${backendOrigin}/api/v1/remote/presets/${encodeURIComponent(delId)}?controller_type=${encodeURIComponent(ctrlType)}`, { method: 'DELETE' }).catch(() => {});
+      }
     }
 
     function syncXboxEditorControls() {
+      const ctrlType = getActiveControllerType();
+      const prof = getActiveCtrlProfile();
       const orientKey = getXboxOrientationKey();
-      const store = loadXboxPresetStore();
-      const activePreset = getActiveXboxPreset(store);
-      const layout = sanitizeXboxLayoutMap(activePreset && activePreset.layouts ? activePreset.layouts[orientKey] : null, orientKey);
+      const store = loadCtrlPresetStore(ctrlType);
+      const activePreset = getActiveCtrlPreset(store, ctrlType);
+      const layout = sanitizeCtrlLayoutMap(activePreset && activePreset.layouts ? activePreset.layouts[orientKey] : null, ctrlType, orientKey);
       const badge = document.getElementById('xbOrientBadge');
       if (badge) badge.textContent = orientKey === 'landscape' ? 'Landscape' : 'Portrait';
       const selEl = document.getElementById('xbEditorSelLabel');
+      const scaleWrap = document.getElementById('xbEditorScaleWrap');
       const slider = document.getElementById('xbEditorSizeRange');
       const sizeVal = document.getElementById('xbEditorSizeVal');
-      const cfg = layout[xbSelectedCtrlId] || { s: 1.0 };
-      if (selEl) selEl.textContent = XB_CTRL_LABELS[xbSelectedCtrlId] || xbSelectedCtrlId;
-      const pct = Math.round((cfg.s || 1.0) * 100);
-      if (slider) slider.value = String(pct);
-      if (sizeVal) sizeVal.textContent = `${pct}%`;
+      const styleRow = document.getElementById('xbEditorStyleRow');
+      const opRange = document.getElementById('xbEditorOpacityRange');
+      const opVal = document.getElementById('xbEditorOpacityVal');
+      const shapeSeg = document.getElementById('xbShapeSeg');
+      const touchGrid = document.getElementById('xbEditorTouchGrid');
+      const wRange = document.getElementById('xbTouchWRange');
+      const hRange = document.getElementById('xbTouchHRange');
+      const sensRange = document.getElementById('xbTouchSensRange');
+      const wVal = document.getElementById('xbTouchWVal');
+      const hVal = document.getElementById('xbTouchHVal');
+      const sensVal = document.getElementById('xbTouchSensVal');
+      const hideBtn = document.getElementById('xbEditorHideBtn');
+
+      if (!layout[xbSelectedCtrlId] || layout[xbSelectedCtrlId].hidden) {
+        const firstVis = Object.keys(layout).find((k) => !layout[k].hidden);
+        if (firstVis) xbSelectedCtrlId = firstVis;
+      }
+      const cfg = layout[xbSelectedCtrlId] || null;
+      const hasVisibleSel = Boolean(cfg && !cfg.hidden);
+      const isTouchBox = hasVisibleSel && prof.touchIds.has(xbSelectedCtrlId);
+      const supportsShape = hasVisibleSel && !prof.noShapeIds.has(xbSelectedCtrlId);
+
+      if (selEl) selEl.textContent = hasVisibleSel ? (prof.labels[xbSelectedCtrlId] || xbSelectedCtrlId) : 'No control';
+      if (hideBtn) hideBtn.disabled = !hasVisibleSel;
+      if (scaleWrap) scaleWrap.style.display = isTouchBox ? 'none' : 'flex';
+      if (touchGrid) touchGrid.classList.toggle('is-visible', isTouchBox);
+      if (styleRow) styleRow.style.display = hasVisibleSel ? 'flex' : 'none';
+      if (shapeSeg) {
+        shapeSeg.style.display = supportsShape ? 'inline-flex' : 'none';
+        const curShape = (cfg && cfg.shape) || prof.defaultShapes[xbSelectedCtrlId] || 'circle';
+        shapeSeg.querySelectorAll('.xb-shape-btn[data-shape]').forEach((b) => {
+          b.classList.toggle('is-active', b.getAttribute('data-shape') === curShape);
+        });
+      }
+      if (opRange && opVal) {
+        const opPct = Math.round(((cfg && typeof cfg.opacity === 'number') ? cfg.opacity : 1.0) * 100);
+        opRange.value = String(opPct);
+        opVal.textContent = `${opPct}%`;
+      }
+
+      if (!isTouchBox) {
+        const pct = Math.round(((cfg && cfg.s) || 1.0) * 100);
+        if (slider) { slider.value = String(pct); slider.disabled = !hasVisibleSel; }
+        if (sizeVal) sizeVal.textContent = `${pct}%`;
+      } else {
+        const w = Math.round(cfg.w || 50);
+        const h = Math.round(cfg.h || 100);
+        const sens = Number(cfg.sens || 4.0);
+        if (wRange) wRange.value = String(w);
+        if (wVal) wVal.textContent = `${w}%`;
+        if (hRange) hRange.value = String(h);
+        if (hVal) hVal.textContent = `${h}%`;
+        if (sensRange) sensRange.value = String(sens);
+        if (sensVal) sensVal.textContent = `${sens.toFixed(1)}x`;
+      }
+
+      if (ctrlType === 'xbox') {
+        const subRs = document.getElementById('xbTouchSubRs');
+        if (subRs && layout.touch_rs) subRs.textContent = `Swipe · ${Number(layout.touch_rs.sens || 4.0).toFixed(1)}x`;
+        const subLs = document.getElementById('xbTouchSubLs');
+        if (subLs && layout.touch_ls) subLs.textContent = `Floating pad · ${Number(layout.touch_ls.sens || 4.0).toFixed(1)}x`;
+      } else {
+        const subLook = document.getElementById('pcTouchSubLook');
+        if (subLook && layout.touch_look) subLook.textContent = `Mouse Look · ${Number(layout.touch_look.sens || 1.8).toFixed(1)}x`;
+      }
 
       [document.querySelector('#xbTopPresetSelect'), document.querySelector('#xbEditorPresetSelect')].forEach((sel) => {
         if (!sel) return;
@@ -22728,21 +24023,178 @@
       const canEditMeta = Boolean(activePreset && !activePreset.builtin);
       if (renBtn) renBtn.style.display = canEditMeta ? 'inline-flex' : 'none';
       if (delBtn) delBtn.style.display = canEditMeta ? 'inline-flex' : 'none';
-      if (typeof syncXboxGyroUi === 'function') syncXboxGyroUi();
+      const scRow = document.getElementById('xbShareCodeRow');
+      const scOut = document.getElementById('xbShareCodeOutput');
+      if (scRow && scOut) {
+        if (activePreset.shareCode) {
+          scOut.textContent = activePreset.shareCode;
+          scRow.style.display = 'flex';
+        } else {
+          scRow.style.display = 'none';
+        }
+      }
+      renderXboxAddControlMenu(layout);
+      if (ctrlType === 'xbox' && typeof syncXboxGyroUi === 'function') syncXboxGyroUi();
+    }
+
+    function renderXboxAddControlMenu(layout) {
+      const box = document.getElementById('xbAddCtrlMenu');
+      if (!box) return;
+      const prof = getActiveCtrlProfile();
+      const hiddenIds = Object.keys(prof.labels).filter((id) => layout[id] && layout[id].hidden);
+      if (!hiddenIds.length) {
+        box.innerHTML = '<div class="t-meta" style="padding:4px 2px;">All buttons &amp; touch areas are active. Select a control and tap Remove to hide it.</div>';
+        return;
+      }
+      hiddenIds.sort((a, b) => {
+        const ta = (prof.touchIds.has(a) || a === 'wasd_pad') ? 0 : 1;
+        const tb = (prof.touchIds.has(b) || b === 'wasd_pad') ? 0 : 1;
+        return ta - tb;
+      });
+      box.innerHTML = `<div class="xb-add-grid">${hiddenIds.map((id) => {
+        const isTouch = prof.touchIds.has(id) || id === 'wasd_pad';
+        const sub = prof.descs[id] || 'Add button to layout';
+        return `<button type="button" class="xb-add-item-btn${isTouch ? ' is-touch-zone' : ''}" onclick="addXboxControl('${id}')">
+          <span class="xb-add-item-name">+ ${prof.labels[id] || id}</span>
+          <span class="xb-add-item-sub">${sub}</span>
+        </button>`;
+      }).join('')}</div>`;
+    }
+
+    function closeEditorSubMenus() {
+      xbAddMenuOpen = false;
+      xbToolsMenuOpen = false;
+      xbShareMenuOpen = false;
+      ['xbAddCtrlMenu', 'xbEditorToolsMenu', 'xbPresetShareMenu'].forEach((id) => {
+        const el = document.getElementById(id);
+        if (el) el.classList.remove('is-open');
+      });
+    }
+
+    function toggleXboxAddMenu(forceOpen) {
+      const next = typeof forceOpen === 'boolean' ? forceOpen : !xbAddMenuOpen;
+      closeEditorSubMenus();
+      xbAddMenuOpen = next;
+      const box = document.getElementById('xbAddCtrlMenu');
+      if (box) box.classList.toggle('is-open', xbAddMenuOpen);
+    }
+
+    function toggleXboxToolsMenu(forceOpen) {
+      const next = typeof forceOpen === 'boolean' ? forceOpen : !xbToolsMenuOpen;
+      closeEditorSubMenus();
+      xbToolsMenuOpen = next;
+      const tools = document.getElementById('xbEditorToolsMenu');
+      if (tools) tools.classList.toggle('is-open', xbToolsMenuOpen);
+    }
+
+    function toggleXboxShareMenu(forceOpen) {
+      const next = typeof forceOpen === 'boolean' ? forceOpen : !xbShareMenuOpen;
+      closeEditorSubMenus();
+      xbShareMenuOpen = next;
+      const el = document.getElementById('xbPresetShareMenu');
+      if (el) el.classList.toggle('is-open', xbShareMenuOpen);
+    }
+
+    function addXboxControl(ctrlId) {
+      const ctrlType = getActiveControllerType();
+      const prof = getActiveCtrlProfile();
+      const orientKey = getXboxOrientationKey();
+      const layout = loadCtrlLayout(orientKey, ctrlType);
+      if (!layout[ctrlId]) return;
+      if (prof.touchIds.has(ctrlId)) {
+        const defMap = prof.getDefaultLayout(orientKey);
+        if (defMap[ctrlId]) layout[ctrlId] = { ...defMap[ctrlId], hidden: false };
+      }
+      layout[ctrlId].hidden = false;
+      xbSelectedCtrlId = ctrlId;
+      saveCtrlLayout(orientKey, layout, ctrlType);
+      closeEditorSubMenus();
+      applyXboxLayoutToDom();
+    }
+
+    function hideSelectedXboxControl() {
+      if (Date.now() - xbEditEnteredAtMs < 450) return;
+      const ctrlType = getActiveControllerType();
+      const orientKey = getXboxOrientationKey();
+      const layout = loadCtrlLayout(orientKey, ctrlType);
+      if (!layout[xbSelectedCtrlId] || layout[xbSelectedCtrlId].hidden) return;
+      layout[xbSelectedCtrlId].hidden = true;
+      const nextVis = Object.keys(layout).find((k) => !layout[k].hidden);
+      xbSelectedCtrlId = nextVis || '';
+      saveCtrlLayout(orientKey, layout, ctrlType);
+      applyXboxLayoutToDom();
+    }
+
+    function updateSelectedXboxTouchParam(field, rawVal) {
+      const prof = getActiveCtrlProfile();
+      if (!prof.touchIds.has(xbSelectedCtrlId)) return;
+      const ctrlType = getActiveControllerType();
+      const orientKey = getXboxOrientationKey();
+      const layout = loadCtrlLayout(orientKey, ctrlType);
+      const cfg = layout[xbSelectedCtrlId];
+      if (!cfg) return;
+      const num = Number(rawVal);
+      if (!Number.isFinite(num)) return;
+      if (field === 'w') cfg.w = Math.max(14, Math.min(100, Math.round(num)));
+      else if (field === 'h') cfg.h = Math.max(14, Math.min(100, Math.round(num)));
+      else if (field === 'sens') cfg.sens = Math.max(0.2, Math.min(50.0, Math.round(num * 10) / 10));
+      saveCtrlLayout(orientKey, layout, ctrlType);
+      applyXboxLayoutToDom();
+    }
+
+    function updateSelectedCtrlShape(shape) {
+      if (!['circle', 'square', 'rect'].includes(shape)) return;
+      const prof = getActiveCtrlProfile();
+      if (prof.noShapeIds.has(xbSelectedCtrlId)) return;
+      const ctrlType = getActiveControllerType();
+      const orientKey = getXboxOrientationKey();
+      const layout = loadCtrlLayout(orientKey, ctrlType);
+      if (!layout[xbSelectedCtrlId]) return;
+      layout[xbSelectedCtrlId].shape = shape;
+      saveCtrlLayout(orientKey, layout, ctrlType);
+      applyXboxLayoutToDom();
+    }
+
+    function updateSelectedCtrlOpacity(pctVal) {
+      const ctrlType = getActiveControllerType();
+      const orientKey = getXboxOrientationKey();
+      const layout = loadCtrlLayout(orientKey, ctrlType);
+      if (!layout[xbSelectedCtrlId]) return;
+      const op = Math.max(0.2, Math.min(1.0, Math.round(Number(pctVal)) / 100));
+      layout[xbSelectedCtrlId].opacity = Math.round(op * 20) / 20;
+      saveCtrlLayout(orientKey, layout, ctrlType);
+      applyXboxLayoutToDom();
     }
 
     function applyXboxLayoutToDom() {
       const canvas = document.getElementById('xbControllerCanvas');
       if (!canvas) return;
+      const ctrlType = getActiveControllerType();
+      const prof = getActiveCtrlProfile();
       const orientKey = getXboxOrientationKey();
-      const layout = loadXboxLayout(orientKey);
+      const layout = loadCtrlLayout(orientKey, ctrlType);
       canvas.querySelectorAll('.xb-ctrl-item[data-xb-ctrl]').forEach((el) => {
         const id = el.getAttribute('data-xb-ctrl');
         const cfg = layout[id];
         if (!cfg) return;
+        el.style.display = cfg.hidden ? 'none' : '';
         el.style.left = `${cfg.x}%`;
         el.style.top = `${cfg.y}%`;
-        el.style.transform = `translate(-50%, -50%) scale(${cfg.s})`;
+        const op = typeof cfg.opacity === 'number' ? cfg.opacity : (prof.touchIds.has(id) ? 0.78 : 1.0);
+        el.style.setProperty('--ctrl-alpha', String(op));
+        if (prof.touchIds.has(id)) {
+          el.style.width = `${cfg.w || 50}%`;
+          el.style.height = `${cfg.h || 100}%`;
+          el.style.transform = 'translate(-50%, -50%)';
+        } else {
+          el.style.transform = `translate(-50%, -50%) scale(${cfg.s})`;
+          const btnChild = el.firstElementChild;
+          if (btnChild && !prof.noShapeIds.has(id)) {
+            const shape = cfg.shape || prof.defaultShapes[id] || 'circle';
+            btnChild.classList.remove('ctrl-shape-circle', 'ctrl-shape-square', 'ctrl-shape-rect');
+            btnChild.classList.add(`ctrl-shape-${shape}`);
+          }
+        }
         el.classList.toggle('is-selected', xbEditMode && id === xbSelectedCtrlId);
       });
       syncXboxEditorControls();
@@ -22750,8 +24202,14 @@
 
     function toggleXboxEditMode(forceState) {
       xbEditMode = typeof forceState === 'boolean' ? forceState : !xbEditMode;
-      if (xbEditMode) resetAllGamepadInputs(true);
-      const shell = document.querySelector('#xbControllerShell');
+      if (!xbEditMode) {
+        closeEditorSubMenus();
+        cancelXboxPresetNamePrompt();
+      } else {
+        xbEditEnteredAtMs = Date.now();
+        resetAllGamepadInputs(true);
+      }
+      const shell = document.getElementById('xbControllerShell');
       const canvas = document.getElementById('xbControllerCanvas');
       const bar = document.getElementById('xbEditorBar');
       const btn = document.getElementById('xbEditLayoutBtn');
@@ -22760,32 +24218,42 @@
       if (bar) bar.classList.toggle('is-visible', xbEditMode);
       if (btn) btn.classList.toggle('is-active', xbEditMode);
       applyXboxLayoutToDom();
-      syncXboxGyroLifecycle();
+      if (getActiveControllerType() === 'xbox') syncXboxGyroLifecycle();
     }
 
     function updateSelectedXboxButtonScale(pctVal) {
+      const ctrlType = getActiveControllerType();
       const orientKey = getXboxOrientationKey();
-      const layout = loadXboxLayout(orientKey);
+      const layout = loadCtrlLayout(orientKey, ctrlType);
       const s = Math.max(0.6, Math.min(1.6, Number(pctVal) / 100));
       if (!layout[xbSelectedCtrlId]) return;
       layout[xbSelectedCtrlId].s = Math.round(s * 100) / 100;
-      saveXboxLayout(orientKey, layout);
+      saveCtrlLayout(orientKey, layout, ctrlType);
       applyXboxLayoutToDom();
     }
 
     function resetSelectedXboxButton() {
+      const ctrlType = getActiveControllerType();
+      const prof = getActiveCtrlProfile();
       const orientKey = getXboxOrientationKey();
-      const defaults = XB_DEFAULT_LAYOUTS[orientKey] || XB_DEFAULT_LAYOUTS.portrait;
+      const defaults = prof.getDefaultLayout(orientKey);
       if (!defaults[xbSelectedCtrlId]) return;
-      const layout = loadXboxLayout(orientKey);
-      layout[xbSelectedCtrlId] = { ...defaults[xbSelectedCtrlId] };
-      saveXboxLayout(orientKey, layout);
+      const layout = loadCtrlLayout(orientKey, ctrlType);
+      const d = defaults[xbSelectedCtrlId];
+      layout[xbSelectedCtrlId] = {
+        ...d,
+        hidden: Boolean(d.hidden),
+        opacity: typeof d.opacity === 'number' ? d.opacity : (prof.touchIds.has(xbSelectedCtrlId) ? 0.78 : 1.0),
+        shape: prof.noShapeIds.has(xbSelectedCtrlId) ? undefined : (d.shape || prof.defaultShapes[xbSelectedCtrlId] || 'circle'),
+      };
+      saveCtrlLayout(orientKey, layout, ctrlType);
       applyXboxLayoutToDom();
     }
 
     function resetAllXboxLayout() {
+      const ctrlType = getActiveControllerType();
       const orientKey = getXboxOrientationKey();
-      saveXboxLayout(orientKey, cloneDefaultXboxLayout(orientKey));
+      saveCtrlLayout(orientKey, cloneDefaultCtrlLayout(ctrlType, orientKey), ctrlType);
       applyXboxLayoutToDom();
     }
 
@@ -22797,20 +24265,15 @@
       if (!xbOrientBound) {
         xbOrientBound = true;
         const onOrientRefresh = () => {
-          if (remoteLayoutId === 'xbox') applyXboxLayoutToDom();
+          xbGyroWebHasSample = false;
+          xbGyroWebAutoZeroPending = true;
+          xbGyroWebZeroDeg = 0;
+          xbGyroFilteredNorm = 0;
+          xbWebEuro.init = false;
+          if (remoteLayoutId === 'xbox' || remoteLayoutId === 'pc_gaming') applyXboxLayoutToDom();
         };
         window.addEventListener('resize', onOrientRefresh);
         window.addEventListener('orientationchange', onOrientRefresh);
-      }
-
-      const fsEditFab = shell.querySelector('.xb-fs-edit-fab');
-      if (fsEditFab) {
-        fsEditFab.addEventListener('pointerdown', (e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          remoteHaptic(14);
-          toggleXboxEditMode(true);
-        });
       }
 
       const bar = document.getElementById('xbEditorBar');
@@ -22860,11 +24323,12 @@
         canvas.querySelectorAll('.xb-ctrl-item[data-xb-ctrl]').forEach((itemEl) => {
           itemEl.addEventListener('pointerdown', (e) => {
             if (!xbEditMode) return;
+            if (e.target && e.target.closest && e.target.closest('[data-xb-resize]')) return;
             e.preventDefault();
             e.stopPropagation();
             dragPtr = e.pointerId;
             dragCtrlId = itemEl.getAttribute('data-xb-ctrl');
-            xbSelectedCtrlId = dragCtrlId || 'btn_a';
+            xbSelectedCtrlId = dragCtrlId || getActiveCtrlProfile().defaultSelected;
             shell.classList.add('is-dragging-ctrl');
             try { itemEl.setPointerCapture(e.pointerId); } catch (_) {}
             applyXboxLayoutToDom();
@@ -22876,12 +24340,13 @@
             if (rect.width <= 0 || rect.height <= 0) return;
             const nx = Math.max(4, Math.min(96, ((e.clientX - rect.left) / rect.width) * 100));
             const ny = Math.max(6, Math.min(94, ((e.clientY - rect.top) / rect.height) * 100));
+            const ctrlType = getActiveControllerType();
             const orientKey = getXboxOrientationKey();
-            const layout = loadXboxLayout(orientKey);
+            const layout = loadCtrlLayout(orientKey, ctrlType);
             if (layout[dragCtrlId]) {
               layout[dragCtrlId].x = Math.round(nx * 10) / 10;
               layout[dragCtrlId].y = Math.round(ny * 10) / 10;
-              saveXboxLayout(orientKey, layout);
+              saveCtrlLayout(orientKey, layout, ctrlType);
               itemEl.style.left = `${layout[dragCtrlId].x}%`;
               itemEl.style.top = `${layout[dragCtrlId].y}%`;
             }
@@ -22897,6 +24362,260 @@
           itemEl.addEventListener('pointercancel', endDrag);
           itemEl.addEventListener('lostpointercapture', endDrag);
         });
+
+        canvas.querySelectorAll('[data-xb-resize]').forEach((handleEl) => {
+          let rPtr = null;
+          let rStartX = 0, rStartY = 0, rOrigW = 50, rOrigH = 100;
+          const ctrlId = handleEl.getAttribute('data-xb-resize');
+          handleEl.addEventListener('pointerdown', (e) => {
+            if (!xbEditMode || !ctrlId) return;
+            e.preventDefault();
+            e.stopPropagation();
+            xbSelectedCtrlId = ctrlId;
+            const ctrlType = getActiveControllerType();
+            const layout = loadCtrlLayout(getXboxOrientationKey(), ctrlType);
+            const cfg = layout[ctrlId];
+            if (!cfg) return;
+            rPtr = e.pointerId;
+            rStartX = e.clientX;
+            rStartY = e.clientY;
+            rOrigW = Number(cfg.w || 50);
+            rOrigH = Number(cfg.h || 100);
+            shell.classList.add('is-dragging-ctrl');
+            try { handleEl.setPointerCapture(e.pointerId); } catch (_) {}
+            applyXboxLayoutToDom();
+          });
+          handleEl.addEventListener('pointermove', (e) => {
+            if (!xbEditMode || rPtr !== e.pointerId || !ctrlId) return;
+            e.preventDefault();
+            const rect = canvas.getBoundingClientRect();
+            if (rect.width <= 0 || rect.height <= 0) return;
+            const dwPct = ((e.clientX - rStartX) / rect.width) * 100 * 2;
+            const dhPct = ((e.clientY - rStartY) / rect.height) * 100 * 2;
+            const ctrlType = getActiveControllerType();
+            const orientKey = getXboxOrientationKey();
+            const layout = loadCtrlLayout(orientKey, ctrlType);
+            if (!layout[ctrlId]) return;
+            layout[ctrlId].w = Math.max(14, Math.min(100, Math.round(rOrigW + dwPct)));
+            layout[ctrlId].h = Math.max(14, Math.min(100, Math.round(rOrigH + dhPct)));
+            saveCtrlLayout(orientKey, layout, ctrlType);
+            applyXboxLayoutToDom();
+          });
+          const endResize = (e) => {
+            if (rPtr === e.pointerId) {
+              rPtr = null;
+              shell.classList.remove('is-dragging-ctrl');
+            }
+          };
+          handleEl.addEventListener('pointerup', endResize);
+          handleEl.addEventListener('pointercancel', endResize);
+          handleEl.addEventListener('lostpointercapture', endResize);
+        });
+      }
+
+      if (getActiveControllerType() === 'pc') {
+        shell.querySelectorAll('[data-pc-key]').forEach((btn) => {
+          const keyName = btn.getAttribute('data-pc-key');
+          const heldPtrs = new Set();
+          btn.addEventListener('pointerdown', (e) => {
+            if (xbEditMode) return;
+            e.preventDefault();
+            e.stopPropagation();
+            try { btn.setPointerCapture(e.pointerId); } catch (_) {}
+            if (!heldPtrs.has(e.pointerId)) {
+              heldPtrs.add(e.pointerId);
+              if (heldPtrs.size === 1) {
+                btn.classList.add('is-pressed');
+                btn.closest('.xb-ctrl-item')?.classList.add('is-pressed-wrap');
+                remoteHaptic(10);
+                acquirePcKey(keyName);
+              }
+            }
+          });
+          const relKey = (e) => {
+            if (heldPtrs.delete(e.pointerId) && heldPtrs.size === 0) {
+              btn.classList.remove('is-pressed');
+              btn.closest('.xb-ctrl-item')?.classList.remove('is-pressed-wrap');
+              releasePcKey(keyName);
+            }
+          };
+          btn.addEventListener('pointerup', relKey);
+          btn.addEventListener('pointercancel', relKey);
+          btn.addEventListener('lostpointercapture', relKey);
+        });
+
+        shell.querySelectorAll('[data-pc-mouse]').forEach((btn) => {
+          const mBtn = btn.getAttribute('data-pc-mouse');
+          const heldPtrs = new Set();
+          btn.addEventListener('pointerdown', (e) => {
+            if (xbEditMode) return;
+            e.preventDefault();
+            e.stopPropagation();
+            try { btn.setPointerCapture(e.pointerId); } catch (_) {}
+            if (!heldPtrs.has(e.pointerId)) {
+              heldPtrs.add(e.pointerId);
+              if (heldPtrs.size === 1) {
+                btn.classList.add('is-pressed');
+                btn.closest('.xb-ctrl-item')?.classList.add('is-pressed-wrap');
+                remoteHaptic(12);
+                acquirePcMouse(mBtn);
+              }
+            }
+          });
+          const relMouse = (e) => {
+            if (heldPtrs.delete(e.pointerId) && heldPtrs.size === 0) {
+              btn.classList.remove('is-pressed');
+              btn.closest('.xb-ctrl-item')?.classList.remove('is-pressed-wrap');
+              releasePcMouse(mBtn);
+            }
+          };
+          btn.addEventListener('pointerup', relMouse);
+          btn.addEventListener('pointercancel', relMouse);
+          btn.addEventListener('lostpointercapture', relMouse);
+        });
+
+        shell.querySelectorAll('[data-pc-wheel]').forEach((btn) => {
+          const wDelta = Number(btn.getAttribute('data-pc-wheel') || 120);
+          btn.addEventListener('pointerdown', (e) => {
+            if (xbEditMode) return;
+            e.preventDefault();
+            e.stopPropagation();
+            btn.classList.add('is-pressed');
+            btn.closest('.xb-ctrl-item')?.classList.add('is-pressed-wrap');
+            remoteHaptic(8);
+            sendRemoteScrollDelta(0, wDelta);
+          });
+          const relWh = () => {
+            btn.classList.remove('is-pressed');
+            btn.closest('.xb-ctrl-item')?.classList.remove('is-pressed-wrap');
+          };
+          btn.addEventListener('pointerup', relWh);
+          btn.addEventListener('pointercancel', relWh);
+        });
+
+        const wasdPad = document.getElementById('pcWasdPad');
+        if (wasdPad) {
+          let activePtr = null;
+          const wKnob = document.getElementById('pcWasdKnob');
+          const dEls = {
+            w: wasdPad.querySelector('.pc-wasd-w'),
+            a: wasdPad.querySelector('.pc-wasd-a'),
+            s: wasdPad.querySelector('.pc-wasd-s'),
+            d: wasdPad.querySelector('.pc-wasd-d'),
+          };
+          const syncPad = (clientX, clientY) => {
+            const rect = wasdPad.getBoundingClientRect();
+            const cx = rect.left + rect.width / 2;
+            const cy = rect.top + rect.height / 2;
+            const maxR = Math.max(18, rect.width * 0.34);
+            let dx = clientX - cx;
+            let dy = clientY - cy;
+            const dist = Math.hypot(dx, dy);
+            if (dist > maxR) {
+              dx = (dx / dist) * maxR;
+              dy = (dy / dist) * maxR;
+            }
+            if (wKnob) wKnob.style.transform = `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0)`;
+            const nx = dx / maxR;
+            const ny = dy / maxR;
+            const want = new Set();
+            if (Math.hypot(nx, ny) >= 0.24) {
+              if (ny < -0.30) want.add('w');
+              if (ny > 0.30) want.add('s');
+              if (nx < -0.30) want.add('a');
+              if (nx > 0.30) want.add('d');
+            }
+            ['w', 'a', 's', 'd'].forEach((k) => {
+              const has = want.has(k);
+              const had = pcPadHeldKeys.has(k);
+              if (has && !had) { pcPadHeldKeys.add(k); acquirePcKey(k); remoteHaptic(6); }
+              else if (!has && had) { pcPadHeldKeys.delete(k); releasePcKey(k); }
+              if (dEls[k]) dEls[k].classList.toggle('is-active', has);
+            });
+          };
+          const resetPad = (e) => {
+            if (activePtr !== e.pointerId) return;
+            activePtr = null;
+            if (wKnob) wKnob.style.transform = 'translate3d(0px, 0px, 0)';
+            ['w', 'a', 's', 'd'].forEach((k) => {
+              if (pcPadHeldKeys.delete(k)) releasePcKey(k);
+              if (dEls[k]) dEls[k].classList.remove('is-active');
+            });
+          };
+          wasdPad.addEventListener('pointerdown', (e) => {
+            if (xbEditMode) return;
+            e.preventDefault();
+            activePtr = e.pointerId;
+            try { wasdPad.setPointerCapture(e.pointerId); } catch (_) {}
+            syncPad(e.clientX, e.clientY);
+          });
+          wasdPad.addEventListener('pointermove', (e) => {
+            if (activePtr !== e.pointerId) return;
+            e.preventDefault();
+            syncPad(e.clientX, e.clientY);
+          });
+          wasdPad.addEventListener('pointerup', resetPad);
+          wasdPad.addEventListener('pointercancel', resetPad);
+          wasdPad.addEventListener('lostpointercapture', resetPad);
+        }
+
+        const lookArea = document.getElementById('pcTouchLookArea');
+        if (lookArea) {
+          const pip = lookArea.querySelector('.xb-touch-pip');
+          let activePtr = null;
+          let lastX = 0, lastY = 0, accX = 0, accY = 0;
+          const movePip = (clientX, clientY) => {
+            if (!pip) return;
+            const rect = lookArea.getBoundingClientRect();
+            pip.style.left = `${Math.max(8, Math.min(rect.width - 8, clientX - rect.left))}px`;
+            pip.style.top = `${Math.max(8, Math.min(rect.height - 8, clientY - rect.top))}px`;
+          };
+          lookArea.addEventListener('pointerdown', (e) => {
+            if (xbEditMode) return;
+            e.preventDefault();
+            e.stopPropagation();
+            activePtr = e.pointerId;
+            lastX = e.clientX;
+            lastY = e.clientY;
+            accX = 0;
+            accY = 0;
+            lookArea.classList.add('is-active');
+            movePip(e.clientX, e.clientY);
+            try { lookArea.setPointerCapture(e.pointerId); } catch (_) {}
+          });
+          lookArea.addEventListener('pointermove', (e) => {
+            if (activePtr !== e.pointerId || xbEditMode) return;
+            e.preventDefault();
+            movePip(e.clientX, e.clientY);
+            const dxRaw = e.clientX - lastX;
+            const dyRaw = e.clientY - lastY;
+            lastX = e.clientX;
+            lastY = e.clientY;
+            if (dxRaw === 0 && dyRaw === 0) return;
+            const layout = loadCtrlLayout(getXboxOrientationKey(), 'pc');
+            const sens = Math.max(0.2, Math.min(50.0, Number((layout.touch_look && layout.touch_look.sens) || 1.8)));
+            accX += dxRaw * sens;
+            accY += dyRaw * sens;
+            const mx = Math.max(-200, Math.min(200, Math.trunc(accX)));
+            const my = Math.max(-200, Math.min(200, Math.trunc(accY)));
+            accX -= mx;
+            accY -= my;
+            if (mx !== 0 || my !== 0) sendMouseMoveDelta(mx, my);
+          });
+          const endLook = (e) => {
+            if (activePtr !== e.pointerId) return;
+            activePtr = null;
+            accX = 0;
+            accY = 0;
+            lookArea.classList.remove('is-active');
+          };
+          lookArea.addEventListener('pointerup', endLook);
+          lookArea.addEventListener('pointercancel', endLook);
+          lookArea.addEventListener('lostpointercapture', endLook);
+        }
+
+        applyXboxLayoutToDom();
+        return;
       }
 
       shell.querySelectorAll('[data-xb-bit]').forEach((btn) => {
@@ -22907,12 +24626,14 @@
           try { btn.setPointerCapture(e.pointerId); } catch (_) {}
           xbState.heldBits.set(e.pointerId, bit);
           btn.classList.add('is-pressed');
+          btn.closest('.xb-ctrl-item')?.classList.add('is-pressed-wrap');
           remoteHaptic(10);
           sendGamepadStateNow(true);
         });
         const releaseBit = (e) => {
           if (xbState.heldBits.delete(e.pointerId)) {
             btn.classList.remove('is-pressed');
+            btn.closest('.xb-ctrl-item')?.classList.remove('is-pressed-wrap');
             sendGamepadStateNow(true);
           }
         };
@@ -22930,12 +24651,14 @@
           try { btn.setPointerCapture(e.pointerId); } catch (_) {}
           setRef.add(e.pointerId);
           btn.classList.add('is-pressed');
+          btn.closest('.xb-ctrl-item')?.classList.add('is-pressed-wrap');
           remoteHaptic(12);
           sendGamepadStateNow(true);
         });
         const releaseTrig = (e) => {
           if (setRef.delete(e.pointerId)) {
             btn.classList.remove('is-pressed');
+            btn.closest('.xb-ctrl-item')?.classList.remove('is-pressed-wrap');
             sendGamepadStateNow(true);
           }
         };
@@ -23008,6 +24731,111 @@
       setupStick('xbLeftStick', 'left');
       setupStick('xbRightStick', 'right');
 
+      function setupTouchStickArea(areaId, axis, ctrlId) {
+        const area = document.getElementById(areaId);
+        if (!area) return;
+        const pip = area.querySelector('.xb-touch-pip');
+        const isFloatingStick = axis === 'left';
+        let activePtr = null;
+        let anchorX = 0, anchorY = 0, lastX = 0, lastY = 0, lastTs = 0, smoothNx = 0, smoothNy = 0, idleTimer = null;
+
+        const clearIdleTimer = () => { if (idleTimer) { clearTimeout(idleTimer); idleTimer = null; } };
+        const zeroTouchAxis = () => {
+          clearIdleTimer();
+          smoothNx = 0; smoothNy = 0;
+          if (axis === 'left') { xbState.lx = 0; xbState.ly = 0; }
+          else { xbState.rx = 0; xbState.ry = 0; }
+          sendGamepadStateNow(true);
+        };
+        const resetArea = () => {
+          activePtr = null;
+          if (axis === 'left') xbState.touchLeftActive = false;
+          area.classList.remove('is-active');
+          zeroTouchAxis();
+        };
+        const movePip = (clientX, clientY) => {
+          if (!pip) return;
+          const rect = area.getBoundingClientRect();
+          pip.style.left = `${Math.max(8, Math.min(rect.width - 8, clientX - rect.left))}px`;
+          pip.style.top = `${Math.max(8, Math.min(rect.height - 8, clientY - rect.top))}px`;
+        };
+
+        area.addEventListener('pointerdown', (e) => {
+          if (xbEditMode) return;
+          e.preventDefault();
+          e.stopPropagation();
+          activePtr = e.pointerId;
+          anchorX = e.clientX; anchorY = e.clientY;
+          lastX = e.clientX; lastY = e.clientY;
+          lastTs = performance.now ? performance.now() : Date.now();
+          smoothNx = 0; smoothNy = 0;
+          if (axis === 'left') xbState.touchLeftActive = true;
+          area.classList.add('is-active');
+          movePip(e.clientX, e.clientY);
+          try { area.setPointerCapture(e.pointerId); } catch (_) {}
+        });
+
+        area.addEventListener('pointermove', (e) => {
+          if (activePtr !== e.pointerId || xbEditMode) return;
+          e.preventDefault();
+          movePip(e.clientX, e.clientY);
+          const layout = loadCtrlLayout(getXboxOrientationKey(), 'xbox');
+          const sens = Math.max(0.2, Math.min(50.0, Number((layout[ctrlId] && layout[ctrlId].sens) || 4.0)));
+          if (isFloatingStick) {
+            const radius = Math.max(4, 95 / sens);
+            const followLimit = radius * 1.15;
+            let ox = e.clientX - anchorX;
+            let oy = e.clientY - anchorY;
+            const dist = Math.hypot(ox, oy);
+            if (dist > followLimit) {
+              const pull = (dist - followLimit) / dist;
+              anchorX += ox * pull;
+              anchorY += oy * pull;
+              ox = e.clientX - anchorX;
+              oy = e.clientY - anchorY;
+            }
+            let nx = Math.max(-1, Math.min(1, ox / radius));
+            let ny = Math.max(-1, Math.min(1, -oy / radius));
+            if (Math.hypot(nx, ny) < 0.05) { nx = 0; ny = 0; }
+            xbState.lx = Math.max(-32768, Math.min(32767, Math.round(nx * 32767)));
+            xbState.ly = Math.max(-32768, Math.min(32767, Math.round(ny * 32767)));
+            scheduleGamepadAxisSend();
+            return;
+          }
+          const now = performance.now ? performance.now() : Date.now();
+          const dx = e.clientX - lastX;
+          const dy = e.clientY - lastY;
+          if (dx === 0 && dy === 0) return;
+          const dtSec = Math.max(0.006, Math.min(0.08, (now - lastTs) / 1000));
+          lastX = e.clientX; lastY = e.clientY; lastTs = now;
+          let rxRaw = ((dx / dtSec) * sens) / 110;
+          let ryRaw = ((-dy / dtSec) * sens) / 110;
+          const mag = Math.hypot(rxRaw, ryRaw);
+          if (mag > 0.005) {
+            const clampedMag = Math.min(1, Math.pow(Math.min(mag, 1.6), 0.85));
+            const scale = clampedMag / mag;
+            rxRaw *= scale; ryRaw *= scale;
+          } else {
+            rxRaw = 0; ryRaw = 0;
+          }
+          smoothNx = smoothNx * 0.2 + rxRaw * 0.8;
+          smoothNy = smoothNy * 0.2 + ryRaw * 0.8;
+          xbState.rx = Math.max(-32768, Math.min(32767, Math.round(smoothNx * 32767)));
+          xbState.ry = Math.max(-32768, Math.min(32767, Math.round(smoothNy * 32767)));
+          scheduleGamepadAxisSend();
+          clearIdleTimer();
+          idleTimer = setTimeout(() => { if (activePtr !== null && !xbEditMode) zeroTouchAxis(); }, 75);
+        });
+
+        const endArea = (e) => { if (activePtr === e.pointerId) resetArea(); };
+        area.addEventListener('pointerup', endArea);
+        area.addEventListener('pointercancel', endArea);
+        area.addEventListener('lostpointercapture', endArea);
+      }
+
+      setupTouchStickArea('xbTouchAreaRs', 'right', 'touch_rs');
+      setupTouchStickArea('xbTouchAreaLs', 'left', 'touch_ls');
+
       const dpad = document.getElementById('xbDpadPad');
       if (dpad) {
         let activeDpadPtr = null;
@@ -23078,6 +24906,135 @@
       syncXboxGyroLifecycle();
     }
 
+    function buildControllerCanvasControlsHtml(ctrlType) {
+      if (ctrlType === 'pc') {
+        const itemsHtml = Object.entries(PC_CTRL_META).map(([id, meta]) => {
+          if (meta.kind === 'touch_look') {
+            return `<div class="xb-ctrl-item xb-touch-box-item" data-xb-ctrl="touch_look">
+              <div class="xb-touch-area" id="pcTouchLookArea">
+                <span class="xb-touch-pip"></span>
+                <span class="xb-touch-area-lbl">Mouse Look Aim</span>
+                <span class="xb-touch-area-sub" id="pcTouchSubLook">Mouse Look · 1.8x</span>
+              </div>
+              <div class="xb-resize-handle" data-xb-resize="touch_look" title="Drag corner to resize">
+                <svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M11 3v8H3"/></svg>
+              </div>
+            </div>`;
+          }
+          if (meta.kind === 'wasd_pad') {
+            return `<div class="xb-ctrl-item" data-xb-ctrl="wasd_pad">
+              <div class="pc-wasd-pad" id="pcWasdPad" aria-label="WASD Stick">
+                <span class="pc-wasd-dir pc-wasd-w">W</span>
+                <span class="pc-wasd-dir pc-wasd-a">A</span>
+                <span class="pc-wasd-dir pc-wasd-s">S</span>
+                <span class="pc-wasd-dir pc-wasd-d">D</span>
+                <div class="pc-wasd-knob" id="pcWasdKnob"></div>
+              </div>
+            </div>`;
+          }
+          if (meta.kind === 'mouse') {
+            const cls = meta.button === 'left' ? 'is-mouse is-mouse-lmb' : (meta.button === 'right' ? 'is-mouse is-mouse-rmb' : 'is-mouse');
+            const idleIco = meta.button === 'left'
+              ? '<svg class="pc-ico-idle" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg>'
+              : (meta.button === 'right'
+                ? '<svg class="pc-ico-idle" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/></svg>'
+                : '');
+            const pressIco = (meta.button === 'left' || meta.button === 'right')
+              ? '<svg class="pc-ico-pressed" width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="12" r="5"/></svg>'
+              : '';
+            return `<div class="xb-ctrl-item" data-xb-ctrl="${id}">
+              <button type="button" class="pc-key-btn ${cls}" data-pc-mouse="${meta.button}">${idleIco}${pressIco}<span>${meta.short || meta.label}</span></button>
+            </div>`;
+          }
+          if (meta.kind === 'wheel') {
+            return `<div class="xb-ctrl-item" data-xb-ctrl="${id}">
+              <button type="button" class="pc-key-btn" data-pc-wheel="${meta.delta}">${meta.short || meta.label}</button>
+            </div>`;
+          }
+          return `<div class="xb-ctrl-item" data-xb-ctrl="${id}">
+            <button type="button" class="pc-key-btn" data-pc-key="${meta.key}">${meta.short || meta.label}</button>
+          </div>`;
+        }).join('');
+        return itemsHtml;
+      }
+
+      return `
+        <div class="xb-ctrl-item xb-touch-box-item" data-xb-ctrl="touch_ls">
+          <div class="xb-touch-area" id="xbTouchAreaLs" data-xb-touch-stick="left">
+            <span class="xb-touch-pip"></span>
+            <span class="xb-touch-area-lbl">LS Touch Move</span>
+            <span class="xb-touch-area-sub" id="xbTouchSubLs">Floating pad · 4.0x</span>
+          </div>
+          <div class="xb-resize-handle" data-xb-resize="touch_ls" title="Drag corner to resize">
+            <svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M11 3v8H3"/></svg>
+          </div>
+        </div>
+        <div class="xb-ctrl-item xb-touch-box-item" data-xb-ctrl="touch_rs">
+          <div class="xb-touch-area" id="xbTouchAreaRs" data-xb-touch-stick="right">
+            <span class="xb-touch-pip"></span>
+            <span class="xb-touch-area-lbl">RS Touch Aim</span>
+            <span class="xb-touch-area-sub" id="xbTouchSubRs">Swipe · 4.0x</span>
+          </div>
+          <div class="xb-resize-handle" data-xb-resize="touch_rs" title="Drag corner to resize">
+            <svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M11 3v8H3"/></svg>
+          </div>
+        </div>
+        <div class="xb-ctrl-item" data-xb-ctrl="lt">
+          <button type="button" class="xb-shoulder-btn is-trigger" data-xb-trig="lt">LT</button>
+        </div>
+        <div class="xb-ctrl-item" data-xb-ctrl="lb">
+          <button type="button" class="xb-shoulder-btn" data-xb-bit="${XB_BTN.LB}">LB</button>
+        </div>
+        <div class="xb-ctrl-item" data-xb-ctrl="rb">
+          <button type="button" class="xb-shoulder-btn" data-xb-bit="${XB_BTN.RB}">RB</button>
+        </div>
+        <div class="xb-ctrl-item" data-xb-ctrl="rt">
+          <button type="button" class="xb-shoulder-btn is-trigger" data-xb-trig="rt">RT</button>
+        </div>
+        <div class="xb-ctrl-item" data-xb-ctrl="ls">
+          <div class="xb-stick-base" id="xbLeftStick"><div class="xb-stick-knob">LS</div></div>
+        </div>
+        <div class="xb-ctrl-item" data-xb-ctrl="l3">
+          <button type="button" class="xb-thumb-click" data-xb-bit="${XB_BTN.L3}">L3</button>
+        </div>
+        <div class="xb-ctrl-item" data-xb-ctrl="dpad">
+          <div class="xb-dpad-pad" id="xbDpadPad" aria-label="D-Pad">
+            <div class="xb-dpad-arm xb-dpad-up"><svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor"><path d="M6 2 10 8H2z"/></svg></div>
+            <div class="xb-dpad-arm xb-dpad-down"><svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor"><path d="M6 10 2 4h8z"/></svg></div>
+            <div class="xb-dpad-arm xb-dpad-left"><svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor"><path d="M2 6 8 2v8z"/></svg></div>
+            <div class="xb-dpad-arm xb-dpad-right"><svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor"><path d="M10 6 4 10V2z"/></svg></div>
+            <div class="xb-dpad-arm xb-dpad-core"></div>
+          </div>
+        </div>
+        <div class="xb-ctrl-item" data-xb-ctrl="guide">
+          <button type="button" class="xb-guide-btn" data-xb-bit="${XB_BTN.GUIDE}" aria-label="Xbox Guide" title="Guide">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="9"/><path d="M7.5 8.5c2 1.2 6.8 6.2 8.5 8.5M16.5 8.5c-2 1.2-6.8 6.2-8.5 8.5"/>
+            </svg>
+          </button>
+        </div>
+        <div class="xb-ctrl-item" data-xb-ctrl="view">
+          <button type="button" class="xb-sys-btn" data-xb-bit="${XB_BTN.BACK}" aria-label="View" title="View">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="11" height="11" rx="2"/><path d="M9 19h10a2 2 0 0 0 2-2V7"/></svg>
+          </button>
+        </div>
+        <div class="xb-ctrl-item" data-xb-ctrl="menu">
+          <button type="button" class="xb-sys-btn" data-xb-bit="${XB_BTN.START}" aria-label="Menu" title="Menu">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/></svg>
+          </button>
+        </div>
+        <div class="xb-ctrl-item" data-xb-ctrl="btn_y"><button type="button" class="xb-face-btn xb-face-y" data-xb-bit="${XB_BTN.Y}">Y</button></div>
+        <div class="xb-ctrl-item" data-xb-ctrl="btn_x"><button type="button" class="xb-face-btn xb-face-x" data-xb-bit="${XB_BTN.X}">X</button></div>
+        <div class="xb-ctrl-item" data-xb-ctrl="btn_b"><button type="button" class="xb-face-btn xb-face-b" data-xb-bit="${XB_BTN.B}">B</button></div>
+        <div class="xb-ctrl-item" data-xb-ctrl="btn_a"><button type="button" class="xb-face-btn xb-face-a" data-xb-bit="${XB_BTN.A}">A</button></div>
+        <div class="xb-ctrl-item" data-xb-ctrl="rs">
+          <div class="xb-stick-base" id="xbRightStick"><div class="xb-stick-knob">RS</div></div>
+        </div>
+        <div class="xb-ctrl-item" data-xb-ctrl="r3">
+          <button type="button" class="xb-thumb-click" data-xb-bit="${XB_BTN.R3}">R3</button>
+        </div>`;
+    }
+
     function renderRemoteLayoutChooser() {
       const box = document.getElementById('remoteLayoutChooserList');
       if (!box) return;
@@ -23097,23 +25054,25 @@
       const stage = document.getElementById('remoteControlStage');
       if (!stage) return;
 
+      const isGamepadOrPc = remoteLayoutId === 'xbox' || remoteLayoutId === 'pc_gaming';
       if (remoteLayoutId !== 'xbox') {
         stopXboxGyroLoop(true);
-        resetAllGamepadInputs(true);
-        if (remoteGamepadFullscreen) setGamepadFullscreen(false);
       }
+      resetAllGamepadInputs(true);
+      if (!isGamepadOrPc && remoteGamepadFullscreen) setGamepadFullscreen(false);
+      syncRemoteXboxLifecycle();
 
       const touchpadHtml = (tall) => `
         <div id="remoteTouchpadSurface" class="rc-touchpad-surface${tall ? ' is-tall' : ''}">
           <span class="t-body-strong" id="remotePadHintTitle">Touchpad Area</span>
-          <span class="t-meta" style="text-align:center;padding:0 12px;">1 finger: move &amp; tap click · 2 fingers: scroll &amp; tap right-click</span>
+          <span class="t-meta" style="text-align:center;padding:0 12px;">1 finger: move &amp; tap click · 2 fingers: scroll/pinch &amp; tap right-click</span>
         </div>`;
 
       const clicksHtml = (withMiddle) => `
         <div class="rc-click-row${withMiddle ? ' is-three' : ''}">
-          <button type="button" class="btn btn-sec" style="min-height:44px;" onclick="sendRemoteEvent({type:'click',button:'left',action:'click'})">Left Click</button>
-          ${withMiddle ? `<button type="button" class="btn btn-sec" style="min-height:44px;" onclick="sendRemoteEvent({type:'click',button:'middle',action:'click'})">Middle</button>` : ''}
-          <button type="button" class="btn btn-sec" style="min-height:44px;" onclick="sendRemoteEvent({type:'click',button:'right',action:'click'})">Right Click</button>
+          <button type="button" class="btn btn-sec" style="min-height:44px;" onclick="sendRemoteClickEvent('left','click')">Left Click</button>
+          ${withMiddle ? `<button type="button" class="btn btn-sec" style="min-height:44px;" onclick="sendRemoteClickEvent('middle','click')">Middle</button>` : ''}
+          <button type="button" class="btn btn-sec" style="min-height:44px;" onclick="sendRemoteClickEvent('right','click')">Right Click</button>
         </div>`;
 
       const keyboardInputHtml = `
@@ -23203,35 +25162,47 @@
         return;
       }
 
+      const ctrlType = getActiveControllerType();
+      xbSelectedCtrlId = CTRL_PROFILES[ctrlType].defaultSelected;
+      const isXbox = ctrlType === 'xbox';
       const isOnline = Boolean(remoteCtrlWs && remoteCtrlWs.readyState === WebSocket.OPEN);
       stage.innerHTML = `
         <div class="xb-shell${xbEditMode ? ' is-editing' : ''}" id="xbControllerShell">
           <div class="xb-immersive-hint" id="xbImmersiveHint">Back to exit fullscreen · Tap Edit pill to customize</div>
-          <button type="button" class="xb-fs-edit-fab" aria-label="Customize landscape layout" title="Customize Layout" onclick="toggleXboxEditMode(true)">
+          <button type="button" class="xb-fs-edit-fab" aria-label="Customize landscape layout" title="Customize Layout" onclick="event.stopPropagation();remoteHaptic(14);toggleXboxEditMode(true);">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
             <span>Edit</span>
           </button>
-          <button type="button" class="xb-fs-gyro-pill" id="xbFsGyroPill" aria-label="Recenter gyro steering" title="Recenter Gyro Steering">
+          ${isXbox ? `<button type="button" class="xb-fs-gyro-pill" id="xbFsGyroPill" aria-label="Recenter gyro steering" title="Recenter Gyro Steering">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.2"/><path d="M3.5 12h6M14.5 12h6M12 14.5v6"/></svg>
             <span>Recenter</span>
             <span class="xb-gyro-mini-track"><span class="xb-gyro-mini-dot" id="xbFsGyroDot"></span></span>
-          </button>
+          </button>` : ''}
           <div class="xb-top-strip">
-            <div class="xb-center-pill">
-              <span class="dtp-online-dot" id="xbStatusDot" style="background:${isOnline ? 'var(--ok-ink)' : 'var(--danger)'};"></span>
-              <span class="xb-status-text" id="xbStatusText">${isOnline ? (remoteGamepadBackendLabel || 'Connected') : 'Offline'}</span>
-              <span class="xb-orient-badge" id="xbOrientBadge">Portrait</span>
+            <div class="xb-top-row-main">
+              <div class="xb-center-pill">
+                <span class="dtp-online-dot" id="xbStatusDot" style="background:${isOnline ? 'var(--ok-ink)' : 'var(--danger)'};"></span>
+                <span class="xb-status-text" id="xbStatusText">${isOnline ? formatXboxStatusText() : 'Offline'}</span>
+                <span class="xb-orient-badge" id="xbOrientBadge">Portrait</span>
+              </div>
+              <div class="xb-top-row-actions">
+                <button type="button" class="xb-edit-btn${xbEditMode ? ' is-active' : ''}" id="xbEditLayoutBtn" aria-label="Edit layout" title="Customize Layout" onclick="toggleXboxEditMode()">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+                </button>
+                <button type="button" class="xb-fs-btn" aria-label="Toggle controller fullscreen" title="Fullscreen Landscape" onclick="setGamepadFullscreen(!remoteGamepadFullscreen)">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg>
+                </button>
+              </div>
             </div>
-            <div style="display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;">
-              <select class="xb-preset-select" id="xbTopPresetSelect" aria-label="Xbox Controller Preset" onchange="selectXboxPreset(this.value)"></select>
-              <button type="button" class="xb-editor-btn xb-gyro-btn" id="xbGyroToggleBtn" aria-pressed="false" title="Toggle Gyro Wheel Steer" onclick="toggleXboxGyroEnabled()">Gyro</button>
-              <button type="button" class="xb-editor-btn" id="xbGyroCalBtn" title="Gyro Calibration" onclick="toggleXboxGyroPopover()">Cal</button>
-              <button type="button" class="xb-edit-btn${xbEditMode ? ' is-active' : ''}" id="xbEditLayoutBtn" aria-label="Edit Xbox button layout" title="Customize Layout" onclick="toggleXboxEditMode()">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
-              </button>
-              <button type="button" class="xb-fs-btn" aria-label="Toggle controller fullscreen" title="Fullscreen Landscape" onclick="setGamepadFullscreen(!remoteGamepadFullscreen)">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg>
-              </button>
+            <div class="xb-top-row-tools">
+              <select class="xb-preset-select" id="xbTopPresetSelect" aria-label="Controller Preset" onchange="selectXboxPreset(this.value)"></select>
+              ${isXbox ? `
+                <button type="button" class="xb-editor-btn xb-gyro-btn" id="xbGyroToggleBtn" aria-pressed="false" title="Toggle Gyro Wheel Steer" onclick="toggleXboxGyroEnabled()">Gyro</button>
+                <button type="button" class="xb-editor-btn" id="xbGyroCalBtn" title="Gyro Calibration" onclick="toggleXboxGyroPopover()">Cal</button>
+              ` : `
+                <button type="button" class="xb-editor-btn" onclick="openXboxPresetNamePrompt('new');toggleXboxEditMode(true);">+ Preset</button>
+                <button type="button" class="xb-editor-btn" onclick="toggleXboxEditMode(true);toggleXboxShareMenu(true);">Share</button>
+              `}
             </div>
           </div>
 
@@ -23260,23 +25231,78 @@
               <span class="xb-editor-grip" id="xbEditorGrip" title="Drag editor bar">
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="9" cy="6" r="1.6"/><circle cx="15" cy="6" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="18" r="1.6"/><circle cx="15" cy="18" r="1.6"/></svg>
               </span>
-              <span class="xb-editor-sel" id="xbEditorSelLabel">Button A</span>
-              <div class="xb-editor-slider-wrap">
+              <span class="xb-editor-sel" id="xbEditorSelLabel">Button</span>
+              <div class="xb-editor-slider-wrap" id="xbEditorScaleWrap">
                 <input type="range" id="xbEditorSizeRange" min="60" max="160" step="5" value="100" oninput="updateSelectedXboxButtonScale(this.value)">
                 <span class="t-meta" id="xbEditorSizeVal" style="font-size:11px;min-width:34px;text-align:right;">100%</span>
               </div>
+              <button type="button" class="xb-editor-btn" onclick="toggleXboxAddMenu()">+ Add</button>
               <button type="button" class="xb-editor-btn is-primary" onclick="toggleXboxEditMode(false)">Done</button>
             </div>
-            <div class="xb-editor-row">
-              <select class="xb-preset-select" id="xbEditorPresetSelect" aria-label="Controller Preset" onchange="selectXboxPreset(this.value)"></select>
+            <div class="xb-editor-style-row" id="xbEditorStyleRow">
+              <div class="xb-shape-seg" id="xbShapeSeg" role="group" aria-label="Button shape">
+                <button type="button" class="xb-shape-btn" data-shape="circle" title="Circle" onclick="updateSelectedCtrlShape('circle')">
+                  <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="8" cy="8" r="5.5"/></svg>
+                </button>
+                <button type="button" class="xb-shape-btn" data-shape="square" title="Square" onclick="updateSelectedCtrlShape('square')">
+                  <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2.5" y="2.5" width="11" height="11" rx="2.5"/></svg>
+                </button>
+                <button type="button" class="xb-shape-btn" data-shape="rect" title="Rectangle" onclick="updateSelectedCtrlShape('rect')">
+                  <svg width="14" height="12" viewBox="0 0 18 16" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="1.5" y="3.5" width="15" height="9" rx="2.2"/></svg>
+                </button>
+              </div>
+              <div class="xb-editor-slider-wrap" style="min-width:110px;">
+                <span class="t-meta" style="font-size:10px;font-weight:700;">Opacity</span>
+                <input type="range" id="xbEditorOpacityRange" min="20" max="100" step="5" value="100" oninput="updateSelectedCtrlOpacity(this.value)">
+                <span class="t-meta" id="xbEditorOpacityVal" style="font-size:10px;min-width:30px;text-align:right;">100%</span>
+              </div>
+            </div>
+            <div class="xb-editor-touch-grid" id="xbEditorTouchGrid">
+              <label class="xb-editor-touch-field">
+                <span class="xb-editor-touch-field-head"><span>Width</span><span id="xbTouchWVal">50%</span></span>
+                <input type="range" id="xbTouchWRange" min="14" max="100" step="1" value="50" oninput="updateSelectedXboxTouchParam('w', this.value)">
+              </label>
+              <label class="xb-editor-touch-field">
+                <span class="xb-editor-touch-field-head"><span>Height</span><span id="xbTouchHVal">100%</span></span>
+                <input type="range" id="xbTouchHRange" min="14" max="100" step="1" value="100" oninput="updateSelectedXboxTouchParam('h', this.value)">
+              </label>
+              <label class="xb-editor-touch-field">
+                <span class="xb-editor-touch-field-head"><span>Sens</span><span id="xbTouchSensVal">4.0x</span></span>
+                <input type="range" id="xbTouchSensRange" min="0.2" max="50.0" step="0.2" value="4.0" oninput="updateSelectedXboxTouchParam('sens', this.value)">
+              </label>
+            </div>
+            <div class="xb-editor-row is-wrap">
+              <select class="xb-preset-select" id="xbEditorPresetSelect" style="flex:1 1 88px;max-width:none;" aria-label="Controller Preset" onchange="selectXboxPreset(this.value)"></select>
               <button type="button" class="xb-editor-btn" onclick="openXboxPresetNamePrompt('new')">+ Preset</button>
               <button type="button" class="xb-editor-btn" id="xbPresetRenameBtn" style="display:none;" onclick="openXboxPresetNamePrompt('rename')">Rename</button>
               <button type="button" class="xb-editor-btn is-danger" id="xbPresetDeleteBtn" style="display:none;" onclick="deleteActiveXboxPreset()">Del</button>
-              <button type="button" class="xb-editor-btn" onclick="toggleXboxGyroPopover()">Gyro</button>
-              <button type="button" class="xb-editor-btn js-xb-fs-toggle" onclick="setGamepadFullscreen(!remoteGamepadFullscreen)">${remoteGamepadFullscreen ? 'Exit FS' : 'Landscape'}</button>
-              <button type="button" class="xb-editor-btn" onclick="resetSelectedXboxButton()">Reset Btn</button>
-              <button type="button" class="xb-editor-btn" onclick="resetAllXboxLayout()">Reset All</button>
+              <button type="button" class="xb-editor-btn" onclick="toggleXboxShareMenu()">Share</button>
+              <button type="button" class="xb-editor-btn is-danger" id="xbEditorHideBtn" onclick="hideSelectedXboxControl()">Remove</button>
+              <button type="button" class="xb-editor-btn" onclick="toggleXboxToolsMenu()">Tools</button>
             </div>
+            <div class="xb-editor-dropdown" id="xbPresetShareMenu">
+              <div class="xb-editor-row is-wrap" style="justify-content:space-between;">
+                <button type="button" class="xb-editor-btn is-primary" onclick="generatePresetShareCode()">Get Share Code</button>
+                <button type="button" class="xb-editor-btn" onclick="copyPresetJsonExport()">Copy JSON</button>
+              </div>
+              <div class="xb-editor-row" id="xbShareCodeRow" style="display:none;justify-content:space-between;">
+                <span class="xb-share-code-pill" id="xbShareCodeOutput">MS-XXXXXX</span>
+                <button type="button" class="xb-editor-btn" onclick="copyPresetShareCode()">Copy Code</button>
+              </div>
+              <div class="xb-editor-row">
+                <input type="text" id="xbShareImportInput" placeholder="Paste Share Code (MS-...) or JSON" style="flex:1;min-width:0;min-height:30px;padding:0 8px;border-radius:8px;border:1px solid var(--line-strong);background:var(--bg-surface);color:var(--ink);font-size:11px;">
+                <button type="button" class="xb-editor-btn is-primary" onclick="importPresetFromCodeOrJson()">Import</button>
+              </div>
+            </div>
+            <div class="xb-editor-dropdown" id="xbEditorToolsMenu">
+              <div class="xb-editor-row is-wrap">
+                ${isXbox ? `<button type="button" class="xb-editor-btn" onclick="toggleXboxToolsMenu(false);toggleXboxGyroPopover()">Gyro</button>` : ''}
+                <button type="button" class="xb-editor-btn js-xb-fs-toggle" onclick="toggleXboxToolsMenu(false);setGamepadFullscreen(!remoteGamepadFullscreen)">${remoteGamepadFullscreen ? 'Exit FS' : 'Landscape'}</button>
+                <button type="button" class="xb-editor-btn" onclick="resetSelectedXboxButton()">Reset Btn</button>
+                <button type="button" class="xb-editor-btn is-danger" onclick="resetAllXboxLayout()">Reset All</button>
+              </div>
+            </div>
+            <div class="xb-editor-dropdown" id="xbAddCtrlMenu"></div>
             <div class="xb-preset-inline-form" id="xbPresetInlineForm">
               <input type="text" id="xbPresetNameInput" maxlength="28" placeholder="Preset name" onkeydown="if(event.key==='Enter'){event.preventDefault();commitXboxPresetNamePrompt();}else if(event.key==='Escape'){cancelXboxPresetNamePrompt();}">
               <button type="button" class="xb-editor-btn is-primary" onclick="commitXboxPresetNamePrompt()">Save</button>
@@ -23285,79 +25311,11 @@
           </div>
 
           <div class="xb-canvas${xbEditMode ? ' is-editing' : ''}" id="xbControllerCanvas">
-            <div class="xb-ctrl-item" data-xb-ctrl="lt">
-              <button type="button" class="xb-shoulder-btn is-trigger" data-xb-trig="lt">LT</button>
-            </div>
-            <div class="xb-ctrl-item" data-xb-ctrl="lb">
-              <button type="button" class="xb-shoulder-btn" data-xb-bit="${XB_BTN.LB}">LB</button>
-            </div>
-            <div class="xb-ctrl-item" data-xb-ctrl="rb">
-              <button type="button" class="xb-shoulder-btn" data-xb-bit="${XB_BTN.RB}">RB</button>
-            </div>
-            <div class="xb-ctrl-item" data-xb-ctrl="rt">
-              <button type="button" class="xb-shoulder-btn is-trigger" data-xb-trig="rt">RT</button>
-            </div>
-
-            <div class="xb-ctrl-item" data-xb-ctrl="ls">
-              <div class="xb-stick-base" id="xbLeftStick">
-                <div class="xb-stick-knob">LS</div>
-              </div>
-            </div>
-            <div class="xb-ctrl-item" data-xb-ctrl="l3">
-              <button type="button" class="xb-thumb-click" data-xb-bit="${XB_BTN.L3}">L3</button>
-            </div>
-            <div class="xb-ctrl-item" data-xb-ctrl="dpad">
-              <div class="xb-dpad-pad" id="xbDpadPad" aria-label="D-Pad">
-                <div class="xb-dpad-arm xb-dpad-up"><svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor"><path d="M6 2 10 8H2z"/></svg></div>
-                <div class="xb-dpad-arm xb-dpad-down"><svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor"><path d="M6 10 2 4h8z"/></svg></div>
-                <div class="xb-dpad-arm xb-dpad-left"><svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor"><path d="M2 6 8 2v8z"/></svg></div>
-                <div class="xb-dpad-arm xb-dpad-right"><svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor"><path d="M10 6 4 10V2z"/></svg></div>
-                <div class="xb-dpad-arm xb-dpad-core"></div>
-              </div>
-            </div>
-
-            <div class="xb-ctrl-item" data-xb-ctrl="guide">
-              <button type="button" class="xb-guide-btn" data-xb-bit="${XB_BTN.GUIDE}" aria-label="Xbox Guide" title="Guide">
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
-                  <circle cx="12" cy="12" r="9"/><path d="M7.5 8.5c2 1.2 6.8 6.2 8.5 8.5M16.5 8.5c-2 1.2-6.8 6.2-8.5 8.5"/>
-                </svg>
-              </button>
-            </div>
-            <div class="xb-ctrl-item" data-xb-ctrl="view">
-              <button type="button" class="xb-sys-btn" data-xb-bit="${XB_BTN.BACK}" aria-label="View" title="View">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="11" height="11" rx="2"/><path d="M9 19h10a2 2 0 0 0 2-2V7"/></svg>
-              </button>
-            </div>
-            <div class="xb-ctrl-item" data-xb-ctrl="menu">
-              <button type="button" class="xb-sys-btn" data-xb-bit="${XB_BTN.START}" aria-label="Menu" title="Menu">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/></svg>
-              </button>
-            </div>
-
-            <div class="xb-ctrl-item" data-xb-ctrl="btn_y">
-              <button type="button" class="xb-face-btn xb-face-y" data-xb-bit="${XB_BTN.Y}">Y</button>
-            </div>
-            <div class="xb-ctrl-item" data-xb-ctrl="btn_x">
-              <button type="button" class="xb-face-btn xb-face-x" data-xb-bit="${XB_BTN.X}">X</button>
-            </div>
-            <div class="xb-ctrl-item" data-xb-ctrl="btn_b">
-              <button type="button" class="xb-face-btn xb-face-b" data-xb-bit="${XB_BTN.B}">B</button>
-            </div>
-            <div class="xb-ctrl-item" data-xb-ctrl="btn_a">
-              <button type="button" class="xb-face-btn xb-face-a" data-xb-bit="${XB_BTN.A}">A</button>
-            </div>
-
-            <div class="xb-ctrl-item" data-xb-ctrl="rs">
-              <div class="xb-stick-base" id="xbRightStick">
-                <div class="xb-stick-knob">RS</div>
-              </div>
-            </div>
-            <div class="xb-ctrl-item" data-xb-ctrl="r3">
-              <button type="button" class="xb-thumb-click" data-xb-bit="${XB_BTN.R3}">R3</button>
-            </div>
+            ${buildControllerCanvasControlsHtml(ctrlType)}
           </div>
         </div>`;
       bindXboxControllerInteractions();
+      syncCloudPresetsForType(ctrlType);
     }
 
     function switchRemoteModalTab(tab) {
@@ -23380,6 +25338,7 @@
     function selectRemoteLayout(layoutId) {
       remoteLayoutId = layoutId || 'balanced';
       try { localStorage.setItem('myserver_remote_layout_v1', remoteLayoutId); } catch (_) {}
+      xbEditMode = false;
       renderRemoteLayoutChooser();
       renderRemoteStage();
       switchRemoteModalTab('control');

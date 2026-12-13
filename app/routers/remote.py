@@ -8,16 +8,32 @@ Remote Touchpad, Keyboard, and Media Control WebSocket Relay (MyServer Backend)
 import asyncio
 import ipaddress
 import json
+import re
+import secrets
 import time
 from typing import Any, Dict, Optional, Tuple
 
-from fastapi import APIRouter, Depends, Query, WebSocket, WebSocketDisconnect
 try:
-    from fastapi import Response
+    from fastapi import APIRouter, Body, Depends, Query, Response, WebSocket, WebSocketDisconnect
 except ImportError:
+    Depends = lambda fn=None: fn
+    Body = lambda default=..., **kw: default
+    Query = lambda default=None, **kw: default
     Response = object
+    WebSocket = object
+    WebSocketDisconnect = Exception
 
-from app.auth import get_current_user, verify_access_token, verify_active_jwt_user
+    class APIRouter:
+        def __init__(self, **kw):
+            pass
+
+        def _reg(self, *args, **kwargs):
+            return lambda fn: fn
+
+        get = post = put = delete = patch = websocket = _reg
+
+from app.auth import HTTPException, get_current_user, verify_access_token, verify_active_jwt_user
+from app.database import get_db
 
 router = APIRouter(prefix="/api/v1/remote", tags=["remote"])
 
@@ -44,8 +60,10 @@ _ALLOWED_KEYS = {
     "enter",
     "backspace",
     "escape",
+    "esc",
     "tab",
     "space",
+    "caps",
     "up",
     "down",
     "left",
@@ -54,9 +72,37 @@ _ALLOWED_KEYS = {
     "end",
     "pageup",
     "pagedown",
-    "f5",
-    "f11",
+    "insert",
+    "delete",
+    "shift",
+    "lshift",
+    "rshift",
+    "ctrl",
+    "lctrl",
+    "rctrl",
+    "alt",
+    "lalt",
+    "ralt",
+    "minus",
+    "equal",
+    "lbracket",
+    "rbracket",
+    "semicolon",
+    "quote",
+    "comma",
+    "period",
+    "slash",
+    "backtick",
+    *{chr(c) for c in range(ord("a"), ord("z") + 1)},
+    *{str(d) for d in range(10)},
+    *{f"f{n}" for n in range(1, 13)},
 }
+_ALLOWED_KEY_ACTIONS = {"press", "down", "up"}
+_ALLOWED_CONTROLLER_TYPES = {"xbox", "pc"}
+_PRESET_ID_RE = re.compile(r"^[A-Za-z0-9_.:-]{1,64}$")
+_SHARE_CODE_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"
+_MAX_PRESETS_PER_TYPE = 30
+_MAX_PRESET_PAYLOAD_BYTES = 32768
 _ALLOWED_LASER_ACTIONS = {"start", "move", "stop", "scope_active", "scope_all"}
 _IDLE_TIMEOUT_SEC = 900.0
 _MAX_MSG_BYTES = 512
@@ -153,7 +199,15 @@ def sanitize_remote_event(raw: Any) -> Optional[Dict[str, Any]]:
         name = str(raw.get("name") or "").strip().lower()
         if name not in _ALLOWED_KEYS:
             return None
-        return {"type": "key", "name": name}
+        act_raw = raw.get("action")
+        if act_raw is None:
+            return {"type": "key", "name": name}
+        act = str(act_raw).strip().lower()
+        if act not in _ALLOWED_KEY_ACTIONS:
+            return None
+        return {"type": "key", "name": name, "action": act}
+    if ev_type == "key_release_all":
+        return {"type": "key_release_all"}
     if ev_type == "text":
         txt_raw = str(raw.get("text") or "")
         cleaned = "".join(ch for ch in txt_raw if ord(ch) >= 32 and ch != "\x7f")[:120]
@@ -277,6 +331,280 @@ def get_remote_targets(
         response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate"
     caller_user = str(current_user.get("username") or current_user.get("sub") or "").strip().lower()
     return {"targets": list_remote_targets_for_user(caller_user)}
+
+
+def _ensure_presets_schema(conn) -> None:
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS remote_presets (
+            id TEXT PRIMARY KEY,
+            owner_username TEXT NOT NULL,
+            controller_type TEXT NOT NULL DEFAULT 'xbox',
+            name TEXT NOT NULL,
+            payload_json TEXT NOT NULL,
+            share_code TEXT UNIQUE,
+            updated_at INTEGER NOT NULL
+        )
+        """
+    )
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_remote_presets_owner ON remote_presets(owner_username, controller_type)"
+    )
+
+
+def _row_to_preset_dict(row) -> Dict[str, Any]:
+    try:
+        payload = json.loads(row["payload_json"] or "{}")
+    except Exception:
+        payload = {}
+    return {
+        "id": str(row["id"]),
+        "controller_type": str(row["controller_type"] or "xbox"),
+        "name": str(row["name"] or "Preset"),
+        "payload": payload if isinstance(payload, dict) else {},
+        "share_code": str(row["share_code"] or "") if row["share_code"] else "",
+        "updated_at": int(row["updated_at"] or 0),
+    }
+
+
+def _gen_share_code() -> str:
+    return "MS-" + "".join(secrets.choice(_SHARE_CODE_ALPHABET) for _ in range(6))
+
+
+@router.get("/presets")
+def list_remote_presets(
+    controller_type: str = Query(default=""),
+    current_user: Dict[str, Any] = Depends(get_current_user),
+):
+    """List saved controller presets for the authenticated user."""
+    owner = str(current_user.get("username") or current_user.get("sub") or "").strip().lower()
+    if not owner:
+        raise HTTPException(status_code=401, detail="Unauthorized")
+    ctype = str(controller_type or "").strip().lower()
+    if ctype and ctype not in _ALLOWED_CONTROLLER_TYPES:
+        raise HTTPException(status_code=400, detail="Invalid controller_type")
+    with get_db() as conn:
+        _ensure_presets_schema(conn)
+        if ctype:
+            rows = conn.execute(
+                "SELECT id, controller_type, name, payload_json, share_code, updated_at "
+                "FROM remote_presets WHERE owner_username = ? AND controller_type = ? "
+                "ORDER BY updated_at DESC",
+                (owner, ctype),
+            ).fetchall()
+        else:
+            rows = conn.execute(
+                "SELECT id, controller_type, name, payload_json, share_code, updated_at "
+                "FROM remote_presets WHERE owner_username = ? ORDER BY updated_at DESC",
+                (owner,),
+            ).fetchall()
+    return {"presets": [_row_to_preset_dict(r) for r in rows]}
+
+
+@router.post("/presets")
+def upsert_remote_preset(
+    body: Dict[str, Any] = Body(...),
+    current_user: Dict[str, Any] = Depends(get_current_user),
+):
+    """Save or update a controller preset in cloud sync for the authenticated user."""
+    owner = str(current_user.get("username") or current_user.get("sub") or "").strip().lower()
+    if not owner:
+        raise HTTPException(status_code=401, detail="Unauthorized")
+    if not isinstance(body, dict):
+        raise HTTPException(status_code=400, detail="Invalid body")
+
+    ctype = str(body.get("controller_type") or "xbox").strip().lower()
+    if ctype not in _ALLOWED_CONTROLLER_TYPES:
+        raise HTTPException(status_code=400, detail="Invalid controller_type")
+    raw_id = str(body.get("id") or "").strip()
+    if not raw_id:
+        raw_id = f"preset_{int(time.time() * 1000)}_{secrets.token_hex(3)}"
+    if not _PRESET_ID_RE.fullmatch(raw_id):
+        raise HTTPException(status_code=400, detail="Invalid preset id")
+    name = str(body.get("name") or "").strip()[:40]
+    if not name:
+        raise HTTPException(status_code=400, detail="Preset name is required")
+    payload = body.get("payload")
+    if not isinstance(payload, dict):
+        raise HTTPException(status_code=400, detail="Preset payload must be an object")
+    payload_str = json.dumps(payload, separators=(",", ":"))
+    if len(payload_str.encode("utf-8")) > _MAX_PRESET_PAYLOAD_BYTES:
+        raise HTTPException(status_code=400, detail="Preset payload too large")
+
+    # Scope storage primary key by owner + ctype + raw_id so presets across users/types never collide.
+    db_id = f"{owner}:{ctype}:{raw_id}"
+    now_ts = int(time.time())
+    with get_db() as conn:
+        _ensure_presets_schema(conn)
+        existing = conn.execute(
+            "SELECT id, share_code FROM remote_presets WHERE id = ? AND owner_username = ?",
+            (db_id, owner),
+        ).fetchone()
+        if existing is None:
+            cnt_row = conn.execute(
+                "SELECT COUNT(*) AS cnt FROM remote_presets WHERE owner_username = ? AND controller_type = ?",
+                (owner, ctype),
+            ).fetchone()
+            if int(cnt_row["cnt"] if cnt_row else 0) >= _MAX_PRESETS_PER_TYPE:
+                raise HTTPException(status_code=400, detail="Maximum presets limit reached")
+            conn.execute(
+                "INSERT INTO remote_presets (id, owner_username, controller_type, name, payload_json, share_code, updated_at) "
+                "VALUES (?, ?, ?, ?, ?, NULL, ?)",
+                (db_id, owner, ctype, name, payload_str, now_ts),
+            )
+            share_code = ""
+        else:
+            conn.execute(
+                "UPDATE remote_presets SET name = ?, payload_json = ?, updated_at = ? WHERE id = ? AND owner_username = ?",
+                (name, payload_str, now_ts, db_id, owner),
+            )
+            share_code = str(existing["share_code"] or "")
+    return {
+        "preset": {
+            "id": db_id,
+            "local_id": raw_id,
+            "controller_type": ctype,
+            "name": name,
+            "payload": payload,
+            "share_code": share_code,
+            "updated_at": now_ts,
+        }
+    }
+
+
+@router.delete("/presets/{preset_id}")
+def delete_remote_preset(
+    preset_id: str,
+    controller_type: str = Query(default=""),
+    current_user: Dict[str, Any] = Depends(get_current_user),
+):
+    """Delete a synced controller preset owned by the caller."""
+    owner = str(current_user.get("username") or current_user.get("sub") or "").strip().lower()
+    if not owner:
+        raise HTTPException(status_code=401, detail="Unauthorized")
+    pid = str(preset_id or "").strip()
+    if not pid:
+        raise HTTPException(status_code=400, detail="Invalid preset id")
+    with get_db() as conn:
+        _ensure_presets_schema(conn)
+        cur = conn.execute(
+            "DELETE FROM remote_presets WHERE owner_username = ? AND (id = ? OR id LIKE ?)",
+            (owner, pid, f"{owner}:%:{pid}"),
+        )
+        if controller_type:
+            ctype = str(controller_type).strip().lower()
+            if ctype in _ALLOWED_CONTROLLER_TYPES and cur.rowcount == 0:
+                cur = conn.execute(
+                    "DELETE FROM remote_presets WHERE owner_username = ? AND id = ?",
+                    (owner, f"{owner}:{ctype}:{pid}"),
+                )
+        deleted = cur.rowcount
+    return {"deleted": int(deleted or 0)}
+
+
+@router.post("/presets/{preset_id}/share")
+def share_remote_preset(
+    preset_id: str,
+    body: Optional[Dict[str, Any]] = Body(default=None),
+    current_user: Dict[str, Any] = Depends(get_current_user),
+):
+    """Generate (or return existing) share code for a preset owned by the caller."""
+    owner = str(current_user.get("username") or current_user.get("sub") or "").strip().lower()
+    if not owner:
+        raise HTTPException(status_code=401, detail="Unauthorized")
+    pid = str(preset_id or "").strip()
+    ctype = str((body or {}).get("controller_type") or "").strip().lower()
+    with get_db() as conn:
+        _ensure_presets_schema(conn)
+        row = conn.execute(
+            "SELECT id, controller_type, name, share_code FROM remote_presets "
+            "WHERE owner_username = ? AND (id = ? OR id = ?)",
+            (owner, pid, f"{owner}:{ctype or 'xbox'}:{pid}"),
+        ).fetchone()
+        if row is None and not ctype:
+            row = conn.execute(
+                "SELECT id, controller_type, name, share_code FROM remote_presets "
+                "WHERE owner_username = ? AND id LIKE ? ORDER BY updated_at DESC LIMIT 1",
+                (owner, f"{owner}:%:{pid}"),
+            ).fetchone()
+        if row is None:
+            raise HTTPException(status_code=404, detail="Preset not found")
+        code = str(row["share_code"] or "").strip()
+        if not code:
+            for _ in range(10):
+                candidate = _gen_share_code()
+                clash = conn.execute(
+                    "SELECT 1 FROM remote_presets WHERE share_code = ?", (candidate,)
+                ).fetchone()
+                if clash is None:
+                    code = candidate
+                    conn.execute(
+                        "UPDATE remote_presets SET share_code = ? WHERE id = ?",
+                        (code, row["id"]),
+                    )
+                    break
+        if not code:
+            raise HTTPException(status_code=500, detail="Could not generate share code")
+        return {
+            "share_code": code,
+            "name": str(row["name"]),
+            "controller_type": str(row["controller_type"]),
+        }
+
+
+@router.post("/presets/import")
+def import_remote_preset(
+    body: Dict[str, Any] = Body(...),
+    current_user: Dict[str, Any] = Depends(get_current_user),
+):
+    """Import a shared preset by share_code (works across devices and accounts on this server)."""
+    owner = str(current_user.get("username") or current_user.get("sub") or "").strip().lower()
+    if not owner:
+        raise HTTPException(status_code=401, detail="Unauthorized")
+    if not isinstance(body, dict):
+        raise HTTPException(status_code=400, detail="Invalid body")
+    code = str(body.get("share_code") or "").strip().upper()
+    if not code or len(code) > 24:
+        raise HTTPException(status_code=400, detail="Invalid share_code")
+    with get_db() as conn:
+        _ensure_presets_schema(conn)
+        src = conn.execute(
+            "SELECT controller_type, name, payload_json FROM remote_presets WHERE UPPER(share_code) = ?",
+            (code,),
+        ).fetchone()
+        if src is None:
+            raise HTTPException(status_code=404, detail="Share code not found")
+        ctype = str(src["controller_type"] or "xbox").lower()
+        cnt_row = conn.execute(
+            "SELECT COUNT(*) AS cnt FROM remote_presets WHERE owner_username = ? AND controller_type = ?",
+            (owner, ctype),
+        ).fetchone()
+        if int(cnt_row["cnt"] if cnt_row else 0) >= _MAX_PRESETS_PER_TYPE:
+            raise HTTPException(status_code=400, detail="Maximum presets limit reached")
+        raw_local_id = f"shared_{int(time.time() * 1000)}_{secrets.token_hex(3)}"
+        new_id = f"{owner}:{ctype}:{raw_local_id}"
+        new_name = str(src["name"] or "Shared Preset")[:40]
+        now_ts = int(time.time())
+        conn.execute(
+            "INSERT INTO remote_presets (id, owner_username, controller_type, name, payload_json, share_code, updated_at) "
+            "VALUES (?, ?, ?, ?, ?, NULL, ?)",
+            (new_id, owner, ctype, new_name, src["payload_json"], now_ts),
+        )
+        try:
+            payload = json.loads(src["payload_json"] or "{}")
+        except Exception:
+            payload = {}
+    return {
+        "preset": {
+            "id": new_id,
+            "local_id": raw_local_id,
+            "controller_type": ctype,
+            "name": new_name,
+            "payload": payload if isinstance(payload, dict) else {},
+            "share_code": "",
+            "updated_at": now_ts,
+        }
+    }
 
 
 @router.websocket("/ws/agent")

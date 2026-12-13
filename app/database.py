@@ -306,6 +306,19 @@ CREATE INDEX IF NOT EXISTS idx_media_favorites_user_created
     ON media_favorites(user_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_media_favorites_path
     ON media_favorites(rel_path);
+
+-- 18. Tabel Preset Remote Controller (Xbox & PC Gaming) dengan Cloud Sync & Share Code
+CREATE TABLE IF NOT EXISTS remote_presets (
+    id TEXT PRIMARY KEY,
+    owner_username TEXT NOT NULL,
+    controller_type TEXT NOT NULL DEFAULT 'xbox',
+    name TEXT NOT NULL,
+    payload_json TEXT NOT NULL,
+    share_code TEXT UNIQUE,
+    updated_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_remote_presets_owner
+    ON remote_presets(owner_username, controller_type);
 """
 
 

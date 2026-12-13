@@ -1,7 +1,10 @@
+import os
 import sys
+import tempfile
 import types
 import unittest
 from pathlib import Path
+from unittest import mock
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
 if str(BACKEND_DIR) not in sys.path:
@@ -21,12 +24,18 @@ def _load_remote_module():
                 pass
             def get(self, *args, **kwargs):
                 return lambda fn: fn
+            def post(self, *args, **kwargs):
+                return lambda fn: fn
+            def delete(self, *args, **kwargs):
+                return lambda fn: fn
             def websocket(self, *args, **kwargs):
                 return lambda fn: fn
 
         fake_fastapi.APIRouter = _FakeRouter
         fake_fastapi.Depends = lambda x=None: x
+        fake_fastapi.Body = lambda default=..., **kwargs: default
         fake_fastapi.Query = lambda default=None, **kwargs: default
+        fake_fastapi.Response = object
         fake_fastapi.WebSocket = object
         fake_fastapi.WebSocketDisconnect = Exception
         sys.modules["fastapi"] = fake_fastapi
@@ -64,6 +73,10 @@ class TestRemoteInputRelay(unittest.TestCase):
         self.assertIsNone(remote.sanitize_remote_event({"type": "media", "action": "shutdown_pc"}))
         self.assertEqual(remote.sanitize_remote_event({"type": "key", "name": "escape"}), {"type": "key", "name": "escape"})
         self.assertEqual(remote.sanitize_remote_event({"type": "key", "name": "f5"}), {"type": "key", "name": "f5"})
+        self.assertEqual(remote.sanitize_remote_event({"type": "key", "name": "w", "action": "down"}), {"type": "key", "name": "w", "action": "down"})
+        self.assertEqual(remote.sanitize_remote_event({"type": "key", "name": "shift", "action": "up"}), {"type": "key", "name": "shift", "action": "up"})
+        self.assertEqual(remote.sanitize_remote_event({"type": "key_release_all"}), {"type": "key_release_all"})
+        self.assertIsNone(remote.sanitize_remote_event({"type": "key", "name": "w", "action": "eval"}))
         self.assertIsNone(remote.sanitize_remote_event({"type": "key", "name": "alt_f4"}))
         self.assertEqual(remote.sanitize_remote_event({"type": "laser", "action": "start", "dx": 0, "dy": 0}), {"type": "laser", "action": "start", "dx": 0, "dy": 0})
         self.assertEqual(remote.sanitize_remote_event({"type": "laser", "action": "scope_active", "dx": 0, "dy": 0}), {"type": "laser", "action": "scope_active", "dx": 0, "dy": 0})
@@ -130,6 +143,49 @@ class TestRemoteInputRelay(unittest.TestCase):
         self.assertIsNone(remote.sanitize_agent_notification({"type": "direct_offer", "ips": ["127.0.0.1"], "port": 5000, "key": "abc"}))
         self.assertIsNone(remote.sanitize_agent_notification({"type": "direct_offer", "ips": ["192.168.1.55"], "port": 70000, "key": "abc"}))
         self.assertIsNone(remote.sanitize_agent_notification({"type": "exec", "cmd": "whoami"}))
+
+    def test_remote_preset_cloud_sync_share_and_cross_account_import(self):
+        import app.database as db_mod
+        with tempfile.TemporaryDirectory() as tmpdir:
+            db_path = os.path.join(tmpdir, "test_presets.db")
+            alice = {"username": "alice"}
+            bob = {"username": "bob"}
+            with mock.patch.object(db_mod, "DB_PATH", db_path), \
+                 mock.patch.object(remote, "get_db", side_effect=lambda: db_mod.get_db(db_path)):
+                # Save preset as alice
+                res = remote.upsert_remote_preset(
+                    {
+                        "id": "nfs_pro",
+                        "controller_type": "xbox",
+                        "name": "NFS Heat Pro",
+                        "payload": {"layouts": {"landscape": {"btn_a": {"x": 80, "y": 60, "s": 1.1, "shape": "square", "opacity": 0.9}}}},
+                    },
+                    current_user=alice,
+                )
+                self.assertEqual(res["preset"]["name"], "NFS Heat Pro")
+                self.assertEqual(res["preset"]["controller_type"], "xbox")
+
+                # List only shows alice's presets
+                alice_list = remote.list_remote_presets(controller_type="xbox", current_user=alice)
+                self.assertEqual(len(alice_list["presets"]), 1)
+                self.assertEqual(remote.list_remote_presets(controller_type="xbox", current_user=bob)["presets"], [])
+
+                # Generate share code
+                shared = remote.share_remote_preset("nfs_pro", {"controller_type": "xbox"}, current_user=alice)
+                code = shared["share_code"]
+                self.assertTrue(code.startswith("MS-"))
+
+                # Bob imports using share code
+                imported = remote.import_remote_preset({"share_code": code.lower()}, current_user=bob)
+                self.assertEqual(imported["preset"]["name"], "NFS Heat Pro")
+                self.assertEqual(imported["preset"]["controller_type"], "xbox")
+                self.assertEqual(imported["preset"]["payload"]["layouts"]["landscape"]["btn_a"]["shape"], "square")
+                bob_list = remote.list_remote_presets(controller_type="xbox", current_user=bob)
+                self.assertEqual(len(bob_list["presets"]), 1)
+
+                # Bob cannot delete Alice's preset; Alice deletes hers
+                self.assertEqual(remote.delete_remote_preset("nfs_pro", controller_type="xbox", current_user=bob)["deleted"], 0)
+                self.assertEqual(remote.delete_remote_preset("nfs_pro", controller_type="xbox", current_user=alice)["deleted"], 1)
 
 
 if __name__ == "__main__":
