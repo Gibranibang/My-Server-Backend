@@ -5383,7 +5383,7 @@
       min-height: 0;
     }
     #remoteTouchpadModal.is-gamepad-fullscreen .xb-editor-dropdown {
-      max-height: min(32dvh, 140px);
+      max-height: min(36dvh, 152px);
     }
     @media (max-height: 460px) {
       #remoteTouchpadModal.is-gamepad-fullscreen .xb-editor-bar.is-visible {
@@ -5393,7 +5393,7 @@
         max-height: calc(100dvh - 12px);
       }
       #remoteTouchpadModal.is-gamepad-fullscreen .xb-editor-dropdown {
-        max-height: min(30dvh, 118px);
+        max-height: min(36dvh, 136px);
       }
     }
     #remoteTouchpadModal.is-gamepad-fullscreen .xb-shell.is-dragging-ctrl .xb-editor-bar.is-visible {
@@ -5787,6 +5787,83 @@
       font-size: 10px;
       color: var(--ink-subtle);
       line-height: 1.15;
+    }
+    .xb-tools-check-list {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      padding-top: 4px;
+      border-top: 1px solid var(--line);
+    }
+    .xb-tools-check-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 5px 7px;
+      border-radius: 7px;
+      background: var(--bg-surface);
+      border: 1px solid var(--line);
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--ink);
+      cursor: pointer;
+      user-select: none;
+    }
+    .xb-tools-check-item input[type="checkbox"] {
+      width: 15px;
+      height: 15px;
+      accent-color: var(--accent);
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    .xb-add-filter-bar {
+      position: sticky;
+      top: -8px;
+      z-index: 2;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      padding: 2px 0 6px;
+      background: var(--bg-card);
+      border-bottom: 1px solid var(--line);
+    }
+    .xb-add-search-input {
+      width: 100%;
+      box-sizing: border-box;
+      min-height: 28px;
+      padding: 4px 8px;
+      border-radius: 7px;
+      border: 1px solid var(--line-strong);
+      background: var(--bg-surface);
+      color: var(--ink);
+      font-size: 11px;
+    }
+    .xb-add-cat-pills {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+    .xb-add-cat-pills::-webkit-scrollbar { display: none; }
+    .xb-add-cat-pill {
+      padding: 3px 8px;
+      border-radius: 999px;
+      border: 1px solid var(--line-strong);
+      background: var(--bg-surface);
+      color: var(--ink-subtle);
+      font-size: 10px;
+      font-weight: 700;
+      white-space: nowrap;
+      cursor: pointer;
+      flex-shrink: 0;
+      transform: none !important;
+    }
+    .xb-add-cat-pill.is-active {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: var(--btn-primary-ink);
     }
     .xb-share-code-pill {
       display: inline-flex;
@@ -22208,9 +22285,39 @@
     const pcKeyRefCounts = new Map();
     const pcMouseRefCounts = new Map();
     const pcPadHeldKeys = new Set();
+    const pcTouchWasdHeldKeys = new Set();
+
+    const REMOTE_CTRL_PREFS_KEY = 'myserver_remote_ctrl_prefs_v1';
+
+    function loadRemoteCtrlPrefs() {
+      const def = { vibrate: true, aimOnLmb: true, aimOnRmb: true };
+      try {
+        const raw = localStorage.getItem(REMOTE_CTRL_PREFS_KEY);
+        if (!raw) return def;
+        const p = JSON.parse(raw);
+        return {
+          vibrate: typeof p.vibrate === 'boolean' ? p.vibrate : true,
+          aimOnLmb: typeof p.aimOnLmb === 'boolean' ? p.aimOnLmb : true,
+          aimOnRmb: typeof p.aimOnRmb === 'boolean' ? p.aimOnRmb : true,
+        };
+      } catch (_) {
+        return def;
+      }
+    }
+
+    function saveRemoteCtrlPrefs(patch) {
+      const next = { ...loadRemoteCtrlPrefs(), ...(patch || {}) };
+      try { localStorage.setItem(REMOTE_CTRL_PREFS_KEY, JSON.stringify(next)); } catch (_) {}
+      return next;
+    }
+
+    function updateRemoteCtrlPref(key, val) {
+      saveRemoteCtrlPrefs({ [key]: Boolean(val) });
+    }
 
     function remoteHaptic(ms = 10) {
       try {
+        if (!loadRemoteCtrlPrefs().vibrate) return;
         if (typeof triggerHaptic === 'function') triggerHaptic(ms);
         else if (window.MyServerNativeAndroid && typeof window.MyServerNativeAndroid.vibrate === 'function') {
           window.MyServerNativeAndroid.vibrate(ms);
@@ -22446,6 +22553,7 @@
       pcKeyRefCounts.clear();
       pcMouseRefCounts.clear();
       pcPadHeldKeys.clear();
+      pcTouchWasdHeldKeys.clear();
       document.querySelectorAll('#xbControllerShell .pc-wasd-dir.is-active').forEach((el) => el.classList.remove('is-active'));
       const wKnob = document.querySelector('#pcWasdKnob');
       if (wKnob) wKnob.style.transform = 'translate3d(0px, 0px, 0)';
@@ -22974,53 +23082,59 @@
     };
 
     const PC_CTRL_META = {
-      touch_look: { label: 'Mouse Look Aim', desc: 'Touchpad camera aim zone (back layer)', kind: 'touch_look' },
-      wasd_pad: { label: 'WASD Analog Pad', desc: '360° virtual stick mapped to W/A/S/D', kind: 'wasd_pad' },
-      mouse_lmb: { label: 'Fire (LMB)', short: 'LMB', desc: 'Hold Left Mouse Button', kind: 'mouse', button: 'left' },
-      mouse_rmb: { label: 'Aim (RMB)', short: 'RMB', desc: 'Hold Right Mouse Button', kind: 'mouse', button: 'right' },
-      mouse_mmb: { label: 'Middle Click', short: 'MMB', desc: 'Middle Mouse Button', kind: 'mouse', button: 'middle' },
-      wheel_up: { label: 'Scroll Up', short: 'Wh+', desc: 'Mouse Wheel Up / Prev Weapon', kind: 'wheel', delta: 120 },
-      wheel_down: { label: 'Scroll Dn', short: 'Wh-', desc: 'Mouse Wheel Down / Next Weapon', kind: 'wheel', delta: -120 },
-      key_w: { label: 'W', key: 'w', kind: 'key' },
-      key_a: { label: 'A', key: 'a', kind: 'key' },
-      key_s: { label: 'S', key: 's', kind: 'key' },
-      key_d: { label: 'D', key: 'd', kind: 'key' },
-      key_shift: { label: 'Shift', short: 'Shift', desc: 'Sprint / Boost', key: 'shift', kind: 'key' },
-      key_ctrl: { label: 'Ctrl', short: 'Ctrl', desc: 'Crouch / Slide', key: 'ctrl', kind: 'key' },
-      key_alt: { label: 'Alt', short: 'Alt', desc: 'Walk / Free Look', key: 'alt', kind: 'key' },
-      key_space: { label: 'Space', short: 'Space', desc: 'Jump / Dodge', key: 'space', kind: 'key' },
-      key_e: { label: 'E', key: 'e', kind: 'key' },
-      key_r: { label: 'R', key: 'r', kind: 'key' },
-      key_f: { label: 'F', key: 'f', kind: 'key' },
-      key_q: { label: 'Q', key: 'q', kind: 'key' },
-      key_c: { label: 'C', key: 'c', kind: 'key' },
-      key_v: { label: 'V', key: 'v', kind: 'key' },
-      key_g: { label: 'G', key: 'g', kind: 'key' },
-      key_x: { label: 'X', key: 'x', kind: 'key' },
-      key_z: { label: 'Z', key: 'z', kind: 'key' },
-      key_m: { label: 'M', key: 'm', kind: 'key' },
-      key_i: { label: 'I', key: 'i', kind: 'key' },
-      key_b: { label: 'B', key: 'b', kind: 'key' },
-      key_tab: { label: 'Tab', short: 'Tab', key: 'tab', kind: 'key' },
-      key_esc: { label: 'Esc', short: 'Esc', key: 'esc', kind: 'key' },
-      key_enter: { label: 'Enter', short: 'Ent', key: 'enter', kind: 'key' },
-      key_1: { label: '1', key: '1', kind: 'key' },
-      key_2: { label: '2', key: '2', kind: 'key' },
-      key_3: { label: '3', key: '3', kind: 'key' },
-      key_4: { label: '4', key: '4', kind: 'key' },
-      key_5: { label: '5', key: '5', kind: 'key' },
-      key_f1: { label: 'F1', key: 'f1', kind: 'key' },
-      key_f2: { label: 'F2', key: 'f2', kind: 'key' },
-      key_f3: { label: 'F3', key: 'f3', kind: 'key' },
-      key_f4: { label: 'F4', key: 'f4', kind: 'key' },
-      key_f5: { label: 'F5', key: 'f5', kind: 'key' },
-      key_up: { label: 'Arrow Up', short: 'Up', key: 'up', kind: 'key' },
-      key_down: { label: 'Arrow Dn', short: 'Dn', key: 'down', kind: 'key' },
-      key_left: { label: 'Arrow L', short: 'Left', key: 'left', kind: 'key' },
-      key_right: { label: 'Arrow R', short: 'Right', key: 'right', kind: 'key' },
+      touch_look: { label: 'Mouse Look Aim', desc: 'Touchpad camera aim zone (back layer)', kind: 'touch_look', cat: 'touch' },
+      touch_wasd: { label: 'WASD Touch Move', desc: 'Floating left-thumb move zone (back layer)', kind: 'touch_wasd', cat: 'touch' },
+      wasd_pad: { label: 'WASD Analog Pad', desc: '360° virtual stick mapped to W/A/S/D', kind: 'wasd_pad', cat: 'touch' },
+      mouse_lmb: { label: 'Fire (LMB)', short: 'LMB', desc: 'Hold Left Mouse Button', kind: 'mouse', button: 'left', cat: 'mouse' },
+      mouse_rmb: { label: 'Aim (RMB)', short: 'RMB', desc: 'Hold Right Mouse Button', kind: 'mouse', button: 'right', cat: 'mouse' },
+      mouse_mmb: { label: 'Middle Click', short: 'MMB', desc: 'Middle Mouse Button', kind: 'mouse', button: 'middle', cat: 'mouse' },
+      wheel_up: { label: 'Scroll Up', short: 'Wh+', desc: 'Mouse Wheel Up / Prev Weapon', kind: 'wheel', delta: 120, cat: 'mouse' },
+      wheel_down: { label: 'Scroll Dn', short: 'Wh-', desc: 'Mouse Wheel Down / Next Weapon', kind: 'wheel', delta: -120, cat: 'mouse' },
+      key_shift: { label: 'L-Shift', short: 'Shift', desc: 'Left Shift (Sprint / Boost)', key: 'shift', kind: 'key', cat: 'core' },
+      key_rshift: { label: 'R-Shift', short: 'RShf', desc: 'Right Shift', key: 'rshift', kind: 'key', cat: 'nav' },
+      key_ctrl: { label: 'L-Ctrl', short: 'Ctrl', desc: 'Left Ctrl (Crouch / Slide)', key: 'ctrl', kind: 'key', cat: 'core' },
+      key_rctrl: { label: 'R-Ctrl', short: 'RCtr', desc: 'Right Ctrl', key: 'rctrl', kind: 'key', cat: 'nav' },
+      key_alt: { label: 'L-Alt', short: 'Alt', desc: 'Left Alt (Walk / Free Look)', key: 'alt', kind: 'key', cat: 'core' },
+      key_ralt: { label: 'R-Alt', short: 'RAlt', desc: 'Right Alt', key: 'ralt', kind: 'key', cat: 'nav' },
+      key_space: { label: 'Space', short: 'Space', desc: 'Jump / Dodge', key: 'space', kind: 'key', cat: 'core' },
+      key_tab: { label: 'Tab', short: 'Tab', desc: 'Scoreboard / Inventory', key: 'tab', kind: 'key', cat: 'core' },
+      key_esc: { label: 'Esc', short: 'Esc', desc: 'Pause / Menu', key: 'esc', kind: 'key', cat: 'core' },
+      key_enter: { label: 'Enter', short: 'Ent', desc: 'Confirm / Chat', key: 'enter', kind: 'key', cat: 'core' },
+      key_backspace: { label: 'Backspace', short: 'Bksp', desc: 'Back / Cancel', key: 'backspace', kind: 'key', cat: 'nav' },
+      key_caps: { label: 'Caps Lock', short: 'Caps', desc: 'Toggle Walk / Caps', key: 'caps', kind: 'key', cat: 'nav' },
+      key_up: { label: 'Arrow Up', short: 'Up', key: 'up', kind: 'key', cat: 'nav' },
+      key_down: { label: 'Arrow Dn', short: 'Dn', key: 'down', kind: 'key', cat: 'nav' },
+      key_left: { label: 'Arrow L', short: 'Left', key: 'left', kind: 'key', cat: 'nav' },
+      key_right: { label: 'Arrow R', short: 'Right', key: 'right', kind: 'key', cat: 'nav' },
+      key_insert: { label: 'Insert', short: 'Ins', key: 'insert', kind: 'key', cat: 'nav' },
+      key_delete: { label: 'Delete', short: 'Del', key: 'delete', kind: 'key', cat: 'nav' },
+      key_home: { label: 'Home', short: 'Home', key: 'home', kind: 'key', cat: 'nav' },
+      key_end: { label: 'End', short: 'End', key: 'end', kind: 'key', cat: 'nav' },
+      key_pageup: { label: 'Page Up', short: 'PgUp', key: 'pageup', kind: 'key', cat: 'nav' },
+      key_pagedown: { label: 'Page Dn', short: 'PgDn', key: 'pagedown', kind: 'key', cat: 'nav' },
+      key_minus: { label: 'Minus (-)', short: '-', key: 'minus', kind: 'key', cat: 'nav' },
+      key_equal: { label: 'Equal (=)', short: '=', key: 'equal', kind: 'key', cat: 'nav' },
+      key_lbracket: { label: 'Left Bracket ([)', short: '[', key: 'lbracket', kind: 'key', cat: 'nav' },
+      key_rbracket: { label: 'Right Bracket (])', short: ']', key: 'rbracket', kind: 'key', cat: 'nav' },
+      key_semicolon: { label: 'Semicolon (;)', short: ';', key: 'semicolon', kind: 'key', cat: 'nav' },
+      key_quote: { label: "Quote (')", short: "'", key: 'quote', kind: 'key', cat: 'nav' },
+      key_comma: { label: 'Comma (,)', short: ',', key: 'comma', kind: 'key', cat: 'nav' },
+      key_period: { label: 'Period (.)', short: '.', key: 'period', kind: 'key', cat: 'nav' },
+      key_slash: { label: 'Slash (/)', short: '/', key: 'slash', kind: 'key', cat: 'nav' },
+      key_backtick: { label: 'Backtick (`)', short: '`', key: 'backtick', kind: 'key', cat: 'nav' },
     };
-    const PC_TOUCH_BOX_IDS = new Set(['touch_look']);
-    const PC_NO_SHAPE_IDS = new Set(['touch_look', 'wasd_pad']);
+    for (let c = 97; c <= 122; c++) {
+      const ch = String.fromCharCode(c);
+      PC_CTRL_META[`key_${ch}`] = { label: ch.toUpperCase(), key: ch, kind: 'key', cat: 'letters' };
+    }
+    for (let d = 0; d <= 9; d++) {
+      PC_CTRL_META[`key_${d}`] = { label: String(d), key: String(d), kind: 'key', cat: 'numbers' };
+    }
+    for (let f = 1; f <= 12; f++) {
+      PC_CTRL_META[`key_f${f}`] = { label: `F${f}`, key: `f${f}`, kind: 'key', cat: 'fn' };
+    }
+    const PC_TOUCH_BOX_IDS = new Set(['touch_look', 'touch_wasd']);
+    const PC_NO_SHAPE_IDS = new Set(['touch_look', 'touch_wasd', 'wasd_pad']);
     const PC_DEFAULT_SHAPES = {
       mouse_lmb: 'circle', mouse_rmb: 'circle', mouse_mmb: 'circle',
       key_space: 'rect', key_shift: 'rect', key_ctrl: 'rect', key_alt: 'rect',
@@ -23029,11 +23143,33 @@
       key_e: 'circle', key_r: 'circle', key_f: 'circle', key_q: 'circle',
     };
 
+    function getBaseCtrlId(ctrlId) {
+      return String(ctrlId || '').replace(/__dup\d+$/, '');
+    }
+
+    function isDuplicateCtrlId(ctrlId) {
+      return /__dup\d+$/.test(String(ctrlId || ''));
+    }
+
+    function canDuplicatePcControl(ctrlId) {
+      const baseId = getBaseCtrlId(ctrlId);
+      return Boolean(PC_CTRL_META[baseId] && !PC_NO_SHAPE_IDS.has(baseId));
+    }
+
+    function getCtrlDisplayLabel(ctrlType, ctrlId) {
+      const prof = CTRL_PROFILES[ctrlType] || CTRL_PROFILES.xbox;
+      const baseId = getBaseCtrlId(ctrlId);
+      const baseLbl = prof.labels[baseId] || baseId;
+      const m = /__dup(\d+)$/.exec(String(ctrlId || ''));
+      return m ? `${baseLbl} #${m[1]}` : baseLbl;
+    }
+
     function buildPcDefaultLayout(orientKey, variant = 'fps') {
       const isLand = orientKey === 'landscape';
       const isStick = variant === 'wasd_stick';
       const base = isLand ? {
         touch_look: { x: 75, y: 50, s: 1.0, w: 50, h: 100, sens: 1.8, opacity: 0.72 },
+        touch_wasd: { x: 25, y: 50, s: 1.0, w: 50, h: 100, sens: 1.0, opacity: 0.72, hidden: true },
         wasd_pad: { x: 18, y: 56, s: 1.05, hidden: !isStick },
         key_w: { x: 18, y: 38, s: 1.0, shape: 'square', hidden: isStick },
         key_a: { x: 10, y: 58, s: 1.0, shape: 'square', hidden: isStick },
@@ -23052,6 +23188,7 @@
         key_space: { x: 80, y: 80, s: 1.05, shape: 'rect' },
       } : {
         touch_look: { x: 66, y: 44, s: 1.0, w: 68, h: 48, sens: 1.8, opacity: 0.72 },
+        touch_wasd: { x: 25, y: 50, s: 1.0, w: 50, h: 52, sens: 1.0, opacity: 0.72, hidden: true },
         wasd_pad: { x: 22, y: 74, s: 0.95, hidden: !isStick },
         key_tab: { x: 14, y: 10, s: 0.88, shape: 'rect' },
         key_esc: { x: 86, y: 10, s: 0.88, shape: 'rect' },
@@ -23217,6 +23354,34 @@
             if (Number.isFinite(sens)) out[k].sens = Math.max(0.2, Math.min(50.0, Math.round(sens * 10) / 10));
           }
         });
+        if (ctrlType === 'pc') {
+          let dupCount = 0;
+          Object.keys(parsed).forEach((k) => {
+            if (dupCount >= 24) return;
+            const m = /^([a-z0-9_]+)__dup(\d+)$/.exec(String(k));
+            if (!m) return;
+            const baseId = m[1];
+            if (!PC_CTRL_META[baseId] || PC_NO_SHAPE_IDS.has(baseId)) return;
+            const raw = parsed[k];
+            if (!raw || typeof raw !== 'object') return;
+            const x = Number(raw.x);
+            const y = Number(raw.y);
+            const s = Number(raw.s);
+            const op = Number(raw.opacity);
+            const shape = (typeof raw.shape === 'string' && ['circle', 'square', 'rect'].includes(raw.shape))
+              ? raw.shape
+              : (PC_DEFAULT_SHAPES[baseId] || 'square');
+            out[k] = {
+              x: Number.isFinite(x) ? Math.max(4, Math.min(96, x)) : 50,
+              y: Number.isFinite(y) ? Math.max(6, Math.min(94, y)) : 50,
+              s: Number.isFinite(s) ? Math.max(0.6, Math.min(1.6, s)) : 1.0,
+              opacity: Number.isFinite(op) ? Math.max(0.2, Math.min(1.0, Math.round(op * 20) / 20)) : 1.0,
+              shape,
+              hidden: Boolean(raw.hidden),
+            };
+            dupCount += 1;
+          });
+        }
       }
       return out;
     }
@@ -23984,24 +24149,31 @@
       const hVal = document.getElementById('xbTouchHVal');
       const sensVal = document.getElementById('xbTouchSensVal');
       const hideBtn = document.getElementById('xbEditorHideBtn');
+      const dupBtn = document.getElementById('xbEditorDupBtn');
 
       if (!layout[xbSelectedCtrlId] || layout[xbSelectedCtrlId].hidden) {
         const firstVis = Object.keys(layout).find((k) => !layout[k].hidden);
         if (firstVis) xbSelectedCtrlId = firstVis;
       }
       const cfg = layout[xbSelectedCtrlId] || null;
+      const baseId = getBaseCtrlId(xbSelectedCtrlId);
       const hasVisibleSel = Boolean(cfg && !cfg.hidden);
-      const isTouchBox = hasVisibleSel && prof.touchIds.has(xbSelectedCtrlId);
-      const supportsShape = hasVisibleSel && !prof.noShapeIds.has(xbSelectedCtrlId);
+      const isTouchBox = hasVisibleSel && prof.touchIds.has(baseId);
+      const supportsShape = hasVisibleSel && !prof.noShapeIds.has(baseId);
+      const canDup = hasVisibleSel && ctrlType === 'pc' && canDuplicatePcControl(xbSelectedCtrlId);
 
-      if (selEl) selEl.textContent = hasVisibleSel ? (prof.labels[xbSelectedCtrlId] || xbSelectedCtrlId) : 'No control';
+      if (selEl) selEl.textContent = hasVisibleSel ? getCtrlDisplayLabel(ctrlType, xbSelectedCtrlId) : 'No control';
       if (hideBtn) hideBtn.disabled = !hasVisibleSel;
+      if (dupBtn) {
+        dupBtn.style.display = ctrlType === 'pc' ? 'inline-flex' : 'none';
+        dupBtn.disabled = !canDup;
+      }
       if (scaleWrap) scaleWrap.style.display = isTouchBox ? 'none' : 'flex';
       if (touchGrid) touchGrid.classList.toggle('is-visible', isTouchBox);
       if (styleRow) styleRow.style.display = hasVisibleSel ? 'flex' : 'none';
       if (shapeSeg) {
         shapeSeg.style.display = supportsShape ? 'inline-flex' : 'none';
-        const curShape = (cfg && cfg.shape) || prof.defaultShapes[xbSelectedCtrlId] || 'circle';
+        const curShape = (cfg && cfg.shape) || prof.defaultShapes[baseId] || 'circle';
         shapeSeg.querySelectorAll('.xb-shape-btn[data-shape]').forEach((b) => {
           b.classList.toggle('is-active', b.getAttribute('data-shape') === curShape);
         });
@@ -24036,6 +24208,8 @@
       } else {
         const subLook = document.getElementById('pcTouchSubLook');
         if (subLook && layout.touch_look) subLook.textContent = `Mouse Look · ${Number(layout.touch_look.sens || 1.8).toFixed(1)}x`;
+        const subWasd = document.getElementById('pcTouchSubWasd');
+        if (subWasd && layout.touch_wasd) subWasd.textContent = `Floating pad · ${Number(layout.touch_wasd.sens || 1.0).toFixed(1)}x`;
       }
 
       [document.querySelector('#xbTopPresetSelect'), document.querySelector('#xbEditorPresetSelect')].forEach((sel) => {
@@ -24068,13 +24242,28 @@
       if (ctrlType === 'xbox' && typeof syncXboxGyroUi === 'function') syncXboxGyroUi();
     }
 
-    function renderXboxAddControlMenu(layout) {
+    let xbAddCatFilter = 'all';
+    let xbAddSearchQuery = '';
+
+    function setXbAddCatFilter(cat) {
+      xbAddCatFilter = cat || 'all';
+      renderXboxAddControlMenu();
+    }
+
+    function setXbAddSearchQuery(q) {
+      xbAddSearchQuery = String(q || '');
+      renderXboxAddControlMenu();
+    }
+
+    function renderXboxAddControlMenu(layoutArg) {
       const box = document.getElementById('xbAddCtrlMenu');
       if (!box) return;
+      const ctrlType = getActiveControllerType();
+      const layout = layoutArg || loadCtrlLayout(getXboxOrientationKey(), ctrlType);
       const prof = getActiveCtrlProfile();
       const hiddenIds = Object.keys(prof.labels).filter((id) => layout[id] && layout[id].hidden);
       if (!hiddenIds.length) {
-        box.innerHTML = '<div class="t-meta" style="padding:4px 2px;">All buttons &amp; touch areas are active. Select a control and tap Remove to hide it.</div>';
+        box.innerHTML = '<div class="t-meta" style="padding:4px 2px;">All buttons &amp; touch areas are active. Select a control and tap Remove or Duplicate.</div>';
         return;
       }
       hiddenIds.sort((a, b) => {
@@ -24082,14 +24271,52 @@
         const tb = (prof.touchIds.has(b) || b === 'wasd_pad') ? 0 : 1;
         return ta - tb;
       });
-      box.innerHTML = `<div class="xb-add-grid">${hiddenIds.map((id) => {
-        const isTouch = prof.touchIds.has(id) || id === 'wasd_pad';
-        const sub = prof.descs[id] || 'Add button to layout';
-        return `<button type="button" class="xb-add-item-btn${isTouch ? ' is-touch-zone' : ''}" onclick="addXboxControl('${id}')">
-          <span class="xb-add-item-name">+ ${prof.labels[id] || id}</span>
-          <span class="xb-add-item-sub">${sub}</span>
-        </button>`;
-      }).join('')}</div>`;
+      if (ctrlType !== 'pc') {
+        box.innerHTML = `<div class="xb-add-grid">${hiddenIds.map((id) => {
+          const isTouch = prof.touchIds.has(id) || id === 'wasd_pad';
+          const sub = prof.descs[id] || 'Add button to layout';
+          return `<button type="button" class="xb-add-item-btn${isTouch ? ' is-touch-zone' : ''}" onclick="addXboxControl('${id}')">
+            <span class="xb-add-item-name">+ ${prof.labels[id] || id}</span>
+            <span class="xb-add-item-sub">${sub}</span>
+          </button>`;
+        }).join('')}</div>`;
+        return;
+      }
+      const cats = [
+        ['all', 'All'], ['touch', 'Touch'], ['mouse', 'Mouse'],
+        ['core', 'Core'], ['letters', 'A-Z'], ['numbers', '0-9'], ['fn', 'F1-F12'], ['nav', 'Nav/Sym'],
+      ];
+      const q = xbAddSearchQuery.trim().toLowerCase();
+      const filtered = hiddenIds.filter((id) => {
+        const m = PC_CTRL_META[id] || {};
+        if (xbAddCatFilter !== 'all' && (m.cat || 'core') !== xbAddCatFilter) return false;
+        if (q) {
+          const hay = `${id} ${m.label || ''} ${m.short || ''} ${m.desc || ''}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+      const focusSearch = document.activeElement && document.activeElement.id === 'xbAddSearchInput';
+      const escQ = xbAddSearchQuery.replace(/"/g, '&quot;');
+      box.innerHTML = `
+        <div class="xb-add-filter-bar">
+          <input type="text" class="xb-add-search-input" id="xbAddSearchInput" value="${escQ}" placeholder="Search key (e.g. G, Tab, F9, WASD Touch)..." oninput="setXbAddSearchQuery(this.value)">
+          <div class="xb-add-cat-pills">
+            ${cats.map(([cid, clbl]) => `<button type="button" class="xb-add-cat-pill${xbAddCatFilter === cid ? ' is-active' : ''}" onclick="setXbAddCatFilter('${cid}')">${clbl}</button>`).join('')}
+          </div>
+        </div>
+        ${filtered.length ? `<div class="xb-add-grid">${filtered.map((id) => {
+          const isTouch = prof.touchIds.has(id) || id === 'wasd_pad';
+          const sub = prof.descs[id] || 'Holdable PC keyboard key';
+          return `<button type="button" class="xb-add-item-btn${isTouch ? ' is-touch-zone' : ''}" onclick="addXboxControl('${id}')">
+            <span class="xb-add-item-name">+ ${prof.labels[id] || id}</span>
+            <span class="xb-add-item-sub">${sub}</span>
+          </button>`;
+        }).join('')}</div>` : '<div class="t-meta" style="padding:6px 2px;">No matching hidden keys in this category.</div>'}`;
+      if (focusSearch) {
+        const ni = document.getElementById('xbAddSearchInput');
+        if (ni) { try { ni.focus(); ni.setSelectionRange(ni.value.length, ni.value.length); } catch (_) {} }
+      }
     }
 
     function closeEditorSubMenus() {
@@ -24173,10 +24400,36 @@
       const orientKey = getXboxOrientationKey();
       const layout = loadCtrlLayout(orientKey, ctrlType);
       if (!layout[xbSelectedCtrlId] || layout[xbSelectedCtrlId].hidden) return;
-      layout[xbSelectedCtrlId].hidden = true;
+      if (ctrlType === 'pc' && isDuplicateCtrlId(xbSelectedCtrlId)) {
+        delete layout[xbSelectedCtrlId];
+      } else {
+        layout[xbSelectedCtrlId].hidden = true;
+      }
       const nextVis = Object.keys(layout).find((k) => !layout[k].hidden);
       xbSelectedCtrlId = nextVis || '';
       saveCtrlLayout(orientKey, layout, ctrlType);
+      applyXboxLayoutToDom();
+    }
+
+    function duplicateSelectedPcControl() {
+      if (getActiveControllerType() !== 'pc') return;
+      if (!canDuplicatePcControl(xbSelectedCtrlId)) return;
+      const orientKey = getXboxOrientationKey();
+      const layout = loadCtrlLayout(orientKey, 'pc');
+      const curCfg = layout[xbSelectedCtrlId];
+      if (!curCfg) return;
+      const baseId = getBaseCtrlId(xbSelectedCtrlId);
+      let idx = 2;
+      while (layout[`${baseId}__dup${idx}`] && idx < 30) idx += 1;
+      const newId = `${baseId}__dup${idx}`;
+      layout[newId] = {
+        ...curCfg,
+        x: Math.round(Math.min(92, (curCfg.x || 50) + 7) * 10) / 10,
+        y: Math.round(Math.min(88, (curCfg.y || 50) + 7) * 10) / 10,
+        hidden: false,
+      };
+      xbSelectedCtrlId = newId;
+      saveCtrlLayout(orientKey, layout, 'pc');
       applyXboxLayoutToDom();
     }
 
@@ -24221,6 +24474,18 @@
       applyXboxLayoutToDom();
     }
 
+    function refreshPcControllerCanvasDomIfNeeded(layout) {
+      const canvas = document.getElementById('xbControllerCanvas');
+      if (!canvas || getActiveControllerType() !== 'pc') return false;
+      const domIds = new Set(Array.from(canvas.querySelectorAll('.xb-ctrl-item[data-xb-ctrl]')).map((el) => el.getAttribute('data-xb-ctrl')));
+      const wantIds = Object.keys(layout);
+      if (domIds.size === wantIds.length && wantIds.every((id) => domIds.has(id))) return false;
+      releaseAllPcInputs(true);
+      canvas.innerHTML = buildControllerCanvasControlsHtml('pc');
+      bindXboxControllerInteractions(true);
+      return true;
+    }
+
     function applyXboxLayoutToDom() {
       const canvas = document.getElementById('xbControllerCanvas');
       if (!canvas) return;
@@ -24228,24 +24493,26 @@
       const prof = getActiveCtrlProfile();
       const orientKey = getXboxOrientationKey();
       const layout = loadCtrlLayout(orientKey, ctrlType);
+      if (refreshPcControllerCanvasDomIfNeeded(layout)) return;
       canvas.querySelectorAll('.xb-ctrl-item[data-xb-ctrl]').forEach((el) => {
         const id = el.getAttribute('data-xb-ctrl');
+        const baseId = getBaseCtrlId(id);
         const cfg = layout[id];
         if (!cfg) return;
         el.style.display = cfg.hidden ? 'none' : '';
         el.style.left = `${cfg.x}%`;
         el.style.top = `${cfg.y}%`;
-        const op = typeof cfg.opacity === 'number' ? cfg.opacity : (prof.touchIds.has(id) ? 0.78 : 1.0);
+        const op = typeof cfg.opacity === 'number' ? cfg.opacity : (prof.touchIds.has(baseId) ? 0.78 : 1.0);
         el.style.setProperty('--ctrl-alpha', String(op));
-        if (prof.touchIds.has(id)) {
+        if (prof.touchIds.has(baseId)) {
           el.style.width = `${cfg.w || 50}%`;
           el.style.height = `${cfg.h || 100}%`;
           el.style.transform = 'translate(-50%, -50%)';
         } else {
           el.style.transform = `translate(-50%, -50%) scale(${cfg.s})`;
           const btnChild = el.firstElementChild;
-          if (btnChild && !prof.noShapeIds.has(id)) {
-            const shape = cfg.shape || prof.defaultShapes[id] || 'circle';
+          if (btnChild && !prof.noShapeIds.has(baseId)) {
+            const shape = cfg.shape || prof.defaultShapes[baseId] || 'circle';
             btnChild.classList.remove('ctrl-shape-circle', 'ctrl-shape-square', 'ctrl-shape-rect');
             btnChild.classList.add(`ctrl-shape-${shape}`);
           }
@@ -24292,14 +24559,15 @@
       const prof = getActiveCtrlProfile();
       const orientKey = getXboxOrientationKey();
       const defaults = prof.getDefaultLayout(orientKey);
-      if (!defaults[xbSelectedCtrlId]) return;
+      const baseId = getBaseCtrlId(xbSelectedCtrlId);
+      if (!defaults[baseId]) return;
       const layout = loadCtrlLayout(orientKey, ctrlType);
-      const d = defaults[xbSelectedCtrlId];
+      const d = defaults[baseId];
       layout[xbSelectedCtrlId] = {
         ...d,
         hidden: Boolean(d.hidden),
-        opacity: typeof d.opacity === 'number' ? d.opacity : (prof.touchIds.has(xbSelectedCtrlId) ? 0.78 : 1.0),
-        shape: prof.noShapeIds.has(xbSelectedCtrlId) ? undefined : (d.shape || prof.defaultShapes[xbSelectedCtrlId] || 'circle'),
+        opacity: typeof d.opacity === 'number' ? d.opacity : (prof.touchIds.has(baseId) ? 0.78 : 1.0),
+        shape: prof.noShapeIds.has(baseId) ? undefined : (d.shape || prof.defaultShapes[baseId] || 'circle'),
       };
       saveCtrlLayout(orientKey, layout, ctrlType);
       applyXboxLayoutToDom();
@@ -24312,9 +24580,9 @@
       applyXboxLayoutToDom();
     }
 
-    function bindXboxControllerInteractions() {
+    function bindXboxControllerInteractions(forceRebindCanvas = false) {
       const shell = document.getElementById('xbControllerShell');
-      if (!shell || shell.dataset.bound === '1') return;
+      if (!shell || (!forceRebindCanvas && shell.dataset.bound === '1')) return;
       shell.dataset.bound = '1';
 
       if (!xbOrientBound) {
@@ -24508,11 +24776,13 @@
         shell.querySelectorAll('[data-pc-mouse]').forEach((btn) => {
           const mBtn = btn.getAttribute('data-pc-mouse');
           const heldPtrs = new Set();
+          const dragMap = new Map();
           btn.addEventListener('pointerdown', (e) => {
             if (xbEditMode) return;
             e.preventDefault();
             e.stopPropagation();
             try { btn.setPointerCapture(e.pointerId); } catch (_) {}
+            dragMap.set(e.pointerId, { lastX: e.clientX, lastY: e.clientY, accX: 0, accY: 0, moved: false });
             if (!heldPtrs.has(e.pointerId)) {
               heldPtrs.add(e.pointerId);
               if (heldPtrs.size === 1) {
@@ -24523,7 +24793,35 @@
               }
             }
           });
+          btn.addEventListener('pointermove', (e) => {
+            if (xbEditMode) return;
+            const ptr = dragMap.get(e.pointerId);
+            if (!ptr) return;
+            const prefs = loadRemoteCtrlPrefs();
+            const allowAim = (mBtn === 'left' && prefs.aimOnLmb) || (mBtn === 'right' && prefs.aimOnRmb);
+            if (!allowAim) return;
+            e.preventDefault();
+            const dxRaw = e.clientX - ptr.lastX;
+            const dyRaw = e.clientY - ptr.lastY;
+            if (!ptr.moved) {
+              if (Math.hypot(dxRaw, dyRaw) < 2.5) return;
+              ptr.moved = true;
+            }
+            ptr.lastX = e.clientX;
+            ptr.lastY = e.clientY;
+            if (dxRaw === 0 && dyRaw === 0) return;
+            const layout = loadCtrlLayout(getXboxOrientationKey(), 'pc');
+            const sens = Math.max(0.2, Math.min(50.0, Number((layout.touch_look && layout.touch_look.sens) || 1.8)));
+            ptr.accX += dxRaw * sens;
+            ptr.accY += dyRaw * sens;
+            const mx = Math.max(-300, Math.min(300, Math.trunc(ptr.accX)));
+            const my = Math.max(-300, Math.min(300, Math.trunc(ptr.accY)));
+            ptr.accX -= mx;
+            ptr.accY -= my;
+            if (mx !== 0 || my !== 0) sendMouseMoveDelta(mx, my);
+          });
           const relMouse = (e) => {
+            dragMap.delete(e.pointerId);
             if (heldPtrs.delete(e.pointerId) && heldPtrs.size === 0) {
               btn.classList.remove('is-pressed');
               btn.closest('.xb-ctrl-item')?.classList.remove('is-pressed-wrap');
@@ -24681,6 +24979,75 @@
           // Isolate look surface so swipes/taps never synthesize browser LMB clicks or context menus.
           ['click', 'dblclick', 'contextmenu', 'mousedown', 'mouseup'].forEach((evName) => {
             lookArea.addEventListener(evName, (e) => {
+              e.preventDefault();
+              e.stopPropagation();
+            });
+          });
+        }
+
+        const wasdTouchArea = document.getElementById('pcTouchWasdArea');
+        if (wasdTouchArea) {
+          const pip = wasdTouchArea.querySelector('.xb-touch-pip');
+          let activePtr = null;
+          let anchorX = 0, anchorY = 0;
+          const movePip = (clientX, clientY) => {
+            if (!pip) return;
+            const rect = wasdTouchArea.getBoundingClientRect();
+            pip.style.left = `${Math.max(8, Math.min(rect.width - 8, clientX - rect.left))}px`;
+            pip.style.top = `${Math.max(8, Math.min(rect.height - 8, clientY - rect.top))}px`;
+          };
+          const syncWasdTouch = (clientX, clientY) => {
+            const layout = loadCtrlLayout(getXboxOrientationKey(), 'pc');
+            const sens = Math.max(0.3, Math.min(4.0, Number((layout.touch_wasd && layout.touch_wasd.sens) || 1.0)));
+            const radius = Math.max(10, Math.min(90, 38 / sens));
+            const nx = (clientX - anchorX) / radius;
+            const ny = (clientY - anchorY) / radius;
+            const want = new Set();
+            if (Math.hypot(nx, ny) >= 0.28) {
+              if (ny < -0.30) want.add('w');
+              if (ny > 0.30) want.add('s');
+              if (nx < -0.30) want.add('a');
+              if (nx > 0.30) want.add('d');
+            }
+            ['w', 'a', 's', 'd'].forEach((k) => {
+              const has = want.has(k);
+              const had = pcTouchWasdHeldKeys.has(k);
+              if (has && !had) { pcTouchWasdHeldKeys.add(k); acquirePcKey(k); remoteHaptic(6); }
+              else if (!has && had) { pcTouchWasdHeldKeys.delete(k); releasePcKey(k); }
+            });
+          };
+          wasdTouchArea.addEventListener('pointerdown', (e) => {
+            if (xbEditMode) return;
+            e.preventDefault();
+            e.stopPropagation();
+            activePtr = e.pointerId;
+            anchorX = e.clientX;
+            anchorY = e.clientY;
+            wasdTouchArea.classList.add('is-active');
+            movePip(e.clientX, e.clientY);
+            try { wasdTouchArea.setPointerCapture(e.pointerId); } catch (_) {}
+          });
+          wasdTouchArea.addEventListener('pointermove', (e) => {
+            if (activePtr !== e.pointerId || xbEditMode) return;
+            e.preventDefault();
+            movePip(e.clientX, e.clientY);
+            syncWasdTouch(e.clientX, e.clientY);
+          });
+          const endWasdTouch = (e) => {
+            if (e && typeof e.preventDefault === 'function') e.preventDefault();
+            if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
+            if (activePtr !== e.pointerId) return;
+            activePtr = null;
+            wasdTouchArea.classList.remove('is-active');
+            ['w', 'a', 's', 'd'].forEach((k) => {
+              if (pcTouchWasdHeldKeys.delete(k)) releasePcKey(k);
+            });
+          };
+          wasdTouchArea.addEventListener('pointerup', endWasdTouch);
+          wasdTouchArea.addEventListener('pointercancel', endWasdTouch);
+          wasdTouchArea.addEventListener('lostpointercapture', endWasdTouch);
+          ['click', 'dblclick', 'contextmenu', 'mousedown', 'mouseup'].forEach((evName) => {
+            wasdTouchArea.addEventListener(evName, (e) => {
               e.preventDefault();
               e.stopPropagation();
             });
@@ -24981,21 +25348,37 @@
 
     function buildControllerCanvasControlsHtml(ctrlType) {
       if (ctrlType === 'pc') {
-        const itemsHtml = Object.entries(PC_CTRL_META).map(([id, meta]) => {
+        const layout = loadCtrlLayout(getXboxOrientationKey(), 'pc');
+        const allIds = [...Object.keys(PC_CTRL_META), ...Object.keys(layout).filter((id) => isDuplicateCtrlId(id))];
+        return allIds.map((id) => {
+          const meta = PC_CTRL_META[getBaseCtrlId(id)];
+          if (!meta) return '';
           if (meta.kind === 'touch_look') {
-            return `<div class="xb-ctrl-item xb-touch-box-item" data-xb-ctrl="touch_look">
+            return `<div class="xb-ctrl-item xb-touch-box-item" data-xb-ctrl="${id}">
               <div class="xb-touch-area" id="pcTouchLookArea">
                 <span class="xb-touch-pip"></span>
                 <span class="xb-touch-area-lbl">Mouse Look Aim</span>
                 <span class="xb-touch-area-sub" id="pcTouchSubLook">Mouse Look · 1.8x</span>
               </div>
-              <div class="xb-resize-handle" data-xb-resize="touch_look" title="Drag corner to resize">
+              <div class="xb-resize-handle" data-xb-resize="${id}" title="Drag corner to resize">
+                <svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M11 3v8H3"/></svg>
+              </div>
+            </div>`;
+          }
+          if (meta.kind === 'touch_wasd') {
+            return `<div class="xb-ctrl-item xb-touch-box-item" data-xb-ctrl="${id}">
+              <div class="xb-touch-area" id="pcTouchWasdArea">
+                <span class="xb-touch-pip"></span>
+                <span class="xb-touch-area-lbl">WASD Touch Move</span>
+                <span class="xb-touch-area-sub" id="pcTouchSubWasd">Floating pad · 1.0x</span>
+              </div>
+              <div class="xb-resize-handle" data-xb-resize="${id}" title="Drag corner to resize">
                 <svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M11 3v8H3"/></svg>
               </div>
             </div>`;
           }
           if (meta.kind === 'wasd_pad') {
-            return `<div class="xb-ctrl-item" data-xb-ctrl="wasd_pad">
+            return `<div class="xb-ctrl-item" data-xb-ctrl="${id}">
               <div class="pc-wasd-pad" id="pcWasdPad" aria-label="WASD Stick">
                 <span class="pc-wasd-dir pc-wasd-w">W</span>
                 <span class="pc-wasd-dir pc-wasd-a">A</span>
@@ -25028,7 +25411,6 @@
             <button type="button" class="pc-key-btn" data-pc-key="${meta.key}">${meta.short || meta.label}</button>
           </div>`;
         }).join('');
-        return itemsHtml;
       }
 
       return `
@@ -25238,6 +25620,7 @@
       const ctrlType = getActiveControllerType();
       xbSelectedCtrlId = CTRL_PROFILES[ctrlType].defaultSelected;
       const isXbox = ctrlType === 'xbox';
+      const prefs = loadRemoteCtrlPrefs();
       const isOnline = Boolean(remoteCtrlWs && remoteCtrlWs.readyState === WebSocket.OPEN);
       stage.innerHTML = `
         <div class="xb-shell${xbEditMode ? ' is-editing' : ''}" id="xbControllerShell">
@@ -25350,6 +25733,7 @@
               <button type="button" class="xb-editor-btn" id="xbPresetRenameBtn" style="display:none;" onclick="openXboxPresetNamePrompt('rename')">Rename</button>
               <button type="button" class="xb-editor-btn is-danger" id="xbPresetDeleteBtn" style="display:none;" onclick="deleteActiveXboxPreset()">Del</button>
               <button type="button" class="xb-editor-btn" onclick="toggleXboxShareMenu()">Share</button>
+              <button type="button" class="xb-editor-btn" id="xbEditorDupBtn" style="display:none;" onclick="duplicateSelectedPcControl()">Duplicate</button>
               <button type="button" class="xb-editor-btn is-danger" id="xbEditorHideBtn" onclick="hideSelectedXboxControl()">Remove</button>
               <button type="button" class="xb-editor-btn" onclick="toggleXboxToolsMenu()">Tools</button>
             </div>
@@ -25373,6 +25757,22 @@
                 <button type="button" class="xb-editor-btn js-xb-fs-toggle" onclick="toggleXboxToolsMenu(false);setGamepadFullscreen(!remoteGamepadFullscreen)">${remoteGamepadFullscreen ? 'Exit FS' : 'Landscape'}</button>
                 <button type="button" class="xb-editor-btn" onclick="resetSelectedXboxButton()">Reset Btn</button>
                 <button type="button" class="xb-editor-btn is-danger" onclick="resetAllXboxLayout()">Reset All</button>
+              </div>
+              <div class="xb-tools-check-list">
+                <label class="xb-tools-check-item">
+                  <span>Vibrate on press</span>
+                  <input type="checkbox" id="xbToolVibrateChk" ${prefs.vibrate ? 'checked' : ''} onchange="updateRemoteCtrlPref('vibrate', this.checked)">
+                </label>
+                ${!isXbox ? `
+                  <label class="xb-tools-check-item">
+                    <span>Aim while holding LMB</span>
+                    <input type="checkbox" id="xbToolAimLmbChk" ${prefs.aimOnLmb ? 'checked' : ''} onchange="updateRemoteCtrlPref('aimOnLmb', this.checked)">
+                  </label>
+                  <label class="xb-tools-check-item">
+                    <span>Aim while holding RMB</span>
+                    <input type="checkbox" id="xbToolAimRmbChk" ${prefs.aimOnRmb ? 'checked' : ''} onchange="updateRemoteCtrlPref('aimOnRmb', this.checked)">
+                  </label>
+                ` : ''}
               </div>
             </div>
             <div class="xb-editor-dropdown" id="xbAddCtrlMenu"></div>
