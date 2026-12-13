@@ -304,6 +304,7 @@ class InitUploadRequest(BaseModel):
     file_size: int
     file_hash: str
     total_chunks: int
+    force_reset: bool = False
 
 
 class InitUploadResponse(BaseModel):

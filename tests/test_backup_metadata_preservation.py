@@ -306,6 +306,134 @@ class BackupMetadataPreservationTests(unittest.TestCase):
                 res_a_after = b_mod.list_active_transfers(user_a)
                 self.assertEqual(res_a_after["transfers"], [])
 
+    def test_init_upload_reconciles_missing_temp_chunks_and_force_reset(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            b_mod = _load_backup_module(tmp)
+            db_p = os.path.join(tmp, "test_reconcile.db")
+            temp_root = os.path.join(tmp, "tmp")
+            storage_root = os.path.join(tmp, "storage")
+            os.makedirs(temp_root, exist_ok=True)
+            os.makedirs(storage_root, exist_ok=True)
+
+            from app.database import init_db, upsert_device, upsert_task, save_chunk_record, get_db
+            from app.models import InitUploadRequest
+
+            init_db(db_p)
+            with get_db(db_p) as conn:
+                conn.execute(
+                    "INSERT INTO users (username, password_hash, role) VALUES (?, ?, ?)",
+                    ("tester", "hash", "user"),
+                )
+                uid_user = int(conn.execute("SELECT id FROM users WHERE username = 'tester'").fetchone()[0])
+            upsert_device("dev_rec_1", uid_user, "Pixel", "android", "0.2.33", db_path=db_p)
+            upsert_task("task_rec_1", "dev_rec_1", "Backup", "tester/Mobile", "one_way", "tester", db_path=db_p)
+
+            payload = b"hello backup world"
+            fhash = hashlib.sha256(payload).hexdigest()
+            uid = hashlib.sha256(f"task_rec_1:DCIM/a.jpg:{fhash}".encode("utf-8")).hexdigest()[:32]
+
+            with mock.patch.object(b_mod, "DB_PATH", db_p), \
+                 mock.patch.object(b_mod, "TEMP_DIR", temp_root), \
+                 mock.patch.object(b_mod, "STORAGE_DIR", storage_root), \
+                 mock.patch.object(b_mod, "verify_active_jwt_user", side_effect=lambda rec, allow_stream_scope=False: rec):
+                req = InitUploadRequest(
+                    task_id="task_rec_1",
+                    relative_path="DCIM/a.jpg",
+                    file_size=len(payload),
+                    file_hash=fhash,
+                    total_chunks=2,
+                )
+                user_rec = {"username": "tester", "role": "user"}
+                b_mod.init_upload(req, user_rec)
+
+                # Simulate stale SQLite chunk 0 with NO .part file on disk, and chunk 1 WITH a real .part file
+                save_chunk_record(uid, 0, "abc", 10, db_path=db_p)
+                save_chunk_record(uid, 1, "def", 8, db_path=db_p)
+                with open(os.path.join(temp_root, uid, "chunk_000001.part"), "wb") as fp:
+                    fp.write(b"part1")
+
+                res = b_mod.init_upload(req, user_rec)
+                self.assertEqual(res.uploaded_chunks, [1])
+                self.assertEqual(res.missing_chunks, [0])
+
+                # force_reset wipes both DB chunks and temp dir cleanly
+                req_reset = InitUploadRequest(
+                    task_id="task_rec_1",
+                    relative_path="DCIM/a.jpg",
+                    file_size=len(payload),
+                    file_hash=fhash,
+                    total_chunks=2,
+                    force_reset=True,
+                )
+                res_reset = b_mod.init_upload(req_reset, user_rec)
+                self.assertEqual(res_reset.uploaded_chunks, [])
+                self.assertEqual(res_reset.missing_chunks, [0, 1])
+
+    def test_commit_file_disk_full_507_and_size_mismatch_400(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            b_mod = _load_backup_module(tmp)
+            db_p = os.path.join(tmp, "test_guards.db")
+            temp_root = os.path.join(tmp, "tmp")
+            storage_root = os.path.join(tmp, "storage")
+            os.makedirs(temp_root, exist_ok=True)
+            os.makedirs(storage_root, exist_ok=True)
+
+            from app.database import init_db, upsert_device, upsert_task, check_hashes_bulk, get_db
+            from app.models import InitUploadRequest, CommitFileRequest
+
+            init_db(db_p)
+            with get_db(db_p) as conn:
+                conn.execute(
+                    "INSERT INTO users (username, password_hash, role) VALUES (?, ?, ?)",
+                    ("tester", "hash", "user"),
+                )
+                uid_user = int(conn.execute("SELECT id FROM users WHERE username = 'tester'").fetchone()[0])
+            upsert_device("dev_g_1", uid_user, "Pixel", "android", "0.2.33", db_path=db_p)
+            upsert_task("task_g_1", "dev_g_1", "Backup", "tester/Mobile", "one_way", "tester", db_path=db_p)
+
+            payload = b"exact_ten!"
+            fhash = hashlib.sha256(payload).hexdigest()
+
+            with mock.patch.object(b_mod, "DB_PATH", db_p), \
+                 mock.patch.object(b_mod, "TEMP_DIR", temp_root), \
+                 mock.patch.object(b_mod, "STORAGE_DIR", storage_root), \
+                 mock.patch.object(b_mod, "verify_active_jwt_user", side_effect=lambda rec, allow_stream_scope=False: rec):
+                user_rec = {"username": "tester", "role": "user"}
+                init_res = b_mod.init_upload(
+                    InitUploadRequest(
+                        task_id="task_g_1",
+                        relative_path="DCIM/g.jpg",
+                        file_size=len(payload),
+                        file_hash=fhash,
+                        total_chunks=1,
+                    ),
+                    user_rec,
+                )
+                uid = init_res.upload_id
+                with open(os.path.join(temp_root, uid, "chunk_000000.part"), "wb") as fp:
+                    fp.write(b"short")
+
+                fake_usage = types.SimpleNamespace(total=1000, used=999, free=1024)
+                with mock.patch.object(b_mod.shutil, "disk_usage", return_value=fake_usage):
+                    with self.assertRaises(b_mod.HTTPException) as ctx507:
+                        b_mod.commit_file(CommitFileRequest(upload_id=uid, modified_time=1700000000), user_rec)
+                    self.assertEqual(ctx507.exception.status_code, 507)
+
+                plenty_usage = types.SimpleNamespace(total=10**10, used=0, free=10**10)
+                with mock.patch.object(b_mod.shutil, "disk_usage", return_value=plenty_usage):
+                    with self.assertRaises(b_mod.HTTPException) as ctx400:
+                        b_mod.commit_file(CommitFileRequest(upload_id=uid, modified_time=1700000000), user_rec)
+                    self.assertEqual(ctx400.exception.status_code, 400)
+                    self.assertTrue(os.path.isdir(os.path.join(temp_root, uid)))
+
+                # Scoped hash check handles empty & valid entries cleanly
+                scoped = check_hashes_bulk(
+                    "task_g_1",
+                    [{"relative_path": "DCIM/g.jpg", "file_size": len(payload), "file_hash": fhash}],
+                    db_path=db_p,
+                )
+                self.assertEqual(len(scoped["needed_files"]), 1)
+
 
 if __name__ == "__main__":
     unittest.main()

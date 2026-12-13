@@ -148,6 +148,66 @@ class TestV228DevicesAndGalleryUi(unittest.TestCase):
             app_config.STORAGE_DIR = orig_storage_dir
             app_config.DATA_DIR = orig_data_dir
 
+    def test_reverse_geocode_and_home_aware_trip_memories(self):
+        from unittest.mock import patch
+        from app.routers import storage as st_mod
+        orig_data_dir = st_mod.DATA_DIR
+        st_mod.DATA_DIR = os.path.join(self.tmp.name, "geo_data")
+        st_mod._GEO_REVERSE_CACHE = None
+        try:
+            for lat, lon in [(-3.7, 120.1), (-3.8, 120.2), (-3.7, 120.3), (-5.2469, 119.8586)]:
+                name = st_mod._reverse_geocode_offline(lat, lon)
+                self.assertIsNotNone(name)
+                self.assertFalse(str(name).startswith("Area "), f"Unexpected Area string: {name}")
+            self.assertIsNone(st_mod._reverse_geocode_offline(0.0, -140.0))
+
+            # Home-aware trip suppression: Gowa is home (many months & >= 22%), Malino has 5 weekend trip items
+            import time as _t
+            now_ts = int(_t.time())
+            sample_items = []
+            for idx in range(18):
+                # Spread across 4 months in Gowa + 5 recent items in last 3 days
+                m_ago = (idx % 4) * 35 * 86400
+                ts = now_ts - ((idx % 3) * 86400) if idx < 5 else now_ts - m_ago
+                sample_items.append({
+                    "name": f"IMG_GOWA_{idx}.jpg",
+                    "relative_path": f"Camera/IMG_GOWA_{idx}.jpg",
+                    "mtime": ts,
+                    "taken_at": ts,
+                    "location_name": "Gowa",
+                    "lat": -5.206,
+                    "lon": 119.461,
+                    "media_kind": "image",
+                    "size": 1_500_000,
+                })
+            for idx in range(5):
+                sample_items.append({
+                    "name": f"IMG_MALINO_{idx}.jpg",
+                    "relative_path": f"Camera/IMG_MALINO_{idx}.jpg",
+                    "mtime": now_ts - 2 * 86400 - idx * 600,
+                    "taken_at": now_ts - 2 * 86400 - idx * 600,
+                    "location_name": "Malino",
+                    "lat": -5.2469,
+                    "lon": 119.8586,
+                    "media_kind": "image",
+                    "size": 2_000_000,
+                })
+
+            with patch.object(st_mod, "_collect_sorted_gallery_items", return_value=(["Camera"], sample_items)):
+                res = st_mod._build_gallery_memories_payload(
+                    storage_root=self.tmp.name,
+                    db_path=self.db_path,
+                    user_rec={"username": "admin", "role": "admin"},
+                    allowed_list=[],
+                    is_admin=True,
+                )
+            trip_titles = [m["title_en"] for m in res["memories"] if m["kind"] == "location_trip"]
+            self.assertNotIn("Trip to Gowa", trip_titles)
+            self.assertIn("Trip to Malino", trip_titles)
+        finally:
+            st_mod.DATA_DIR = orig_data_dir
+            st_mod._GEO_REVERSE_CACHE = None
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

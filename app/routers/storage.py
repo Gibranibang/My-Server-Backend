@@ -2441,11 +2441,13 @@ def _queue_folders_metadata_prewarm(
     regeo_updates: List[Tuple[str, int, int, Optional[int], Optional[float], Optional[float], Optional[str]]] = []
     for safe_rel, abs_p, is_vid, fs_mtime, file_size in scanned:
         hit = cached.get(safe_rel)
-        if hit and hit[0] == fs_mtime and hit[1] == file_size and hit[6] >= 3:
+        if hit and hit[0] == fs_mtime and hit[1] == file_size and hit[6] >= 4 and not str(hit[5] or "").startswith("Area "):
             continue
         if hit and hit[0] == fs_mtime and hit[1] == file_size and hit[6] >= 2:
             if hit[3] is not None and hit[4] is not None:
                 regeo_updates.append((safe_rel, fs_mtime, file_size, hit[2], hit[3], hit[4], _reverse_geocode_offline(hit[3], hit[4])))
+            elif str(hit[5] or "").startswith("Area "):
+                regeo_updates.append((safe_rel, fs_mtime, file_size, hit[2], None, None, None))
             continue
         existing_taken = hit[2] if (hit and hit[0] == fs_mtime and hit[1] == file_size) else None
         to_queue.append((safe_rel, abs_p, is_vid, fs_mtime, file_size, existing_taken))
@@ -5179,29 +5181,41 @@ def _resolve_media_taken_at(abs_path: str, is_video: bool) -> Optional[int]:
 
 
 _OFFLINE_GEO_CITIES: Tuple[Tuple[str, float, float], ...] = (
-    # South Sulawesi & West Sulawesi (detailed regencies, towns & highland areas)
+    # South Sulawesi & West Sulawesi (comprehensive kabupaten, kota & key kecamatan)
     ("Makassar", -5.1477, 119.4327),
-    ("Gowa", -5.2250, 119.4750),
+    ("Gowa", -5.2060, 119.4610),
     ("Malino", -5.2469, 119.8586),
+    ("Pattallassang", -5.1885, 119.5665),
     ("Maros", -5.0067, 119.5742),
+    ("Camba", -4.9620, 119.8390),
     ("Bantimurung", -5.0167, 119.6789),
     ("Takalar", -5.4244, 119.4422),
     ("Jeneponto", -5.6833, 119.7333),
     ("Bantaeng", -5.5467, 119.9478),
     ("Bulukumba", -5.5542, 120.1939),
     ("Tanjung Bira", -5.6131, 120.4494),
+    ("Selayar", -6.1189, 120.4606),
     ("Sinjai", -5.1244, 120.2533),
-    ("Bone", -4.5389, 120.3292),
+    ("Watampone", -4.5389, 120.3292),
+    ("Kajuara", -4.9380, 120.2890),
     ("Soppeng", -4.3514, 119.8878),
-    ("Wajo", -4.1292, 120.0297),
+    ("Sengkang", -4.1292, 120.0297),
+    ("Gilireng", -3.8280, 120.1250),
+    ("Keera", -3.7320, 120.2450),
+    ("Siwa", -3.6880, 120.4080),
+    ("Tanru Tedong", -3.8600, 119.9680),
     ("Pangkep", -4.8364, 119.5508),
     ("Barru", -4.4075, 119.6194),
     ("Parepare", -4.0135, 119.6255),
     ("Pinrang", -3.7889, 119.6500),
     ("Sidrap", -3.9278, 119.7964),
+    ("Rappang", -3.8390, 119.8210),
     ("Enrekang", -3.5625, 119.7764),
     ("Tana Toraja", -3.0956, 119.8536),
     ("Toraja Utara", -2.9711, 119.9039),
+    ("Belopa", -3.3850, 120.3670),
+    ("Larompong", -3.6210, 120.3690),
+    ("Suli", -3.5190, 120.3760),
     ("Palopo", -2.9945, 120.1969),
     ("Masamba", -2.5536, 120.3211),
     ("Malili", -2.6331, 121.0956),
@@ -5209,17 +5223,26 @@ _OFFLINE_GEO_CITIES: Tuple[Tuple[str, float, float], ...] = (
     ("Mamuju", -2.6778, 118.8872),
     ("Majene", -3.5419, 118.9708),
     ("Polewali Mandar", -3.4314, 119.3436),
+    ("Mamasa", -2.9367, 119.3636),
+    ("Pasangkayu", -1.1680, 119.3670),
     # Sulawesi (other provinces)
     ("Manado", 1.4748, 124.8421),
     ("Tomohon", 1.3256, 124.8400),
     ("Bitung", 1.4404, 125.1217),
+    ("Tondano", 1.3040, 124.9110),
     ("Kotamobagu", 0.7333, 124.3167),
     ("Gorontalo", 0.5435, 123.0568),
+    ("Marisa", 0.4530, 121.9500),
     ("Palu", -0.9003, 119.8779),
+    ("Parigi", -0.8180, 120.1740),
     ("Poso", -1.3958, 120.7525),
+    ("Morowali", -2.4180, 121.8420),
     ("Luwuk", -0.9467, 122.7875),
+    ("Tolitoli", 1.0380, 120.8180),
+    ("Buol", 1.1580, 121.4460),
     ("Kendari", -3.9985, 122.5129),
     ("Kolaka", -4.0606, 121.5944),
+    ("Raha", -4.8350, 122.7190),
     ("Baubau", -5.4633, 122.6050),
     ("Wakatobi", -5.3133, 123.5917),
     # Java, Madura & Banten
@@ -5230,113 +5253,257 @@ _OFFLINE_GEO_CITIES: Tuple[Tuple[str, float, float], ...] = (
     ("Tangerang", -6.1783, 106.6319),
     ("Tangerang Selatan", -6.2886, 106.7179),
     ("Bekasi", -6.2383, 106.9756),
+    ("Cikarang", -6.2610, 107.1520),
     ("Serang", -6.1104, 106.1640),
     ("Cilegon", -6.0023, 106.0111),
+    ("Pandeglang", -6.3080, 106.1070),
     ("Karawang", -6.3227, 107.3376),
+    ("Subang", -6.5710, 107.7580),
     ("Purwakarta", -6.5569, 107.4439),
     ("Sukabumi", -6.9277, 106.9300),
+    ("Cianjur", -6.8200, 107.1420),
     ("Bandung", -6.9175, 107.6191),
     ("Lembang", -6.8117, 107.6178),
     ("Garut", -7.2279, 107.9087),
     ("Tasikmalaya", -7.3274, 108.2207),
+    ("Pangandaran", -7.6860, 108.6500),
     ("Cirebon", -6.7320, 108.5523),
+    ("Indramayu", -6.3270, 108.3200),
+    ("Tegal", -6.8797, 109.1256),
     ("Purwokerto", -7.4243, 109.2302),
+    ("Cilacap", -7.7270, 109.0080),
     ("Pekalongan", -6.8898, 109.6746),
+    ("Dieng", -7.2060, 109.9080),
     ("Semarang", -6.9667, 110.4167),
+    ("Salatiga", -7.3310, 110.5080),
+    ("Kudus", -6.8048, 110.8405),
+    ("Jepara", -6.5940, 110.6680),
     ("Magelang", -7.4797, 110.2177),
     ("Yogyakarta", -7.7956, 110.3695),
+    ("Sleman", -7.7160, 110.3550),
+    ("Bantul", -7.8890, 110.3280),
     ("Solo", -7.5755, 110.8243),
+    ("Karanganyar", -7.5960, 110.9500),
+    ("Pacitan", -8.1940, 111.1060),
     ("Madiun", -7.6298, 111.5239),
+    ("Bojonegoro", -7.1500, 111.8810),
+    ("Tuban", -6.8970, 112.0640),
     ("Kediri", -7.8480, 112.0178),
+    ("Blitar", -8.0950, 112.1600),
+    ("Gresik", -7.1560, 112.6550),
     ("Surabaya", -7.2575, 112.7521),
+    ("Sidoarjo", -7.4470, 112.7180),
+    ("Mojokerto", -7.4720, 112.4340),
+    ("Pasuruan", -7.6450, 112.9070),
     ("Malang", -7.9666, 112.6326),
     ("Batu", -7.8712, 112.5284),
     ("Bromo", -7.9425, 112.9530),
+    ("Probolinggo", -7.7540, 113.2150),
+    ("Lumajang", -8.1330, 113.2240),
     ("Jember", -8.1724, 113.6995),
     ("Banyuwangi", -8.2192, 114.3691),
+    ("Pamekasan", -7.1560, 113.4740),
+    ("Sumenep", -7.0150, 113.8600),
     # Bali & Nusa Tenggara
     ("Denpasar", -8.6705, 115.2126),
     ("Kuta", -8.7180, 115.1686),
     ("Canggu", -8.6478, 115.1385),
     ("Ubud", -8.5069, 115.2625),
+    ("Kintamani", -8.2430, 115.3520),
+    ("Karangasem", -8.4480, 115.6120),
     ("Nusa Penida", -8.7278, 115.5444),
     ("Singaraja", -8.1120, 115.0882),
+    ("Negara", -8.3560, 114.6300),
     ("Mataram", -8.5833, 116.1167),
+    ("Senggigi", -8.4930, 116.0460),
+    ("Gili Trawangan", -8.3490, 116.0380),
     ("Lombok", -8.6500, 116.3249),
     ("Kuta Mandalika", -8.8936, 116.2836),
     ("Sumbawa Besar", -8.4931, 117.4203),
+    ("Dompu", -8.5360, 118.4630),
     ("Bima", -8.4606, 118.7267),
     ("Labuan Bajo", -8.4964, 119.8877),
+    ("Ruteng", -8.6130, 120.4640),
+    ("Bajawa", -8.7860, 120.9710),
     ("Ende", -8.8432, 121.6623),
+    ("Maumere", -8.6200, 122.2120),
+    ("Larantuka", -8.3420, 122.9820),
+    ("Waingapu", -9.6560, 120.2640),
+    ("Soe", -9.8630, 124.2810),
+    ("Atambua", -9.1060, 124.8920),
     ("Kupang", -10.1772, 123.6070),
-    # Sumatra & Kalimantan
+    # Sumatra
     ("Banda Aceh", 5.5483, 95.3238),
     ("Sabang", 5.8942, 95.3214),
+    ("Lhokseumawe", 5.1800, 97.1500),
+    ("Langsa", 4.4680, 97.9680),
     ("Medan", 3.5952, 98.6722),
+    ("Binjai", 3.6000, 98.4850),
+    ("Berastagi", 3.1940, 98.5090),
+    ("Pematangsiantar", 2.9595, 99.0687),
     ("Danau Toba", 2.6845, 98.8594),
+    ("Sibolga", 1.7427, 98.7792),
+    ("Padangsidimpuan", 1.3760, 99.2710),
+    ("Dumai", 1.6670, 101.4450),
     ("Pekanbaru", 0.5071, 101.4478),
+    ("Tanjung Balai Karimun", 1.0000, 103.4330),
     ("Batam", 1.0456, 104.0305),
+    ("Bintan", 1.1350, 104.4550),
     ("Tanjungpinang", 0.9167, 104.4500),
-    ("Padang", -0.9471, 100.4172),
+    ("Payakumbuh", -0.2200, 100.6310),
     ("Bukittinggi", -0.3056, 100.3692),
+    ("Padang", -0.9471, 100.4172),
+    ("Solok", -0.7990, 100.6540),
+    ("Sungai Penuh", -2.0630, 101.3910),
     ("Jambi", -1.6101, 103.6131),
-    ("Bengkulu", -3.7928, 102.2608),
+    ("Muara Bungo", -1.4910, 102.1170),
+    ("Lubuklinggau", -3.2960, 102.8610),
+    ("Pagar Alam", -4.0200, 103.2490),
+    ("Lahat", -3.7970, 103.5410),
     ("Palembang", -2.9761, 104.7754),
+    ("Prabumulih", -3.4330, 104.2300),
+    ("Belitung", -2.7420, 107.6370),
     ("Pangkalpinang", -2.1316, 106.1169),
+    ("Bengkulu", -3.7928, 102.2608),
+    ("Metro", -5.1130, 105.3060),
     ("Bandar Lampung", -5.4292, 105.2610),
+    # Kalimantan
     ("Pontianak", -0.0263, 109.3425),
     ("Singkawang", 0.9061, 108.9858),
+    ("Sambas", 1.3620, 109.3050),
+    ("Sintang", 0.0680, 111.4980),
+    ("Ketapang", -1.8520, 109.9740),
+    ("Pangkalan Bun", -2.6830, 111.6250),
+    ("Sampit", -2.5360, 112.9500),
     ("Palangkaraya", -2.2136, 113.9108),
     ("Banjarmasin", -3.3194, 114.5908),
     ("Banjarbaru", -3.4408, 114.8325),
-    ("Balikpapan", -1.2379, 116.8529),
+    ("Martapura", -3.4100, 114.8470),
+    ("Kotabaru", -3.2400, 116.2240),
     ("IKN Nusantara", -0.9619, 116.7094),
+    ("Balikpapan", -1.2379, 116.8529),
     ("Samarinda", -0.5022, 117.1536),
+    ("Tenggarong", -0.4150, 116.9890),
+    ("Bontang", 0.1320, 117.4850),
+    ("Sangatta", 0.5030, 117.5320),
     ("Berau", 2.1500, 117.4833),
+    ("Tanjung Selor", 2.8380, 117.3650),
     ("Tarakan", 3.3000, 117.6333),
+    ("Nunukan", 4.1360, 117.6510),
     # Maluku & Papua
     ("Ternate", 0.7893, 127.3878),
+    ("Tidore", 0.6840, 127.4320),
+    ("Tobelo", 1.7280, 128.0080),
     ("Ambon", -3.6954, 128.1814),
+    ("Tual", -5.6300, 132.7500),
     ("Sorong", -0.8762, 131.2558),
     ("Raja Ampat", -0.4533, 130.8206),
     ("Manokwari", -0.8615, 134.0620),
+    ("Fakfak", -2.9260, 132.2960),
+    ("Biak", -1.1760, 136.0820),
+    ("Nabire", -3.3640, 135.4970),
     ("Timika", -4.5467, 136.8878),
+    ("Wamena", -4.0980, 138.9480),
     ("Jayapura", -2.5916, 140.6690),
     ("Merauke", -8.4932, 140.4018),
     # Regional & International
     ("Singapore", 1.3521, 103.8198),
     ("Kuala Lumpur", 3.1390, 101.6869),
     ("Johor Bahru", 1.4927, 103.7414),
+    ("Malacca", 2.1896, 102.2501),
     ("Penang", 5.4141, 100.3288),
+    ("Kota Kinabalu", 5.9804, 116.0735),
+    ("Kuching", 1.5533, 110.3592),
+    ("Bandar Seri Begawan", 4.9031, 114.9398),
     ("Bangkok", 13.7563, 100.5018),
+    ("Chiang Mai", 18.7883, 98.9853),
     ("Phuket", 7.8804, 98.3923),
     ("Ho Chi Minh City", 10.8231, 106.6297),
     ("Hanoi", 21.0278, 105.8342),
     ("Manila", 14.5995, 120.9842),
+    ("Dili", -8.5569, 125.5603),
     ("Hong Kong", 22.3193, 114.1694),
+    ("Macau", 22.1987, 113.5439),
     ("Taipei", 25.0330, 121.5654),
     ("Tokyo", 35.6762, 139.6503),
     ("Osaka", 34.6937, 135.5023),
     ("Kyoto", 35.0116, 135.7681),
+    ("Sapporo", 43.0618, 141.3545),
     ("Seoul", 37.5665, 126.9780),
     ("Busan", 35.1796, 129.0756),
     ("Beijing", 39.9042, 116.4074),
     ("Shanghai", 31.2304, 121.4737),
+    ("Guangzhou", 23.1291, 113.2644),
     ("Dubai", 25.2048, 55.2708),
+    ("Abu Dhabi", 24.4539, 54.3773),
+    ("Doha", 25.2854, 51.5310),
+    ("Riyadh", 24.7136, 46.6753),
+    ("Jeddah", 21.4858, 39.1925),
     ("Makkah", 21.3891, 39.8579),
     ("Madinah", 24.5247, 39.5692),
     ("Istanbul", 41.0082, 28.9784),
+    ("Cairo", 30.0444, 31.2357),
     ("London", 51.5074, -0.1278),
     ("Paris", 48.8566, 2.3522),
     ("Amsterdam", 52.3676, 4.9041),
     ("Berlin", 52.5200, 13.4050),
+    ("Munich", 48.1351, 11.5820),
+    ("Zurich", 47.3769, 8.5417),
     ("Rome", 41.9028, 12.4964),
+    ("Madrid", 40.4168, -3.7038),
+    ("Barcelona", 41.3874, 2.1686),
+    ("Perth", -31.9505, 115.8605),
     ("Sydney", -33.8688, 151.2093),
     ("Melbourne", -37.8136, 144.9631),
     ("New York", 40.7128, -74.0060),
     ("San Francisco", 37.7749, -122.4194),
     ("Los Angeles", 34.0522, -118.2437),
 )
+
+
+_GEO_CACHE_LOCK = threading.Lock()
+_GEO_REVERSE_CACHE: Optional[Dict[str, str]] = None
+
+
+def _load_geo_reverse_cache() -> Dict[str, str]:
+    global _GEO_REVERSE_CACHE
+    if _GEO_REVERSE_CACHE is not None:
+        return _GEO_REVERSE_CACHE
+    cache_path = os.path.join(DATA_DIR, "geo_reverse_cache.json") if DATA_DIR else ""
+    loaded: Dict[str, str] = {}
+    if cache_path and os.path.isfile(cache_path):
+        try:
+            with open(cache_path, "r", encoding="utf-8") as fp:
+                raw = json.load(fp)
+            if isinstance(raw, dict):
+                for k, v in raw.items():
+                    if isinstance(k, str) and isinstance(v, str) and v and not v.startswith("Area "):
+                        loaded[k] = v
+        except Exception:
+            loaded = {}
+    _GEO_REVERSE_CACHE = loaded
+    return _GEO_REVERSE_CACHE
+
+
+def _save_geo_reverse_entry(grid_key: str, city_name: str) -> None:
+    if not city_name or city_name.startswith("Area ") or not DATA_DIR:
+        return
+    with _GEO_CACHE_LOCK:
+        cache = _load_geo_reverse_cache()
+        if cache.get(grid_key) == city_name:
+            return
+        if len(cache) > 50000:
+            cache.clear()
+        cache[grid_key] = city_name
+        cache_path = os.path.join(DATA_DIR, "geo_reverse_cache.json")
+        tmp_path = f"{cache_path}.tmp"
+        try:
+            os.makedirs(DATA_DIR, exist_ok=True)
+            with open(tmp_path, "w", encoding="utf-8") as fp:
+                json.dump(cache, fp, ensure_ascii=False)
+            os.replace(tmp_path, cache_path)
+        except Exception:
+            pass
 
 
 def _haversine_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
@@ -5351,13 +5518,20 @@ def _haversine_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
 
 
 def _reverse_geocode_offline(lat: Optional[float], lon: Optional[float]) -> Optional[str]:
-    """Resolve GPS lat/lon to a nearby city name offline using zero-network gazetteer."""
+    """Resolve GPS lat/lon to an accurate city/regency name offline (never returning raw coordinates)."""
     if lat is None or lon is None:
         return None
     if not (-90.0 <= lat <= 90.0 and -180.0 <= lon <= 180.0):
         return None
     if abs(lat) < 0.0001 and abs(lon) < 0.0001:
         return None
+
+    grid_key = f"{lat:.2f},{lon:.2f}"
+    with _GEO_CACHE_LOCK:
+        cached = _load_geo_reverse_cache().get(grid_key)
+    if cached and not cached.startswith("Area "):
+        return cached
+
     best_name: Optional[str] = None
     best_dist = 999999.0
     for name, c_lat, c_lon in _OFFLINE_GEO_CITIES:
@@ -5365,9 +5539,10 @@ def _reverse_geocode_offline(lat: Optional[float], lon: Optional[float]) -> Opti
         if dist < best_dist:
             best_dist = dist
             best_name = name
-    if best_name and best_dist <= 35.0:
+    if best_name and best_dist <= 85.0:
+        _save_geo_reverse_entry(grid_key, best_name)
         return best_name
-    return f"Area {lat:.1f}°, {lon:.1f}°"
+    return None
 
 
 def _dms_to_decimal(dms: Any, ref: Any) -> Optional[float]:
@@ -5964,14 +6139,15 @@ def _collect_sorted_gallery_items(
         location_name: Optional[str] = None
         if hit and hit[0] == fs_mtime and hit[1] == file_size:
             taken_at = hit[2]
-            if hit[6] >= 3:
+            if hit[6] >= 4 and not str(hit[5] or "").startswith("Area "):
                 lat, lon, location_name = hit[3], hit[4], hit[5]
             elif hit[6] >= 2:
                 lat, lon = hit[3], hit[4]
                 if lat is not None and lon is not None:
                     location_name = _reverse_geocode_offline(lat, lon)
                 else:
-                    location_name = hit[5]
+                    raw_nm = str(hit[5] or "").strip()
+                    location_name = None if raw_nm.startswith("Area ") else (raw_nm or None)
                 meta_updates.append((safe_rel, fs_mtime, file_size, taken_at, lat, lon, location_name))
             else:
                 bg_meta_queue.append((safe_rel, c["abs_path"], c["is_vid"], fs_mtime, file_size, taken_at))
@@ -6517,7 +6693,7 @@ def _build_gallery_memories_payload(
 
     for item in all_items:
         loc_nm = str(item.get("location_name") or "").strip()
-        if loc_nm:
+        if loc_nm and not loc_nm.startswith("Area "):
             loc_buckets.setdefault(loc_nm, []).append(item)
 
         eff_mtime = int(item.get("mtime") or 0)
@@ -6577,21 +6753,75 @@ def _build_gallery_memories_payload(
             "items": otd_items,
         })
 
-    # 2. Recent GPS Trips (only shown for 14 days after trip activity, expires automatically after)
+    # 2. Recent GPS Trips (exclude inferred Home / Frequent daily locations; require >= 4 real moments in last 14d)
+    total_geo_items = sum(len(v) for v in loc_buckets.values())
+    home_locations: Set[str] = set()
+    loc_day_sets: Dict[str, Set[str]] = {}
+    loc_centroids: Dict[str, Tuple[float, float]] = {}
+
+    for loc_nm, l_items in loc_buckets.items():
+        day_set: Set[str] = set()
+        month_set: Set[str] = set()
+        lats: List[float] = []
+        lons: List[float] = []
+        for it in l_items:
+            ts_it = int(it.get("mtime") or 0)
+            if ts_it > 0:
+                try:
+                    dt_it = datetime.fromtimestamp(ts_it + offset_sec, tz=timezone.utc)
+                    day_set.add(dt_it.strftime("%Y-%m-%d"))
+                    month_set.add(dt_it.strftime("%Y-%m"))
+                except Exception:
+                    pass
+            la = it.get("lat")
+            lo = it.get("lon")
+            if isinstance(la, (int, float)) and isinstance(lo, (int, float)):
+                lats.append(float(la))
+                lons.append(float(lo))
+        loc_day_sets[loc_nm] = day_set
+        if lats and lons:
+            lats.sort()
+            lons.sort()
+            loc_centroids[loc_nm] = (lats[len(lats) // 2], lons[len(lons) // 2])
+        is_dominant = total_geo_items >= 8 and len(l_items) >= 4 and (len(l_items) / float(total_geo_items)) >= 0.22
+        is_multi_month = len(month_set) >= 3
+        is_many_days = len(day_set) >= 8
+        if is_dominant or is_multi_month or is_many_days:
+            home_locations.add(loc_nm)
+
+    if loc_buckets:
+        top_loc_nm = max(loc_buckets.keys(), key=lambda k: len(loc_buckets[k]))
+        if len(loc_buckets[top_loc_nm]) >= 15 and top_loc_nm in loc_centroids:
+            t_lat, t_lon = loc_centroids[top_loc_nm]
+            home_locations.add(top_loc_nm)
+            for loc_nm, (c_lat, c_lon) in loc_centroids.items():
+                if loc_nm in home_locations:
+                    continue
+                if len(loc_day_sets.get(loc_nm, set())) >= 3 and _haversine_km(t_lat, t_lon, c_lat, c_lon) <= 20.0:
+                    home_locations.add(loc_nm)
+
     recent_loc_candidates: List[Tuple[int, str, List[Dict[str, Any]]]] = []
     for loc_nm, l_items in loc_buckets.items():
-        if len(l_items) < 2:
+        if loc_nm in home_locations or loc_nm.startswith("Area "):
             continue
-        latest_ts = max((int(it.get("mtime") or 0) for it in l_items), default=0)
-        if latest_ts <= 0:
+        recent_trip_items: List[Dict[str, Any]] = []
+        latest_ts = 0
+        for it in l_items:
+            ts_it = int(it.get("mtime") or 0)
+            if ts_it <= 0:
+                continue
+            try:
+                dt_it = datetime.fromtimestamp(ts_it + offset_sec, tz=timezone.utc)
+            except Exception:
+                continue
+            age_days = (today_date - dt_it.date()).days
+            if 0 <= age_days <= 14 and (not _is_screenshot_or_junk(it) or it.get("is_favorite")):
+                recent_trip_items.append(it)
+                if ts_it > latest_ts:
+                    latest_ts = ts_it
+        if len(recent_trip_items) < 4 or latest_ts <= 0:
             continue
-        try:
-            latest_dt = datetime.fromtimestamp(latest_ts + offset_sec, tz=timezone.utc)
-        except Exception:
-            continue
-        age_days = (today_date - latest_dt.date()).days
-        if 0 <= age_days <= 14:
-            recent_loc_candidates.append((latest_ts, loc_nm, l_items))
+        recent_loc_candidates.append((latest_ts, loc_nm, recent_trip_items))
     recent_loc_candidates.sort(key=lambda x: (-x[0], -len(x[2])))
     for idx, (latest_ts, loc_nm, l_items) in enumerate(recent_loc_candidates[:2]):
         l_slice = _curate_moment_items(
@@ -6922,6 +7152,8 @@ def _build_smart_widget_mix_payload(
             except Exception:
                 pass
         loc_nm = str(it.get("location_name") or "").strip()
+        if loc_nm.startswith("Area "):
+            loc_nm = ""
         if is_otd:
             title_en = f"On This Day {yr_str}".strip()
             title_id = f"Hari Ini di {yr_str}".strip()

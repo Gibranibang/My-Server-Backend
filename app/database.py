@@ -1374,32 +1374,53 @@ def check_hashes_bulk(task_id: str, file_entries: List[Dict[str, Any]], db_path:
     Deduplikasi Cerdas: Membandingkan daftar hash berkas klien dengan yang ada di server.
     Mengembalikan daftar berkas yang sudah ada (skip) dan yang harus diunggah (needed).
     """
-    with get_db(db_path) as conn:
-        existing_rows = conn.execute(
-            "SELECT relative_path, file_hash, file_size FROM files WHERE task_id = ? AND status = 'active'",
-            (task_id,)
-        ).fetchall()
-        
-        server_files = {row["relative_path"]: row["file_hash"] for row in existing_rows}
-        
-        needed = []
-        up_to_date = []
-        
-        for entry in file_entries:
-            rel_path = entry.get("relative_path")
-            client_hash = entry.get("file_hash")
-            
-            if rel_path in server_files and server_files[rel_path] == client_hash:
-                up_to_date.append(rel_path)
-            else:
-                needed.append(entry)
-                
+    unique_paths: List[str] = []
+    seen_paths = set()
+    for entry in file_entries:
+        rel_path = entry.get("relative_path")
+        if rel_path and rel_path not in seen_paths:
+            seen_paths.add(rel_path)
+            unique_paths.append(rel_path)
+
+    if not unique_paths:
         return {
-            "needed_files": needed,
-            "existing_files": up_to_date,
+            "needed_files": list(file_entries),
+            "existing_files": [],
             "total_checked": len(file_entries),
-            "skipped_count": len(up_to_date)
+            "skipped_count": 0,
         }
+
+    server_files: Dict[str, str] = {}
+    with get_db(db_path) as conn:
+        batch_size = 400
+        for i in range(0, len(unique_paths), batch_size):
+            batch = unique_paths[i:i + batch_size]
+            placeholders = ",".join("?" for _ in batch)
+            rows = conn.execute(
+                f"SELECT relative_path, file_hash FROM files WHERE task_id = ? AND status = 'active' AND relative_path IN ({placeholders})",
+                [task_id, *batch],
+            ).fetchall()
+            for row in rows:
+                server_files[row["relative_path"]] = row["file_hash"]
+
+    needed = []
+    up_to_date = []
+
+    for entry in file_entries:
+        rel_path = entry.get("relative_path")
+        client_hash = entry.get("file_hash")
+
+        if rel_path in server_files and server_files[rel_path] == client_hash:
+            up_to_date.append(rel_path)
+        else:
+            needed.append(entry)
+
+    return {
+        "needed_files": needed,
+        "existing_files": up_to_date,
+        "total_checked": len(file_entries),
+        "skipped_count": len(up_to_date),
+    }
 
 
 def create_upload_session(upload_id: str, task_id: str, relative_path: str, file_size: int, file_hash: str, total_chunks: int, db_path: str = DB_PATH) -> Dict[str, Any]:
@@ -1424,6 +1445,41 @@ def create_upload_session(upload_id: str, task_id: str, relative_path: str, file
             "uploaded_chunks": uploaded_indices,
             "missing_chunks": missing_indices
         }
+
+
+def reset_upload_session_chunks(upload_id: str, db_path: str = DB_PATH) -> None:
+    """Menghapus catatan chunk sesi upload untuk memulai ulang sesi dengan bersih."""
+    with get_db(db_path) as conn:
+        conn.execute("DELETE FROM chunks WHERE upload_id = ?", (upload_id,))
+        conn.execute(
+            "UPDATE upload_sessions SET chunks_received = 0, status = 'uploading', updated_at = CURRENT_TIMESTAMP WHERE upload_id = ?",
+            (upload_id,),
+        )
+
+
+def prune_missing_chunk_records(upload_id: str, missing_indices: List[int], db_path: str = DB_PATH) -> None:
+    """Menghapus catatan DB untuk chunk yang berkas fisiknya tidak ada lagi di disk."""
+    clean = [int(i) for i in missing_indices]
+    if not clean:
+        return
+    with get_db(db_path) as conn:
+        batch_size = 400
+        for i in range(0, len(clean), batch_size):
+            batch = clean[i:i + batch_size]
+            placeholders = ",".join("?" for _ in batch)
+            conn.execute(
+                f"DELETE FROM chunks WHERE upload_id = ? AND chunk_index IN ({placeholders})",
+                [upload_id, *batch],
+            )
+        conn.execute(
+            """
+            UPDATE upload_sessions
+            SET chunks_received = (SELECT COUNT(*) FROM chunks WHERE upload_id = ? AND is_uploaded = 1),
+                updated_at = CURRENT_TIMESTAMP
+            WHERE upload_id = ?
+            """,
+            (upload_id, upload_id),
+        )
 
 
 def save_chunk_record(upload_id: str, chunk_index: int, chunk_hash: str, chunk_size: int, db_path: str = DB_PATH) -> bool:
@@ -3515,7 +3571,7 @@ def upsert_media_metadata_extended_batch(
     rows: List[Tuple[str, int, int, Optional[int], Optional[float], Optional[float], Optional[str]]],
     db_path: Optional[str] = None,
 ) -> None:
-    """Menyimpan atau memperbarui cache metadata lengkap beserta GPS lokasi ke SQLite (meta_version=3)."""
+    """Menyimpan atau memperbarui cache metadata lengkap beserta GPS lokasi ke SQLite (meta_version=4)."""
     if not rows:
         return
     resolved = _resolve_db_path(db_path)
@@ -3526,7 +3582,7 @@ def upsert_media_metadata_extended_batch(
                 INSERT INTO media_metadata (
                     rel_path, mtime, file_size, taken_at, lat, lon, location_name, meta_version, updated_at
                 )
-                VALUES (?, ?, ?, ?, ?, ?, ?, 3, CURRENT_TIMESTAMP)
+                VALUES (?, ?, ?, ?, ?, ?, ?, 4, CURRENT_TIMESTAMP)
                 ON CONFLICT(rel_path) DO UPDATE SET
                     mtime = excluded.mtime,
                     file_size = excluded.file_size,
@@ -3534,7 +3590,7 @@ def upsert_media_metadata_extended_batch(
                     lat = excluded.lat,
                     lon = excluded.lon,
                     location_name = excluded.location_name,
-                    meta_version = 3,
+                    meta_version = 4,
                     updated_at = CURRENT_TIMESTAMP
                 """,
                 [

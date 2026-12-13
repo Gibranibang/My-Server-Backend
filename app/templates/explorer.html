@@ -4476,6 +4476,17 @@
     }
     .gallery-timeline-scrubber.is-dragging .gallery-scrubber-pill,
     .gallery-scrubber-pill.is-visible { opacity: 1; }
+    #explorerView .gallery-timeline-scrubber {
+      top: calc(74px + env(safe-area-inset-top, 0px));
+      bottom: calc(28px + env(safe-area-inset-bottom, 0px));
+    }
+    #explorerView.has-subtab .gallery-timeline-scrubber {
+      top: calc(116px + env(safe-area-inset-top, 0px));
+    }
+    #sharedLinksView .gallery-timeline-scrubber {
+      top: calc(116px + env(safe-area-inset-top, 0px));
+      bottom: calc(28px + env(safe-area-inset-bottom, 0px));
+    }
     .gallery-fav-toggle.active {
       background: var(--accent);
       border-color: var(--accent);
@@ -7407,6 +7418,12 @@
           <p class="t-heading" id="dragOverlayTitle">Drop files to upload</p>
           <p class="t-meta" id="dragTargetDirLabel"></p>
         </div>
+        <div class="gallery-timeline-scrubber" id="explorerListScrubber" aria-hidden="true">
+          <div class="gallery-scrubber-track" id="explorerScrubberTrack">
+            <div class="gallery-scrubber-thumb" id="explorerScrubberThumb"></div>
+          </div>
+          <div class="gallery-scrubber-pill" id="explorerScrubberPill"></div>
+        </div>
       </div>
 
       <!-- Gallery View (v2.1.0) -->
@@ -7664,6 +7681,12 @@
               <div class="mobile-card-list" id="sharedLinksMobileCards"></div>
             </div>
           </div>
+        </div>
+        <div class="gallery-timeline-scrubber" id="sharedLinksScrubber" aria-hidden="true">
+          <div class="gallery-scrubber-track" id="sharedLinksScrubberTrack">
+            <div class="gallery-scrubber-thumb" id="sharedLinksScrubberThumb"></div>
+          </div>
+          <div class="gallery-scrubber-pill" id="sharedLinksScrubberPill"></div>
         </div>
       </div>
 
@@ -11163,6 +11186,11 @@
 
       const subTabWrap = document.getElementById('sharedSubTabExplorerWrap');
       if (subTabWrap) subTabWrap.style.display = viewName === 'shared-with-me' ? 'flex' : 'none';
+      const expEl = document.getElementById('explorerView');
+      if (expEl) expEl.classList.toggle('has-subtab', viewName === 'shared-with-me');
+      if (typeof refreshFastListScrubbers === 'function') {
+        requestAnimationFrame(refreshFastListScrubbers);
+      }
 
       const navHome = document.getElementById('navHome');
       const navFiles = document.getElementById('navFiles');
@@ -14421,6 +14449,7 @@
 
       viewerMediaList = items.filter((x) => !x.is_dir && (isImageExtension(x.extension) || isVideoExtension(x.extension)));
       galleryImages = viewerMediaList;
+      window._displayedExplorerItems = items;
       items.forEach((item) => {
         gridView.appendChild(createGridCard(item));
         listRows.appendChild(createListRow(item));
@@ -14432,6 +14461,9 @@
         listViewEl.classList.remove('is-animating');
         void listViewEl.offsetWidth;
         listViewEl.classList.add('is-animating');
+      }
+      if (typeof refreshFastListScrubbers === 'function') {
+        requestAnimationFrame(refreshFastListScrubbers);
       }
     }
 
@@ -15512,9 +15544,11 @@
     function updateGalleryScrubberVisibility() {
       const scrubber = document.getElementById('galleryTimelineScrubber');
       if (!scrubber) return;
+      const scrollBox = document.querySelector('#galleryView .content-scroll');
+      const isScrollable = !scrollBox || (scrollBox.scrollHeight - scrollBox.clientHeight > 60);
       const showPhotos = galleryMainTab === 'photos' && !galleryActiveAlbum && galleryFolders.length > 0 && galleryViewMode === 'grid' && galleryTimelineBuckets.length > 1;
-      const showAlbumDetail = Boolean(galleryActiveAlbum) && (galleryAlbumTimelineBuckets.length > 1 || galleryAlbumTotal > 12);
-      const showAlbumsMenu = galleryMainTab === 'albums' && !galleryActiveAlbum && galleryFolders.length > 0;
+      const showAlbumDetail = Boolean(galleryActiveAlbum) && (galleryAlbumTimelineBuckets.length > 1 || (galleryAlbumTotal > 12 && isScrollable));
+      const showAlbumsMenu = galleryMainTab === 'albums' && !galleryActiveAlbum && galleryFolders.length > 0 && isScrollable;
       const show = showPhotos || showAlbumDetail || showAlbumsMenu;
       scrubber.classList.toggle('has-buckets', show);
       scrubber.setAttribute('aria-hidden', String(!show));
@@ -16338,7 +16372,9 @@
           } else if (galleryActiveAlbum) {
             pill.textContent = (galleryActiveAlbum.title || 'Album');
           } else {
-            pill.textContent = ratio < 0.45 ? (currentLang === 'id' ? 'Album Anda' : 'Your Albums') : (currentLang === 'id' ? 'Koleksi Pintar' : 'Smart Collections');
+            if (ratio < 0.35) pill.textContent = currentLang === 'id' ? 'Album Anda' : 'Your Albums';
+            else if (ratio < 0.7) pill.textContent = currentLang === 'id' ? 'Koleksi Pintar' : 'Smart Collections';
+            else pill.textContent = currentLang === 'id' ? 'Tempat' : 'Places';
           }
           return;
         }
@@ -16503,6 +16539,182 @@
 
       track.addEventListener('pointerup', finishScrub);
       track.addEventListener('pointercancel', finishScrub);
+    }
+
+    const _fastScrubberControllers = [];
+
+    function refreshFastListScrubbers() {
+      _fastScrubberControllers.forEach((ctrl) => {
+        try { ctrl.refresh(); } catch (e) {}
+      });
+    }
+
+    function bindFastListScrubber(opts) {
+      const scrubber = document.getElementById(opts.scrubberId);
+      const track = document.getElementById(opts.trackId);
+      const thumb = document.getElementById(opts.thumbId);
+      const pill = document.getElementById(opts.pillId);
+      const scrollBox = typeof opts.scrollBox === 'string' ? document.querySelector(opts.scrollBox) : opts.scrollBox;
+      if (!scrubber || !track || !thumb || !pill || !scrollBox) return null;
+
+      let dragging = false;
+      let idleTimer = null;
+      let scrubRafId = null;
+      let pendingY = 0;
+      let lastHapticLbl = '';
+
+      const refresh = () => {
+        const active = opts.isActive();
+        const scrollable = scrollBox.scrollHeight > Math.max(scrollBox.clientHeight + 80, scrollBox.clientHeight * 1.18);
+        const show = Boolean(active && scrollable);
+        scrubber.classList.toggle('has-buckets', show);
+        scrubber.setAttribute('aria-hidden', String(!show));
+        if (!show) {
+          scrubber.classList.remove('is-visible', 'is-dragging');
+          pill.classList.remove('is-visible');
+          return;
+        }
+        const maxScroll = Math.max(1, scrollBox.scrollHeight - scrollBox.clientHeight);
+        const ratio = Math.max(0, Math.min(1, scrollBox.scrollTop / maxScroll));
+        const pct = Math.round(ratio * 1000) / 10;
+        thumb.style.top = `clamp(14px, ${pct}%, calc(100% - 14px))`;
+        pill.style.top = `clamp(18px, ${pct}%, calc(100% - 18px))`;
+      };
+
+      const scheduleHide = () => {
+        if (idleTimer) clearTimeout(idleTimer);
+        idleTimer = setTimeout(() => {
+          if (!dragging) {
+            scrubber.classList.remove('is-visible');
+            pill.classList.remove('is-visible');
+          }
+        }, 1400);
+      };
+
+      const applyAtY = (clientY) => {
+        const rect = track.getBoundingClientRect();
+        if (!rect.height) return;
+        const ratio = Math.max(0, Math.min(1, (clientY - rect.top) / rect.height));
+        const pct = Math.round(ratio * 1000) / 10;
+        thumb.style.top = `clamp(14px, ${pct}%, calc(100% - 14px))`;
+        pill.style.top = `clamp(18px, ${pct}%, calc(100% - 18px))`;
+        const maxScroll = Math.max(0, scrollBox.scrollHeight - scrollBox.clientHeight);
+        scrollBox.scrollTop = Math.round(ratio * maxScroll);
+        const lbl = String(opts.getLabel(ratio) || '').trim();
+        pill.textContent = lbl;
+        pill.classList.toggle('is-visible', Boolean(lbl && dragging));
+        if (lbl && lbl !== lastHapticLbl) {
+          lastHapticLbl = lbl;
+          if (typeof triggerHaptic === 'function') triggerHaptic(6);
+        }
+      };
+
+      scrollBox.addEventListener('scroll', () => {
+        if (!opts.isActive()) return;
+        if (!scrubber.classList.contains('has-buckets')) refresh();
+        if (!scrubber.classList.contains('has-buckets')) return;
+        scrubber.classList.add('is-visible');
+        if (!dragging) {
+          const maxScroll = Math.max(1, scrollBox.scrollHeight - scrollBox.clientHeight);
+          const ratio = Math.max(0, Math.min(1, scrollBox.scrollTop / maxScroll));
+          const pct = Math.round(ratio * 1000) / 10;
+          thumb.style.top = `clamp(14px, ${pct}%, calc(100% - 14px))`;
+          pill.style.top = `clamp(18px, ${pct}%, calc(100% - 18px))`;
+        }
+        scheduleHide();
+      }, { passive: true });
+
+      track.addEventListener('pointerdown', (e) => {
+        if (!scrubber.classList.contains('has-buckets')) return;
+        e.preventDefault();
+        dragging = true;
+        pendingY = e.clientY;
+        scrubber.classList.add('is-dragging', 'is-visible');
+        if (track.setPointerCapture) {
+          try { track.setPointerCapture(e.pointerId); } catch (err) {}
+        }
+        applyAtY(e.clientY);
+      });
+
+      track.addEventListener('pointermove', (e) => {
+        if (!dragging) return;
+        e.preventDefault();
+        pendingY = e.clientY;
+        if (!scrubRafId) {
+          scrubRafId = requestAnimationFrame(() => {
+            scrubRafId = null;
+            if (dragging) applyAtY(pendingY);
+          });
+        }
+      });
+
+      const finish = () => {
+        if (!dragging) return;
+        dragging = false;
+        if (scrubRafId) {
+          cancelAnimationFrame(scrubRafId);
+          scrubRafId = null;
+        }
+        scrubber.classList.remove('is-dragging');
+        scheduleHide();
+      };
+
+      track.addEventListener('pointerup', finish);
+      track.addEventListener('pointercancel', finish);
+
+      const ctrl = { refresh };
+      _fastScrubberControllers.push(ctrl);
+      return ctrl;
+    }
+
+    function initFastListScrubbers() {
+      bindFastListScrubber({
+        scrubberId: 'explorerListScrubber',
+        trackId: 'explorerScrubberTrack',
+        thumbId: 'explorerScrubberThumb',
+        pillId: 'explorerScrubberPill',
+        scrollBox: '#contentContainer',
+        isActive: () => activeView === 'explorer' || activeView === 'shared-with-me',
+        getLabel: (ratio) => {
+          const list = Array.isArray(window._displayedExplorerItems) ? window._displayedExplorerItems : [];
+          if (!list.length) return `${Math.round(ratio * 100)}%`;
+          const idx = Math.min(list.length - 1, Math.max(0, Math.floor(ratio * list.length)));
+          const it = list[idx];
+          if (!it) return `${Math.round(ratio * 100)}%`;
+          if (sortField === 'mtime' || currentPath === '.trash') {
+            const mk = getGalleryMonthKey(it.mtime);
+            if (mk && mk !== 'unknown') {
+              return formatTimelineMonthLabel({ key: mk });
+            }
+          }
+          if (sortField === 'size') {
+            return it.is_dir ? (String(it.name || 'Folder').slice(0, 14)) : formatBytes(it.size || 0);
+          }
+          const rawNm = String(it.name || '').trim();
+          const ch = rawNm ? rawNm[0].toUpperCase() : '#';
+          const idxChar = /^[A-Z0-9]$/.test(ch) ? ch : '#';
+          const shortNm = rawNm.length > 14 ? `${rawNm.slice(0, 14)}...` : rawNm;
+          return shortNm ? `${idxChar} · ${shortNm}` : idxChar;
+        },
+      });
+
+      bindFastListScrubber({
+        scrubberId: 'sharedLinksScrubber',
+        trackId: 'sharedLinksScrubberTrack',
+        thumbId: 'sharedLinksScrubberThumb',
+        pillId: 'sharedLinksScrubberPill',
+        scrollBox: '#sharedLinksView .content-scroll',
+        isActive: () => activeView === 'shared-links',
+        getLabel: (ratio) => {
+          const list = Array.isArray(window._displayedSharedLinks) ? window._displayedSharedLinks : [];
+          if (!list.length) return `${Math.round(ratio * 100)}%`;
+          const idx = Math.min(list.length - 1, Math.max(0, Math.floor(ratio * list.length)));
+          const s = list[idx];
+          const lbl = String((s && (s.label || s.target_path)) || '').trim();
+          const shortLbl = lbl.length > 16 ? `${lbl.slice(0, 16)}...` : lbl;
+          return `${idx + 1}/${list.length}${shortLbl ? ` · ${shortLbl}` : ''}`;
+        },
+      });
     }
 
     async function loadGalleryMemories(forceRefresh = false) {
@@ -18930,6 +19142,7 @@
           managerBaseUrlInputEl.value = cachedPublicBaseUrl;
         }
         const shares = Array.isArray(data.shares) ? data.shares : [];
+        window._displayedSharedLinks = shares;
         document.getElementById('sharedLinksCountChip').textContent = String(shares.length);
         tbody.innerHTML = '';
         mobileList.innerHTML = '';
@@ -18981,6 +19194,9 @@
           mAct.appendChild(mrBtn);
           mobileList.appendChild(card);
         });
+        if (typeof refreshFastListScrubbers === 'function') {
+          requestAnimationFrame(refreshFastListScrubbers);
+        }
       } catch (e) {
         showAuthError('sharedLinksManagerError', t('connFailed'));
       }
@@ -21674,6 +21890,11 @@
       renderStorageDotRing(0);
       initGalleryInfiniteScroll();
       initGalleryTimelineScrubber();
+      initFastListScrubbers();
+      window.addEventListener('resize', () => {
+        if (typeof refreshFastListScrubbers === 'function') refreshFastListScrubbers();
+        if (typeof updateGalleryScrubberVisibility === 'function') updateGalleryScrubberVisibility();
+      });
       const storyStageEl = document.getElementById('storyStage');
       if (storyStageEl) {
         let swipeStartX = 0;
