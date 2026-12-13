@@ -5548,9 +5548,56 @@
       align-items: center;
       justify-content: space-between;
       gap: 8px;
-      padding-top: 2px;
-      border-top: 1px solid var(--line);
       flex-wrap: wrap;
+    }
+    .xb-editor-section {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      padding-top: 6px;
+      border-top: 1px solid var(--line);
+    }
+    .xb-editor-tag {
+      font-size: 9px;
+      font-weight: 800;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--ink-subtle);
+      min-width: 44px;
+      flex-shrink: 0;
+    }
+    .xb-confirm-panel {
+      display: none;
+      flex-direction: column;
+      gap: 6px;
+      padding: 8px 10px;
+      border-radius: 10px;
+      border: 1.5px solid var(--danger);
+      background: var(--bg-card);
+    }
+    .xb-confirm-panel.is-open {
+      display: flex;
+    }
+    .xb-confirm-title {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--ink);
+    }
+    .xb-confirm-desc {
+      font-size: 11px;
+      line-height: 1.35;
+      color: var(--ink-subtle);
+    }
+    .xb-confirm-actions {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 6px;
+    }
+    .xb-editor-btn.is-danger-solid {
+      background: var(--danger);
+      border-color: var(--danger);
+      color: #fff;
     }
     .xb-shape-seg {
       display: inline-flex;
@@ -24114,14 +24161,25 @@
       const cur = getActiveCtrlPreset(store, ctrlType);
       if (!cur || cur.builtin || store.items.length <= 1) return;
       const delId = cur.id;
-      store.items = store.items.filter((p) => p.id !== delId);
-      store.activeId = store.items[0].id;
-      saveCtrlPresetStore(store, ctrlType);
-      cancelXboxPresetNamePrompt();
-      applyXboxLayoutToDom();
-      if (typeof authFetch === 'function' && backendOrigin) {
-        authFetch(`${backendOrigin}/api/v1/remote/presets/${encodeURIComponent(delId)}?controller_type=${encodeURIComponent(ctrlType)}`, { method: 'DELETE' }).catch(() => {});
-      }
+      const delName = cur.name || 'Preset';
+      openXboxConfirmDialog({
+        title: `Delete preset "${delName}"?`,
+        message: 'This permanently deletes the preset from this device and cloud sync.',
+        confirmLabel: 'Delete Preset',
+        onConfirm: () => {
+          const freshStore = loadCtrlPresetStore(ctrlType);
+          if (freshStore.items.length <= 1) return;
+          freshStore.items = freshStore.items.filter((p) => p.id !== delId);
+          freshStore.activeId = freshStore.items[0].id;
+          saveCtrlPresetStore(freshStore, ctrlType);
+          cancelXboxPresetNamePrompt();
+          applyXboxLayoutToDom();
+          if (typeof authFetch === 'function' && backendOrigin) {
+            authFetch(`${backendOrigin}/api/v1/remote/presets/${encodeURIComponent(delId)}?controller_type=${encodeURIComponent(ctrlType)}`, { method: 'DELETE' }).catch(() => {});
+          }
+          if (typeof showToast === 'function') showToast('Preset deleted', 'ok');
+        },
+      });
     }
 
     function syncXboxEditorControls() {
@@ -24163,9 +24221,12 @@
       const canDup = hasVisibleSel && ctrlType === 'pc' && canDuplicatePcControl(xbSelectedCtrlId);
 
       if (selEl) selEl.textContent = hasVisibleSel ? getCtrlDisplayLabel(ctrlType, xbSelectedCtrlId) : 'No control';
-      if (hideBtn) hideBtn.disabled = !hasVisibleSel;
+      if (hideBtn) {
+        hideBtn.disabled = !hasVisibleSel;
+        hideBtn.textContent = (ctrlType === 'pc' && isDuplicateCtrlId(xbSelectedCtrlId)) ? 'Delete Copy' : 'Hide';
+      }
       if (dupBtn) {
-        dupBtn.style.display = ctrlType === 'pc' ? 'inline-flex' : 'none';
+        dupBtn.style.display = canDup ? 'inline-flex' : 'none';
         dupBtn.disabled = !canDup;
       }
       if (scaleWrap) scaleWrap.style.display = isTouchBox ? 'none' : 'flex';
@@ -24223,11 +24284,9 @@
         });
         sel.value = activePreset.id;
       });
-      const renBtn = document.querySelector('#xbPresetRenameBtn');
-      const delBtn = document.querySelector('#xbPresetDeleteBtn');
+      const customPresetRow = document.querySelector('#xbPresetCustomActions');
       const canEditMeta = Boolean(activePreset && !activePreset.builtin);
-      if (renBtn) renBtn.style.display = canEditMeta ? 'inline-flex' : 'none';
-      if (delBtn) delBtn.style.display = canEditMeta ? 'inline-flex' : 'none';
+      if (customPresetRow) customPresetRow.style.display = canEditMeta ? 'flex' : 'none';
       const scRow = document.getElementById('xbShareCodeRow');
       const scOut = document.getElementById('xbShareCodeOutput');
       if (scRow && scOut) {
@@ -24319,6 +24378,36 @@
       }
     }
 
+    let xbPendingConfirmFn = null;
+
+    function closeXboxConfirmDialog() {
+      xbPendingConfirmFn = null;
+      const p = document.getElementById('xbConfirmPanel');
+      if (p) p.classList.remove('is-open');
+    }
+
+    function openXboxConfirmDialog({ title, message, confirmLabel, onConfirm }) {
+      closeEditorSubMenus();
+      cancelXboxPresetNamePrompt();
+      const panel = document.getElementById('xbConfirmPanel');
+      const ttl = document.getElementById('xbConfirmTitle');
+      const msg = document.getElementById('xbConfirmDesc');
+      const okBtn = document.getElementById('xbConfirmOkBtn');
+      if (!panel || !ttl || !msg || !okBtn || typeof onConfirm !== 'function') return;
+      xbPendingConfirmFn = onConfirm;
+      ttl.textContent = title || 'Confirm action';
+      msg.textContent = message || '';
+      okBtn.textContent = confirmLabel || 'Confirm';
+      panel.classList.add('is-open');
+      if (typeof requestAnimationFrame === 'function') requestAnimationFrame(clampXboxEditorBarInViewport);
+    }
+
+    function commitXboxConfirmDialog() {
+      const fn = xbPendingConfirmFn;
+      closeXboxConfirmDialog();
+      if (typeof fn === 'function') fn();
+    }
+
     function closeEditorSubMenus() {
       xbAddMenuOpen = false;
       xbToolsMenuOpen = false;
@@ -24327,6 +24416,7 @@
         const el = document.getElementById(id);
         if (el) el.classList.remove('is-open');
       });
+      closeXboxConfirmDialog();
     }
 
     function clampXboxEditorBarInViewport() {
@@ -24399,16 +24489,27 @@
       const ctrlType = getActiveControllerType();
       const orientKey = getXboxOrientationKey();
       const layout = loadCtrlLayout(orientKey, ctrlType);
-      if (!layout[xbSelectedCtrlId] || layout[xbSelectedCtrlId].hidden) return;
-      if (ctrlType === 'pc' && isDuplicateCtrlId(xbSelectedCtrlId)) {
-        delete layout[xbSelectedCtrlId];
-      } else {
-        layout[xbSelectedCtrlId].hidden = true;
-      }
-      const nextVis = Object.keys(layout).find((k) => !layout[k].hidden);
-      xbSelectedCtrlId = nextVis || '';
-      saveCtrlLayout(orientKey, layout, ctrlType);
-      applyXboxLayoutToDom();
+      const targetId = xbSelectedCtrlId;
+      if (!layout[targetId] || layout[targetId].hidden) return;
+      const isDup = ctrlType === 'pc' && isDuplicateCtrlId(targetId);
+      const label = getCtrlDisplayLabel(ctrlType, targetId);
+      openXboxConfirmDialog({
+        title: isDup ? `Delete "${label}"?` : `Hide "${label}"?`,
+        message: isDup
+          ? 'This duplicate button will be permanently removed from the layout.'
+          : 'You can add this control back anytime from + Add.',
+        confirmLabel: isDup ? 'Delete Copy' : 'Hide Control',
+        onConfirm: () => {
+          const curLayout = loadCtrlLayout(orientKey, ctrlType);
+          if (!curLayout[targetId] || curLayout[targetId].hidden) return;
+          if (isDup) delete curLayout[targetId];
+          else curLayout[targetId].hidden = true;
+          const nextVis = Object.keys(curLayout).find((k) => !curLayout[k].hidden);
+          xbSelectedCtrlId = nextVis || '';
+          saveCtrlLayout(orientKey, curLayout, ctrlType);
+          applyXboxLayoutToDom();
+        },
+      });
     }
 
     function duplicateSelectedPcControl() {
@@ -24576,8 +24677,16 @@
     function resetAllXboxLayout() {
       const ctrlType = getActiveControllerType();
       const orientKey = getXboxOrientationKey();
-      saveCtrlLayout(orientKey, cloneDefaultCtrlLayout(ctrlType, orientKey), ctrlType);
-      applyXboxLayoutToDom();
+      openXboxConfirmDialog({
+        title: 'Reset entire layout?',
+        message: 'All button positions, sizes, shapes, and duplicates for this orientation will return to default.',
+        confirmLabel: 'Reset All',
+        onConfirm: () => {
+          saveCtrlLayout(orientKey, cloneDefaultCtrlLayout(ctrlType, orientKey), ctrlType);
+          applyXboxLayoutToDom();
+          if (typeof showToast === 'function') showToast('Layout reset to default', 'ok');
+        },
+      });
     }
 
     function bindXboxControllerInteractions(forceRebindCanvas = false) {
@@ -25695,47 +25804,67 @@
               <button type="button" class="xb-editor-btn" onclick="toggleXboxAddMenu()">+ Add</button>
               <button type="button" class="xb-editor-btn is-primary" onclick="toggleXboxEditMode(false)">Done</button>
             </div>
-            <div class="xb-editor-style-row" id="xbEditorStyleRow">
-              <div class="xb-shape-seg" id="xbShapeSeg" role="group" aria-label="Button shape">
-                <button type="button" class="xb-shape-btn" data-shape="circle" title="Circle" onclick="updateSelectedCtrlShape('circle')">
-                  <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="8" cy="8" r="5.5"/></svg>
-                </button>
-                <button type="button" class="xb-shape-btn" data-shape="square" title="Square" onclick="updateSelectedCtrlShape('square')">
-                  <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2.5" y="2.5" width="11" height="11" rx="2.5"/></svg>
-                </button>
-                <button type="button" class="xb-shape-btn" data-shape="rect" title="Rectangle" onclick="updateSelectedCtrlShape('rect')">
-                  <svg width="14" height="12" viewBox="0 0 18 16" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="1.5" y="3.5" width="15" height="9" rx="2.2"/></svg>
-                </button>
+            <div class="xb-editor-section">
+              <div class="xb-editor-style-row" id="xbEditorStyleRow">
+                <div class="xb-shape-seg" id="xbShapeSeg" role="group" aria-label="Button shape">
+                  <button type="button" class="xb-shape-btn" data-shape="circle" title="Circle" onclick="updateSelectedCtrlShape('circle')">
+                    <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="8" cy="8" r="5.5"/></svg>
+                  </button>
+                  <button type="button" class="xb-shape-btn" data-shape="square" title="Square" onclick="updateSelectedCtrlShape('square')">
+                    <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2.5" y="2.5" width="11" height="11" rx="2.5"/></svg>
+                  </button>
+                  <button type="button" class="xb-shape-btn" data-shape="rect" title="Rectangle" onclick="updateSelectedCtrlShape('rect')">
+                    <svg width="14" height="12" viewBox="0 0 18 16" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="1.5" y="3.5" width="15" height="9" rx="2.2"/></svg>
+                  </button>
+                </div>
+                <div class="xb-editor-slider-wrap" style="min-width:110px;">
+                  <span class="t-meta" style="font-size:10px;font-weight:700;">Opacity</span>
+                  <input type="range" id="xbEditorOpacityRange" min="20" max="100" step="5" value="100" oninput="updateSelectedCtrlOpacity(this.value)">
+                  <span class="t-meta" id="xbEditorOpacityVal" style="font-size:10px;min-width:30px;text-align:right;">100%</span>
+                </div>
               </div>
-              <div class="xb-editor-slider-wrap" style="min-width:110px;">
-                <span class="t-meta" style="font-size:10px;font-weight:700;">Opacity</span>
-                <input type="range" id="xbEditorOpacityRange" min="20" max="100" step="5" value="100" oninput="updateSelectedCtrlOpacity(this.value)">
-                <span class="t-meta" id="xbEditorOpacityVal" style="font-size:10px;min-width:30px;text-align:right;">100%</span>
+              <div class="xb-editor-touch-grid" id="xbEditorTouchGrid">
+                <label class="xb-editor-touch-field">
+                  <span class="xb-editor-touch-field-head"><span>Width</span><span id="xbTouchWVal">50%</span></span>
+                  <input type="range" id="xbTouchWRange" min="14" max="100" step="1" value="50" oninput="updateSelectedXboxTouchParam('w', this.value)">
+                </label>
+                <label class="xb-editor-touch-field">
+                  <span class="xb-editor-touch-field-head"><span>Height</span><span id="xbTouchHVal">100%</span></span>
+                  <input type="range" id="xbTouchHRange" min="14" max="100" step="1" value="100" oninput="updateSelectedXboxTouchParam('h', this.value)">
+                </label>
+                <label class="xb-editor-touch-field">
+                  <span class="xb-editor-touch-field-head"><span>Sens</span><span id="xbTouchSensVal">4.0x</span></span>
+                  <input type="range" id="xbTouchSensRange" min="0.2" max="50.0" step="0.2" value="4.0" oninput="updateSelectedXboxTouchParam('sens', this.value)">
+                </label>
+              </div>
+              <div class="xb-editor-row is-wrap">
+                <span class="xb-editor-tag">Control</span>
+                <button type="button" class="xb-editor-btn" id="xbEditorDupBtn" style="display:none;" onclick="duplicateSelectedPcControl()">Duplicate</button>
+                <button type="button" class="xb-editor-btn" onclick="resetSelectedXboxButton()">Reset</button>
+                <button type="button" class="xb-editor-btn is-danger" id="xbEditorHideBtn" onclick="hideSelectedXboxControl()">Hide</button>
               </div>
             </div>
-            <div class="xb-editor-touch-grid" id="xbEditorTouchGrid">
-              <label class="xb-editor-touch-field">
-                <span class="xb-editor-touch-field-head"><span>Width</span><span id="xbTouchWVal">50%</span></span>
-                <input type="range" id="xbTouchWRange" min="14" max="100" step="1" value="50" oninput="updateSelectedXboxTouchParam('w', this.value)">
-              </label>
-              <label class="xb-editor-touch-field">
-                <span class="xb-editor-touch-field-head"><span>Height</span><span id="xbTouchHVal">100%</span></span>
-                <input type="range" id="xbTouchHRange" min="14" max="100" step="1" value="100" oninput="updateSelectedXboxTouchParam('h', this.value)">
-              </label>
-              <label class="xb-editor-touch-field">
-                <span class="xb-editor-touch-field-head"><span>Sens</span><span id="xbTouchSensVal">4.0x</span></span>
-                <input type="range" id="xbTouchSensRange" min="0.2" max="50.0" step="0.2" value="4.0" oninput="updateSelectedXboxTouchParam('sens', this.value)">
-              </label>
+            <div class="xb-editor-section">
+              <div class="xb-editor-row is-wrap">
+                <span class="xb-editor-tag">Preset</span>
+                <select class="xb-preset-select" id="xbEditorPresetSelect" style="flex:1 1 88px;max-width:none;" aria-label="Controller Preset" onchange="selectXboxPreset(this.value)"></select>
+                <button type="button" class="xb-editor-btn" onclick="openXboxPresetNamePrompt('new')">+ New</button>
+                <button type="button" class="xb-editor-btn" onclick="toggleXboxShareMenu()">Share</button>
+                <button type="button" class="xb-editor-btn" onclick="toggleXboxToolsMenu()">Tools</button>
+              </div>
+              <div class="xb-editor-row is-wrap" id="xbPresetCustomActions" style="display:none;">
+                <span class="xb-editor-tag" style="visibility:hidden;">Preset</span>
+                <button type="button" class="xb-editor-btn" id="xbPresetRenameBtn" onclick="openXboxPresetNamePrompt('rename')">Rename</button>
+                <button type="button" class="xb-editor-btn is-danger" id="xbPresetDeleteBtn" onclick="deleteActiveXboxPreset()">Delete Preset</button>
+              </div>
             </div>
-            <div class="xb-editor-row is-wrap">
-              <select class="xb-preset-select" id="xbEditorPresetSelect" style="flex:1 1 88px;max-width:none;" aria-label="Controller Preset" onchange="selectXboxPreset(this.value)"></select>
-              <button type="button" class="xb-editor-btn" onclick="openXboxPresetNamePrompt('new')">+ Preset</button>
-              <button type="button" class="xb-editor-btn" id="xbPresetRenameBtn" style="display:none;" onclick="openXboxPresetNamePrompt('rename')">Rename</button>
-              <button type="button" class="xb-editor-btn is-danger" id="xbPresetDeleteBtn" style="display:none;" onclick="deleteActiveXboxPreset()">Del</button>
-              <button type="button" class="xb-editor-btn" onclick="toggleXboxShareMenu()">Share</button>
-              <button type="button" class="xb-editor-btn" id="xbEditorDupBtn" style="display:none;" onclick="duplicateSelectedPcControl()">Duplicate</button>
-              <button type="button" class="xb-editor-btn is-danger" id="xbEditorHideBtn" onclick="hideSelectedXboxControl()">Remove</button>
-              <button type="button" class="xb-editor-btn" onclick="toggleXboxToolsMenu()">Tools</button>
+            <div class="xb-confirm-panel" id="xbConfirmPanel" role="alertdialog" aria-modal="false">
+              <div class="xb-confirm-title" id="xbConfirmTitle">Confirm action</div>
+              <div class="xb-confirm-desc" id="xbConfirmDesc"></div>
+              <div class="xb-confirm-actions">
+                <button type="button" class="xb-editor-btn" onclick="closeXboxConfirmDialog()">Cancel</button>
+                <button type="button" class="xb-editor-btn is-danger-solid" id="xbConfirmOkBtn" onclick="commitXboxConfirmDialog()">Confirm</button>
+              </div>
             </div>
             <div class="xb-editor-dropdown" id="xbPresetShareMenu">
               <div class="xb-editor-row is-wrap" style="justify-content:space-between;">
