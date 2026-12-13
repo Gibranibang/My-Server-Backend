@@ -9,9 +9,10 @@ import re
 import shutil
 import hashlib
 import threading
+import time
 import uuid
-from typing import List, Optional, Dict, Any
-from fastapi import APIRouter, HTTPException, status, UploadFile, File, Form, Query, Depends
+from typing import List, Optional, Dict, Any, Tuple
+from fastapi import APIRouter, HTTPException, status, UploadFile, File, Form, Query, Depends, Body
 from fastapi.responses import FileResponse
 from app.auth import get_current_user, verify_active_jwt_user
 from app.database import normalize_user_role
@@ -35,6 +36,11 @@ router = APIRouter(prefix="/api/v1/backup", tags=["Backup Engine"])
 _UPLOAD_ID_RE = re.compile(r"^[A-Za-z0-9_-]{8,64}$")
 _UPLOAD_LOCKS_GUARD = threading.Lock()
 _UPLOAD_LOCKS: Dict[str, threading.Lock] = {}
+
+_LIVE_BACKUP_LOCK = threading.Lock()
+_LIVE_BACKUP_STATE: Dict[Tuple[str, str], Dict[str, Any]] = {}
+_LIVE_ACTIVE_TTL_SEC = 20.0
+_LIVE_FINISHED_TTL_SEC = 8.0
 
 
 def _get_upload_lock(upload_id: str) -> threading.Lock:
@@ -387,3 +393,139 @@ def download_file(file_id: int = Query(...), current_user: Dict[str, Any] = Depe
 
     filename = os.path.basename(row["relative_path"])
     return FileResponse(path=full_path, filename=filename, media_type="application/octet-stream")
+
+
+@router.post("/progress")
+def report_backup_progress(
+    payload: Dict[str, Any] = Body(...),
+    current_user: Dict[str, Any] = Depends(get_current_user),
+):
+    """Mencatat progres live backup/transfer perangkat agar terpantau di seluruh perangkat akun."""
+    user_rec = verify_active_jwt_user(current_user, allow_stream_scope=False)
+    uname = str(user_rec.get("username") or "").strip().lower()
+    if not uname:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Sesi tidak valid.")
+
+    device_id = str(payload.get("device_id") or "").strip()[:80]
+    if not device_id:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="device_id wajib diisi.")
+
+    state_str = str(payload.get("state") or "idle").strip().lower()[:32]
+    key = (uname, device_id)
+    now_mono = time.monotonic()
+
+    if state_str in ("idle", "stopped"):
+        with _LIVE_BACKUP_LOCK:
+            _LIVE_BACKUP_STATE.pop(key, None)
+        return {"status": "cleared"}
+
+    try:
+        pct = max(0, min(100, int(payload.get("progress_pct") or 0)))
+    except (TypeError, ValueError):
+        pct = 0
+
+    def _safe_int(val: Any) -> int:
+        try:
+            return max(0, int(val or 0))
+        except (TypeError, ValueError):
+            return 0
+
+    cur_file_raw = str(payload.get("current_file") or "").strip()
+    cur_file = os.path.basename(cur_file_raw.replace("\\", "/"))[:120]
+
+    rec = {
+        "username": uname,
+        "device_id": device_id,
+        "device_name": (str(payload.get("device_name") or "").strip() or device_id)[:64],
+        "task_id": str(payload.get("task_id") or "").strip()[:80],
+        "state": state_str,
+        "progress_pct": pct,
+        "files_uploaded": _safe_int(payload.get("files_uploaded")),
+        "files_skipped": _safe_int(payload.get("files_skipped")),
+        "files_failed": _safe_int(payload.get("files_failed")),
+        "files_total": _safe_int(payload.get("files_total")),
+        "bytes_uploaded": _safe_int(payload.get("bytes_uploaded")),
+        "bytes_total": _safe_int(payload.get("bytes_total")),
+        "speed_bps": _safe_int(payload.get("speed_bps")),
+        "current_file": cur_file,
+        "updated_mono": now_mono,
+        "finished": state_str in ("completed", "error"),
+    }
+    with _LIVE_BACKUP_LOCK:
+        _LIVE_BACKUP_STATE[key] = rec
+    return {"status": "ok"}
+
+
+@router.get("/active-transfers")
+def list_active_transfers(current_user: Dict[str, Any] = Depends(get_current_user)):
+    """Mengembalikan daftar backup/transfer aktif milik seluruh perangkat pada akun yang sama."""
+    user_rec = verify_active_jwt_user(current_user, allow_stream_scope=False)
+    uname = str(user_rec.get("username") or "").strip().lower()
+    if not uname:
+        return {"transfers": []}
+
+    now_mono = time.monotonic()
+    items: List[Dict[str, Any]] = []
+    seen_dev_ids = set()
+
+    with _LIVE_BACKUP_LOCK:
+        stale_keys = []
+        for k, entry in _LIVE_BACKUP_STATE.items():
+            ttl = _LIVE_FINISHED_TTL_SEC if entry.get("finished") else _LIVE_ACTIVE_TTL_SEC
+            if (now_mono - float(entry.get("updated_mono") or 0.0)) > ttl:
+                stale_keys.append(k)
+        for k in stale_keys:
+            _LIVE_BACKUP_STATE.pop(k, None)
+
+        for (u_k, dev_id), entry in _LIVE_BACKUP_STATE.items():
+            if u_k != uname:
+                continue
+            seen_dev_ids.add(dev_id)
+            items.append({k: v for k, v in entry.items() if k not in ("username", "updated_mono", "finished")})
+
+    # Fallback: check recent incomplete chunk upload sessions for this user in SQLite
+    try:
+        with get_db(DB_PATH) as conn:
+            rows = conn.execute(
+                """
+                SELECT us.task_id, us.relative_path, us.file_size, us.total_chunks, us.chunks_received,
+                       bt.device_id, bt.task_name, d.device_name
+                FROM upload_sessions us
+                JOIN backup_tasks bt ON us.task_id = bt.task_id
+                LEFT JOIN devices d ON bt.device_id = d.device_id
+                WHERE LOWER(bt.username) = LOWER(?)
+                  AND us.status != 'completed'
+                  AND us.updated_at >= datetime('now', '-3 minutes')
+                ORDER BY us.updated_at DESC
+                LIMIT 10
+                """,
+                (uname,),
+            ).fetchall()
+        for r in rows:
+            dev_id = str(r["device_id"] or "").strip()
+            if not dev_id or dev_id in seen_dev_ids:
+                continue
+            seen_dev_ids.add(dev_id)
+            tot = max(1, int(r["total_chunks"] or 1))
+            rec_c = max(0, int(r["chunks_received"] or 0))
+            pct = max(0, min(99, int((rec_c * 100) / tot)))
+            items.append({
+                "device_id": dev_id,
+                "device_name": str(r["device_name"] or r["task_name"] or "Device")[:64],
+                "task_id": str(r["task_id"] or ""),
+                "state": "uploading",
+                "progress_pct": pct,
+                "files_uploaded": 0,
+                "files_skipped": 0,
+                "files_failed": 0,
+                "files_total": 1,
+                "bytes_uploaded": 0,
+                "bytes_total": max(0, int(r["file_size"] or 0)),
+                "speed_bps": 0,
+                "current_file": os.path.basename(str(r["relative_path"] or "").replace("\\", "/"))[:120],
+            })
+    except Exception:
+        pass
+
+    items.sort(key=lambda x: (0 if x.get("state") in ("uploading", "hashing", "scanning") else 1, x.get("device_name") or ""))
+    return {"transfers": items}

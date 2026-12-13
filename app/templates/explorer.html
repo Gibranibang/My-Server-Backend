@@ -2103,10 +2103,49 @@
     .w-row2 #dashTransferBody {
       flex: 1;
       min-height: 0;
+      min-width: 0;
+      width: 100%;
       overflow: hidden;
       display: flex;
       flex-direction: column;
-      justify-content: center;
+      justify-content: flex-start;
+    }
+    #dashTransferCard .w-head {
+      flex-wrap: nowrap;
+      gap: 6px;
+      min-width: 0;
+    }
+    #dashTransferCard .w-title-wrap {
+      min-width: 0;
+      flex: 1 1 auto;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      overflow: hidden;
+    }
+    #dashTransferCard .w-ico {
+      flex-shrink: 0;
+    }
+    #dashTransferCard .w-title {
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    #dashTransferCard #xfer-speed {
+      flex-shrink: 0;
+      white-space: nowrap;
+      font-size: 11px;
+    }
+    #dashTransferCard .kv-row {
+      min-width: 0;
+      max-width: 100%;
+      overflow: hidden;
+      gap: 8px;
+    }
+    #dashTransferCard .kv-val {
+      flex-shrink: 0;
+      white-space: nowrap;
     }
     .w-row1 #dashDisksList {
       max-height: 114px;
@@ -2627,12 +2666,51 @@
     .transfer-active {
       display: flex;
       flex-direction: column;
-      gap: 8px;
-      padding-bottom: 8px;
+      gap: 6px;
+      padding-bottom: 6px;
       border-bottom: 1px solid var(--line);
+      min-width: 0;
+      max-width: 100%;
+      overflow: hidden;
     }
-    .transfer-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; }
-    .transfer-actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+    .transfer-active.is-clickable {
+      cursor: pointer;
+    }
+    .transfer-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 12px;
+      min-width: 0;
+      max-width: 100%;
+    }
+    .transfer-head .file-name {
+      flex: 1 1 auto;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .transfer-head .w-meta {
+      flex-shrink: 0;
+      white-space: nowrap;
+    }
+    .transfer-actions {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      flex-wrap: wrap;
+      min-width: 0;
+      max-width: 100%;
+    }
+    .transfer-actions .w-meta {
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
     .status-done { color: var(--accent-ink-text); font-weight: 600; }
     .status-err { color: var(--danger-text); font-weight: 600; }
 
@@ -3205,10 +3283,15 @@
       transform: translateY(100%);
       transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
     }
+    .bottom-sheet > * {
+      flex-shrink: 0;
+      min-width: 0;
+    }
     .sheet-backdrop.active .bottom-sheet { transform: translateY(0); }
     .sheet-handle {
       width: 36px;
       height: 4px;
+      flex-shrink: 0;
       border-radius: 999px;
       background: var(--line-strong);
       margin: 0 auto 4px;
@@ -9156,6 +9239,7 @@
 
     // Persistent Cross-Tab Web Transfer Queue
     let webTransferQueue = [];
+    let remoteActiveTransfers = [];
     let transferPumpRunning = false;
     let transferIdSeq = 1;
 
@@ -11142,6 +11226,7 @@
       dashboardPollTimer = setInterval(() => {
         if (authToken && activeView === 'home' && !document.hidden) {
           fetchDashboardSummary(false);
+          pollRemoteActiveTransfers();
         }
       }, 3000);
     }
@@ -11204,6 +11289,7 @@
         triggerDashGridStagger();
       }
       renderWebTransferWidget();
+      pollRemoteActiveTransfers();
       renderRecentFilesWidget();
       renderFavoriteFoldersWidget();
       syncWorkspacePrefsFromServer(true);
@@ -11588,19 +11674,49 @@
       });
     }
 
-    // Persistent Cross-Tab Web Transfer Queue
+    // Persistent Cross-Tab Web Transfer & Account Backup Monitor
+    let remoteTransfersPollInFlight = false;
+    async function pollRemoteActiveTransfers() {
+      if (!authToken || remoteTransfersPollInFlight) return;
+      remoteTransfersPollInFlight = true;
+      try {
+        const res = await authFetch(`${backendOrigin}/api/v1/backup/active-transfers`, { cache: 'no-store' });
+        if (!res.ok) return;
+        const data = await res.json();
+        remoteActiveTransfers = Array.isArray(data.transfers) ? data.transfers : [];
+        renderWebTransferWidget();
+      } catch (_) {
+      } finally {
+        remoteTransfersPollInFlight = false;
+      }
+    }
+
+    function _formatTransferSpeedShort(bps) {
+      const n = Number(bps) || 0;
+      if (n <= 0) return '';
+      if (n < 1024 * 1024) return `${Math.max(1, Math.round(n / 1024))} KB/s`;
+      return `${(n / (1024 * 1024)).toFixed(1)} MB/s`;
+    }
+
     function updateTopbarTransferHud() {
       const hudPill = document.getElementById('topbarTransferHud');
       const hudText = document.getElementById('topbarTransferHudText');
       if (!hudPill || !hudText) return;
 
       const active = webTransferQueue.find((q) => q.status === 'uploading' || q.status === 'paused' || q.status === 'queued');
-      if (!active || activeView === 'home') {
+      const remoteAct = !active && Array.isArray(remoteActiveTransfers)
+        ? remoteActiveTransfers.find((r) => r && ['uploading', 'hashing', 'scanning', 'paused'].includes(String(r.state || '')))
+        : null;
+      if ((!active && !remoteAct) || activeView === 'home') {
         hudPill.classList.remove('visible');
         return;
       }
-      const prefix = active.paused ? t('paused') : t('upload');
-      hudText.textContent = `${prefix}: ${Math.round(active.progress || 0)}%`;
+      if (active) {
+        const prefix = active.paused ? t('paused') : t('upload');
+        hudText.textContent = `${prefix}: ${Math.round(active.progress || 0)}%`;
+      } else {
+        hudText.textContent = `${remoteAct.device_name || 'Backup'}: ${Math.round(remoteAct.progress_pct || 0)}%`;
+      }
       hudPill.classList.add('visible');
     }
 
@@ -11611,7 +11727,9 @@
       bodyEl.innerHTML = '';
 
       const visibleQueue = webTransferQueue.filter((q) => q.status !== 'cancelled');
-      if (!visibleQueue.length) {
+      const remoteList = Array.isArray(remoteActiveTransfers) ? remoteActiveTransfers.filter((r) => r && r.device_id) : [];
+
+      if (!visibleQueue.length && !remoteList.length) {
         speedEl.textContent = '--';
         bodyEl.innerHTML = `
           <div class="dash-empty-box">
@@ -11619,6 +11737,66 @@
             <span class="t-meta">${escapeHtml(t('emptyXferDesc'))}</span>
           </div>
         `;
+        updateTopbarTransferHud();
+        return;
+      }
+
+      if (!visibleQueue.length && remoteList.length) {
+        const lead = remoteList.find((r) => ['uploading', 'hashing', 'scanning'].includes(String(r.state || ''))) || remoteList[0];
+        const pct = Math.max(0, Math.min(100, Math.round(lead.progress_pct || 0)));
+        const spdTxt = _formatTransferSpeedShort(lead.speed_bps);
+        speedEl.textContent = spdTxt || `${pct}%`;
+
+        const box = document.createElement('div');
+        box.className = 'transfer-active';
+
+        const head = document.createElement('div');
+        head.className = 'transfer-head';
+        const label = lead.current_file ? `${lead.device_name || 'Backup'}: ${lead.current_file}` : `${lead.device_name || 'Backup'}`;
+        head.innerHTML = `<span class="file-name">${escapeHtml(label)}</span><span class="w-meta tabular-nums">${pct}%</span>`;
+        box.appendChild(head);
+
+        const bar = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        bar.setAttribute('class', 'dot-bar-svg');
+        bar.dataset.dots = String(pct);
+        bar.dataset.color = lead.state === 'error' ? 'var(--danger)' : (lead.state === 'paused' || lead.state === 'waiting_wifi' || lead.state === 'waiting_charging' ? 'var(--amber)' : 'var(--accent)');
+        bar.setAttribute('aria-label', `Device backup progress ${pct} percent`);
+        box.appendChild(bar);
+
+        const actRow = document.createElement('div');
+        actRow.className = 'transfer-actions';
+        const stateNice = {
+          scanning: 'Scanning',
+          hashing: 'Checking',
+          uploading: 'Backing up',
+          paused: 'Paused',
+          waiting_wifi: 'Wait Wi-Fi',
+          waiting_charging: 'Wait Power',
+          completed: 'Done',
+          error: 'Error',
+        }[lead.state] || lead.state || 'Active';
+        const countMeta = lead.files_total > 0
+          ? `${(lead.files_uploaded || 0) + (lead.files_skipped || 0)}/${lead.files_total} files`
+          : stateNice;
+        actRow.innerHTML = `<span class="w-meta">${escapeHtml(countMeta)}</span><span class="w-meta">${escapeHtml(stateNice)}</span>`;
+        box.appendChild(actRow);
+        bodyEl.appendChild(box);
+
+        const extraRemotes = remoteList.filter((r) => r.device_id !== lead.device_id).slice(0, 2);
+        if (extraRemotes.length) {
+          const list = document.createElement('div');
+          list.className = 'kv-list';
+          extraRemotes.forEach((r) => {
+            const row = document.createElement('div');
+            row.className = 'kv-row';
+            const rp = Math.max(0, Math.min(100, Math.round(r.progress_pct || 0)));
+            row.innerHTML = `<span class="file-name">${escapeHtml(r.device_name || r.device_id)}</span><span class="kv-val">${rp}%</span>`;
+            list.appendChild(row);
+          });
+          bodyEl.appendChild(list);
+        }
+
+        if (activeView === 'home') renderDotBars();
         updateTopbarTransferHud();
         return;
       }
@@ -11706,8 +11884,9 @@
       activeBox.appendChild(actions);
       bodyEl.appendChild(activeBox);
 
-      const others = visibleQueue.filter((q) => q.id !== active.id).slice(0, 3);
-      if (others.length) {
+      const others = visibleQueue.filter((q) => q.id !== active.id).slice(0, 2);
+      const extraRemotes = remoteList.slice(0, 2);
+      if (others.length || extraRemotes.length) {
         const list = document.createElement('div');
         list.className = 'kv-list';
         others.forEach((q) => {
@@ -11716,6 +11895,13 @@
           const statusCls = q.status === 'done' ? 'status-done' : (q.status === 'error' ? 'status-err' : '');
           const statusLabel = q.status === 'done' ? t('done') : (q.status === 'error' ? t('retry') : (q.paused ? t('paused') : t('queued')));
           row.innerHTML = `<span class="file-name">${escapeHtml(q.file.name)}</span><span class="kv-val ${statusCls}">${escapeHtml(statusLabel)}</span>`;
+          list.appendChild(row);
+        });
+        extraRemotes.forEach((r) => {
+          const row = document.createElement('div');
+          row.className = 'kv-row';
+          const rp = Math.max(0, Math.min(100, Math.round(r.progress_pct || 0)));
+          row.innerHTML = `<span class="file-name">${escapeHtml(r.device_name || 'Backup')}</span><span class="kv-val">${rp}%</span>`;
           list.appendChild(row);
         });
         bodyEl.appendChild(list);
@@ -13680,6 +13866,7 @@
       renderRoleDashboardWidget(dashboardSummary);
       renderDisksWidget(dashboardSummary);
       renderWebTransferWidget();
+      pollRemoteActiveTransfers();
       renderRecentFilesWidget();
       renderFavoriteFoldersWidget();
       renderDashGallerySlideshowWidget();
@@ -14604,7 +14791,7 @@
 
       if (window.innerWidth <= 860 || (e && (e._fromTouch || e.pointerType === 'touch'))) {
         const body = document.getElementById('actionSheetBody');
-        body.innerHTML = `<div class="sheet-handle"></div><div class="t-body-strong truncate" style="padding:4px 12px 8px;border-bottom:1px solid var(--line);">${escapeHtml(item.name)}</div>`;
+        body.innerHTML = `<div class="sheet-handle"></div><div class="t-body-strong truncate" style="flex-shrink:0;position:sticky;top:-8px;z-index:2;background:var(--bg-surface);padding:6px 12px 10px;border-bottom:1px solid var(--line);min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(item.name)}</div>`;
         actions.forEach((act) => {
           const btn = document.createElement('button');
           btn.type = 'button';
@@ -14613,6 +14800,7 @@
           btn.onclick = () => { closeActionSheet(); act.fn(); };
           body.appendChild(btn);
         });
+        body.scrollTop = 0;
         document.getElementById('actionSheetBackdrop').classList.add('active');
         return;
       }

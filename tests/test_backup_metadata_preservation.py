@@ -67,6 +67,7 @@ def _load_backup_module(temp_root: str):
             fa.Form = lambda default=..., **kw: default
             fa.Query = lambda default=..., **kw: default
             fa.Depends = lambda fn=None: fn
+            fa.Body = lambda default=..., **kw: default
             fa_resp.FileResponse = lambda **kw: kw
             sys.modules["fastapi"] = fa
             sys.modules["fastapi.responses"] = fa_resp
@@ -256,6 +257,54 @@ class BackupMetadataPreservationTests(unittest.TestCase):
             )
             self.assertEqual(len(res["needed_files"]), 1)
             self.assertEqual(res["needed_files"][0]["relative_path"], "DCIM/Camera/a.jpg")
+
+    def test_live_backup_progress_account_isolation(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            b_mod = _load_backup_module(tmp)
+            db_p = os.path.join(tmp, "test_live.db")
+            from app.database import init_db
+            init_db(db_p)
+
+            with mock.patch.object(b_mod, "DB_PATH", db_p), \
+                 mock.patch.object(b_mod, "verify_active_jwt_user", side_effect=lambda rec, allow_stream_scope=False: rec):
+                user_a = {"username": "alice", "role": "user"}
+                user_b = {"username": "bob", "role": "user"}
+
+                b_mod.report_backup_progress(
+                    {
+                        "device_id": "and_alice_1",
+                        "device_name": "Pixel Alice",
+                        "task_id": "t_alice",
+                        "state": "uploading",
+                        "progress_pct": 64,
+                        "files_uploaded": 8,
+                        "files_total": 12,
+                        "speed_bps": 2048000,
+                        "current_file": "DCIM/Camera/IMG_20261213.jpg",
+                    },
+                    user_a,
+                )
+                b_mod.report_backup_progress(
+                    {
+                        "device_id": "and_bob_1",
+                        "device_name": "Pixel Bob",
+                        "task_id": "t_bob",
+                        "state": "uploading",
+                        "progress_pct": 25,
+                    },
+                    user_b,
+                )
+
+                res_a = b_mod.list_active_transfers(user_a)
+                self.assertEqual(len(res_a["transfers"]), 1)
+                self.assertEqual(res_a["transfers"][0]["device_id"], "and_alice_1")
+                self.assertEqual(res_a["transfers"][0]["progress_pct"], 64)
+                self.assertEqual(res_a["transfers"][0]["current_file"], "IMG_20261213.jpg")
+
+                # Stopping clears entry immediately
+                b_mod.report_backup_progress({"device_id": "and_alice_1", "state": "idle"}, user_a)
+                res_a_after = b_mod.list_active_transfers(user_a)
+                self.assertEqual(res_a_after["transfers"], [])
 
 
 if __name__ == "__main__":
