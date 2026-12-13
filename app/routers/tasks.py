@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, status, Query
 from app.auth import get_control_plane_user
 from app.models import TaskCreateRequest, TaskResponse
 from app.config import is_admin_username
-from app.database import upsert_task, get_db, log_activity, DB_PATH
+from app.database import upsert_task, upsert_device, get_db, log_activity, DB_PATH
 
 router = APIRouter(
     prefix="/api/v1/tasks",
@@ -63,9 +63,20 @@ def create_or_update_task(
                 )
 
     eff_username = req_user_clean if (is_admin and req_user_clean) else caller_name
+    eff_device_id = req.device_id
+    if dev_row is None:
+        up_dev = upsert_device(
+            device_id=req.device_id,
+            user_id=caller_uid,
+            device_name=req.task_name or req.device_id,
+            device_type="android",
+            app_version="1.0",
+            db_path=DB_PATH,
+        )
+        eff_device_id = str((up_dev or {}).get("device_id") or req.device_id).strip() or req.device_id
     task_data = upsert_task(
         task_id=req.task_id,
-        device_id=req.device_id,
+        device_id=eff_device_id,
         task_name=req.task_name,
         target_folder=req.target_folder,
         sync_mode=req.sync_mode,
@@ -73,7 +84,7 @@ def create_or_update_task(
     )
 
     log_activity(
-        device_id=req.device_id,
+        device_id=eff_device_id,
         task_id=req.task_id,
         action="TASK_CONFIGURED",
         message=f"Tugas '{req.task_name}' dikonfigurasi ke folder '{req.target_folder}'.",

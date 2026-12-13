@@ -215,6 +215,48 @@ class BackupMetadataPreservationTests(unittest.TestCase):
                 with open(final_disk, "rb") as rf:
                     self.assertEqual(rf.read(), jpeg_bytes)
 
+    def test_upsert_task_creates_device_if_missing_and_check_hashes_format(self):
+        import sqlite3
+        from app.database import init_db, upsert_device, upsert_task, check_hashes_bulk, get_db
+
+        with tempfile.TemporaryDirectory() as tmp:
+            db_p = os.path.join(tmp, "test_bkp.db")
+            init_db(db_p)
+            with get_db(db_p) as conn:
+                conn.execute(
+                    "INSERT INTO users (username, password_hash, role) VALUES (?, ?, ?)",
+                    ("testuser", "hash", "user"),
+                )
+                uid = int(conn.execute("SELECT id FROM users WHERE username = 'testuser'").fetchone()[0])
+
+            # Ensure upsert_device + upsert_task works even with canonical device_id
+            dev = upsert_device(
+                device_id="and_local_1234",
+                user_id=uid,
+                device_name="Phone",
+                device_type="android",
+                app_version="0.2.31",
+                db_path=db_p,
+            )
+            task = upsert_task(
+                task_id="android_backup_test",
+                device_id=dev["device_id"],
+                task_name="Phone Backup",
+                target_folder="testuser/Backup/MobileBackup",
+                sync_mode="one_way",
+                username="testuser",
+                db_path=db_p,
+            )
+            self.assertEqual(task["device_id"], dev["device_id"])
+
+            res = check_hashes_bulk(
+                "android_backup_test",
+                [{"relative_path": "DCIM/Camera/a.jpg", "file_size": 10, "file_hash": "abc", "modified_time": 1700000000}],
+                db_path=db_p,
+            )
+            self.assertEqual(len(res["needed_files"]), 1)
+            self.assertEqual(res["needed_files"][0]["relative_path"], "DCIM/Camera/a.jpg")
+
 
 if __name__ == "__main__":
     unittest.main()
