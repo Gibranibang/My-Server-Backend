@@ -4,6 +4,7 @@ Core Endpoints: Deduplication, Chunked Streaming Upload, File Merge & Commit
 """
 
 import asyncio
+import json
 import os
 import re
 import shutil
@@ -16,7 +17,7 @@ from fastapi import APIRouter, HTTPException, status, UploadFile, File, Form, Qu
 from fastapi.responses import FileResponse
 from app.auth import get_current_user, verify_active_jwt_user
 from app.database import normalize_user_role
-from app.services.smb_manager import resolve_safe_storage_target
+from app.services.smb_manager import resolve_safe_storage_target, is_storage_path_forbidden
 
 from app.models import (
     CheckHashesRequest, CheckHashesResponse,
@@ -105,6 +106,33 @@ def _validate_upload_id_or_400(upload_id: str) -> str:
     return clean
 
 
+def _parse_allowed_disks(raw: Any) -> List[str]:
+    if raw is None:
+        return []
+    if isinstance(raw, list):
+        return [str(d).strip() for d in raw if str(d).strip()]
+    if isinstance(raw, str):
+        try:
+            parsed = json.loads(raw)
+            if isinstance(parsed, list):
+                return [str(d).strip() for d in parsed if str(d).strip()]
+        except Exception:
+            return [d.strip() for d in raw.split(",") if d.strip()]
+    return []
+
+
+def _assert_backup_path_acl_or_403(rel_path: str, user_rec: Dict[str, Any]) -> None:
+    uname = str(user_rec.get("username") or "").strip().lower()
+    role = normalize_user_role(user_rec.get("role"))
+    is_admin = role in ("admin", "root") or is_admin_username(uname)
+    allowed_disks = _parse_allowed_disks(user_rec.get("allowed_disks"))
+    if is_storage_path_forbidden(rel_path, uname, allowed_disks, is_admin=is_admin):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Tidak diizinkan mengakses disk atau folder di luar hak akses akun Anda.",
+        )
+
+
 def _assert_task_ownership_or_403(task_id: str, user_rec: Dict[str, Any]) -> Dict[str, Any]:
     with get_db(DB_PATH) as conn:
         task = conn.execute("SELECT * FROM backup_tasks WHERE task_id = ?", (task_id,)).fetchone()
@@ -131,9 +159,15 @@ def check_hashes(req: CheckHashesRequest, current_user: Dict[str, Any] = Depends
     Berkas yang sudah ada dengan hash identik langsung diskip (hemat bandwidth & waktu).
     """
     user_rec = verify_active_jwt_user(current_user, allow_stream_scope=False)
-    _assert_task_ownership_or_403(req.task_id, user_rec)
+    task = _assert_task_ownership_or_403(req.task_id, user_rec)
     entries = [f.model_dump() for f in req.files]
-    result = check_hashes_bulk(req.task_id, entries, db_path=DB_PATH)
+    result = check_hashes_bulk(
+        req.task_id,
+        entries,
+        db_path=DB_PATH,
+        target_folder=task.get("target_folder"),
+        storage_dir=STORAGE_DIR,
+    )
     return CheckHashesResponse(**result)
 
 
@@ -158,9 +192,10 @@ def init_upload(req: InitUploadRequest, current_user: Dict[str, Any] = Depends(g
         )
     try:
         target_rel = os.path.normpath(req.relative_path).lstrip("/\\")
-        resolve_safe_storage_target(STORAGE_DIR, os.path.join(task["target_folder"], target_rel))
+        safe_storage_rel, _ = resolve_safe_storage_target(STORAGE_DIR, os.path.join(task["target_folder"], target_rel))
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
+    _assert_backup_path_acl_or_403(safe_storage_rel, user_rec)
     # Gunakan hash berkas + task_id sebagai upload_id unik stabil
     upload_id = hashlib.sha256(f"{req.task_id}:{req.relative_path}:{req.file_hash}".encode("utf-8")).hexdigest()[:32]
     _gc_stale_temp_sessions()
@@ -262,8 +297,19 @@ async def upload_chunk(
 
     sha = hashlib.sha256()
     bytes_count = 0
-    max_chunk_bytes = max(32 * 1024 * 1024, int(MAX_UPLOAD_SIZE_BYTES))
+    max_chunk_bytes = min(32 * 1024 * 1024, max(4 * 1024 * 1024, int(MAX_UPLOAD_SIZE_BYTES)))
     await asyncio.to_thread(os.makedirs, session_temp_dir, exist_ok=True)
+    try:
+        temp_free = (await asyncio.to_thread(shutil.disk_usage, session_temp_dir)).free
+        if temp_free < (64 * 1024 * 1024):
+            raise HTTPException(
+                status_code=507,
+                detail="Penyimpanan sementara server penuh. Kosongkan ruang disk terlebih dahulu.",
+            )
+    except HTTPException:
+        raise
+    except OSError:
+        pass
     f_out = await asyncio.to_thread(open, tmp_chunk_path, "wb")
     try:
         while True:
@@ -354,6 +400,7 @@ def commit_file(req: CommitFileRequest, current_user: Dict[str, Any] = Depends(g
                 final_storage_rel, final_full_path = resolve_safe_storage_target(STORAGE_DIR, raw_storage_rel)
             except ValueError as exc:
                 raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
+            _assert_backup_path_acl_or_403(final_storage_rel, user_rec)
 
             os.makedirs(os.path.dirname(final_full_path), exist_ok=True)
             try:
@@ -485,9 +532,10 @@ def download_file(file_id: int = Query(...), current_user: Dict[str, Any] = Depe
 
     _assert_task_ownership_or_403(row["task_id"], user_rec)
     try:
-        _, full_path = resolve_safe_storage_target(STORAGE_DIR, row["storage_path"])
+        safe_storage_rel, full_path = resolve_safe_storage_target(STORAGE_DIR, row["storage_path"])
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
+    _assert_backup_path_acl_or_403(safe_storage_rel, user_rec)
 
     if not os.path.exists(full_path):
         raise HTTPException(status_code=404, detail="Berkas fisik tidak ditemukan di media penyimpanan")

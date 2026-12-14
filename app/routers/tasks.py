@@ -2,11 +2,14 @@
 Backup Tasks Router for MyServer Native Backend
 """
 
+import json
+import os
 from typing import List, Optional, Dict, Any
 from fastapi import APIRouter, Depends, HTTPException, status, Query
 from app.auth import get_control_plane_user
 from app.models import TaskCreateRequest, TaskResponse
-from app.config import is_admin_username
+from app.config import STORAGE_DIR, is_admin_username
+from app.services.smb_manager import resolve_safe_storage_target, is_storage_path_forbidden
 from app.database import upsert_task, upsert_device, get_db, log_activity, DB_PATH
 
 router = APIRouter(
@@ -14,6 +17,40 @@ router = APIRouter(
     tags=["Backup Tasks"],
     dependencies=[Depends(get_control_plane_user)],
 )
+
+
+def _assert_target_folder_acl_or_403(target_folder: str, caller: Dict[str, Any]) -> str:
+    clean_raw = str(target_folder or "").replace("\\", "/").strip("/")
+    if not clean_raw:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Folder tujuan backup wajib diisi.",
+        )
+    try:
+        safe_rel, _ = resolve_safe_storage_target(STORAGE_DIR, clean_raw)
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
+
+    uname = str(caller.get("username") or "").strip().lower()
+    is_admin = bool(caller.get("is_admin")) or is_admin_username(uname)
+    raw_disks = caller.get("allowed_disks")
+    if isinstance(raw_disks, list):
+        allowed_disks = [str(d).strip() for d in raw_disks if str(d).strip()]
+    elif isinstance(raw_disks, str):
+        try:
+            parsed = json.loads(raw_disks)
+            allowed_disks = [str(d).strip() for d in parsed if str(d).strip()] if isinstance(parsed, list) else []
+        except Exception:
+            allowed_disks = [d.strip() for d in raw_disks.split(",") if d.strip()]
+    else:
+        allowed_disks = []
+
+    if is_storage_path_forbidden(safe_rel, uname, allowed_disks, is_admin=is_admin):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Tidak diizinkan mencadangkan ke disk atau folder di luar hak akses akun Anda.",
+        )
+    return safe_rel
 
 
 @router.post("", response_model=TaskResponse)
@@ -62,6 +99,7 @@ def create_or_update_task(
                     detail="Tidak diizinkan mengubah tugas atau perangkat milik pengguna lain.",
                 )
 
+    safe_target_folder = _assert_target_folder_acl_or_403(req.target_folder, caller)
     eff_username = req_user_clean if (is_admin and req_user_clean) else caller_name
     eff_device_id = req.device_id
     if dev_row is None:
@@ -78,7 +116,7 @@ def create_or_update_task(
         task_id=req.task_id,
         device_id=eff_device_id,
         task_name=req.task_name,
-        target_folder=req.target_folder,
+        target_folder=safe_target_folder,
         sync_mode=req.sync_mode,
         username=eff_username,
     )
@@ -87,7 +125,7 @@ def create_or_update_task(
         device_id=eff_device_id,
         task_id=req.task_id,
         action="TASK_CONFIGURED",
-        message=f"Tugas '{req.task_name}' dikonfigurasi ke folder '{req.target_folder}'.",
+        message=f"Tugas '{req.task_name}' dikonfigurasi ke folder '{safe_target_folder}'.",
         details={"mode": req.sync_mode, "username": eff_username},
     )
 

@@ -947,13 +947,13 @@ def browse_files_and_folders(
         perm = resolve_effective_path_permission(canonical_rel, user_rec, allowed_list, is_admin, db_path=db_path)
         if perm["level"] == "none":
             raise HTTPException(status_code=403, detail="Tidak diizinkan mengakses direktori milik pengguna lain atau disk yang tidak diotorisasi.")
-        if perm["via"] == "internal_share":
+        if canonical_rel == ".trash" and perm["via"] != "internal_share":
+            os.makedirs(target_dir, exist_ok=True)
+        else:
             if not os.path.exists(target_dir):
                 raise HTTPException(status_code=404, detail="Direktori tidak ditemukan.")
             if not os.path.isdir(target_dir):
                 raise HTTPException(status_code=400, detail="Target adalah berkas, bukan direktori.")
-        else:
-            os.makedirs(target_dir, exist_ok=True)
     else:
         if is_forbidden_for_user(canonical_rel, eff_user, allowed_list, is_admin=is_admin):
             raise HTTPException(status_code=403, detail="Tidak diizinkan mengakses direktori milik pengguna lain atau disk yang tidak diotorisasi.")

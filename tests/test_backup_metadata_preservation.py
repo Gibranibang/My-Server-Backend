@@ -91,7 +91,21 @@ def _load_backup_module(temp_root: str):
                     raise ValueError("Path traversal")
                 return norm, full
 
+            def _is_storage_path_forbidden(rel_path, username, allowed_disks=None, is_admin=False):
+                if is_admin:
+                    return False
+                parts = [p.lower() for p in str(rel_path or "").replace("\\", "/").strip("/").split("/") if p]
+                if any(p == ".." for p in parts):
+                    return True
+                if not parts:
+                    return False
+                if allowed_disks is None:
+                    return True
+                norms = [str(d).strip().lower() for d in allowed_disks if str(d).strip()]
+                return parts[0] not in norms
+
             smb_m.resolve_safe_storage_target = _resolve_safe_storage_target
+            smb_m.is_storage_path_forbidden = _is_storage_path_forbidden
             sys.modules["app.services.smb_manager"] = smb_m
 
         if "app.models" not in sys.modules:
@@ -184,7 +198,7 @@ class BackupMetadataPreservationTests(unittest.TestCase):
             with (
                 mock.patch.object(b_mod, "STORAGE_DIR", storage_dir),
                 mock.patch.object(b_mod, "TEMP_DIR", temp_dir),
-                mock.patch.object(b_mod, "verify_active_jwt_user", return_value={"username": "backuptester", "role": "user"}),
+                mock.patch.object(b_mod, "verify_active_jwt_user", return_value={"username": "backuptester", "role": "user", "allowed_disks": ["Backups"]}),
                 mock.patch.object(b_mod, "get_db", return_value=_FakeConn()),
                 mock.patch.object(b_mod, "_assert_task_ownership_or_403", return_value=fake_task),
                 mock.patch.object(b_mod, "log_activity"),
@@ -208,7 +222,7 @@ class BackupMetadataPreservationTests(unittest.TestCase):
                         lambda rel, p: prewarm_calls.append((rel, p)) or 1
                     )
                 req = types.SimpleNamespace(upload_id=upload_id, modified_time=expected_mtime * 1000)
-                user_rec = {"username": "backuptester", "role": "user"}
+                user_rec = {"username": "backuptester", "role": "user", "allowed_disks": ["Backups"]}
                 res = b_mod.commit_file(req, user_rec)
                 final_disk = os.path.join(storage_dir, res.storage_path)
                 self.assertTrue(os.path.exists(final_disk))
@@ -343,7 +357,7 @@ class BackupMetadataPreservationTests(unittest.TestCase):
                     file_hash=fhash,
                     total_chunks=2,
                 )
-                user_rec = {"username": "tester", "role": "user"}
+                user_rec = {"username": "tester", "role": "user", "allowed_disks": ["tester"]}
                 b_mod.init_upload(req, user_rec)
 
                 # Simulate stale SQLite chunk 0 with NO .part file on disk, and chunk 1 WITH a real .part file
@@ -414,7 +428,7 @@ class BackupMetadataPreservationTests(unittest.TestCase):
                  mock.patch.object(b_mod, "TEMP_DIR", temp_root), \
                  mock.patch.object(b_mod, "STORAGE_DIR", storage_root), \
                  mock.patch.object(b_mod, "verify_active_jwt_user", side_effect=lambda rec, allow_stream_scope=False: rec):
-                user_rec = {"username": "tester", "role": "user"}
+                user_rec = {"username": "tester", "role": "user", "allowed_disks": ["tester"]}
                 init_res = b_mod.init_upload(
                     InitUploadRequest(
                         task_id="task_g_1",
@@ -447,8 +461,93 @@ class BackupMetadataPreservationTests(unittest.TestCase):
                     "task_g_1",
                     [{"relative_path": "DCIM/g.jpg", "file_size": len(payload), "file_hash": fhash}],
                     db_path=db_p,
+                    target_folder="tester/Mobile",
+                    storage_dir=storage_root,
                 )
                 self.assertEqual(len(scoped["needed_files"]), 1)
+
+    def test_allowed_disks_acl_enforced_and_disk_aware_dedup(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            b_mod = _load_backup_module(tmp)
+            db_p = os.path.join(tmp, "test_acl.db")
+            temp_root = os.path.join(tmp, "tmp")
+            storage_root = os.path.join(tmp, "storage")
+            os.makedirs(temp_root, exist_ok=True)
+            os.makedirs(storage_root, exist_ok=True)
+
+            from app.database import (
+                init_db, upsert_device, upsert_task, create_upload_session,
+                save_chunk_record, commit_file_record, check_hashes_bulk, get_db
+            )
+            from app.models import InitUploadRequest, CommitFileRequest
+
+            init_db(db_p)
+            with get_db(db_p) as conn:
+                conn.execute(
+                    "INSERT INTO users (username, password_hash, role, allowed_disks) VALUES (?, ?, ?, ?)",
+                    ("bob", "hash", "user", '["DiskB"]'),
+                )
+                uid_bob = int(conn.execute("SELECT id FROM users WHERE username = 'bob'").fetchone()[0])
+            upsert_device("dev_bob_acl", uid_bob, "Phone", "android", "0.2.38", db_path=db_p)
+            upsert_task("task_bad_disk", "dev_bob_acl", "Bad", "DiskA/Secret", "one_way", "bob", db_path=db_p)
+            upsert_task("task_good_disk", "dev_bob_acl", "Good", "DiskB/Phone", "one_way", "bob", db_path=db_p)
+
+            data = b"secret-photo"
+            fhash = hashlib.sha256(data).hexdigest()
+            bob_rec = {"username": "bob", "role": "user", "allowed_disks": ["DiskB"]}
+
+            with mock.patch.object(b_mod, "DB_PATH", db_p), \
+                 mock.patch.object(b_mod, "TEMP_DIR", temp_root), \
+                 mock.patch.object(b_mod, "STORAGE_DIR", storage_root), \
+                 mock.patch.object(b_mod, "verify_active_jwt_user", return_value=bob_rec):
+                # Forbidden disk blocked with 403 on init_upload
+                with self.assertRaises(b_mod.HTTPException) as ctx_acl:
+                    b_mod.init_upload(
+                        InitUploadRequest(
+                            task_id="task_bad_disk",
+                            relative_path="DCIM/p.jpg",
+                            file_size=len(data),
+                            file_hash=fhash,
+                            total_chunks=1,
+                        ),
+                        bob_rec,
+                    )
+                self.assertEqual(ctx_acl.exception.status_code, 403)
+
+                # Even if an upload_session pre-existed, commit_file blocks forbidden disk with 403
+                bad_uid = "badacluid12345"
+                create_upload_session(bad_uid, "task_bad_disk", "DCIM/p.jpg", len(data), fhash, 1, db_path=db_p)
+                save_chunk_record(bad_uid, 0, fhash, len(data), db_path=db_p)
+                os.makedirs(os.path.join(temp_root, bad_uid), exist_ok=True)
+                with open(os.path.join(temp_root, bad_uid, "chunk_000000.part"), "wb") as fp:
+                    fp.write(data)
+                with self.assertRaises(b_mod.HTTPException) as ctx_commit_acl:
+                    b_mod.commit_file(CommitFileRequest(upload_id=bad_uid, modified_time=1700000000), bob_rec)
+                self.assertEqual(ctx_commit_acl.exception.status_code, 403)
+
+                # Allowed disk succeeds and disk-aware dedup verifies target_folder + physical file
+                good_uid = "gooduid123456"
+                create_upload_session(good_uid, "task_good_disk", "DCIM/p.jpg", len(data), fhash, 1, db_path=db_p)
+                save_chunk_record(good_uid, 0, fhash, len(data), db_path=db_p)
+                rel_sp = "DiskB/Phone/DCIM/p.jpg"
+                full_sp = os.path.join(storage_root, rel_sp)
+                os.makedirs(os.path.dirname(full_sp), exist_ok=True)
+                with open(full_sp, "wb") as fp:
+                    fp.write(data)
+                commit_file_record(good_uid, rel_sp, 1700000000, db_path=db_p)
+
+                entry = [{"relative_path": "DCIM/p.jpg", "file_size": len(data), "file_hash": fhash}]
+                hit = check_hashes_bulk("task_good_disk", entry, db_path=db_p, target_folder="DiskB/Phone", storage_dir=storage_root)
+                self.assertEqual(hit["skipped_count"], 1)
+
+                # Changing destination folder forces re-upload into new folder
+                moved = check_hashes_bulk("task_good_disk", entry, db_path=db_p, target_folder="DiskB/NewPhone", storage_dir=storage_root)
+                self.assertEqual(len(moved["needed_files"]), 1)
+
+                # Deleting physical file from server forces re-upload
+                os.remove(full_sp)
+                deleted = check_hashes_bulk("task_good_disk", entry, db_path=db_p, target_folder="DiskB/Phone", storage_dir=storage_root)
+                self.assertEqual(len(deleted["needed_files"]), 1)
 
 
 if __name__ == "__main__":

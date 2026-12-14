@@ -106,6 +106,7 @@ def _install_fastapi_pydantic_stubs():
         f_mod.Header = lambda default=None, **kw: default
         f_mod.File = lambda default=..., **kw: default
         f_mod.Form = lambda default=..., **kw: default
+        f_mod.Body = lambda default=..., **kw: default
         f_mod.UploadFile = object
         f_mod.Request = object
         f_mod.Response = object

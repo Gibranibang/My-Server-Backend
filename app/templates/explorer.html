@@ -1771,7 +1771,7 @@
       cursor: grabbing;
     }
     #dash-wrap.is-edit-mode .widget .w-content {
-      padding-top: 34px;
+      padding-top: 38px;
     }
     #dash-wrap.is-edit-mode .widget-edit-bar { display: flex; }
     .widget-edit-group {
@@ -2486,10 +2486,15 @@
       flex: 1 1 auto;
       min-width: 0;
       overflow: hidden;
-      text-overflow: ellipsis;
       white-space: nowrap;
     }
     .kv-key svg { flex-shrink: 0; }
+    .kv-label {
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
     .kv-val {
       font-weight: 400;
       font-family: var(--font-mono);
@@ -2503,9 +2508,6 @@
       font-size: 12px;
       color: var(--ink-subtle);
       flex-shrink: 0;
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
     }
     .file-name {
       font-weight: 600;
@@ -2712,6 +2714,61 @@
       text-overflow: ellipsis;
       white-space: nowrap;
     }
+    .transfer-workers {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      min-width: 0;
+      max-width: 100%;
+      overflow: hidden;
+      flex-shrink: 0;
+    }
+    .transfer-worker-row {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      min-width: 0;
+      max-width: 100%;
+      overflow: hidden;
+    }
+    .transfer-worker-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      min-width: 0;
+      width: 100%;
+      font-size: 11px;
+      line-height: 1.25;
+    }
+    .transfer-worker-head .file-name {
+      min-width: 0;
+      flex: 1;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      color: var(--ink-muted);
+      font-weight: 500;
+    }
+    .transfer-worker-head .kv-val {
+      flex-shrink: 0;
+      font-size: 10.5px;
+      font-variant-numeric: tabular-nums;
+      color: var(--ink-subtle);
+    }
+    .transfer-mini-track {
+      width: 100%;
+      height: 3px;
+      border-radius: 999px;
+      background: var(--dot-empty);
+      overflow: hidden;
+    }
+    .transfer-mini-fill {
+      height: 100%;
+      border-radius: 999px;
+      background: var(--accent);
+      transition: width 180ms ease;
+    }
     .status-done { color: var(--accent-ink-text); font-weight: 600; }
     .status-err { color: var(--danger-text); font-weight: 600; }
 
@@ -2775,6 +2832,28 @@
     .crumb-btn.current { color: var(--ink); font-weight: 600; cursor: default; }
     .crumb-btn.current:hover { background: transparent; }
     .crumb-sep { color: var(--ink-subtle); font-size: 12px; flex-shrink: 0; }
+    .mobile-crumb-strip {
+      display: none;
+      align-items: center;
+      gap: 2px;
+      overflow-x: auto;
+      white-space: nowrap;
+      scrollbar-width: none;
+      -ms-overflow-style: none;
+      padding: 2px 0 6px;
+      margin-bottom: 4px;
+      border-bottom: 1px solid var(--line);
+    }
+    .mobile-crumb-strip::-webkit-scrollbar { display: none; }
+    .mobile-crumb-strip .crumb-btn {
+      font-size: 12px;
+      padding: 3px 6px;
+      flex-shrink: 0;
+      max-width: 140px;
+    }
+    @media (max-width: 768px) {
+      .mobile-crumb-strip.is-visible { display: flex; }
+    }
 
     .search-box { position: relative; display: flex; align-items: center; }
     .search-box svg {
@@ -3254,7 +3333,7 @@
     .sheet-backdrop {
       position: fixed;
       inset: 0;
-      z-index: 1100;
+      z-index: 2500;
       background: var(--scrim);
       display: flex;
       visibility: hidden;
@@ -3677,7 +3756,7 @@
     .gallery-tile:focus-within .gallery-tile-more,
     .gallery-tile-more:focus-visible { opacity: 1; }
     @media (hover: none), (pointer: coarse) {
-      .gallery-tile-more,
+      .gallery-tile-more { display: none !important; }
       .kebab-btn { opacity: 0.92; }
       input, select, textarea, .form-input, .search-input {
         font-size: 16px !important;
@@ -4008,6 +4087,13 @@
       transform: scale(1.02);
       transition: transform 220ms cubic-bezier(0.22, 1.28, 0.36, 1);
     }
+    .gallery-tile-fallback {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
     .gallery-tile-badge {
       position: absolute;
       right: 6px;
@@ -4020,6 +4106,44 @@
       display: inline-flex;
       align-items: center;
       justify-content: center;
+    }
+    .gallery-tile-badge.has-duration {
+      width: auto;
+      height: 22px;
+      padding: 0 7px;
+      border-radius: 999px;
+      gap: 4px;
+      font-size: 11px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      line-height: 1;
+    }
+    .gallery-search-bar {
+      display: none;
+      align-items: center;
+      gap: 6px;
+      width: 100%;
+      padding: 6px 0 4px;
+    }
+    .gallery-search-bar.active {
+      display: flex;
+    }
+    .gallery-filter-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 6px;
+      width: 100%;
+      grid-column: 1 / -1;
+    }
+    .gallery-filter-grid .gallery-filter-control {
+      width: 100%;
+      min-width: 0;
+    }
+    .gallery-filter-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      grid-column: 1 / -1;
     }
     .viewer-btn-dark {
       background: rgba(255, 255, 255, 0.10);
@@ -4036,7 +4160,7 @@
       -ms-overflow-style: none;
     }
     #galleryView .content-scroll::-webkit-scrollbar { display: none; }
-    #galleryGridView { overflow: visible; padding-right: 18px; }
+    #galleryGridView { overflow: visible; padding-right: 0; }
     .gallery-date-section {
       position: relative;
       margin-bottom: 12px;
@@ -4804,20 +4928,21 @@
         padding: 8px calc(12px + env(safe-area-inset-right)) 8px calc(12px + env(safe-area-inset-left));
       }
       .shared-subtab-bar .seg-group { max-width: none; }
-      .topbar .icon-btn { width: 44px; height: 44px; }
+      .topbar .icon-btn,
+      .topbar .mobile-icon-plain { width: 44px; height: 44px; }
       .form-input { height: 44px; }
       .eye-btn { width: 40px; height: 40px; }
       .btn { min-height: 44px; }
       .btn-sm { min-height: 36px; }
       .nav-item, .foot-btn, .disk-branch-btn, .disk-leaf-btn, .recent-row, .fav-btn, .list-btn { min-height: 44px; }
 
-      /* Home & Explorer Upload FAB uses top-level #mobileFab so pull-to-refresh never traps it */
+      /* Explorer Upload FAB uses top-level #mobileFab so pull-to-refresh never traps it */
       #btn-upload { display: none !important; }
       .upload-label { display: none; }
       .mobile-fab.visible { display: inline-flex; }
 
       .dash-wrap {
-        padding: 16px calc(16px + env(safe-area-inset-right)) calc(88px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left));
+        padding: 16px calc(16px + env(safe-area-inset-right)) calc(28px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left));
       }
       .content-scroll {
         padding: 16px calc(16px + env(safe-area-inset-right)) calc(88px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left));
@@ -4855,6 +4980,12 @@
       .modal-backdrop.active .modal-dialog,
       .modal-backdrop.active .modal-dialog.wide {
         transform: translate3d(0, 0, 0);
+      }
+      .modal-footer {
+        padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+      }
+      .modal-body:last-child {
+        padding-bottom: calc(16px + env(safe-area-inset-bottom));
       }
       .viewer-topbar {
         padding: env(safe-area-inset-top) 8px 0;
@@ -4906,19 +5037,18 @@
       .grid-size-compact .gallery-media-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
       .grid-size-medium .gallery-media-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; }
       .grid-size-large .gallery-media-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+      .grid-size-medium .gallery-tile.is-featured-lead,
       .grid-size-large .gallery-tile.is-featured-lead {
-        grid-column: span 2;
-        grid-row: span 1;
-        aspect-ratio: 2 / 1;
-        width: 100%;
-        height: 100%;
+        grid-column: auto;
+        grid-row: auto;
+        aspect-ratio: 1 / 1;
       }
       .gallery-albums-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
     }
 
     @media (max-width: 600px) {
       .dash-wrap {
-        padding: 12px calc(12px + env(safe-area-inset-right)) calc(88px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left));
+        padding: 12px calc(12px + env(safe-area-inset-right)) calc(28px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left));
       }
       .dash-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
       .w-1x1, .w-row1 { grid-column: span 1; height: 176px; min-height: 176px; max-height: 176px; }
@@ -4932,19 +5062,20 @@
         right: 6px;
         max-width: calc(100% - 12px);
         padding: 3px 4px;
-        gap: 2px;
+        gap: 3px;
+        justify-content: space-between;
       }
-      .widget-edit-group { gap: 2px; }
+      .widget-edit-group { gap: 3px; }
       .widget-edit-btn {
-        min-width: 21px;
-        height: 21px;
-        padding: 0 3px;
-        font-size: 10px;
+        min-width: 24px;
+        height: 26px;
+        padding: 0 5px;
+        font-size: 11px;
         line-height: 1;
       }
       .widget-drag-handle {
-        width: 18px;
-        height: 21px;
+        width: 22px;
+        height: 26px;
       }
       .widget { padding: 12px; }
       .w-1x1 .w-head { gap: 4px; flex-wrap: nowrap; }
@@ -4960,6 +5091,11 @@
       .w-row1 #dashDisksList .w-meta { font-size: 9.5px; width: 100%; overflow: hidden; text-overflow: ellipsis; }
       .w-tablet-full .kv-list { grid-template-columns: 1fr; }
       .w-tablet-full .kv-row:nth-last-child(2) { border-bottom: 1px solid var(--line); }
+      .widget.w-size-1x1 .kv-row { padding: 6px 2px; gap: 4px; font-size: 11.5px; }
+      .widget.w-size-1x1 .kv-key { gap: 4px; }
+      .widget.w-size-1x1 .kv-key svg { width: 13px; height: 13px; }
+      .widget.w-size-1x1 .kv-val { font-size: 11px; gap: 3px; }
+      .widget.w-size-1x1 .kv-chev { width: 10px; height: 10px; margin-left: 1px; }
     }
 
     @media (max-width: 420px) {
@@ -6903,7 +7039,7 @@
                 <line x1="2.5" y1="4.5" x2="13.5" y2="4.5"/><line x1="2.5" y1="8" x2="13.5" y2="8"/><line x1="2.5" y1="11.5" x2="13.5" y2="11.5"/>
               </svg>
             </button>
-            <h1 id="dashHeading">Home</h1>
+            <h1 class="t-heading truncate" id="dashHeading">Home</h1>
           </div>
           <div class="topbar-right" id="dashTopbarRight">
             <button type="button" class="transfer-hud-pill" id="topbarTransferHud" aria-label="Open Web Transfer on Home">
@@ -7364,6 +7500,8 @@
             </div>
           </div>
 
+          <nav class="mobile-crumb-strip mobile-only" id="mobileCrumbStrip" aria-label="Folder path"></nav>
+
           <div class="view-action-subbar" id="explorerActionSubbar">
             <div class="view-action-subbar-group">
               <div class="dropdown-anchor desktop-only" id="newMenuWrap">
@@ -7436,10 +7574,10 @@
                 <line x1="2.5" y1="4.5" x2="13.5" y2="4.5"/><line x1="2.5" y1="8" x2="13.5" y2="8"/><line x1="2.5" y1="11.5" x2="13.5" y2="11.5"/>
               </svg>
             </button>
-            <h1 class="truncate" id="lblGalleryHeader">Gallery</h1>
+            <h1 class="t-heading truncate" id="lblGalleryHeader">Gallery</h1>
           </div>
           <div class="topbar-right" id="galleryTopbarRight">
-            <button type="button" class="mobile-icon-plain mobile-only" id="btnMobileGallerySearch" aria-label="Search files" onclick="openMobileDashSearch()">
+            <button type="button" class="icon-btn" id="btnMobileGallerySearch" aria-label="Search gallery" onclick="toggleGalleryInlineSearch()">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
             </button>
           </div>
@@ -7485,40 +7623,45 @@
                 <div class="gallery-pop-section">
                   <span class="gallery-pop-label" id="lblGalleryPopFilters">Filters</span>
                   <div class="gallery-toolbar" id="galleryToolbar" style="margin-bottom:0;flex-direction:column;align-items:stretch;">
-                    <select class="gallery-filter-control" id="galleryFilterFolder" aria-label="Filter folder" onchange="loadGalleryMedia(false)">
-                      <option value="">All folders</option>
-                    </select>
-                    <select class="gallery-filter-control" id="galleryFilterType" aria-label="Filter media type" onchange="loadGalleryMedia(false)">
-                      <option value="all">Photos &amp; Videos</option>
-                      <option value="image">Photos only</option>
-                      <option value="video">Videos only</option>
-                    </select>
-                    <select class="gallery-filter-control" id="galleryFilterDatePreset" aria-label="Filter date range" onchange="handleGalleryDatePresetChange()">
-                      <option value="">All dates</option>
-                      <option value="today">Today</option>
-                      <option value="7d">Last 7 days</option>
-                      <option value="30d">Last 30 days</option>
-                      <option value="custom">Custom range</option>
-                    </select>
+                    <div class="gallery-filter-grid">
+                      <select class="gallery-filter-control" id="galleryFilterFolder" aria-label="Filter folder" onchange="loadGalleryMedia(false)">
+                        <option value="">All folders</option>
+                      </select>
+                      <select class="gallery-filter-control" id="galleryFilterType" aria-label="Filter media type" onchange="loadGalleryMedia(false)">
+                        <option value="all">Photos &amp; Videos</option>
+                        <option value="image">Photos only</option>
+                        <option value="video">Videos only</option>
+                      </select>
+                      <select class="gallery-filter-control" id="galleryFilterDatePreset" aria-label="Filter date range" onchange="handleGalleryDatePresetChange()">
+                        <option value="">All dates</option>
+                        <option value="today">Today</option>
+                        <option value="7d">Last 7 days</option>
+                        <option value="30d">Last 30 days</option>
+                        <option value="custom">Custom range</option>
+                      </select>
+                      <select class="gallery-filter-control" id="galleryFilterSort" aria-label="Sort media" onchange="loadGalleryMedia(false)">
+                        <option value="newest">Newest first</option>
+                        <option value="oldest">Oldest first</option>
+                        <option value="name">Name (A-Z)</option>
+                        <option value="size">Largest first</option>
+                      </select>
+                    </div>
                     <div id="galleryDateCustomWrap" style="display: none; align-items: center; gap: 6px;">
                       <input type="date" class="gallery-filter-control" id="galleryDateFrom" aria-label="From date" onchange="loadGalleryMedia(false)">
                       <input type="date" class="gallery-filter-control" id="galleryDateTo" aria-label="To date" onchange="loadGalleryMedia(false)">
                     </div>
-                    <select class="gallery-filter-control" id="galleryFilterSort" aria-label="Sort media" onchange="loadGalleryMedia(false)">
-                      <option value="newest">Newest first</option>
-                      <option value="oldest">Oldest first</option>
-                      <option value="name">Name (A-Z)</option>
-                      <option value="size">Largest first</option>
-                    </select>
-                    <div style="display:flex;align-items:center;gap:6px;">
+                    <div class="gallery-filter-actions">
                       <button type="button" class="btn btn-sec btn-sm gallery-fav-toggle" id="btnGalleryFavOnly" aria-pressed="false" onclick="toggleGalleryFavOnly()">Favorites</button>
                       <button type="button" class="btn btn-sec btn-sm" id="btnGalleryResetFilters" onclick="resetGalleryFilters()">Reset</button>
                     </div>
-                    <input type="search" class="gallery-filter-control" id="galleryFilterSearch" placeholder="Filter media..." aria-label="Filter media" oninput="debouncedLoadGalleryMedia()">
                   </div>
                 </div>
               </div>
             </div>
+          </div>
+          <div class="gallery-search-bar" id="gallerySearchBar">
+            <input type="search" class="gallery-filter-control" id="galleryFilterSearch" style="flex:1;min-width:0;" placeholder="Search photos, videos, or places..." aria-label="Filter media" oninput="debouncedLoadGalleryMedia()">
+            <button type="button" class="btn btn-sec btn-sm" id="btnGallerySearchClose" aria-label="Close search" onclick="toggleGalleryInlineSearch(false)">✕</button>
           </div>
           <div class="gallery-active-album-banner" id="galleryActiveAlbumBanner">
             <span class="t-body-strong truncate" id="galleryActiveAlbumTitle">Album</span>
@@ -7550,6 +7693,7 @@
                 <span class="t-heading truncate" id="galleryAlbumDetailTitle">Album</span>
               </div>
               <div style="display:flex;align-items:center;gap:8px;flex-shrink:0;">
+                <button type="button" class="btn btn-sec btn-sm" id="btnGalleryAlbumSelect" onclick="gallerySelectMode ? exitGallerySelectMode() : enterGallerySelectMode()">Select</button>
                 <button type="button" class="btn btn-sec btn-sm" id="btnGalleryAlbumSlideshow" style="display:none;" onclick="playGalleryAlbumSlideshow()">Slideshow</button>
                 <span class="t-meta tabular-nums" id="galleryAlbumDetailCount"></span>
               </div>
@@ -7563,7 +7707,7 @@
               <p class="t-heading">No media in album</p>
               <p class="t-body" style="color: var(--ink-subtle);">No items matched this album.</p>
             </div>
-            <div class="gallery-media-grid" id="galleryAlbumDetailGrid"></div>
+            <div id="galleryAlbumDetailGrid"></div>
             <div class="gallery-load-more-indicator" id="galleryAlbumLoadMoreIndicator" aria-hidden="true">
               <div class="spinner" style="width: 18px; height: 18px; border-width: 2px;"></div>
               <span>Loading more...</span>
@@ -7633,7 +7777,7 @@
                 <line x1="2.5" y1="4.5" x2="13.5" y2="4.5"/><line x1="2.5" y1="8" x2="13.5" y2="8"/><line x1="2.5" y1="11.5" x2="13.5" y2="11.5"/>
               </svg>
             </button>
-            <h1 class="truncate" id="lblSharedLinksHeader">Shared</h1>
+            <h1 class="t-heading truncate" id="lblSharedLinksHeader">Shared</h1>
           </div>
           <div class="topbar-right" id="sharedTopbarRight"></div>
         </header>
@@ -7700,7 +7844,7 @@
                 <line x1="2.5" y1="4.5" x2="13.5" y2="4.5"/><line x1="2.5" y1="8" x2="13.5" y2="8"/><line x1="2.5" y1="11.5" x2="13.5" y2="11.5"/>
               </svg>
             </button>
-            <h1 class="truncate" id="lblAdminHeader">Admin</h1>
+            <h1 class="t-heading truncate" id="lblAdminHeader">Admin</h1>
           </div>
           <div class="topbar-right" id="adminTopbarRight"></div>
         </header>
@@ -9224,7 +9368,12 @@
     let adminUsersCache = [];
     let selectedSmbMode = 'zimaos';
 
-    let currentViewMode = 'grid';
+    let currentViewMode = (() => {
+      try {
+        const m = localStorage.getItem('myserver_explorer_view_mode');
+        return m === 'list' ? 'list' : 'grid';
+      } catch (e) { return 'grid'; }
+    })();
     let sortField = 'name';
     let sortAsc = true;
     let searchQuery = '';
@@ -9603,6 +9752,8 @@
       }
       renderSidebarDisks();
       updateSidebarDiskUsageBar();
+      if (typeof updateExplorerSortLabel === 'function') updateExplorerSortLabel();
+      if (typeof switchView === 'function') switchView(currentViewMode);
     }
 
     function escapeHtml(str) {
@@ -11577,19 +11728,19 @@
             </div>
             <div class="kv-list">
               <div class="kv-row">
-                <span class="kv-key"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 4.5A1.5 1.5 0 0 1 3.5 3h3l1.3 1.5h4.7A1.5 1.5 0 0 1 14 6v5.5a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 11.5z"/></svg>${escapeHtml(t('smbSvc'))}</span>
+                <span class="kv-key"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 4.5A1.5 1.5 0 0 1 3.5 3h3l1.3 1.5h4.7A1.5 1.5 0 0 1 14 6v5.5a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 11.5z"/></svg><span class="kv-label">${escapeHtml(t('smbSvc'))}</span></span>
                 <span class="kv-val">${smbDot}${escapeHtml(smbModeLabel)}</span>
               </div>
               <button type="button" class="kv-row kv-row-btn" onclick="openConnectedDevicesModal()">
-                <span class="kv-key"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="2.5" width="12" height="8.5" rx="1.3"/><path d="M5.5 13.5h5M8 11v2.5"/></svg>${escapeHtml(t('devicesSvc'))}</span>
+                <span class="kv-key"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="2.5" width="12" height="8.5" rx="1.3"/><path d="M5.5 13.5h5M8 11v2.5"/></svg><span class="kv-label">${escapeHtml(t('devicesSvc'))}</span></span>
                 <span class="kv-val">${devDot}${escapeHtml(devText)}<svg class="kv-chev" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M6 3.5L10.5 8 6 12.5"/></svg></span>
               </button>
               <button type="button" class="kv-row kv-row-btn" onclick="openBackupsModal()">
-                <span class="kv-key"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 7a5 5 0 0 0-8.6-2.5L3 6"/><path d="M3 3.2V6h2.8"/><path d="M3 9a5 5 0 0 0 8.6 2.5L13 10"/><path d="M13 12.8V10h-2.8"/></svg>${escapeHtml(t('backupsSvc'))}</span>
+                <span class="kv-key"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 7a5 5 0 0 0-8.6-2.5L3 6"/><path d="M3 3.2V6h2.8"/><path d="M3 9a5 5 0 0 0 8.6 2.5L13 10"/><path d="M13 12.8V10h-2.8"/></svg><span class="kv-label">${escapeHtml(t('backupsSvc'))}</span></span>
                 <span class="kv-val">${bkpDot}${escapeHtml(bkpText)}<svg class="kv-chev" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M6 3.5L10.5 8 6 12.5"/></svg></span>
               </button>
               <button type="button" class="kv-row kv-row-btn" onclick="openVmsModal()">
-                <span class="kv-key"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2 13.5 5v6L8 14 2.5 11V5z"/><path d="M2.5 5 8 8l5.5-3M8 8v6"/></svg>${escapeHtml(t('vmsSvc'))}</span>
+                <span class="kv-key"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2 13.5 5v6L8 14 2.5 11V5z"/><path d="M2.5 5 8 8l5.5-3M8 8v6"/></svg><span class="kv-label">${escapeHtml(t('vmsSvc'))}</span></span>
                 <span class="kv-val">${vmDot}${Number(vms.running || 0)} ${escapeHtml(t('runningSuffix'))}<svg class="kv-chev" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M6 3.5L10.5 8 6 12.5"/></svg></span>
               </button>
             </div>
@@ -13916,7 +14067,7 @@
       const newWrap = document.getElementById('newMenuWrap');
       if (newWrap) newWrap.style.display = writable ? 'block' : 'none';
       const fab = document.getElementById('mobileFab');
-      if (fab) fab.classList.toggle('visible', activeView === 'home' || writable);
+      if (fab) fab.classList.toggle('visible', activeView === 'explorer' && writable);
     }
 
     function handleMobileFabClick() {
@@ -14126,7 +14277,12 @@
       const trail = document.getElementById('breadcrumbTrail');
       const mobileTitle = document.getElementById('mobileFolderTitle');
       const mobileParentBtn = document.getElementById('btnMobileParent');
+      const mobileStrip = document.getElementById('mobileCrumbStrip');
       trail.innerHTML = '';
+      if (mobileStrip) {
+        mobileStrip.innerHTML = '';
+        mobileStrip.classList.remove('is-visible');
+      }
 
       if (activeView === 'shared-with-me') {
         const chip = document.createElement('span');
@@ -14196,23 +14352,66 @@
         if (!isLast) btn.onclick = () => navigatePath(seg.path);
         trail.appendChild(btn);
       });
+
+      if (mobileStrip && activeView === 'explorer' && parts.length > 1) {
+        const mRoot = document.createElement('button');
+        mRoot.type = 'button';
+        mRoot.className = 'crumb-btn';
+        mRoot.textContent = t('serverRoot');
+        mRoot.onclick = () => navigatePath('');
+        mobileStrip.appendChild(mRoot);
+        visibleParts.forEach((seg, idx) => {
+          const sep = document.createElement('span');
+          sep.className = 'crumb-sep';
+          sep.textContent = '›';
+          mobileStrip.appendChild(sep);
+          const isLast = idx === visibleParts.length - 1;
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'crumb-btn truncate' + (isLast ? ' current' : '');
+          btn.textContent = seg.name === '.trash' ? t('trash') : seg.name;
+          if (!isLast) btn.onclick = () => navigatePath(seg.path);
+          mobileStrip.appendChild(btn);
+        });
+        mobileStrip.classList.add('is-visible');
+        mobileStrip.scrollLeft = mobileStrip.scrollWidth;
+      }
     }
 
     function switchView(mode) {
       currentViewMode = mode === 'list' ? 'list' : 'grid';
+      try { localStorage.setItem('myserver_explorer_view_mode', currentViewMode); } catch (e) {}
       document.getElementById('btnViewGrid').classList.toggle('active', currentViewMode === 'grid');
       document.getElementById('btnViewList').classList.toggle('active', currentViewMode === 'list');
       document.getElementById('gridView').style.display = currentViewMode === 'grid' ? 'grid' : 'none';
       document.getElementById('listView').style.display = currentViewMode === 'list' ? 'flex' : 'none';
+      const mobBtn = document.getElementById('btnMobileViewToggle');
+      if (mobBtn) {
+        mobBtn.setAttribute('aria-label', currentViewMode === 'grid' ? 'Switch to list view' : 'Switch to grid view');
+        mobBtn.innerHTML = currentViewMode === 'list'
+          ? '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/></svg>'
+          : '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="8" x2="21" y1="6" y2="6"/><line x1="8" x2="21" y1="12" y2="12"/><line x1="8" x2="21" y1="18" y2="18"/><line x1="3" x2="3.01" y1="6" y2="6"/><line x1="3" x2="3.01" y1="12" y2="12"/><line x1="3" x2="3.01" y1="18" y2="18"/></svg>';
+      }
+      if (window._explorerRenderedViewMode !== currentViewMode && Array.isArray(window._displayedExplorerItems) && window._displayedExplorerItems.length > 0) {
+        renderItems();
+      }
     }
 
     function toggleViewMode() {
       switchView(currentViewMode === 'grid' ? 'list' : 'grid');
     }
 
+    function updateExplorerSortLabel() {
+      const lbl = document.getElementById('lblSortBtn');
+      if (!lbl) return;
+      const baseName = sortField === 'size' ? t('size') : (sortField === 'mtime' ? (currentLang === 'id' ? 'Tanggal' : 'Date') : t('name'));
+      lbl.textContent = `${baseName} ${sortAsc ? '↑' : '↓'}`;
+    }
+
     function setSortBy(field) {
       if (sortField === field) sortAsc = !sortAsc;
       else { sortField = field; sortAsc = true; }
+      updateExplorerSortLabel();
       closeAllPopovers();
       renderItems();
     }
@@ -14444,10 +14643,16 @@
       viewerMediaList = items.filter((x) => !x.is_dir && (isImageExtension(x.extension) || isVideoExtension(x.extension)));
       galleryImages = viewerMediaList;
       window._displayedExplorerItems = items;
-      items.forEach((item) => {
-        gridView.appendChild(createGridCard(item));
-        listRows.appendChild(createListRow(item));
-      });
+      window._explorerRenderedViewMode = currentViewMode;
+      const frag = document.createDocumentFragment();
+      if (currentViewMode === 'list') {
+        items.forEach((item) => frag.appendChild(createListRow(item)));
+        listRows.appendChild(frag);
+      } else {
+        items.forEach((item) => frag.appendChild(createGridCard(item)));
+        gridView.appendChild(frag);
+      }
+      updateExplorerSortLabel();
       gridView.classList.remove('is-animating');
       void gridView.offsetWidth;
       gridView.classList.add('is-animating');
@@ -14524,6 +14729,7 @@
       if (!el || !item || !item.relative_path) return;
       let lpTimer = null;
       let lpCueTimer = null;
+      let lpFired = false;
       let lpX = 0;
       let lpY = 0;
       const clearLp = () => {
@@ -14533,6 +14739,8 @@
       };
       el.addEventListener('touchstart', (e) => {
         if (!e.touches || e.touches.length !== 1) return;
+        lpFired = false;
+        el.dataset.lpJustFired = '';
         lpX = e.touches[0].clientX;
         lpY = e.touches[0].clientY;
         lpCueTimer = setTimeout(() => {
@@ -14541,15 +14749,21 @@
         }, 110);
         lpTimer = setTimeout(() => {
           clearLp();
+          lpFired = true;
+          el.dataset.lpJustFired = '1';
+          setTimeout(() => { if (el.dataset.lpJustFired) el.dataset.lpJustFired = ''; }, 500);
           triggerHaptic(20);
-          openItemActionMenu({ clientX: lpX, clientY: lpY, _fromTouch: true, stopPropagation: () => {} }, item);
+          openItemActionsMenu({ clientX: lpX, clientY: lpY, _fromTouch: true, stopPropagation: () => {} }, item);
         }, 380);
       }, { passive: true });
       el.addEventListener('touchmove', (e) => {
         if ((!lpTimer && !lpCueTimer) || !e.touches || !e.touches[0]) return;
         if (Math.hypot(e.touches[0].clientX - lpX, e.touches[0].clientY - lpY) > 10) clearLp();
       }, { passive: true });
-      el.addEventListener('touchend', clearLp, { passive: true });
+      el.addEventListener('touchend', () => {
+        clearLp();
+        if (lpFired) setTimeout(() => { lpFired = false; }, 120);
+      }, { passive: true });
       el.addEventListener('touchcancel', clearLp, { passive: true });
     }
 
@@ -14576,11 +14790,12 @@
       preview.className = 'file-card-preview';
       const extLabel = (item.extension || '').replace('.', '').toUpperCase();
 
+      const thumbMParam = item.mtime ? `&m=${encodeURIComponent(item.mtime)}` : '';
       if (item.is_dir) {
         preview.innerHTML = categorySvg(item);
       } else if (isImageExtension(item.extension)) {
         const img = document.createElement('img');
-        img.src = withAuthToken(`${backendOrigin}/api/v1/storage/thumbnail?path=${encodeURIComponent(item.relative_path)}&size=256&v=4`);
+        img.src = withAuthToken(`${backendOrigin}/api/v1/storage/thumbnail?path=${encodeURIComponent(item.relative_path)}&size=256${thumbMParam}&v=4`);
         img.alt = item.name || '';
         img.loading = 'lazy';
         img.onerror = () => {
@@ -14589,7 +14804,7 @@
         preview.appendChild(img);
       } else if (isVideoExtension(item.extension)) {
         const img = document.createElement('img');
-        img.src = withAuthToken(`${backendOrigin}/api/v1/storage/thumbnail?path=${encodeURIComponent(item.relative_path)}&size=256&v=4`);
+        img.src = withAuthToken(`${backendOrigin}/api/v1/storage/thumbnail?path=${encodeURIComponent(item.relative_path)}&size=256${thumbMParam}&v=4`);
         img.alt = item.name || '';
         img.loading = 'lazy';
         img.onerror = () => {
@@ -14636,6 +14851,7 @@
       card.appendChild(footer);
 
       card.onclick = (e) => {
+        if (card.dataset.lpJustFired === '1') { card.dataset.lpJustFired = ''; return; }
         if (activeView === 'explorer' && currentPath !== '.trash' && item.relative_path && (explorerSelectMode || (e && (e.ctrlKey || e.metaKey)))) {
           toggleExplorerItemSelection(item.relative_path);
           return;
@@ -14671,8 +14887,9 @@
       }
       if (!item.is_dir && (isImageExtension(item.extension) || isVideoExtension(item.extension))) {
         const img = document.createElement('img');
+        const listMParam = item.mtime ? `&m=${encodeURIComponent(item.mtime)}` : '';
         img.className = 'list-thumb';
-        img.src = withAuthToken(`${backendOrigin}/api/v1/storage/thumbnail?path=${encodeURIComponent(item.relative_path)}&size=128&v=4`);
+        img.src = withAuthToken(`${backendOrigin}/api/v1/storage/thumbnail?path=${encodeURIComponent(item.relative_path)}&size=128${listMParam}&v=4`);
         img.alt = item.name || '';
         img.loading = 'lazy';
         img.onerror = () => {
@@ -14721,7 +14938,14 @@
       kebab.onclick = (e) => { e.stopPropagation(); openItemActionsMenu(e, item); };
       row.appendChild(kebab);
 
-      row.onclick = () => handleItemOpen(item);
+      row.onclick = (e) => {
+        if (row.dataset.lpJustFired === '1') { row.dataset.lpJustFired = ''; return; }
+        if (activeView === 'explorer' && currentPath !== '.trash' && item.relative_path && (explorerSelectMode || (e && (e.ctrlKey || e.metaKey)))) {
+          toggleExplorerItemSelection(item.relative_path);
+          return;
+        }
+        handleItemOpen(item);
+      };
       row.onkeydown = (e) => {
         if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); handleItemOpen(item); }
       };
@@ -15605,6 +15829,20 @@
       }
     }
 
+    function toggleGalleryInlineSearch(forceState) {
+      const bar = document.getElementById('gallerySearchBar');
+      const inp = document.getElementById('galleryFilterSearch');
+      if (!bar) return;
+      const open = typeof forceState === 'boolean' ? forceState : !bar.classList.contains('active');
+      bar.classList.toggle('active', open);
+      if (open && inp) {
+        setTimeout(() => { inp.focus(); }, 30);
+      } else if (!open && inp && inp.value.trim()) {
+        inp.value = '';
+        loadGalleryMedia(false);
+      }
+    }
+
     function resetGalleryFilters() {
       const fEl = document.getElementById('galleryFilterFolder');
       const tEl = document.getElementById('galleryFilterType');
@@ -15621,6 +15859,7 @@
       if (dtEl) dtEl.value = '';
       if (sEl) sEl.value = 'newest';
       if (qEl) qEl.value = '';
+      toggleGalleryInlineSearch(false);
       if (customWrap) customWrap.style.display = 'none';
       galleryFavoriteOnly = false;
       galleryActiveAlbumLabel = '';
@@ -15912,6 +16151,8 @@
       });
     }
 
+    const galleryAlbumDayGridMap = new Map();
+
     async function loadGalleryAlbumPage(append = false) {
       if (!authToken || !galleryActiveAlbum) return;
       if (append && (galleryAlbumLoading || !galleryAlbumHasMore)) return;
@@ -15929,6 +16170,7 @@
         galleryAlbumTotal = 0;
         galleryAlbumHasMore = false;
         galleryAlbumItems = [];
+        galleryAlbumDayGridMap.clear();
         if (detailGrid) detailGrid.innerHTML = '';
         if (emptyEl) emptyEl.classList.remove('active');
         if (loadingEl) loadingEl.classList.add('active');
@@ -16003,16 +16245,42 @@
           return;
         }
         if (detailGrid && batch.length) {
-          const frag = document.createDocumentFragment();
-          const hasFeatured = galleryAlbumTotal >= 5;
+          const groups = new Map();
           batch.forEach((item, i) => {
-            const absIdx = startIdx + i;
-            const tile = buildGalleryTileElement(item, galleryAlbumItems);
-            if (absIdx === 0) tile.classList.add('is-timeline-lead');
-            if (hasFeatured && absIdx === 0) tile.classList.add('is-featured-lead');
-            frag.appendChild(tile);
+            const label = formatGalleryDayLabel(item.mtime);
+            if (!groups.has(label)) groups.set(label, []);
+            groups.get(label).push({ item, absIdx: startIdx + i });
           });
-          detailGrid.appendChild(frag);
+          groups.forEach((groupEntries, dayLabel) => {
+            let entry = galleryAlbumDayGridMap.get(dayLabel);
+            if (!entry) {
+              const sectionEl = document.createElement('section');
+              sectionEl.className = 'gallery-date-section';
+              const hdr = document.createElement('div');
+              hdr.className = 'gallery-date-group-hdr';
+              const firstItem = groupEntries[0] && groupEntries[0].item;
+              const mKey = getGalleryMonthKey(firstItem && (firstItem.taken_at || firstItem.mtime));
+              hdr.setAttribute('data-month-key', mKey);
+              hdr.setAttribute('data-month-label', formatTimelineMonthLabel({ key: mKey }));
+              const grid = document.createElement('div');
+              grid.className = 'gallery-media-grid';
+              sectionEl.appendChild(hdr);
+              sectionEl.appendChild(grid);
+              detailGrid.appendChild(sectionEl);
+              entry = { hdr, count: 0, grid };
+              galleryAlbumDayGridMap.set(dayLabel, entry);
+            }
+            entry.count += groupEntries.length;
+            entry.hdr.textContent = `${dayLabel} (${entry.count})`;
+            const frag = document.createDocumentFragment();
+            const hasExistingTiles = entry.grid.children.length > 0;
+            groupEntries.forEach(({ item }, gi) => {
+              const tile = buildGalleryTileElement(item, galleryAlbumItems);
+              if (!hasExistingTiles && gi === 0) tile.classList.add('is-timeline-lead');
+              frag.appendChild(tile);
+            });
+            entry.grid.appendChild(frag);
+          });
         }
         if (loadMoreBtn) {
           loadMoreBtn.style.display = galleryAlbumHasMore ? 'inline-flex' : 'none';
@@ -17026,9 +17294,9 @@
           setGalleryState('setup');
           return;
         }
-        loadGalleryMemories(true);
-        loadGalleryTimelineIndex(true);
-        await loadGalleryMedia(false, true);
+        loadGalleryMemories(false);
+        loadGalleryTimelineIndex(false);
+        await loadGalleryMedia(false, false);
       } catch (e) {
         setGalleryState('error', t('connFailed'));
       }
@@ -17231,6 +17499,16 @@
 
     const galleryDayGridMap = new Map();
 
+    function formatMediaDurationShort(sec) {
+      const total = Math.floor(Number(sec) || 0);
+      if (total <= 0) return '';
+      const h = Math.floor(total / 3600);
+      const m = Math.floor((total % 3600) / 60);
+      const s = total % 60;
+      if (h > 0) return `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+      return `${m}:${String(s).padStart(2, '0')}`;
+    }
+
     function buildGalleryTileElement(item, customMediaList = null) {
       const tile = document.createElement('div');
       tile.className = 'gallery-tile' + (gallerySelectedPaths.has(item.relative_path) ? ' is-selected' : '');
@@ -17246,7 +17524,13 @@
       img.decoding = 'async';
       img.onload = () => img.classList.add('loaded');
       img.onerror = () => {
-        tile.innerHTML = renderFileThumbBadge(item.name, item.extension);
+        img.style.display = 'none';
+        if (!tile.querySelector('.gallery-tile-fallback')) {
+          const fb = document.createElement('div');
+          fb.className = 'gallery-tile-fallback';
+          fb.innerHTML = renderFileThumbBadge(item.name, item.extension);
+          tile.prepend(fb);
+        }
       };
       tile.appendChild(img);
       if (img.complete && img.naturalWidth > 0) {
@@ -17279,9 +17563,12 @@
       tile.appendChild(moreBtn);
 
       if (isVideoExtension(item.extension) || item.media_kind === 'video') {
+        const durTxt = formatMediaDurationShort(item.duration_sec);
         const badge = document.createElement('span');
-        badge.className = 'gallery-tile-badge';
-        badge.innerHTML = '<svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="5 3 19 12 5 21 5 3"/></svg>';
+        badge.className = 'gallery-tile-badge' + (durTxt ? ' has-duration' : '');
+        badge.innerHTML = durTxt
+          ? `<svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="5 3 19 12 5 21 5 3"/></svg><span>${escapeHtml(durTxt)}</span>`
+          : '<svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="5 3 19 12 5 21 5 3"/></svg>';
         tile.appendChild(badge);
       }
 
@@ -18261,8 +18548,12 @@
       if (initialPath) gallerySelectedPaths.add(initialPath);
       const gv = document.getElementById('galleryView');
       if (gv) gv.classList.add('is-select-mode');
+      if (initialPath) {
+        document.querySelectorAll('#galleryGridView .gallery-tile, #galleryAlbumDetailGrid .gallery-tile').forEach((tile) => {
+          if (tile.getAttribute('data-path') === initialPath) tile.classList.add('is-selected');
+        });
+      }
       updateGallerySelectBar();
-      if (!galleryActiveAlbum) renderGalleryMedia(false);
     }
 
     function exitGallerySelectMode() {
@@ -18275,7 +18566,6 @@
         el.classList.remove('is-selected');
       });
       updateGallerySelectBar();
-      if (!galleryActiveAlbum) renderGalleryMedia(false);
     }
 
     function toggleGalleryTileSelection(path) {
@@ -18316,7 +18606,10 @@
       if (bar) bar.classList.toggle('active', gallerySelectMode);
       if (cntEl) cntEl.textContent = t('selectedCountFmt', { count: n });
       if (dlBtn) dlBtn.disabled = n === 0;
-      if (shBtn) shBtn.disabled = n === 0;
+      if (shBtn) {
+        shBtn.disabled = n !== 1;
+        shBtn.title = n > 1 ? t('selectOneToShare') : t('share');
+      }
       if (delBtn) delBtn.disabled = n === 0;
     }
 
@@ -22249,6 +22542,10 @@
       if (selBtn) selBtn.classList.toggle('active', show);
       const n = explorerSelectedPaths.size;
       if (countEl) countEl.textContent = `${n} ${currentLang === 'id' ? 'dipilih' : 'selected'}`;
+      ['btnExplorerBatchCopy', 'btnExplorerBatchCut', 'btnExplorerBatchDownload', 'btnExplorerBatchZip', 'btnExplorerBatchDelete'].forEach((id) => {
+        const btn = document.getElementById(id);
+        if (btn) btn.disabled = n === 0;
+      });
       const visiblePaths = (Array.isArray(currentItems) ? currentItems : []).map((x) => x && x.relative_path).filter(Boolean);
       if (allBtn) {
         const allSelected = visiblePaths.length > 0 && visiblePaths.every((p) => explorerSelectedPaths.has(p));
@@ -22265,9 +22562,17 @@
     function syncExplorerClipboardUi() {
       const bar = document.getElementById('explorerClipboardBar');
       const lbl = document.getElementById('explorerClipboardLabel');
+      const pasteBtn = document.getElementById('btnExplorerPasteHere');
       const hasClip = Boolean(explorerClipboard && Array.isArray(explorerClipboard.paths) && explorerClipboard.paths.length > 0);
       const show = hasClip && activeView === 'explorer' && currentPath !== '.trash';
       if (bar) bar.classList.toggle('is-active', show);
+      if (pasteBtn) {
+        const canPaste = isCurrentViewWritable() && (Boolean(currentPath) || currentUserIsAdmin);
+        pasteBtn.disabled = !canPaste;
+        pasteBtn.title = canPaste
+          ? t('pasteHere')
+          : (currentLang === 'id' ? 'Buka folder tujuan yang bisa ditulis untuk menempel' : 'Open a writable destination folder to paste');
+      }
       if (lbl && hasClip) {
         const cnt = explorerClipboard.paths.length;
         const verb = explorerClipboard.op === 'cut'

@@ -1369,10 +1369,17 @@ def upsert_task(task_id: str, device_id: str, task_name: str, target_folder: str
         return dict(row) if row else {}
 
 
-def check_hashes_bulk(task_id: str, file_entries: List[Dict[str, Any]], db_path: str = DB_PATH) -> Dict[str, Any]:
+def check_hashes_bulk(
+    task_id: str,
+    file_entries: List[Dict[str, Any]],
+    db_path: str = DB_PATH,
+    target_folder: Optional[str] = None,
+    storage_dir: Optional[str] = None,
+) -> Dict[str, Any]:
     """
     Deduplikasi Cerdas: Membandingkan daftar hash berkas klien dengan yang ada di server.
-    Mengembalikan daftar berkas yang sudah ada (skip) dan yang harus diunggah (needed).
+    Bila storage_dir & target_folder disediakan, memverifikasi berkas fisik masih ada di disk
+    dan masih berada di dalam target_folder tugas saat ini.
     """
     unique_paths: List[str] = []
     seen_paths = set()
@@ -1390,6 +1397,10 @@ def check_hashes_bulk(task_id: str, file_entries: List[Dict[str, Any]], db_path:
             "skipped_count": 0,
         }
 
+    norm_target = str(target_folder or "").replace("\\", "/").strip("/")
+    verify_disk = bool(storage_dir)
+    storage_root_abs = os.path.abspath(storage_dir) if verify_disk else ""
+
     server_files: Dict[str, str] = {}
     with get_db(db_path) as conn:
         batch_size = 400
@@ -1397,10 +1408,24 @@ def check_hashes_bulk(task_id: str, file_entries: List[Dict[str, Any]], db_path:
             batch = unique_paths[i:i + batch_size]
             placeholders = ",".join("?" for _ in batch)
             rows = conn.execute(
-                f"SELECT relative_path, file_hash FROM files WHERE task_id = ? AND status = 'active' AND relative_path IN ({placeholders})",
+                f"SELECT relative_path, file_hash, storage_path FROM files WHERE task_id = ? AND status = 'active' AND relative_path IN ({placeholders})",
                 [task_id, *batch],
             ).fetchall()
             for row in rows:
+                if verify_disk:
+                    norm_sp = str(row["storage_path"] or "").replace("\\", "/").strip("/")
+                    if not norm_sp:
+                        continue
+                    if norm_target and not (norm_sp == norm_target or norm_sp.startswith(norm_target + "/")):
+                        continue
+                    full_p = os.path.abspath(os.path.join(storage_root_abs, *norm_sp.split("/")))
+                    try:
+                        if os.path.commonpath([storage_root_abs, full_p]) != storage_root_abs:
+                            continue
+                        if not (os.path.isfile(full_p) and os.path.getsize(full_p) >= 0):
+                            continue
+                    except (ValueError, OSError):
+                        continue
                 server_files[row["relative_path"]] = row["file_hash"]
 
     needed = []
