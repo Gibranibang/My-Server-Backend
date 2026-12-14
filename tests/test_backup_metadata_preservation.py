@@ -75,6 +75,7 @@ def _load_backup_module(temp_root: str):
         if "app.auth" not in sys.modules:
             auth_m = types.ModuleType("app.auth")
             auth_m.get_current_user = lambda: {"username": "backuptester", "role": "user"}
+            auth_m.get_control_plane_user = lambda: {"user_id": 1, "username": "backuptester", "role": "user", "is_admin": False}
             auth_m.verify_active_jwt_user = lambda rec, allow_stream_scope=False: rec
             sys.modules["app.auth"] = auth_m
 
@@ -120,6 +121,8 @@ def _load_backup_module(temp_root: str):
                 "CommitFileResponse",
                 "FileListResponse",
                 "FileItemResponse",
+                "TaskCreateRequest",
+                "TaskResponse",
             ):
                 setattr(
                     mm,
@@ -548,6 +551,75 @@ class BackupMetadataPreservationTests(unittest.TestCase):
                 os.remove(full_sp)
                 deleted = check_hashes_bulk("task_good_disk", entry, db_path=db_p, target_folder="DiskB/Phone", storage_dir=storage_root)
                 self.assertEqual(len(deleted["needed_files"]), 1)
+
+    def test_canonical_task_merges_v0238_duplicate_safely(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            _load_backup_module(tmp)
+            from app.routers import tasks as t_mod
+            from app.database import init_db, upsert_device, upsert_task, get_db
+            from app.models import TaskCreateRequest
+
+            db_p = os.path.join(tmp, "test_merge.db")
+            storage_root = os.path.join(tmp, "storage")
+            os.makedirs(storage_root, exist_ok=True)
+            init_db(db_p)
+
+            with get_db(db_p) as conn:
+                conn.execute("INSERT INTO users (username, password_hash, role, allowed_disks) VALUES (?, ?, ?, ?)", ("alice", "h", "user", '["DiskA"]'))
+                conn.execute("INSERT INTO users (username, password_hash, role, allowed_disks) VALUES (?, ?, ?, ?)", ("other", "h", "user", '["DiskA"]'))
+                uid_alice = int(conn.execute("SELECT id FROM users WHERE username = 'alice'").fetchone()[0])
+                uid_other = int(conn.execute("SELECT id FROM users WHERE username = 'other'").fetchone()[0])
+
+            dev_id = "and_22021211rg"
+            canonical_id = "android_backup_and_22021211"
+            dup_id = f"{canonical_id}_abcd1234"
+            diff_folder_id = f"{canonical_id}_11223344"
+            other_user_id = f"{canonical_id}_55667788"
+
+            upsert_device(dev_id, uid_alice, "Phone", "android", "0.2.38", db_path=db_p)
+            upsert_device("and_other", uid_other, "Other", "android", "0.2.38", db_path=db_p)
+            upsert_task(canonical_id, dev_id, "Phone Backup", "DiskA/Backup/MobileBackup", "one_way", "alice", db_path=db_p)
+            upsert_task(dup_id, dev_id, "Phone Backup", "DiskA/Backup/MobileBackup", "one_way", "alice", db_path=db_p)
+            upsert_task(diff_folder_id, dev_id, "Phone Backup", "DiskA/Backup/OtherFolder", "one_way", "alice", db_path=db_p)
+            upsert_task(other_user_id, "and_other", "Phone Backup", "DiskA/Backup/MobileBackup", "one_way", "other", db_path=db_p)
+
+            with get_db(db_p) as conn:
+                conn.execute(
+                    "INSERT INTO files (task_id, relative_path, file_size, file_hash, modified_time, storage_path, status) VALUES (?, ?, ?, ?, ?, ?, 'active')",
+                    (canonical_id, "DCIM/old.jpg", 100, "h1", 1700000000, "DiskA/Backup/MobileBackup/DCIM/old.jpg"),
+                )
+                conn.execute(
+                    "INSERT INTO files (task_id, relative_path, file_size, file_hash, modified_time, storage_path, status) VALUES (?, ?, ?, ?, ?, ?, 'active')",
+                    (dup_id, "DCIM/old.jpg", 100, "h1", 1700000000, "DiskA/Backup/MobileBackup/DCIM/old.jpg"),
+                )
+                conn.execute(
+                    "INSERT INTO files (task_id, relative_path, file_size, file_hash, modified_time, storage_path, status) VALUES (?, ?, ?, ?, ?, ?, 'active')",
+                    (dup_id, "DCIM/new_from_v0238.jpg", 250, "h2", 1700000100, "DiskA/Backup/MobileBackup/DCIM/new_from_v0238.jpg"),
+                )
+
+            alice_caller = {"user_id": uid_alice, "username": "alice", "role": "user", "is_admin": False, "allowed_disks": ["DiskA"]}
+            with mock.patch.object(t_mod, "DB_PATH", db_p), mock.patch.object(t_mod, "STORAGE_DIR", storage_root):
+                resp = t_mod.create_or_update_task(
+                    TaskCreateRequest(
+                        task_id=canonical_id,
+                        device_id=dev_id,
+                        task_name="Phone Backup",
+                        target_folder="DiskA/Backup/MobileBackup",
+                        sync_mode="one_way",
+                    ),
+                    alice_caller,
+                )
+
+            self.assertEqual(resp.total_files, 2)
+            self.assertEqual(resp.total_bytes, 350)
+            with get_db(db_p) as conn:
+                tasks = {r["task_id"] for r in conn.execute("SELECT task_id FROM backup_tasks").fetchall()}
+                self.assertIn(canonical_id, tasks)
+                self.assertNotIn(dup_id, tasks)
+                self.assertIn(diff_folder_id, tasks)
+                self.assertIn(other_user_id, tasks)
+                merged_paths = {r["relative_path"] for r in conn.execute("SELECT relative_path FROM files WHERE task_id = ?", (canonical_id,)).fetchall()}
+                self.assertEqual(merged_paths, {"DCIM/old.jpg", "DCIM/new_from_v0238.jpg"})
 
 
 if __name__ == "__main__":
