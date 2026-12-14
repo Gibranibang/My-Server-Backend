@@ -8948,6 +8948,11 @@
         backupsModalTitle: 'Backup Tasks',
         backupsLoading: 'Loading backup tasks...',
         noBackupsFound: 'No backup tasks registered yet.',
+        deleteTaskBtn: 'Delete Task',
+        confirmDeleteTaskBtn: 'Confirm Delete',
+        deleteTaskHint: 'Tap again to remove this task record (backed-up files on storage stay safe).',
+        taskDeleted: 'Backup task removed.',
+        deletingLabel: 'Deleting...',
         vmsModalTitle: 'Virtual Machines',
         vmsLoading: 'Loading virtual machines...',
         noVmsFound: 'No managed virtual machines configured yet.',
@@ -9198,6 +9203,11 @@
         backupsModalTitle: 'Tugas Cadangan',
         backupsLoading: 'Memuat daftar cadangan...',
         noBackupsFound: 'Belum ada tugas cadangan yang terdaftar.',
+        deleteTaskBtn: 'Hapus Tugas',
+        confirmDeleteTaskBtn: 'Konfirmasi Hapus',
+        deleteTaskHint: 'Tekan sekali lagi untuk menghapus catatan tugas (file di storage tetap aman).',
+        taskDeleted: 'Catatan tugas cadangan dihapus.',
+        deletingLabel: 'Menghapus...',
         vmsModalTitle: 'Mesin Virtual (VM)',
         vmsLoading: 'Memuat daftar VM...',
         noVmsFound: 'Belum ada VM yang terdaftar.',
@@ -21036,13 +21046,73 @@
               <div><span class="t-meta">${escapeHtml(t('ownerLabel'))}: </span><span>${escapeHtml(tk.username || '-')}</span></div>
               <div><span class="t-meta">${escapeHtml(t('lastSeenLabel'))}: </span><span>${escapeHtml(formatDeviceLastSeen(tk.last_run))}</span></div>
             </div>
+            <div style="display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line);">
+              <button type="button" class="btn btn-sec btn-sm js-del-task-btn">${escapeHtml(t('deleteTaskBtn'))}</button>
+            </div>
           `;
+          const delBtn = card.querySelector('.js-del-task-btn');
+          if (delBtn) delBtn.onclick = () => deleteBackupTask(tk.task_id, delBtn);
           stack.appendChild(card);
         });
         body.innerHTML = '';
         body.appendChild(stack);
       } catch (e) {
         body.innerHTML = `<div class="t-meta">${escapeHtml(t('connFailed'))}</div>`;
+      }
+    }
+
+    async function deleteBackupTask(taskId, btnEl) {
+      if (!taskId || !btnEl) return;
+      if (btnEl.dataset.confirmArmed !== '1') {
+        btnEl.dataset.confirmArmed = '1';
+        btnEl.classList.remove('btn-sec');
+        btnEl.classList.add('btn-danger');
+        btnEl.textContent = t('confirmDeleteTaskBtn');
+        showToast(t('confirmDeleteTaskBtn'), t('deleteTaskHint'), 'warn');
+        if (btnEl._armTimer) clearTimeout(btnEl._armTimer);
+        btnEl._armTimer = setTimeout(() => {
+          btnEl.dataset.confirmArmed = '0';
+          btnEl.classList.remove('btn-danger');
+          btnEl.classList.add('btn-sec');
+          btnEl.textContent = t('deleteTaskBtn');
+        }, 5000);
+        return;
+      }
+      if (btnEl._armTimer) {
+        clearTimeout(btnEl._armTimer);
+        btnEl._armTimer = null;
+      }
+      btnEl.disabled = true;
+      btnEl.textContent = t('deletingLabel');
+      try {
+        const res = await authFetch(`${backendOrigin}/api/v1/tasks/${encodeURIComponent(String(taskId))}`, {
+          method: 'DELETE'
+        });
+        if (res.status === 401) return;
+        if (!res.ok) {
+          let errMsg = '';
+          try {
+            const j = await res.json();
+            errMsg = (j && j.detail) ? String(j.detail) : '';
+          } catch (_) {}
+          showToast(t('connFailed'), errMsg || `HTTP ${res.status}`, 'err');
+          btnEl.disabled = false;
+          btnEl.dataset.confirmArmed = '0';
+          btnEl.classList.remove('btn-danger');
+          btnEl.classList.add('btn-sec');
+          btnEl.textContent = t('deleteTaskBtn');
+          return;
+        }
+        showToast(t('taskDeleted'), '', 'ok');
+        await loadBackupsList();
+        if (typeof fetchDashboardSummary === 'function') fetchDashboardSummary(false);
+      } catch (e) {
+        showToast(t('connFailed'), String((e && e.message) || ''), 'err');
+        btnEl.disabled = false;
+        btnEl.dataset.confirmArmed = '0';
+        btnEl.classList.remove('btn-danger');
+        btnEl.classList.add('btn-sec');
+        btnEl.textContent = t('deleteTaskBtn');
       }
     }
 

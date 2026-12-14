@@ -571,37 +571,49 @@ class BackupMetadataPreservationTests(unittest.TestCase):
                 uid_other = int(conn.execute("SELECT id FROM users WHERE username = 'other'").fetchone()[0])
 
             dev_id = "and_22021211rg"
-            canonical_id = "android_backup_and_22021211"
-            dup_id = f"{canonical_id}_abcd1234"
-            diff_folder_id = f"{canonical_id}_11223344"
-            other_user_id = f"{canonical_id}_55667788"
+            primary_16 = "android_backup_and_22021211rg"
+            dup_v0238 = "android_backup_and_22021211_abcd1234"
+            dup_v0239 = "android_backup_and_22021211"
+            diff_folder_id = f"{primary_16}_11223344"
+            other_user_id = f"{primary_16}_55667788"
 
-            upsert_device(dev_id, uid_alice, "Phone", "android", "0.2.38", db_path=db_p)
-            upsert_device("and_other", uid_other, "Other", "android", "0.2.38", db_path=db_p)
-            upsert_task(canonical_id, dev_id, "Phone Backup", "DiskA/Backup/MobileBackup", "one_way", "alice", db_path=db_p)
-            upsert_task(dup_id, dev_id, "Phone Backup", "DiskA/Backup/MobileBackup", "one_way", "alice", db_path=db_p)
+            upsert_device(dev_id, uid_alice, "Phone", "android", "0.2.39", db_path=db_p)
+            upsert_device("and_other", uid_other, "Other", "android", "0.2.39", db_path=db_p)
+            upsert_task(primary_16, dev_id, "Phone Backup", "DiskA/Backup/MobileBackup", "one_way", "alice", db_path=db_p)
+            upsert_task(dup_v0238, dev_id, "Phone Backup", "DiskA/Backup/MobileBackup", "one_way", "alice", db_path=db_p)
+            upsert_task(dup_v0239, dev_id, "Phone Backup", "DiskA/Backup/MobileBackup", "one_way", "alice", db_path=db_p)
             upsert_task(diff_folder_id, dev_id, "Phone Backup", "DiskA/Backup/OtherFolder", "one_way", "alice", db_path=db_p)
             upsert_task(other_user_id, "and_other", "Phone Backup", "DiskA/Backup/MobileBackup", "one_way", "other", db_path=db_p)
 
             with get_db(db_p) as conn:
+                conn.execute("UPDATE backup_tasks SET total_files = 3, total_bytes = 300 WHERE task_id = ?", (primary_16,))
+                conn.execute("UPDATE backup_tasks SET total_files = 2, total_bytes = 350 WHERE task_id = ?", (dup_v0238,))
+                conn.execute("UPDATE backup_tasks SET total_files = 1, total_bytes = 150 WHERE task_id = ?", (dup_v0239,))
+                for idx in range(1, 4):
+                    conn.execute(
+                        "INSERT INTO files (task_id, relative_path, file_size, file_hash, modified_time, storage_path, status) VALUES (?, ?, ?, ?, ?, ?, 'active')",
+                        (primary_16, f"DCIM/orig_{idx}.jpg", 100, f"ho{idx}", 1700000000 + idx, f"DiskA/Backup/MobileBackup/DCIM/orig_{idx}.jpg"),
+                    )
                 conn.execute(
                     "INSERT INTO files (task_id, relative_path, file_size, file_hash, modified_time, storage_path, status) VALUES (?, ?, ?, ?, ?, ?, 'active')",
-                    (canonical_id, "DCIM/old.jpg", 100, "h1", 1700000000, "DiskA/Backup/MobileBackup/DCIM/old.jpg"),
+                    (dup_v0238, "DCIM/orig_1.jpg", 100, "ho1", 1700000001, "DiskA/Backup/MobileBackup/DCIM/orig_1.jpg"),
                 )
                 conn.execute(
                     "INSERT INTO files (task_id, relative_path, file_size, file_hash, modified_time, storage_path, status) VALUES (?, ?, ?, ?, ?, ?, 'active')",
-                    (dup_id, "DCIM/old.jpg", 100, "h1", 1700000000, "DiskA/Backup/MobileBackup/DCIM/old.jpg"),
+                    (dup_v0238, "DCIM/new_from_v0238.jpg", 250, "h2", 1700000100, "DiskA/Backup/MobileBackup/DCIM/new_from_v0238.jpg"),
                 )
                 conn.execute(
                     "INSERT INTO files (task_id, relative_path, file_size, file_hash, modified_time, storage_path, status) VALUES (?, ?, ?, ?, ?, ?, 'active')",
-                    (dup_id, "DCIM/new_from_v0238.jpg", 250, "h2", 1700000100, "DiskA/Backup/MobileBackup/DCIM/new_from_v0238.jpg"),
+                    (dup_v0239, "DCIM/new_from_v0239.jpg", 150, "h3", 1700000200, "DiskA/Backup/MobileBackup/DCIM/new_from_v0239.jpg"),
                 )
 
             alice_caller = {"user_id": uid_alice, "username": "alice", "role": "user", "is_admin": False, "allowed_disks": ["DiskA"]}
             with mock.patch.object(t_mod, "DB_PATH", db_p), mock.patch.object(t_mod, "STORAGE_DIR", storage_root):
+                # Even if client submits an arbitrary new/different task_id for same (device, user, target_folder),
+                # server returns the primary canonical task and merges both duplicates into it.
                 resp = t_mod.create_or_update_task(
                     TaskCreateRequest(
-                        task_id=canonical_id,
+                        task_id="android_backup_arbitrary_new_id",
                         device_id=dev_id,
                         task_name="Phone Backup",
                         target_folder="DiskA/Backup/MobileBackup",
@@ -610,16 +622,29 @@ class BackupMetadataPreservationTests(unittest.TestCase):
                     alice_caller,
                 )
 
-            self.assertEqual(resp.total_files, 2)
-            self.assertEqual(resp.total_bytes, 350)
+            self.assertEqual(resp.task_id, primary_16)
+            self.assertEqual(resp.total_files, 5)
+            self.assertEqual(resp.total_bytes, 700)
             with get_db(db_p) as conn:
                 tasks = {r["task_id"] for r in conn.execute("SELECT task_id FROM backup_tasks").fetchall()}
-                self.assertIn(canonical_id, tasks)
-                self.assertNotIn(dup_id, tasks)
+                self.assertIn(primary_16, tasks)
+                self.assertNotIn(dup_v0238, tasks)
+                self.assertNotIn(dup_v0239, tasks)
+                self.assertNotIn("android_backup_arbitrary_new_id", tasks)
                 self.assertIn(diff_folder_id, tasks)
                 self.assertIn(other_user_id, tasks)
-                merged_paths = {r["relative_path"] for r in conn.execute("SELECT relative_path FROM files WHERE task_id = ?", (canonical_id,)).fetchall()}
-                self.assertEqual(merged_paths, {"DCIM/old.jpg", "DCIM/new_from_v0238.jpg"})
+                merged_paths = {r["relative_path"] for r in conn.execute("SELECT relative_path FROM files WHERE task_id = ?", (primary_16,)).fetchall()}
+                self.assertEqual(
+                    merged_paths,
+                    {"DCIM/orig_1.jpg", "DCIM/orig_2.jpg", "DCIM/orig_3.jpg", "DCIM/new_from_v0238.jpg", "DCIM/new_from_v0239.jpg"},
+                )
+
+            with mock.patch.object(t_mod, "DB_PATH", db_p):
+                del_res = t_mod.delete_task(diff_folder_id, alice_caller)
+                self.assertEqual(del_res["status"], "deleted")
+                with get_db(db_p) as conn:
+                    rem = {r["task_id"] for r in conn.execute("SELECT task_id FROM backup_tasks").fetchall()}
+                    self.assertNotIn(diff_folder_id, rem)
 
 
 if __name__ == "__main__":

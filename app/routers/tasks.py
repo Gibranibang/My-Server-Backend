@@ -4,7 +4,6 @@ Backup Tasks Router for MyServer Native Backend
 
 import json
 import os
-import re
 from typing import List, Optional, Dict, Any
 from fastapi import APIRouter, Depends, HTTPException, status, Query
 from app.auth import get_control_plane_user
@@ -113,8 +112,34 @@ def create_or_update_task(
             db_path=DB_PATH,
         )
         eff_device_id = str((up_dev or {}).get("device_id") or req.device_id).strip() or req.device_id
+
+    norm_target_l = safe_target_folder.lower()
+    with get_db(DB_PATH) as conn:
+        same_scope_rows = conn.execute(
+            """
+            SELECT task_id, total_files, total_bytes, created_at
+            FROM backup_tasks
+            WHERE device_id = ?
+              AND LOWER(username) = ?
+              AND LOWER(REPLACE(TRIM(target_folder, '/'), '\\', '/')) = ?
+            ORDER BY COALESCE(total_files, 0) DESC, COALESCE(total_bytes, 0) DESC, created_at ASC, task_id ASC
+            """,
+            (eff_device_id, eff_username, norm_target_l),
+        ).fetchall()
+
+    if same_scope_rows:
+        canonical_task_id = str(same_scope_rows[0]["task_id"])
+        dup_ids = [
+            str(r["task_id"])
+            for r in same_scope_rows[1:]
+            if str(r["task_id"]) and str(r["task_id"]) != canonical_task_id
+        ]
+    else:
+        canonical_task_id = req.task_id
+        dup_ids = []
+
     task_data = upsert_task(
-        task_id=req.task_id,
+        task_id=canonical_task_id,
         device_id=eff_device_id,
         task_name=req.task_name,
         target_folder=safe_target_folder,
@@ -123,52 +148,34 @@ def create_or_update_task(
         db_path=DB_PATH,
     )
 
-    if req.task_id.startswith("android_backup_"):
-        dup_prefix = f"{req.task_id}_"
-        norm_target_l = safe_target_folder.lower()
+    if dup_ids:
         with get_db(DB_PATH) as conn:
-            dup_rows = conn.execute(
-                """
-                SELECT task_id FROM backup_tasks
-                WHERE substr(task_id, 1, ?) = ?
-                  AND task_id != ?
-                  AND LOWER(username) = ?
-                  AND LOWER(REPLACE(TRIM(target_folder, '/'), '\\', '/')) = ?
-                """,
-                (len(dup_prefix), dup_prefix, req.task_id, eff_username, norm_target_l),
-            ).fetchall()
-            dup_ids = [
-                str(r["task_id"])
-                for r in dup_rows
-                if re.fullmatch(r"[0-9a-f]{8}", str(r["task_id"])[len(dup_prefix):])
-            ]
-            if dup_ids:
-                for dup_id in dup_ids:
-                    conn.execute(
-                        "UPDATE OR IGNORE files SET task_id = ? WHERE task_id = ?",
-                        (req.task_id, dup_id),
-                    )
-                    conn.execute("DELETE FROM upload_sessions WHERE task_id = ?", (dup_id,))
-                    conn.execute("DELETE FROM files WHERE task_id = ?", (dup_id,))
-                    conn.execute("DELETE FROM backup_tasks WHERE task_id = ?", (dup_id,))
-                counts = conn.execute(
-                    "SELECT COUNT(*), COALESCE(SUM(file_size), 0) FROM files WHERE task_id = ? AND status = 'active'",
-                    (req.task_id,),
-                ).fetchone()
+            for dup_id in dup_ids:
                 conn.execute(
-                    "UPDATE backup_tasks SET total_files = ?, total_bytes = ? WHERE task_id = ?",
-                    (int(counts[0] or 0), int(counts[1] or 0), req.task_id),
+                    "UPDATE OR IGNORE files SET task_id = ? WHERE task_id = ?",
+                    (canonical_task_id, dup_id),
                 )
-                refreshed = conn.execute(
-                    "SELECT * FROM backup_tasks WHERE task_id = ?",
-                    (req.task_id,),
-                ).fetchone()
-                if refreshed:
-                    task_data = dict(refreshed)
+                conn.execute("DELETE FROM upload_sessions WHERE task_id = ?", (dup_id,))
+                conn.execute("DELETE FROM files WHERE task_id = ?", (dup_id,))
+                conn.execute("DELETE FROM backup_tasks WHERE task_id = ?", (dup_id,))
+            counts = conn.execute(
+                "SELECT COUNT(*), COALESCE(SUM(file_size), 0) FROM files WHERE task_id = ? AND status = 'active'",
+                (canonical_task_id,),
+            ).fetchone()
+            conn.execute(
+                "UPDATE backup_tasks SET total_files = ?, total_bytes = ? WHERE task_id = ?",
+                (int(counts[0] or 0), int(counts[1] or 0), canonical_task_id),
+            )
+            refreshed = conn.execute(
+                "SELECT * FROM backup_tasks WHERE task_id = ?",
+                (canonical_task_id,),
+            ).fetchone()
+            if refreshed:
+                task_data = dict(refreshed)
 
     log_activity(
         device_id=eff_device_id,
-        task_id=req.task_id,
+        task_id=canonical_task_id,
         action="TASK_CONFIGURED",
         message=f"Tugas '{req.task_name}' dikonfigurasi ke folder '{safe_target_folder}'.",
         details={"mode": req.sync_mode, "username": eff_username},
