@@ -6893,7 +6893,16 @@
       --info-ink: #2F6F95;
     }
 
-    html, body {
+    html {
+      height: auto !important;
+      min-height: 100%;
+      overflow-x: hidden !important;
+      overflow-y: auto !important;
+    }
+
+    body {
+      height: auto !important;
+      min-height: 100dvh;
       margin: 0;
       padding: 0;
       background: var(--canvas);
@@ -6901,6 +6910,9 @@
       font-family: var(--font-body);
       font-size: 14px;
       line-height: 1.45;
+      overflow-x: hidden !important;
+      overflow-y: auto !important;
+      -webkit-overflow-scrolling: touch;
       -webkit-font-smoothing: antialiased;
     }
 
@@ -6922,7 +6934,7 @@
       font-variant-numeric: tabular-nums;
     }
 
-    /* Hide legacy left sidebar, mobile drawer triggers & duplicate Home subbar */
+    /* Hide legacy left sidebar, mobile drawer triggers, Home legacy topbar & duplicate subbar */
     #appSidebar,
     .mobile-menu-btn,
     #btnTopbarAccountHome,
@@ -6930,7 +6942,8 @@
     #mobileFab,
     #btnAdminBack,
     #adminActionSubbar,
-    #homeActionSubbar {
+    #homeActionSubbar,
+    #dashboardView > header.topbar {
       display: none !important;
     }
 
@@ -7168,8 +7181,7 @@
     .hero-pill.primary { background: var(--primary); color: var(--on-primary); }
     html[data-theme="dark"] .hero-pill:not(.primary) { border: 1px solid var(--line); }
 
-    /* Keep Home Search icon available on desktop too */
-    #btnMobileDashSearch { display: inline-flex !important; }
+    /* Home Header: clean 20-28px Display Title without legacy Home/Search bar */
     #explorerActionSubbar .dropdown-anchor.desktop-only { display: inline-flex !important; }
 
     /* Modern Borderless Flat-Card Surfaces */
@@ -7206,32 +7218,157 @@
       border: 1px solid var(--line) !important;
     }
 
-    /* Widget Interior Polish & Zero Nested Boxes */
+    /* Prototype Widget Interior: KPI Cards, Card Headers, Split Storage Pool, Disks, Services & Transfers */
     .widget {
-      padding: 18px !important;
+      padding: 14px 15px !important;
+      display: flex !important;
+      flex-direction: column !important;
+      justify-content: space-between !important;
+      height: 100% !important;
+      min-height: 0 !important;
+      max-height: none !important;
+      overflow: hidden !important;
     }
-    .w-ico {
-      width: 36px !important;
-      height: 36px !important;
-      border-radius: 12px !important;
-      background: var(--card-alt) !important;
+    .widget.w-size-2x1,
+    .widget.w-size-2x2 {
+      padding: 14px 18px !important;
+    }
+    .widget#dashGallerySlideshowCard { padding: 0 !important; }
+    .widget .w-content {
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 6px;
+      padding: 0 !important;
+      min-width: 0;
+    }
+    .widget .w-head,
+    .card-header {
+      display: flex !important;
+      align-items: center !important;
+      justify-content: space-between !important;
+      gap: 8px !important;
+      margin-bottom: 6px !important;
+      min-width: 0;
+    }
+    .widget .w-ico { display: none !important; }
+    .widget .w-title,
+    .card-title-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-family: var(--font-display) !important;
+      font-size: 15px !important;
+      font-weight: 700 !important;
       color: var(--ink) !important;
-      border: none !important;
     }
+    .widget .w-meta,
+    .card-meta {
+      font-family: var(--font-body) !important;
+      font-size: 12px !important;
+      font-weight: 600 !important;
+      color: var(--ink-muted) !important;
+    }
+    .kpi-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .kpi-icon-badge {
+      width: 40px;
+      height: 40px;
+      border-radius: 14px;
+      background: var(--card-alt);
+      color: var(--ink);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .kpi-bottom {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      text-align: left;
+      width: 100%;
+      min-width: 0;
+    }
+    .kpi-label {
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--ink-muted);
+      margin-bottom: 4px;
+    }
+    .kpi-value,
     .kpi-num {
       font-family: var(--font-display) !important;
-      font-size: clamp(22px, 4.5vw, 28px) !important;
+      font-size: clamp(22px, 5vw, 26px) !important;
       font-weight: 800 !important;
       letter-spacing: -0.025em !important;
       line-height: 1.1 !important;
+      color: var(--ink);
     }
-    .w-meta,
+    .kpi-unit {
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--ink-muted);
+      margin-left: 3px;
+    }
+    .file-sub,
     .kpi-sub {
       font-family: var(--font-body) !important;
+      font-size: 11px !important;
+      color: var(--ink-muted) !important;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      max-width: 100%;
     }
+    .storage-pool-body {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      flex-wrap: nowrap;
+      flex: 1 1 auto;
+      min-height: 0;
+    }
+    .storage-ring-box {
+      position: relative;
+      width: 102px;
+      height: 102px;
+      flex: 0 0 102px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .storage-ring-box svg { width: 102px; height: 102px; }
+    .storage-ring-center { position: absolute; text-align: center; pointer-events: none; }
+    .storage-ring-pct { font-family: var(--font-display); font-size: 18px; font-weight: 800; line-height: 1; color: var(--ink); }
+    .storage-ring-sub { font-size: 10px; font-weight: 600; color: var(--ink-muted); margin-top: 2px; }
+    .storage-stats { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 5px; }
+    .storage-stat-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding-bottom: 4px;
+      border-bottom: 1px dashed var(--line);
+      font-size: 12px;
+    }
+    .storage-stat-row:last-child { border-bottom: none; padding-bottom: 0; }
+    .storage-stat-row span { color: var(--ink-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .storage-stat-row strong { font-weight: 700; flex-shrink: 0; color: var(--ink); }
+    .w-size-1x1 .storage-pool-body { flex-direction: column; align-items: stretch; gap: 6px; }
+    .w-size-1x1 .storage-ring-box { margin: 0 auto; width: 76px; height: 76px; flex: 0 0 76px; }
+    .w-size-1x1 .storage-ring-box svg { width: 76px; height: 76px; }
+    .w-size-1x1 .storage-stat-row { font-size: 11px; padding-bottom: 2px; }
+
     .disk-row,
     .transfer-active,
-    .recent-row {
+    .recent-row,
+    .service-row-btn {
       background: transparent !important;
       border-radius: 0 !important;
       border-left: none !important;
@@ -7239,17 +7376,165 @@
       border-top: none !important;
       border-bottom: 1px solid var(--line) !important;
     }
+    .disk-row {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      padding: 6px 0 !important;
+      margin-bottom: 0 !important;
+    }
+    .disk-row:first-of-type { padding-top: 2px !important; }
     .disk-row:last-child,
     .transfer-active:last-child,
-    .recent-row:last-child {
-      border-bottom: none !important;
+    .recent-row:last-child,
+    .service-row-btn:last-child { border-bottom: none !important; padding-bottom: 0 !important; }
+    .service-row-btn {
+      width: 100%;
+      min-height: 30px;
+      padding: 4px 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 12px;
+      font-weight: 600;
+      text-align: left;
+      color: var(--ink);
+      cursor: pointer;
     }
+    .service-row-btn span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 9px;
+      border-radius: var(--radius-pill);
+      font-size: 11px;
+      font-weight: 700;
+      background: var(--accent-card);
+      color: var(--accent-card-ink);
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .status-pill.warn { background: var(--warn-bg); color: var(--warn-ink); }
+    .status-pill.danger { background: var(--danger-bg); color: var(--danger-ink); }
+    .status-pill.neutral { background: var(--card-alt); color: var(--ink-muted); }
     .dash-stat-pill,
     .fav-btn {
       border-radius: 16px !important;
       background: var(--card-alt) !important;
       border: none !important;
       box-shadow: none !important;
+    }
+
+    /* Quick Actions (4-column horizontal desktop/tablet, compact 1:1 mobile) & Recent Files List */
+    .section-title {
+      font-family: var(--font-display);
+      font-size: 16px;
+      font-weight: 700;
+      margin: 20px 0 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      color: var(--ink);
+    }
+    .quick-actions-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 10px;
+      margin-bottom: 20px;
+    }
+    .qa-btn {
+      aspect-ratio: auto;
+      width: 100%;
+      height: 76px;
+      padding: 10px 12px;
+      border-radius: 22px;
+      background: var(--card);
+      color: var(--ink);
+      border: none;
+      box-shadow: var(--shadow-card);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: transform 140ms var(--ease-standard), box-shadow 180ms var(--ease-in-out);
+    }
+    html[data-theme="dark"] .qa-btn:not(.accent) { border: 1px solid var(--line); }
+    .qa-btn.accent {
+      background: var(--accent-card);
+      color: var(--accent-card-ink);
+    }
+    .qa-btn span {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 100%;
+    }
+    @media (max-width: 639px) {
+      .qa-btn {
+        aspect-ratio: 1 / 1;
+        height: auto;
+        max-height: 86px;
+        padding: 8px 4px;
+        border-radius: 20px;
+        gap: 6px;
+        font-size: 11px;
+      }
+    }
+    .files-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .files-list .file-card {
+      flex-direction: row !important;
+      align-items: center !important;
+      justify-content: space-between !important;
+      padding: 12px 14px !important;
+      border-radius: 22px !important;
+    }
+    .file-main-btn {
+      flex: 1 1 auto;
+      min-width: 0;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      text-align: left;
+      min-height: 44px;
+      color: inherit;
+    }
+    .file-badge {
+      width: 42px;
+      height: 42px;
+      border-radius: 14px;
+      background: var(--card-alt);
+      color: var(--ink);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      overflow: hidden;
+    }
+    .file-badge.tone-dir { background: var(--accent-card); color: var(--accent-card-ink); }
+    .file-badge.tone-media { background: var(--accent-card); color: var(--brand-green); }
+    .file-badge.tone-video { background: var(--info-bg); color: var(--brand-blue); }
+    .file-badge img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .file-more-btn {
+      width: 38px;
+      height: 38px;
+      border-radius: 12px;
+      background: var(--card-alt);
+      color: var(--ink-muted);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
     }
 
     /* Segmented Pill Bars (Gallery Photos|Albums, Shared Tabs, View Mode) */
@@ -7278,110 +7563,749 @@
       box-shadow: none !important;
     }
 
-    /* Gallery View Polish */
-    .gallery-subbar {
+    /* Hide legacy Gallery chrome (replaced by prototype hero, sliding segmented bar, chips & options sheet) */
+    #galleryView > header.topbar,
+    #galleryView #gallerySubbar,
+    #galleryView #gallerySearchBar {
+      display: none !important;
+    }
+
+    /* Gallery: Sliding Segmented Bar, Memories Strip, Prototype Grid Density & Album Cards */
+    .segmented-bar {
+      position: relative;
+      width: 100%;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 4px;
+      padding: 4px;
+      border-radius: var(--radius-pill);
+      background: var(--card);
+      box-shadow: var(--shadow-card);
+      margin-bottom: 14px;
+    }
+    html[data-theme="dark"] .segmented-bar { border: 1px solid var(--line); }
+    .segmented-pill-bg {
+      position: absolute;
+      top: 4px;
+      bottom: 4px;
+      left: 4px;
+      width: calc(50% - 4px);
+      border-radius: var(--radius-pill);
+      background: var(--accent-card);
+      z-index: 0;
+      pointer-events: none;
+      transition: transform 260ms var(--ease-standard);
+    }
+    .segmented-bar.pos-1 .segmented-pill-bg { transform: translateX(100%); }
+    .segmented-btn {
+      position: relative;
+      z-index: 1;
+      min-height: 40px;
+      border-radius: var(--radius-pill);
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--ink-muted);
+      background: transparent;
+      cursor: pointer;
+      transition: color 180ms var(--ease-in-out), transform 140ms var(--ease-standard);
+    }
+    .segmented-btn:active { transform: scale(0.97); }
+    .segmented-btn[aria-pressed="true"] {
+      background: transparent;
+      color: var(--accent-card-ink);
+    }
+
+    #galleryMemoriesStrip {
+      gap: 10px !important;
+      overflow-x: auto !important;
+      padding: 2px 0 12px !important;
+      margin-top: 0 !important;
+      margin-bottom: 6px !important;
+      scrollbar-width: none;
+    }
+    #galleryMemoriesStrip::-webkit-scrollbar { display: none; }
+    .memory-card {
+      position: relative;
+      flex: 0 0 138px !important;
+      width: 138px !important;
+      height: 164px !important;
+      border-radius: 22px !important;
+      overflow: hidden;
+      border: none !important;
+      box-shadow: var(--shadow-card) !important;
+      text-align: left;
+      background: var(--card) !important;
+      padding: 0;
+    }
+    .memory-card img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+    .memory-card-scrim {
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(to top, rgba(14, 19, 11, 0.88) 0%, rgba(14, 19, 11, 0.28) 52%, transparent 100%) !important;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-end;
+      padding: 12px !important;
+      color: #FFFFFF;
+      gap: 2px;
+    }
+    .memory-card-title { font-size: 13px !important; font-weight: 800; line-height: 1.2; color: #FFFFFF; }
+    .memory-card-sub { font-size: 11px !important; opacity: 0.86; color: #FFFFFF; }
+
+    .gallery-date-section { margin-bottom: 18px; }
+    .gallery-date-group-hdr {
       display: flex !important;
       align-items: center !important;
       justify-content: space-between !important;
-      gap: 10px !important;
-      padding: 2px 0 14px !important;
-    }
-    #galleryTabGroup {
-      flex: 1 1 auto !important;
-      max-width: 440px !important;
-    }
-    #btnMobileGallerySearch,
-    #btnGalleryMoreMenu {
-      width: 44px !important;
-      height: 44px !important;
-      min-height: 44px !important;
+      margin: 10px 2px 10px !important;
       padding: 0 !important;
-      border-radius: 50% !important;
-      background: var(--card) !important;
+      font-family: var(--font-display);
+      font-size: 16px !important;
+      font-weight: 800 !important;
       color: var(--ink) !important;
-      border: none !important;
-      box-shadow: var(--shadow-card) !important;
-    }
-    html[data-theme="dark"] #btnMobileGallerySearch,
-    html[data-theme="dark"] #btnGalleryMoreMenu { border: 1px solid var(--line) !important; }
-    .gallery-tile {
-      border-radius: 16px !important;
-      border: none !important;
-      box-shadow: var(--shadow-card) !important;
-      background: var(--card) !important;
-    }
-    .memory-card {
-      border-radius: 22px !important;
-      border: none !important;
-      box-shadow: var(--shadow-card) !important;
-    }
-    .gallery-more-popover {
-      padding: 16px !important;
-      box-shadow: var(--shadow-float) !important;
+      letter-spacing: -0.015em;
     }
 
-    /* File Manager Search Pill, Tinted Squircles & File Cards */
-    .search-box {
-      height: 46px !important;
-      border-radius: var(--radius-pill) !important;
-      background: var(--card) !important;
-      border: none !important;
-      box-shadow: var(--shadow-card) !important;
-      padding: 0 14px !important;
+    #galleryGridView .gallery-media-grid,
+    #galleryAlbumDetailGrid .gallery-media-grid {
+      display: grid !important;
+      grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+      gap: 6px !important;
     }
-    html[data-theme="dark"] .search-box { border: 1px solid var(--line) !important; }
-    .search-box input.search-input-desktop {
-      border: none !important;
-      background: transparent !important;
-      box-shadow: none !important;
-      padding-left: 24px !important;
-      height: 44px !important;
+    @media (min-width: 720px) {
+      #galleryGridView .gallery-media-grid,
+      #galleryAlbumDetailGrid .gallery-media-grid {
+        grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
+        gap: 10px !important;
+      }
     }
-    #explorerView .icon-btn,
-    #explorerView .kebab-btn {
-      border-radius: 50% !important;
-      background: var(--card) !important;
-      border: none !important;
-      box-shadow: var(--shadow-card) !important;
-    }
-    #explorerView .kebab-btn {
-      width: 36px !important;
-      height: 36px !important;
-      background: var(--card-alt) !important;
-      box-shadow: none !important;
-      border-radius: 12px !important;
-    }
-    .last-opened-chip {
-      border-radius: 18px !important;
-      padding: 8px 12px !important;
-    }
-    .last-opened-chip-thumb {
-      border-radius: 10px !important;
-      background: var(--accent-card) !important;
-      color: var(--accent-card-ink) !important;
-    }
-    .file-card {
-      border-radius: 22px !important;
-      padding: 14px !important;
+    #galleryGridView.grid-size-medium .gallery-media-grid,
+    #galleryAlbumDetailView.grid-size-medium .gallery-media-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
       gap: 10px !important;
     }
-    .file-card-preview:not(:has(img)) {
-      width: 42px !important;
-      height: 42px !important;
+    @media (min-width: 720px) {
+      #galleryGridView.grid-size-medium .gallery-media-grid,
+      #galleryAlbumDetailView.grid-size-medium .gallery-media-grid {
+        grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+      }
+    }
+    #galleryGridView.grid-size-large .gallery-media-grid,
+    #galleryAlbumDetailView.grid-size-large .gallery-media-grid {
+      grid-template-columns: repeat(1, minmax(0, 1fr)) !important;
+      gap: 12px !important;
+    }
+    @media (min-width: 720px) {
+      #galleryGridView.grid-size-large .gallery-media-grid,
+      #galleryAlbumDetailView.grid-size-large .gallery-media-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+      }
+    }
+
+    .gallery-tile {
+      position: relative;
+      width: 100%;
       aspect-ratio: 1 / 1 !important;
-      border-radius: 14px !important;
+      border-radius: 16px !important;
+      overflow: hidden;
+      border: none !important;
+      background: var(--card) !important;
+      box-shadow: var(--shadow-card) !important;
+      display: block;
+    }
+    .gallery-media-grid .gallery-tile.is-featured-lead {
+      grid-column: auto !important;
+      grid-row: auto !important;
+      aspect-ratio: 1 / 1 !important;
+    }
+    #galleryGridView.grid-size-large .gallery-tile,
+    #galleryAlbumDetailView.grid-size-large .gallery-tile {
+      aspect-ratio: 16 / 10 !important;
+      border-radius: 22px !important;
+    }
+    .gallery-tile img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+    #galleryView .gallery-tile-more { display: none !important; }
+    .gallery-tile-fav {
+      position: absolute !important;
+      top: 8px !important;
+      right: 8px !important;
+      left: auto !important;
+      width: 24px !important;
+      height: 24px !important;
+      border-radius: 50% !important;
       background: var(--accent-card) !important;
       color: var(--accent-card-ink) !important;
-      align-self: flex-start !important;
+      display: inline-flex !important;
+      align-items: center !important;
+      justify-content: center !important;
     }
-    .file-card-preview:not(:has(img)) svg {
-      width: 22px !important;
-      height: 22px !important;
+    .gallery-tile-badge {
+      position: absolute !important;
+      bottom: 8px !important;
+      right: 8px !important;
+      padding: 3px 8px !important;
+      border-radius: var(--radius-pill) !important;
+      background: rgba(14, 19, 11, 0.86) !important;
+      color: #FFFFFF !important;
+      font-size: 11px !important;
+      font-weight: 700 !important;
+      display: inline-flex !important;
+      align-items: center !important;
+      gap: 4px !important;
     }
-    .file-card-preview:has(img) {
-      border-radius: 14px !important;
+
+    .gallery-albums-section { margin-bottom: 18px; }
+    .gallery-albums-section-hdr {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin: 8px 2px 10px;
+    }
+    .gallery-albums-section-title {
+      font-family: var(--font-display);
+      font-size: 16px;
+      font-weight: 800;
+      color: var(--ink);
+      letter-spacing: -0.015em;
+    }
+    .gallery-albums-section-sub {
+      display: inline-flex;
+      align-items: center;
+      padding: 3px 9px;
+      border-radius: var(--radius-pill);
+      background: var(--card-alt);
+      color: var(--ink-muted);
+      font-size: 11.5px;
+      font-weight: 700;
+    }
+    .gallery-albums-cards-grid {
+      display: grid !important;
+      grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+      gap: 12px !important;
+    }
+    @media (min-width: 720px) {
+      .gallery-albums-cards-grid {
+        grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+      }
+    }
+    .gallery-album-card {
+      background: var(--card) !important;
       border: none !important;
+      border-radius: 22px !important;
+      overflow: hidden !important;
+      box-shadow: var(--shadow-card) !important;
+      display: flex !important;
+      flex-direction: column !important;
+      min-width: 0;
+      padding: 0 !important;
+      text-align: left;
     }
+    html[data-theme="dark"] .gallery-album-card { border: 1px solid var(--line) !important; }
+    .gallery-album-cover {
+      width: 100%;
+      aspect-ratio: 4 / 3 !important;
+      overflow: hidden;
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: var(--card-alt);
+    }
+    .gallery-album-cover img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+    .gallery-album-badge {
+      position: absolute;
+      top: 8px;
+      left: 8px;
+      padding: 3px 9px;
+      border-radius: var(--radius-pill);
+      background: rgba(14, 19, 11, 0.82);
+      color: #FFFFFF;
+      font-size: 10.5px;
+      font-weight: 700;
+    }
+    .gallery-album-meta {
+      padding: 12px !important;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 0;
+    }
+    .gallery-album-title { font-size: 13.5px !important; font-weight: 800 !important; color: var(--ink) !important; }
+    .gallery-album-count { font-size: 11.5px !important; color: var(--ink-muted) !important; }
+    .gallery-album-detail-hdr {
+      background: var(--card);
+      border-radius: 22px;
+      padding: 12px 14px;
+      box-shadow: var(--shadow-card);
+      margin-bottom: 12px;
+    }
+
+    .sheet-field-group {
+      padding: 12px 0;
+      border-bottom: 1px solid var(--line);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .sheet-field-group:last-child { border-bottom: none; }
+    .sheet-field-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    /* Hide legacy File Manager chrome (replaced by prototype hero, search-pill, filter-strip, file-action-bar) */
+    #explorerView > header.topbar,
+    #explorerView #explorerActionSubbar,
+    #explorerView #mobileCrumbStrip,
+    #explorerView #explorerLastOpenedSection,
+    #explorerView #listView > .list-header {
+      display: none !important;
+    }
+
+    /* Search Pill - strictly 48px high, never stretches vertically */
+    .search-pill {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      width: 100%;
+      height: 48px;
+      min-height: 48px;
+      flex: 0 0 auto;
+      padding: 0 16px;
+      border-radius: var(--radius-pill);
+      background: var(--card);
+      border: none;
+      box-shadow: var(--shadow-card);
+      margin-bottom: 14px;
+    }
+    html[data-theme="dark"] .search-pill { border: 1px solid var(--line); }
+    .search-pill svg { flex: 0 0 auto; color: var(--ink-muted); }
+    .search-pill input {
+      flex: 1 1 auto;
+      min-width: 0;
+      height: 100%;
+      border: none;
+      background: transparent;
+      color: var(--ink);
+      font-size: 14px;
+      outline: none;
+    }
+    .search-pill input::placeholder { color: var(--ink-muted); }
+
+    /* Filter Chips & File Action Bar */
+    .chip-strip {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .chip-btn {
+      min-height: 40px;
+      padding: 0 14px;
+      border-radius: var(--radius-pill);
+      background: var(--card);
+      border: none;
+      box-shadow: var(--shadow-card);
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--ink);
+      white-space: nowrap;
+      flex-shrink: 0;
+      cursor: pointer;
+    }
+    html[data-theme="dark"] .chip-btn:not(.active) { border: 1px solid var(--line); }
+    .chip-btn.active {
+      background: var(--accent-card);
+      color: var(--accent-card-ink);
+    }
+    .file-filter-strip {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      overflow-x: auto;
+      padding: 2px 0 10px;
+      scrollbar-width: none;
+    }
+    .file-filter-strip::-webkit-scrollbar { display: none; }
+    .file-action-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    .breadcrumb-trail {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      min-width: 0;
+      overflow-x: auto;
+      scrollbar-width: none;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--ink-muted);
+    }
+    .breadcrumb-trail::-webkit-scrollbar { display: none; }
+    .breadcrumb-btn {
+      color: var(--ink-muted);
+      padding: 4px 6px;
+      border-radius: 8px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      min-height: 32px;
+      flex-shrink: 0;
+      cursor: pointer;
+    }
+    .breadcrumb-btn:last-child { color: var(--ink); font-weight: 700; }
+    .icon-sm-btn {
+      width: 40px;
+      height: 40px;
+      border-radius: 50%;
+      background: var(--card);
+      color: var(--ink);
+      border: none;
+      box-shadow: var(--shadow-card);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      cursor: pointer;
+    }
+    html[data-theme="dark"] .icon-sm-btn:not(.active) { border: 1px solid var(--line); }
+    .icon-sm-btn.active {
+      background: var(--accent-card);
+      color: var(--accent-card-ink);
+    }
+    .btn-sm {
+      min-height: 40px;
+      padding: 0 13px;
+      border-radius: var(--radius-pill);
+      background: var(--card);
+      color: var(--ink);
+      border: 1px solid var(--line);
+      font-size: 12px;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .btn-sm.primary {
+      background: var(--primary);
+      color: var(--on-primary);
+      border-color: var(--primary);
+    }
+    .btn-sm.danger {
+      background: var(--danger-bg);
+      color: var(--danger-ink);
+      border-color: transparent;
+    }
+    .btn-sm:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    /* High-Contrast File Multi-Select Action Bar & Clipboard Bar */
+    .select-action-bar {
+      background: var(--card);
+      color: var(--ink);
+      border: 1.5px solid color-mix(in srgb, var(--brand-green) 32%, var(--line));
+      border-radius: var(--radius-card);
+      padding: 12px 14px;
+      margin-bottom: 12px;
+      box-shadow: var(--shadow-card);
+      display: none;
+      flex-direction: column;
+      align-items: stretch;
+      gap: 10px;
+      animation: morphIn 220ms var(--ease-standard) both;
+    }
+    .select-action-bar.is-active {
+      display: flex !important;
+    }
+    .select-bar-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      width: 100%;
+    }
+    .select-bar-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      width: 100%;
+    }
+    .select-bar-actions .btn-sm:not(.primary):not(.danger) {
+      background: var(--card-alt);
+      border-color: var(--line);
+      color: var(--ink);
+    }
+    .explorer-clipboard-bar.is-active {
+      background: var(--card) !important;
+      color: var(--ink) !important;
+      border: 1.5px solid var(--brand-blue) !important;
+      border-radius: var(--radius-card) !important;
+      box-shadow: var(--shadow-card) !important;
+      padding: 12px 14px !important;
+      margin-bottom: 12px !important;
+    }
+
+    /* Files Grid & Flat List Cards (Exact Prototype Match) */
+    #gridView.files-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+      padding: 0;
+    }
+    @media (min-width: 720px) {
+      #gridView.files-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    }
+    #listView {
+      background: transparent !important;
+      border: none !important;
+      border-radius: 0 !important;
+      padding: 0 !important;
+      box-shadow: none !important;
+      flex-direction: column;
+    }
+    .files-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      width: 100%;
+    }
+    #explorerView .file-card {
+      background: var(--card);
+      border: none;
+      border-radius: 22px;
+      padding: 12px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      box-shadow: var(--shadow-card);
+      overflow: hidden;
+      min-width: 0;
+      cursor: pointer;
+    }
+    html[data-theme="dark"] #explorerView .file-card:not(.selected):not(.is-selected) {
+      border: 1px solid var(--line);
+    }
+    #gridView.files-grid .file-card {
+      flex-direction: column;
+      align-items: stretch;
+      padding: 14px;
+      gap: 10px;
+    }
+    .file-card-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      width: 100%;
+    }
+    .file-grid-body {
+      width: 100%;
+      min-width: 0;
+      text-align: left;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      color: inherit;
+      cursor: pointer;
+    }
+    #explorerView .file-card.selected,
+    #explorerView .file-card.is-selected {
+      background: var(--accent-card) !important;
+      color: var(--accent-card-ink) !important;
+      box-shadow: var(--shadow-card);
+    }
+    #explorerView .file-card.selected .file-sub,
+    #explorerView .file-card.is-selected .file-sub {
+      color: var(--accent-card-ink);
+      opacity: 0.78;
+    }
+    .file-name {
+      font-weight: 700;
+      font-size: 13px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      width: 100%;
+    }
+    .file-sub {
+      font-size: 11px;
+      color: var(--ink-muted);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .file-more-btn {
+      width: 38px;
+      height: 38px;
+      border-radius: 12px;
+      background: var(--card-alt);
+      color: var(--ink-muted);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      cursor: pointer;
+    }
+    #explorerView .file-card.is-cut { opacity: 0.55; }
+
+    /* Unified Prototype Bottom Sheet & File Action Sheet */
+    .bottom-sheet {
+      background: var(--card) !important;
+      border: none !important;
+      border-radius: 28px 28px 0 0 !important;
+      padding: 12px 18px calc(22px + env(safe-area-inset-bottom)) !important;
+      box-shadow: var(--shadow-float) !important;
+      gap: 0 !important;
+    }
+    @media (min-width: 640px) {
+      .sheet-backdrop {
+        align-items: center !important;
+        padding: 16px !important;
+      }
+      .bottom-sheet {
+        border-radius: 28px !important;
+        max-width: 480px !important;
+        padding: 20px !important;
+      }
+      .sheet-handle { display: none !important; }
+    }
+    .sheet-item-head {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding-bottom: 12px;
+      margin-bottom: 12px;
+      border-bottom: 1px solid var(--line);
+    }
+    .sheet-item-copy { min-width: 0; flex: 1 1 auto; }
+    .sheet-item-name {
+      font-weight: 700;
+      font-size: 14px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      color: var(--ink);
+    }
+    .sheet-item-meta {
+      font-size: 12px;
+      color: var(--ink-muted);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .sheet-quick-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+    .sheet-quick-btn {
+      min-height: 64px;
+      padding: 10px 6px;
+      border-radius: 18px;
+      background: var(--card-alt);
+      color: var(--ink);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: transform 140ms var(--ease-standard), background-color 180ms var(--ease-in-out);
+    }
+    .sheet-quick-btn.primary {
+      background: var(--accent-card);
+      color: var(--accent-card-ink);
+    }
+    .sheet-quick-btn:active { transform: scale(0.96); }
+    .sheet-menu-list {
+      display: flex;
+      flex-direction: column;
+      border-bottom: 1px solid var(--line);
+      padding-bottom: 4px;
+      margin-bottom: 4px;
+    }
+    .sheet-menu-list.flush {
+      border-bottom: none;
+      padding-bottom: 0;
+      margin-bottom: 0;
+    }
+    .sheet-menu-row {
+      width: 100%;
+      min-height: 46px;
+      padding: 8px 4px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      text-align: left;
+      color: var(--ink);
+      font-size: 13.5px;
+      font-weight: 600;
+      border-bottom: 1px solid var(--line);
+      cursor: pointer;
+      transition: background-color 140ms var(--ease-in-out), transform 140ms var(--ease-standard);
+    }
+    .sheet-menu-row:last-child { border-bottom: none; }
+    .sheet-menu-row:active { transform: scale(0.985); }
+    .sheet-menu-icon {
+      width: 34px;
+      height: 34px;
+      border-radius: 11px;
+      background: var(--card-alt);
+      color: var(--ink);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex: 0 0 auto;
+    }
+    .sheet-menu-row.danger { color: var(--danger-ink); }
+    .sheet-menu-row.danger .sheet-menu-icon {
+      background: var(--danger-bg);
+      color: var(--danger-ink);
+    }
+    .switch-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      min-height: 52px;
+      padding: 10px 0;
+      border-bottom: 1px solid var(--line);
+      flex-wrap: wrap;
+    }
+    .switch-row:last-child { border-bottom: none; }
+    .switch-info { min-width: 0; flex: 1 1 180px; }
+    .switch-info strong { display: block; font-size: 13.5px; color: var(--ink); }
+    .switch-info span { display: block; font-size: 12px; color: var(--ink-muted); }
 
     /* Account Switcher Flat Card Surface */
     .account-switcher-popover {
@@ -7444,22 +8368,76 @@
       background-size: 14px 14px !important;
     }
 
-    /* True 1x1 / 2x1 / 1x2 / 2x2 Home Widget Grid & Edit Mode */
+    /* True 1x1 / 2x1 / 1x2 / 2x2 Home Widget Grid & Prototype Edit Mode */
+    .dash-edit-bar,
+    .edit-mode-banner {
+      display: none;
+      background: var(--accent-card) !important;
+      color: var(--accent-card-ink) !important;
+      border-radius: var(--radius-card) !important;
+      border: none !important;
+      padding: 14px 18px !important;
+      margin-bottom: 16px !important;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      box-shadow: var(--shadow-card) !important;
+    }
+    .dash-edit-bar.is-visible { display: flex !important; }
+    .widget.is-editing {
+      outline: 2px dashed var(--brand-green);
+      outline-offset: -2px;
+    }
+    .widget-edit-bar {
+      position: absolute !important;
+      top: 6px !important;
+      left: 6px !important;
+      right: 6px !important;
+      z-index: 12 !important;
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 4px;
+      padding: 4px 5px !important;
+      border-radius: 12px !important;
+      background: rgba(22, 24, 26, 0.92) !important;
+      color: #F4F6F8 !important;
+    }
+    .widget.is-editing .widget-edit-bar { display: flex !important; }
+    .widget-edit-btn {
+      min-width: 24px !important;
+      height: 24px !important;
+      padding: 0 5px !important;
+      border-radius: 8px !important;
+      border: none !important;
+      background: rgba(255, 255, 255, 0.14) !important;
+      color: #F4F6F8 !important;
+      font-size: 10px !important;
+      font-weight: 700 !important;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .widget-edit-btn.danger {
+      background: var(--danger-bg) !important;
+      color: var(--danger-ink) !important;
+    }
     .dash-grid {
       display: grid !important;
       grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
       grid-auto-rows: 168px !important;
       grid-auto-flow: dense !important;
-      gap: 12px !important;
+      gap: 14px !important;
+      margin-bottom: 20px !important;
     }
-    @media (min-width: 880px) {
+    @media (min-width: 920px) {
       .dash-grid {
         grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
         grid-auto-rows: 184px !important;
         gap: 14px !important;
       }
     }
-    .widget { height: 100% !important; min-height: 0 !important; max-height: none !important; overflow: hidden !important; }
     .widget.w-size-1x1 { grid-column: span 1 !important; grid-row: span 1 !important; }
     .widget.w-size-2x1 { grid-column: span 2 !important; grid-row: span 1 !important; }
     .widget.w-size-1x2 { grid-column: span 1 !important; grid-row: span 2 !important; }
@@ -7479,13 +8457,8 @@
       display: block;
     }
 
-    /* High-Contrast Batch Select Bar */
-    .explorer-select-bar {
-      background: var(--card) !important;
-      border: 1.5px solid var(--brand-green) !important;
-      border-radius: 20px !important;
-      box-shadow: var(--shadow-card);
-    }
+    /* Multi-Select Highlight */
+    .explorer-select-bar { border-radius: 24px; }
 
     /* Quick Actions: Horizontal on desktop, Mobile-Only Compact 1:1 Squares */
     .upload-quick-chips {
@@ -7512,26 +8485,52 @@
       }
     }
 
-    /* Tools Hub Grid (2 cols mobile, 4 cols desktop) + Borderless Card Squircles */
-    .v3-section-label {
+    /* Tools Hub Grid (2 cols mobile, 4 cols desktop) + Borderless Card Squircles (Exact Prototype Match) */
+    .dot-live {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--brand-green);
+      display: inline-block;
+      flex: 0 0 auto;
+    }
+    .tools-section-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin: 18px 2px 10px;
+    }
+    .tools-section-head.first { margin-top: 2px; }
+    .tools-section-title {
+      font-family: var(--font-display);
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--ink);
+      margin: 0;
+    }
+    .tools-section-meta {
       font-size: 12px;
-      font-weight: 800;
-      text-transform: uppercase;
-      letter-spacing: 0.04em;
       color: var(--ink-muted);
-      margin: 14px 2px 10px;
     }
     .tools-grid {
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 12px;
+      gap: 10px;
+    }
+    @media (min-width: 600px) {
+      .tools-grid { gap: 12px; }
     }
     @media (min-width: 880px) {
-      .tools-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+      .tools-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+      .tools-grid.cols-2,
+      .bottom-sheet .tools-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     }
     .tool-card {
+      width: 100%;
+      min-width: 0;
       min-height: 126px;
-      padding: 15px;
+      padding: 14px;
       border-radius: var(--radius-card);
       background: var(--card);
       border: none;
@@ -7540,69 +8539,155 @@
       display: flex;
       flex-direction: column;
       justify-content: space-between;
-      gap: 10px;
+      gap: 14px;
+      color: var(--ink);
+      overflow: hidden;
       cursor: pointer;
-      transition: transform 150ms var(--ease-standard), box-shadow 180ms var(--ease-in-out);
+      transition: transform 0.14s ease, box-shadow 0.14s ease;
     }
     html[data-theme="dark"] .tool-card { border: 1px solid var(--line); }
-    .tool-card:active { transform: scale(0.98); }
+    .tool-card:hover:not(:disabled) {
+      transform: translateY(-2px);
+      box-shadow: var(--shadow-float);
+    }
+    .tool-card:active:not(:disabled) { transform: scale(0.985); }
+    .tool-card:disabled { opacity: 0.65; cursor: not-allowed; }
     .tool-card-top {
       display: flex;
       align-items: flex-start;
       justify-content: space-between;
       gap: 8px;
       width: 100%;
+      min-width: 0;
     }
     .tool-icon {
       width: 42px;
       height: 42px;
       border-radius: 14px;
+      flex: 0 0 auto;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .tool-icon.tone-green { background: var(--accent-card); color: var(--accent-card-ink); }
+    .tool-icon.tone-blue { background: color-mix(in srgb, var(--brand-blue) 9%, var(--card)); color: var(--brand-blue); }
+    html[data-theme="dark"] .tool-icon.tone-blue { background: color-mix(in srgb, var(--brand-blue) 14%, var(--card)); }
+    .tool-icon.tone-neutral { background: var(--card-alt); color: var(--ink); }
+    .tool-status {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 4px 8px;
+      border-radius: 999px;
+      background: var(--card-alt);
+      color: var(--ink-muted);
+      white-space: nowrap;
+      max-width: 100%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .tool-status.live,
+    .tool-status.is-ok { background: var(--accent-card); color: var(--accent-card-ink); }
+    .tool-status.info,
+    .tool-status.is-blue { background: color-mix(in srgb, var(--brand-blue) 9%, var(--card)); color: var(--brand-blue); }
+    html[data-theme="dark"] .tool-status.info,
+    html[data-theme="dark"] .tool-status.is-blue { background: color-mix(in srgb, var(--brand-blue) 14%, var(--card)); }
+    .tool-card-body {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      min-width: 0;
+      width: 100%;
+    }
+    .tool-title,
+    .tool-card strong {
+      font-family: var(--font-display);
+      font-size: 14.5px;
+      font-weight: 800;
+      line-height: 1.25;
+      color: var(--ink);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      display: block;
+    }
+    .tool-desc,
+    .tool-card span.tool-desc {
+      font-size: 12px;
+      line-height: 1.38;
+      color: var(--ink-muted);
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+    .bottom-sheet .tool-card {
+      min-height: 108px;
+      padding: 12px;
+      background: var(--card-alt);
+      box-shadow: none;
+    }
+    .bottom-sheet .tool-icon.tone-neutral { background: var(--card); }
+    .bottom-sheet .tool-status { background: var(--card); }
+    @media (max-width: 400px) {
+      .tool-card { padding: 12px; min-height: 118px; }
+      .tool-card-top { gap: 6px; }
+      .tool-icon { width: 38px; height: 38px; border-radius: 12px; }
+    }
+
+    /* Settings & Options Layout (Exact Prototype Match) */
+    .settings-account-card {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .settings-avatar {
+      width: 44px;
+      height: 44px;
+      border-radius: 50%;
+      background: var(--accent-card);
+      color: var(--accent-card-ink);
+      font-family: var(--font-display);
+      font-size: 17px;
+      font-weight: 800;
       display: inline-flex;
       align-items: center;
       justify-content: center;
       flex: 0 0 auto;
     }
-    .tool-icon.tone-green { background: var(--accent-card); color: var(--accent-card-ink); }
-    .tool-icon.tone-blue { background: var(--info-bg); color: var(--brand-blue); }
-    .tool-icon.tone-neutral { background: var(--card-alt); color: var(--ink); }
-    .tool-status {
-      padding: 3px 9px;
-      border-radius: var(--radius-pill);
-      font-size: 10.5px;
-      font-weight: 700;
-      background: var(--card-alt);
-      color: var(--ink-muted);
-      white-space: nowrap;
-    }
-    .tool-status.is-ok { background: var(--accent-card); color: var(--accent-card-ink); }
-    .tool-status.is-blue { background: var(--info-bg); color: var(--brand-blue); }
-    .tool-card strong {
-      display: block;
-      font-size: 14px;
+    .settings-account-copy { min-width: 0; flex: 1; }
+    .settings-account-name {
+      font-family: var(--font-display);
+      font-size: 15px;
       font-weight: 800;
       color: var(--ink);
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
     }
-    .tool-card span.tool-desc {
-      display: -webkit-box;
-      -webkit-line-clamp: 2;
-      -webkit-box-orient: vertical;
-      overflow: hidden;
-      font-size: 11.5px;
-      line-height: 1.35;
+    .settings-account-meta {
+      font-size: 12px;
       color: var(--ink-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
-
-    /* Settings Grid, Card Heads & Hairline Rows */
+    .settings-account-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 12px;
+      padding-top: 12px;
+      border-top: 1px solid var(--line);
+    }
     .settings-grid {
       display: grid;
-      grid-template-columns: 1fr;
+      grid-template-columns: minmax(0, 1fr);
       gap: 12px;
     }
     @media (min-width: 880px) {
       .settings-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: start; }
+      .settings-grid .v3-card { margin-bottom: 0; }
     }
     .v3-card {
       padding: 18px;
@@ -7614,8 +8699,15 @@
     .settings-card-head {
       display: flex;
       align-items: center;
+      justify-content: space-between;
       gap: 10px;
       margin-bottom: 6px;
+    }
+    .settings-head-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
     }
     .settings-head-icon {
       width: 36px;
@@ -7627,8 +8719,64 @@
       justify-content: center;
     }
     .settings-head-icon.tone-green { background: var(--accent-card); color: var(--accent-card-ink); }
-    .settings-head-icon.tone-blue { background: var(--info-bg); color: var(--brand-blue); }
+    .settings-head-icon.tone-blue { background: color-mix(in srgb, var(--brand-blue) 9%, var(--card)); color: var(--brand-blue); }
+    html[data-theme="dark"] .settings-head-icon.tone-blue { background: color-mix(in srgb, var(--brand-blue) 14%, var(--card)); }
     .settings-head-icon.tone-neutral { background: var(--card-alt); color: var(--ink); }
+    .select-pill-wrap {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      flex: 0 0 auto;
+      max-width: 100%;
+    }
+    .select-pill-chevron {
+      position: absolute;
+      right: 12px;
+      top: 50%;
+      transform: translateY(-50%);
+      pointer-events: none;
+      color: var(--ink-muted);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .settings-select {
+      appearance: none;
+      -webkit-appearance: none;
+      min-height: 38px;
+      padding: 0 34px 0 14px;
+      border-radius: var(--radius-pill);
+      border: 1px solid var(--line);
+      background: var(--card-alt);
+      color: var(--ink);
+      font-size: 12.5px;
+      font-weight: 700;
+      max-width: 176px;
+      text-overflow: ellipsis;
+      cursor: pointer;
+    }
+    .toggle-pill {
+      min-width: 54px;
+      min-height: 38px;
+      padding: 0 12px;
+      border-radius: var(--radius-pill);
+      background: var(--card-alt);
+      border: 1px solid var(--line);
+      font-size: 12px;
+      font-weight: 800;
+      color: var(--ink-muted);
+      flex: 0 0 auto;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      transition: background-color 220ms var(--ease-in-out), border-color 220ms var(--ease-in-out), color 220ms var(--ease-in-out), transform 180ms var(--ease-spring);
+    }
+    .toggle-pill[aria-pressed="true"] {
+      background: var(--primary);
+      color: var(--on-primary);
+      border-color: var(--primary);
+    }
+    .toggle-pill:active { transform: scale(0.94); }
     .v3-switch-row {
       display: flex;
       align-items: center;
@@ -7685,7 +8833,7 @@
       animation-delay: calc(var(--i, 0) * var(--stagger-step));
     }
     .reveal-content { animation: revealPop 280ms var(--ease-standard) both; }
-    .dash-edit-bar, .search-box { animation: morphIn 220ms var(--ease-standard) both; }
+    .dash-edit-bar, .search-pill { animation: morphIn 220ms var(--ease-standard) both; }
     .icon-swap-anim,
     .v3-icon-swap {
       display: inline-flex;
@@ -7707,14 +8855,14 @@
         transform: translateY(-2px);
         box-shadow: var(--shadow-float) !important;
       }
-      .v3-circle-btn:hover, .hero-pill:hover, .btn:hover, .upload-quick-btn:hover {
+      .v3-circle-btn:hover, .hero-pill:hover, .btn:hover, .btn-sm:hover, .chip-btn:hover, .icon-sm-btn:hover, .file-more-btn:hover, .upload-quick-btn:hover {
         transform: translateY(-1px);
       }
     }
     .widget:active, .tool-card:active, .file-card:active, .gallery-album-card:active, .gallery-tile:active, .memory-card:active {
       transform: scale(0.985) !important;
     }
-    .btn:active, .v3-circle-btn:active, .hero-pill:active, .upload-quick-btn:active {
+    .btn:active, .btn-sm:active, .chip-btn:active, .icon-sm-btn:active, .file-more-btn:active, .v3-circle-btn:active, .hero-pill:active, .upload-quick-btn:active {
       transform: scale(0.96) !important;
     }
 
@@ -7738,7 +8886,7 @@
 
     @media (prefers-reduced-motion: reduce) {
       .stagger-item, .v3-stagger-item, .reveal-content, .icon-swap-anim, .v3-icon-swap,
-      .shake-error, .alert-inline.visible, .text-reveal, .toast.show, .dash-edit-bar, .search-box {
+      .shake-error, .alert-inline.visible, .text-reveal, .toast.show, .dash-edit-bar, .search-pill, .select-action-bar {
         animation: none !important;
       }
       .dock-sliding-pill, .accordion-panel, .expand-card-body, .seg-btn { transition: none !important; }
@@ -8033,7 +9181,7 @@
                 <line x1="2.5" y1="4.5" x2="13.5" y2="4.5"/><line x1="2.5" y1="8" x2="13.5" y2="8"/><line x1="2.5" y1="11.5" x2="13.5" y2="11.5"/>
               </svg>
             </button>
-            <h1 class="t-heading truncate" id="dashHeading">Home</h1>
+            <span class="t-heading truncate">Home</span>
           </div>
           <div class="topbar-right" id="dashTopbarRight">
             <button type="button" class="transfer-hud-pill" id="topbarTransferHud" aria-label="Open Web Transfer on Home">
@@ -8056,6 +9204,13 @@
 
         <div class="content-scroll" style="padding: 0;">
           <div class="dash-wrap is-loading" id="dash-wrap">
+            <div class="hero-header">
+              <div class="hero-title-wrap">
+                <h1 class="hero-title" id="dashHeading">MyServer Overview</h1>
+                <p class="hero-sub" id="dashHeroSub">Connected server · 0 disks active</p>
+              </div>
+            </div>
+
             <div class="view-action-subbar" id="homeActionSubbar" style="padding-top: 0;">
               <div class="view-action-subbar-group">
                 <button type="button" class="btn btn-sec btn-sm" id="btnDashEditMode" aria-pressed="false" aria-label="Edit Dashboard" onclick="toggleDashboardEditMode()">
@@ -8077,34 +9232,31 @@
               <button type="button" class="btn btn-sec btn-sm" id="btnDashRetry">Retry</button>
             </div>
 
-            <div class="dash-edit-bar" id="dashEditBar" role="region" aria-label="Edit dashboard layout">
-              <span class="t-meta" id="lblDashEditHint">Drag widgets or use arrows to reorder, resize presets, or add new widgets.</span>
-              <div class="dash-edit-bar-actions">
-                <button type="button" class="btn btn-sec btn-sm" id="btnDashAddWidget" onclick="openAddWidgetModal()">+ Add Widget</button>
-                <button type="button" class="btn btn-sec btn-sm" id="btnDashResetLayout" onclick="resetDashboardLayout()">Reset Default</button>
-                <button type="button" class="btn btn-primary btn-sm" id="btnDashEditDone" onclick="toggleDashboardEditMode()">Done</button>
+            <div class="dash-edit-bar edit-mode-banner" id="dashEditBar" role="region" aria-label="Edit dashboard layout">
+              <div>
+                <strong>Editing Home Widgets</strong>
+                <div id="lblDashEditHint" style="font-size:12px; opacity:0.85;">Reorder, resize 1x1 / 2x1, change slideshow album, or add/remove widgets</div>
+              </div>
+              <div class="dash-edit-bar-actions chip-strip">
+                <button type="button" class="btn-sm primary" id="btnDashAddWidget" onclick="openAddWidgetModal()">+ Add Widget</button>
+                <button type="button" class="btn-sm" id="btnDashResetLayout" onclick="resetDashboardLayout()">Reset</button>
+                <button type="button" class="btn-sm" id="btnDashEditDone" onclick="toggleDashboardEditMode()">Done</button>
               </div>
             </div>
 
             <div class="dash-grid" id="dash-grid">
-              <!-- Row 1: CPU, RAM, Storage, Web Transfer (4 x 1x1) -->
               <article class="widget w-1x1 w-row1 w-size-1x1" id="dashCpuCard" data-widget-id="cpu">
                 <div class="w-content">
-                  <div class="w-head">
-                    <span class="w-title-wrap">
-                      <span class="w-ico" aria-hidden="true">
-                        <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="4" y="4" width="8" height="8" rx="1.5"/><path d="M6 2v2M10 2v2M6 12v2M10 12v2M2 6h2M2 10h2M12 6h2M12 10h2"/></svg>
-                      </span>
-                      <span class="w-title" id="dashCpuTitle">CPU</span>
+                  <div class="kpi-top">
+                    <span class="kpi-icon-badge" aria-hidden="true">
+                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 1v3m6-3v3M9 20v3m6-3v3M20 9h3m-3 6h3M1 9h3m-3 6h3"/></svg>
                     </span>
-                    <span class="w-meta" id="dashCpuTemp">--</span>
+                    <svg class="dot-bar-svg kpi-ring-dot-svg" id="dashCpuDots" data-dots="0" data-color="var(--brand-green)" aria-label="CPU usage"></svg>
                   </div>
-                  <div class="kpi-dot-group">
-                    <div>
-                      <div class="kpi-num" id="dashCpuPct">0%</div>
-                      <div class="kpi-sub" id="dashCpuCores">--</div>
-                    </div>
-                    <svg class="dot-bar-svg" id="dashCpuDots" data-dots="0" data-color="var(--accent)" aria-label="CPU usage"></svg>
+                  <div class="kpi-bottom">
+                    <div class="kpi-label" id="dashCpuTitle">CPU</div>
+                    <div class="kpi-value" id="dashCpuPct">0%</div>
+                    <div class="file-sub" id="dashCpuMetaLine"><span id="dashCpuCores">--</span> · <span id="dashCpuTemp">--</span></div>
                   </div>
                 </div>
                 <div class="skel-layer" aria-hidden="true">
@@ -8116,21 +9268,16 @@
 
               <article class="widget w-1x1 w-row1 w-size-1x1" id="dashRamCard" data-widget-id="ram">
                 <div class="w-content">
-                  <div class="w-head">
-                    <span class="w-title-wrap">
-                      <span class="w-ico" aria-hidden="true">
-                        <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="2" y="5" width="12" height="6" rx="1.2"/><path d="M5 5v6M8 5v6M11 5v6"/></svg>
-                      </span>
-                      <span class="w-title" id="dashRamTitle">RAM</span>
+                  <div class="kpi-top">
+                    <span class="kpi-icon-badge" aria-hidden="true">
+                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="7" width="18" height="10" rx="2"/><path d="M7 7V5m5 2V5m5 2V5M7 19v-2m5 2v-2m5 2v-2"/></svg>
                     </span>
-                    <span class="w-meta" id="dashRamTotal">--</span>
+                    <svg class="dot-bar-svg kpi-ring-dot-svg" id="dashRamDots" data-dots="0" data-color="var(--brand-blue)" aria-label="RAM usage"></svg>
                   </div>
-                  <div class="kpi-dot-group">
-                    <div>
-                      <div class="kpi-num" id="dashRamPct">0%</div>
-                      <div class="kpi-sub" id="dashRamUsed">--</div>
-                    </div>
-                    <svg class="dot-bar-svg" id="dashRamDots" data-dots="0" data-color="var(--accent)" aria-label="RAM usage"></svg>
+                  <div class="kpi-bottom">
+                    <div class="kpi-label" id="dashRamTitle">RAM</div>
+                    <div class="kpi-value"><span id="dashRamUsed">--</span><span class="kpi-unit" id="dashRamUsedUnit"></span></div>
+                    <div class="file-sub" id="dashRamMetaLine"><span id="dashRamTotal">--</span> <span id="dashRamPct" style="display:none;">0%</span></div>
                   </div>
                 </div>
                 <div class="skel-layer" aria-hidden="true">
@@ -8140,22 +9287,27 @@
                 </div>
               </article>
 
-              <article class="widget w-1x1 w-row1 w-size-1x1" id="dashStorageCard" data-widget-id="storage">
+              <article class="widget w-2x1 w-row1 w-size-2x1" id="dashStorageCard" data-widget-id="storage">
                 <div class="w-content">
-                  <div class="w-head">
-                    <span class="w-title-wrap">
-                      <span class="w-ico" aria-hidden="true">
-                        <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="8" cy="8" r="5.5"/><path d="M8 2.5V8h5.5"/></svg>
-                      </span>
-                      <span class="w-title" id="dashStorageTitle">Storage</span>
-                    </span>
-                    <span class="w-meta" id="dashStorageTotal">--</span>
+                  <div class="w-head card-header">
+                    <span class="card-title-row" id="dashStorageTitle">Storage Pool</span>
+                    <span class="card-meta" id="dashStorageTotal">--</span>
                   </div>
-                  <div class="ring-row" style="justify-content: center; flex: 1;">
-                    <svg class="storage-dot-svg" id="dashStorageRingSvg" width="120" height="120" viewBox="0 0 120 120" aria-label="Storage usage">
-                      <g id="dashStorageDotRing"></g>
-                      <text id="dashStorageRingPct" x="60" y="67" text-anchor="middle" fill="var(--ink)" font-size="22" font-weight="700">0%</text>
-                    </svg>
+                  <div class="storage-pool-body">
+                    <div class="storage-ring-box">
+                      <svg class="storage-dot-svg" id="dashStorageRingSvg" width="102" height="102" viewBox="0 0 120 120" aria-label="Storage usage">
+                        <g id="dashStorageDotRing"></g>
+                      </svg>
+                      <div class="storage-ring-center">
+                        <div class="storage-ring-pct" id="dashStorageRingPct">0%</div>
+                        <div class="storage-ring-sub">Used</div>
+                      </div>
+                    </div>
+                    <div class="storage-stats">
+                      <div class="storage-stat-row"><span>Used</span><strong id="dashStorageUsed">--</strong></div>
+                      <div class="storage-stat-row"><span>Free</span><strong id="dashStorageFree">--</strong></div>
+                      <div class="storage-stat-row"><span>Total</span><strong id="dashStorageTotalStat">--</strong></div>
+                    </div>
                   </div>
                 </div>
                 <div class="skel-layer" aria-hidden="true">
@@ -8166,16 +9318,11 @@
                 </div>
               </article>
 
-              <article class="widget w-1x1 w-row1 w-size-1x1" id="dashDisksCard" data-widget-id="disks">
+              <article class="widget w-2x1 w-row1 w-size-2x1" id="dashDisksCard" data-widget-id="disks">
                 <div class="w-content align-top">
-                  <div class="w-head">
-                    <span class="w-title-wrap">
-                      <span class="w-ico" aria-hidden="true">
-                        <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="2" y="4" width="12" height="8" rx="1.5"/><circle cx="11" cy="8" r="0.8" fill="currentColor"/></svg>
-                      </span>
-                      <span class="w-title" id="dashDisksTitle">Disks</span>
-                    </span>
-                    <span class="w-meta" id="dashDisksMeta">0 disks</span>
+                  <div class="w-head card-header">
+                    <span class="card-title-row" id="dashDisksTitle">Disks</span>
+                    <span class="card-meta" id="dashDisksMeta">0 disks</span>
                   </div>
                   <div id="dashDisksList"></div>
                 </div>
@@ -8186,17 +9333,11 @@
                 </div>
               </article>
 
-              <!-- Row 2: Network (2x1, inline Speed Test) + Web Transfer (1x1) + Role-Scoped SECH-03 Slot (1x1) -->
               <article class="widget w-2x1 w-size-2x1 widget-clickable" id="dashNetworkCard" data-widget-id="network" onclick="startInlineNetworkSpeedTest()">
                 <div class="w-content">
-                  <div class="w-head">
-                    <span class="w-title-wrap">
-                      <span class="w-ico" aria-hidden="true">
-                        <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M1.5 9h2.5l1.6-4 2.4 6 2-3.5 1.5 1.5h3"/></svg>
-                      </span>
-                      <span class="w-title" id="dashNetTitle">Network</span>
-                    </span>
-                    <span class="w-meta" id="dashNetMeta">DOWN 0.0 · UP 0.0 MB/s</span>
+                  <div class="w-head card-header">
+                    <span class="card-title-row" id="dashNetTitle">Network Matrix</span>
+                    <span class="card-meta" id="dashNetMeta">DOWN 0.0 · UP 0.0 MB/s</span>
                   </div>
                   <div class="chart-shell">
                     <div class="chart-plot">
@@ -8221,16 +9362,11 @@
                 </div>
               </article>
 
-              <article class="widget w-1x1 w-row2 w-size-1x1" id="dashTransferCard" data-widget-id="transfer">
+              <article class="widget w-2x1 w-row2 w-size-2x1" id="dashTransferCard" data-widget-id="transfer">
                 <div class="w-content align-top">
-                  <div class="w-head">
-                    <span class="w-title-wrap">
-                      <span class="w-ico" aria-hidden="true">
-                        <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M8 10V3M5 5.5L8 2.5l3 3"/><path d="M3 10.5v2A1.5 1.5 0 0 0 4.5 14h7a1.5 1.5 0 0 0 1.5-1.5v-2"/></svg>
-                      </span>
-                      <span class="w-title" id="dashTransferTitle">Web Transfer</span>
-                    </span>
-                    <span class="w-meta" id="xfer-speed">--</span>
+                  <div class="w-head card-header">
+                    <span class="card-title-row" id="dashTransferTitle">Web Transfer</span>
+                    <span class="card-meta" id="xfer-speed">--</span>
                   </div>
                   <div id="dashTransferBody"></div>
                 </div>
@@ -8242,7 +9378,7 @@
               </article>
 
               <!-- SECH-03 Dynamic Role Slot: Empty in static HTML; populated exclusively in JS -->
-              <article class="widget w-1x1 w-row2 w-size-1x1" id="dashRoleWidgetSlot" data-widget-id="role_slot"></article>
+              <article class="widget w-2x1 w-row2 w-size-2x1" id="dashRoleWidgetSlot" data-widget-id="role_slot"></article>
 
               <!-- Phase 17 Optional Widgets (MODD-04, MODD-05): hidden by default until enabled in user layout -->
               <article class="widget widget-hidden widget-clickable w-size-1x1" id="dashGallerySlideshowCard" data-widget-id="gallery_slideshow" onclick="handleDashGallerySlideshowClick()">
@@ -8355,35 +9491,41 @@
               </div>
             </div>
 
-            <!-- Quick Access Section: Recently Opened & Favorite Folders (2x4) -->
-            <section class="files-section" aria-label="Quick access files and folders">
-              <div class="files-col">
-                <div class="sec-head">
-                  <h2 class="sec-title" id="dashRecentTitle">Recently Opened</h2>
-                  <span class="w-meta" id="dashRecentCount">0 items</span>
-                </div>
-                <div class="files-body" id="dashRecentBody"></div>
-                <div class="skel-layer" aria-hidden="true" style="inset:28px 0 0">
-                  <div class="skel-bar" style="height:44px;width:100%"></div>
-                  <div class="skel-bar" style="height:44px;width:100%"></div>
-                  <div class="skel-bar" style="height:44px;width:94%"></div>
-                </div>
-              </div>
+            <!-- Quick Actions (4-tile prototype grid) & Recent Files List -->
+            <div class="section-title">
+              <span>Quick Actions</span>
+              <button type="button" class="card-meta" onclick="openToolsView()">All Tools</button>
+            </div>
+            <div class="quick-actions-grid">
+              <button type="button" class="qa-btn accent" onclick="openUploadDestModal()">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 16V4m0 0-4 4m4-4 4 4"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
+                <span>Upload</span>
+              </button>
+              <button type="button" class="qa-btn" onclick="openRemoteTouchpadModal()">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="6" width="20" height="12" rx="4"/><path d="M7 12h4m-2-2v4m7-2h.01"/></svg>
+                <span>Control</span>
+              </button>
+              <button type="button" class="qa-btn" onclick="openClipboardSyncModal()">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="8" y="3" width="8" height="4" rx="1"/><path d="M16 5h2a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h2"/></svg>
+                <span>Clipboard</span>
+              </button>
+              <button type="button" class="qa-btn" onclick="openSharedLinksView()">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 2 11 13"/><path d="m22 2-7 20-4-9-9-4Z"/></svg>
+                <span>Share</span>
+              </button>
+            </div>
 
-              <div class="files-col">
-                <div class="sec-head">
-                  <h2 class="sec-title" id="dashFavTitle">Favorite Folders</h2>
-                  <span class="w-meta" id="dashFavCount">0 pins</span>
-                </div>
-                <div class="files-body" id="dashFavBody"></div>
-                <div class="skel-layer" aria-hidden="true" style="inset:28px 0 0">
-                  <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:8px">
-                    <div class="skel-bar" style="height:48px"></div><div class="skel-bar" style="height:48px"></div>
-                    <div class="skel-bar" style="height:48px"></div><div class="skel-bar" style="height:48px"></div>
-                  </div>
-                </div>
-              </div>
-            </section>
+            <div class="section-title">
+              <span id="dashRecentTitle">Recent Files</span>
+              <button type="button" class="card-meta" onclick="openDefaultStorage()">View All</button>
+            </div>
+            <div class="files-list" id="dashRecentBody"></div>
+            <div style="display:none;" aria-hidden="true">
+              <span id="dashRecentCount">0 items</span>
+              <h2 id="dashFavTitle">Favorite Folders</h2>
+              <span id="dashFavCount">0 pins</span>
+              <div id="dashFavBody"></div>
+            </div>
           </div>
         </div>
       </div>
@@ -8446,6 +9588,71 @@
         <input type="file" id="hiddenFileInput" multiple class="sr-only" onchange="handleFileInput(this.files)">
 
         <div class="content-scroll" id="contentContainer">
+          <div class="hero-header">
+            <div class="hero-title-wrap">
+              <h1 class="hero-title" id="expHeroTitle">Files &amp; Storage</h1>
+              <p class="hero-sub" id="expHeroSub">MyServer · 0 items</p>
+            </div>
+            <button type="button" class="hero-pill primary" id="btnExpHeroNew" onclick="openExplorerNewSheet()">+ New</button>
+          </div>
+
+          <label class="search-pill">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+              <circle cx="11" cy="11" r="7"></circle>
+              <path d="m20 20-3.5-3.5"></path>
+            </svg>
+            <input type="search" id="expSearchPillInput" oninput="handleSearchFilter(this.value)" placeholder="Search files, folders, backup targets..." aria-label="Search storage">
+          </label>
+
+          <div class="file-filter-strip" id="expTypeFilterStrip" role="tablist" aria-label="Filter files by type">
+            <button type="button" class="chip-btn active" data-filter="all" onclick="setExplorerTypeFilter('all')">All</button>
+            <button type="button" class="chip-btn" data-filter="dir" onclick="setExplorerTypeFilter('dir')">Folders</button>
+            <button type="button" class="chip-btn" data-filter="media" onclick="setExplorerTypeFilter('media')">Media</button>
+            <button type="button" class="chip-btn" data-filter="doc" onclick="setExplorerTypeFilter('doc')">Docs</button>
+          </div>
+
+          <div class="file-action-bar">
+            <div class="breadcrumb-trail" id="expBreadcrumbTrail" aria-label="Folder breadcrumbs">
+              <button type="button" class="breadcrumb-btn" onclick="navigatePath('')">Root</button>
+            </div>
+            <div style="display:flex; align-items:center; gap:6px; flex-shrink:0;">
+              <button type="button" class="icon-sm-btn" id="btnExpToggleView" onclick="v3ToggleExplorerView()" aria-label="Switch to List view">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"></path></svg>
+              </button>
+              <button type="button" class="icon-sm-btn" id="btnExpToggleSelect" onclick="toggleExplorerSelectMode()" aria-label="Toggle multi-select">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="4"></rect><path d="m9 12 2 2 4-4"></path></svg>
+              </button>
+              <button type="button" class="icon-sm-btn" id="btnExpMoreOptions" onclick="openExplorerOptionsSheet()" aria-label="File manager options and sort">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><circle cx="12" cy="12" r="1"></circle><circle cx="19" cy="12" r="1"></circle><circle cx="5" cy="12" r="1"></circle></svg>
+              </button>
+            </div>
+          </div>
+
+          <div class="explorer-select-bar select-action-bar" id="explorerSelectBar" role="region" aria-label="Batch file actions">
+            <div class="select-bar-top">
+              <span class="status-pill tabular-nums" id="explorerSelectCount">0 selected</span>
+              <div style="display:flex;gap:6px;">
+                <button type="button" class="btn-sm" id="btnExplorerSelectAll" onclick="selectAllExplorerItems()">Select All</button>
+                <button type="button" class="btn-sm" id="btnExplorerSelectCancel" onclick="exitExplorerSelectMode()">Done</button>
+              </div>
+            </div>
+            <div class="select-bar-actions">
+              <button type="button" class="btn-sm primary" id="btnExplorerBatchCut" onclick="cutExplorerItems([...explorerSelectedPaths])">Move</button>
+              <button type="button" class="btn-sm" id="btnExplorerBatchCopy" onclick="copyExplorerItems([...explorerSelectedPaths])">Copy</button>
+              <button type="button" class="btn-sm" id="btnExplorerBatchDownload" onclick="downloadSelectedExplorerItems()">Download</button>
+              <button type="button" class="btn-sm" id="btnExplorerBatchZip" onclick="compressSelectedExplorerItems()">ZIP</button>
+              <button type="button" class="btn-sm danger" id="btnExplorerBatchDelete" onclick="deleteSelectedExplorerItems()">Trash</button>
+            </div>
+          </div>
+
+          <div class="explorer-clipboard-bar" id="explorerClipboardBar">
+            <span class="t-body-strong truncate" id="explorerClipboardLabel">Clipboard</span>
+            <div style="display:flex;align-items:center;gap:6px;">
+              <button type="button" class="btn-sm primary" id="btnExplorerPasteHere" onclick="pasteExplorerClipboard()">Paste Here</button>
+              <button type="button" class="btn-sm" id="btnExplorerClipboardCancel" onclick="clearExplorerClipboard()">Cancel</button>
+            </div>
+          </div>
+
           <div class="state-center" id="loadingState" role="status">
             <div class="spinner"></div>
             <p class="t-body" id="loadingStateText">Loading files...</p>
@@ -8457,7 +9664,7 @@
             </div>
             <p class="t-heading" id="errorStateTitle">Connection failed</p>
             <p class="t-body" style="color: var(--ink-subtle); max-width: 360px;" id="errorStateDesc">Connection failed. Click Refresh to try again.</p>
-            <button type="button" class="btn btn-sec" id="btnRetryLoad" onclick="refreshCurrentFolder()">Refresh</button>
+            <button type="button" class="btn-sm primary" id="btnRetryLoad" onclick="refreshCurrentFolder()">Refresh</button>
           </div>
 
           <div class="state-center" id="emptyState">
@@ -8468,30 +9675,7 @@
             </div>
             <p class="t-heading" id="emptyStateTitle">Empty folder</p>
             <p class="t-body" style="color: var(--ink-subtle); max-width: 380px;" id="emptyStateDesc">Upload files or create a folder to get started.</p>
-            <button type="button" class="btn btn-primary" id="emptyStateActionBtn" onclick="handleEmptyStateAction()">Upload Files</button>
-          </div>
-
-          <div class="explorer-select-bar" id="explorerSelectBar">
-            <div style="display:flex;align-items:center;gap:8px;">
-              <span class="t-body-strong tabular-nums" id="explorerSelectCount">0 selected</span>
-              <button type="button" class="btn btn-sec btn-sm" id="btnExplorerSelectAll" onclick="selectAllExplorerItems()">Select All</button>
-            </div>
-            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-              <button type="button" class="btn btn-sec btn-sm" id="btnExplorerBatchCopy" onclick="copyExplorerItems([...explorerSelectedPaths])">Copy</button>
-              <button type="button" class="btn btn-sec btn-sm" id="btnExplorerBatchCut" onclick="cutExplorerItems([...explorerSelectedPaths])">Cut</button>
-              <button type="button" class="btn btn-sec btn-sm" id="btnExplorerBatchDownload" onclick="downloadSelectedExplorerItems()">Download</button>
-              <button type="button" class="btn btn-sec btn-sm" id="btnExplorerBatchZip" onclick="compressSelectedExplorerItems()">ZIP</button>
-              <button type="button" class="btn btn-danger btn-sm" id="btnExplorerBatchDelete" onclick="deleteSelectedExplorerItems()">Delete</button>
-              <button type="button" class="btn btn-sec btn-sm" id="btnExplorerSelectCancel" onclick="exitExplorerSelectMode()">Cancel</button>
-            </div>
-          </div>
-
-          <div class="explorer-clipboard-bar" id="explorerClipboardBar">
-            <span class="t-body-strong truncate" id="explorerClipboardLabel">Clipboard</span>
-            <div style="display:flex;align-items:center;gap:6px;">
-              <button type="button" class="btn btn-primary btn-sm" id="btnExplorerPasteHere" onclick="pasteExplorerClipboard()">Paste Here</button>
-              <button type="button" class="btn btn-sec btn-sm" id="btnExplorerClipboardCancel" onclick="clearExplorerClipboard()">Cancel</button>
-            </div>
+            <button type="button" class="btn-sm primary" id="emptyStateActionBtn" onclick="handleEmptyStateAction()">Upload Files</button>
           </div>
 
           <nav class="mobile-crumb-strip mobile-only" id="mobileCrumbStrip" aria-label="Folder path"></nav>
@@ -8533,7 +9717,7 @@
             <div class="explorer-last-opened-row" id="explorerLastOpenedList"></div>
           </div>
 
-          <div class="grid-view" id="gridView"></div>
+          <div class="grid-view files-grid" id="gridView"></div>
 
           <div class="list-view" id="listView">
             <div class="list-header">
@@ -8542,7 +9726,7 @@
               <div class="list-col-date" id="colHdrDate">Modified</div>
               <div></div>
             </div>
-            <div id="listRows"></div>
+            <div class="files-list" id="listRows"></div>
           </div>
         </div>
 
@@ -8578,6 +9762,32 @@
         </header>
 
         <div class="content-scroll">
+          <div class="hero-header">
+            <div class="hero-title-wrap">
+              <h1 class="hero-title" id="galHeroTitle">Gallery &amp; Memories</h1>
+              <p class="hero-sub" id="galHeroSub">MyServer · All Folders</p>
+            </div>
+            <div style="display:flex; align-items:center; gap:6px; flex-shrink:0;">
+              <button type="button" class="icon-sm-btn" id="btnGalSearchToggle" onclick="v3ToggleGallerySearch()" aria-label="Search gallery">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg>
+              </button>
+              <button type="button" class="icon-sm-btn" id="btnGalOptionsSheet" onclick="openGalleryOptionsSheet()" aria-label="Gallery view options">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><circle cx="12" cy="12" r="1"></circle><circle cx="19" cy="12" r="1"></circle><circle cx="5" cy="12" r="1"></circle></svg>
+              </button>
+            </div>
+          </div>
+
+          <div class="segmented-bar" id="galSegmentedBar" role="group" aria-label="Gallery view switch">
+            <span class="segmented-pill-bg" aria-hidden="true"></span>
+            <button type="button" class="segmented-btn" id="btnGalSegPhotos" aria-pressed="true" onclick="setGalleryMainTab('photos')">Photos</button>
+            <button type="button" class="segmented-btn" id="btnGalSegAlbums" aria-pressed="false" onclick="setGalleryMainTab('albums')">Albums</button>
+          </div>
+
+          <label class="search-pill" id="galSearchPillWrap" style="display:none;">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg>
+            <input id="galSearchPillInput" type="search" oninput="v3OnGallerySearchInput(this.value)" placeholder="Search photos, videos, places..." aria-label="Search gallery">
+          </label>
+
           <div class="gallery-subbar" id="gallerySubbar">
             <div class="seg-group gallery-subbar-tabs" id="galleryTabGroup" style="grid-template-columns: repeat(2, 1fr);" role="tablist" aria-label="Gallery mode">
               <button type="button" class="seg-btn active" id="galleryTabPhotos" role="tab" aria-selected="true" onclick="setGalleryMainTab('photos')">Photos</button>
@@ -8662,20 +9872,28 @@
             <button type="button" class="btn btn-sec btn-sm" id="btnGalleryBackToAlbums" onclick="exitGalleryAlbumFilter()">All Albums</button>
           </div>
 
-          <div class="gallery-select-bar" id="gallerySelectBar" role="region" aria-label="Selection actions">
-            <div style="display:flex;align-items:center;gap:8px;">
-              <span class="t-body-strong tabular-nums" id="gallerySelectCount">0 selected</span>
-              <button type="button" class="btn btn-sec btn-sm" id="btnGallerySelectAll" onclick="toggleGallerySelectAll()">Select All</button>
+          <div class="gallery-select-bar select-action-bar" id="gallerySelectBar" role="region" aria-label="Selection actions">
+            <div class="select-bar-top">
+              <span class="status-pill tabular-nums" id="gallerySelectCount">0 selected</span>
+              <div style="display:flex;gap:6px;">
+                <button type="button" class="btn-sm" id="btnGallerySelectAll" onclick="toggleGallerySelectAll()">Select All</button>
+                <button type="button" class="btn-sm" id="btnGallerySelectCancel" onclick="exitGallerySelectMode()">Done</button>
+              </div>
             </div>
-            <div class="gallery-select-actions">
-              <button type="button" class="btn btn-sec btn-sm" id="btnGalleryBatchDownload" onclick="batchDownloadSelectedMedia()">Download</button>
-              <button type="button" class="btn btn-sec btn-sm" id="btnGalleryBatchShare" onclick="batchShareSelectedMedia()">Share</button>
-              <button type="button" class="btn btn-danger btn-sm" id="btnGalleryBatchDelete" onclick="openBatchDeleteConfirm()">Delete</button>
-              <button type="button" class="btn btn-sec btn-sm" id="btnGallerySelectCancel" onclick="exitGallerySelectMode()">Cancel</button>
+            <div class="select-bar-actions gallery-select-actions">
+              <button type="button" class="btn-sm primary" id="btnGalleryBatchDownload" onclick="batchDownloadSelectedMedia()">Download</button>
+              <button type="button" class="btn-sm" id="btnGalleryBatchShare" onclick="batchShareSelectedMedia()">Share</button>
+              <button type="button" class="btn-sm danger" id="btnGalleryBatchDelete" onclick="openBatchDeleteConfirm()">Trash</button>
             </div>
           </div>
 
-          <div class="gallery-memories-strip" id="galleryMemoriesStrip" style="display: none; margin-top: 12px;"></div>
+          <div class="gallery-memories-strip memories-strip" id="galleryMemoriesStrip" style="display: none;"></div>
+          <div class="file-filter-strip" id="galTypeFilterStrip" role="tablist" aria-label="Filter media">
+            <button type="button" class="chip-btn active" data-gfilter="all" onclick="v3SetGalleryQuickFilter('all')">All</button>
+            <button type="button" class="chip-btn" data-gfilter="image" onclick="v3SetGalleryQuickFilter('image')">Photos</button>
+            <button type="button" class="chip-btn" data-gfilter="video" onclick="v3SetGalleryQuickFilter('video')">Videos</button>
+            <button type="button" class="chip-btn" data-gfilter="fav" onclick="v3SetGalleryQuickFilter('fav')">Favorites</button>
+          </div>
           <div class="gallery-albums-grid" id="galleryAlbumsGrid"></div>
           <div class="gallery-album-detail-view" id="galleryAlbumDetailView">
             <div class="gallery-album-detail-hdr">
@@ -9013,101 +10231,110 @@
       <div id="toolsView" class="workspace-view" style="display: none;">
         <div class="hero-header">
           <div class="hero-title-wrap">
-            <h1 class="hero-title" id="lblV3ToolsHeading">Tools &amp; Utilities</h1>
-            <p class="hero-sub" id="v3ToolsSub">Remote control, sync &amp; sharing utilities</p>
+            <h1 class="hero-title" id="lblV3ToolsHeading">Tools</h1>
+            <p class="hero-sub" id="v3ToolsSub">Remote, backup, sharing &amp; server utilities</p>
           </div>
-          <button type="button" class="hero-pill" id="v3ToolsTargetPill" onclick="openConnectedDevicesModal()">Devices</button>
+          <button type="button" class="hero-pill" id="v3ToolsTargetPill" style="display:inline-flex;align-items:center;gap:7px;" onclick="openConnectedDevicesModal()">
+            <span class="dot-live" aria-hidden="true"></span>
+            <span id="v3ToolsTargetLabel">MyServer</span>
+          </button>
         </div>
 
-        <div class="v3-section-label">Device &amp; Sync</div>
+        <div class="tools-section-head first">
+          <h2 class="tools-section-title">Device &amp; Sync</h2>
+          <span class="tools-section-meta" id="v3ToolsGroup1Meta">Active device</span>
+        </div>
         <div class="tools-grid">
           <button type="button" class="tool-card" onclick="openRemoteTouchpadModal()">
             <div class="tool-card-top">
-              <span class="tool-icon tone-green"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="4"/><line x1="6" y1="12" x2="10" y2="12"/><line x1="8" y1="10" x2="8" y2="14"/><circle cx="15.5" cy="11" r="1"/><circle cx="17.5" cy="13" r="1"/></svg></span>
-              <span class="tool-status is-ok" id="v3ToolRemoteStatus">Ready</span>
+              <span class="tool-icon tone-green"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="4"/><line x1="6" y1="12" x2="10" y2="12"/><line x1="8" y1="10" x2="8" y2="14"/><circle cx="15.5" cy="11" r="1"/><circle cx="17.5" cy="13" r="1"/></svg></span>
+              <span class="tool-status live" id="v3ToolRemoteStatus">Ready</span>
             </div>
-            <div>
-              <strong>Remote Control</strong>
-              <span class="tool-desc">Touchpad, Xbox 360 &amp; PC Gaming keys</span>
+            <div class="tool-card-body">
+              <span class="tool-title">Remote Control</span>
+              <span class="tool-desc">Touchpad, Laser, Xbox &amp; PC</span>
             </div>
           </button>
 
           <button type="button" class="tool-card" onclick="openBackupsModal()">
             <div class="tool-card-top">
-              <span class="tool-icon tone-green"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4m-5 5 5-5 5 5"/><path d="M20 16.5a3.5 3.5 0 0 1-3.5 3.5h-9A4.5 4.5 0 0 1 6 11.3 5.5 5.5 0 0 1 17 10a3.5 3.5 0 0 1 3 6.5Z"/></svg></span>
+              <span class="tool-icon tone-green"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V7"/><path d="m8 11 4-4 4 4"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg></span>
               <span class="tool-status" id="v3ToolBackupStatus">Tasks</span>
             </div>
-            <div>
-              <strong>Backups</strong>
-              <span class="tool-desc">Inspect active device backup tasks</span>
+            <div class="tool-card-body">
+              <span class="tool-title">Phone Backup</span>
+              <span class="tool-desc">Native backup &amp; .myserver-backup</span>
             </div>
           </button>
 
           <button type="button" class="tool-card" onclick="openClipboardSyncModal()">
             <div class="tool-card-top">
-              <span class="tool-icon tone-blue"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/></svg></span>
-              <span class="tool-status is-blue">Live WS</span>
+              <span class="tool-icon tone-blue"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/></svg></span>
+              <span class="tool-status info" id="v3ToolClipStatus">Active</span>
             </div>
-            <div>
-              <strong>Clipboard Sync</strong>
-              <span class="tool-desc">Account-scoped text &amp; screenshot sync</span>
+            <div class="tool-card-body">
+              <span class="tool-title">Clipboard Sync</span>
+              <span class="tool-desc">Two-way account clipboard</span>
             </div>
           </button>
 
           <button type="button" class="tool-card" onclick="openUploadDestModal()">
             <div class="tool-card-top">
-              <span class="tool-icon tone-blue"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" x2="12" y1="3" y2="15"/></svg></span>
-              <span class="tool-status is-blue">Upload</span>
+              <span class="tool-icon tone-blue"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg></span>
+              <span class="tool-status info">Send</span>
             </div>
-            <div>
-              <strong>Quick Upload</strong>
-              <span class="tool-desc">Send files to any storage directory</span>
+            <div class="tool-card-body">
+              <span class="tool-title">Quick Share</span>
+              <span class="tool-desc">Instant file transfer to storage</span>
             </div>
           </button>
         </div>
 
-        <div class="v3-section-label">Sharing &amp; Server</div>
+        <div class="tools-section-head">
+          <h2 class="tools-section-title">Sharing &amp; Server</h2>
+          <span class="tools-section-meta" id="v3ToolsGroup2Meta">MyServer</span>
+        </div>
         <div class="tools-grid">
           <button type="button" class="tool-card" onclick="openSharedLinksView()">
             <div class="tool-card-top">
-              <span class="tool-icon tone-blue"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4m0-11-6.8 4"/></svg></span>
-              <span class="tool-status is-blue" id="v3ToolSharedStatus">Links</span>
+              <span class="tool-icon tone-blue"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg></span>
+              <span class="tool-status info" id="v3ToolSharedStatus">Links</span>
             </div>
-            <div>
-              <strong>Shared Links</strong>
-              <span class="tool-desc">Public share links &amp; Shared With Me</span>
+            <div class="tool-card-body">
+              <span class="tool-title">Shared Links</span>
+              <span class="tool-desc">Public links &amp; Shared With Me</span>
             </div>
           </button>
 
           <button type="button" class="tool-card" onclick="openConnectedDevicesModal()">
             <div class="tool-card-top">
-              <span class="tool-icon tone-neutral"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="14" height="10" rx="2"/><rect x="14" y="8" width="8" height="12" rx="2"/><path d="M6 18h6"/></svg></span>
-              <span class="tool-status" id="v3ToolDevicesStatus">Peers</span>
+              <span class="tool-icon tone-green"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="14" height="11" rx="2"/><path d="M6 19h6"/><rect x="16" y="8" width="6" height="12" rx="1.5"/></svg></span>
+              <span class="tool-status live" id="v3ToolDevicesStatus">0 online</span>
             </div>
-            <div>
-              <strong>Connected Devices</strong>
-              <span class="tool-desc">Signed-in clients on this backend</span>
+            <div class="tool-card-body">
+              <span class="tool-title">Connected Devices</span>
+              <span class="tool-desc">Same-account PCs &amp; phones</span>
             </div>
           </button>
 
           <button type="button" class="tool-card" onclick="openTrashView()">
             <div class="tool-card-top">
-              <span class="tool-icon tone-neutral"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg></span>
-              <span class="tool-status">Recycle</span>
+              <span class="tool-icon tone-neutral"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M6 6l1 14a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-14"/></svg></span>
+              <span class="tool-status" id="v3ToolTrashStatus">Recycle</span>
             </div>
-            <div>
-              <strong>Trash Bin</strong>
-              <span class="tool-desc">Recover or permanently delete items</span>
+            <div class="tool-card-body">
+              <span class="tool-title">Trash Bin</span>
+              <span class="tool-desc">Recover or purge deleted files</span>
             </div>
           </button>
 
           <button type="button" class="tool-card" id="v3ToolAdminCard" onclick="v3HandleAdminToolClick()">
             <div class="tool-card-top">
-              <span class="tool-icon tone-green"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></span>
-              <span class="tool-status is-ok" id="v3ToolAdminStatus">Account</span>
+              <span class="tool-icon tone-neutral"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/></svg></span>
+              <span class="tool-status" id="v3ToolAdminStatus">Account</span>
             </div>
-            <div>
-              <strong id="v3ToolAdminTitle">Account Security</strong>
+            <div class="tool-card-body">
+              <span class="tool-title" id="v3ToolAdminTitle">Account Security</span>
               <span class="tool-desc" id="v3ToolAdminDesc">Manage user credentials &amp; sessions</span>
             </div>
           </button>
@@ -9118,62 +10345,116 @@
       <div id="settingsView" class="workspace-view" style="display: none;">
         <div class="hero-header">
           <div class="hero-title-wrap">
-            <h1 class="hero-title" id="lblV3SettingsHeading">Options &amp; Settings</h1>
-            <p class="hero-sub" id="v3SettingsSub">Account, display theme &amp; server preferences</p>
+            <h1 class="hero-title" id="lblV3SettingsHeading">Options</h1>
+            <p class="hero-sub" id="v3SettingsSub">Account, connection, sync &amp; app options</p>
           </div>
         </div>
 
         <div class="v3-card" style="margin-bottom: 12px;">
-          <div class="v3-switch-row">
-            <div class="v3-switch-info">
-              <strong id="v3SettingsUserBadge">Signed-in Account</strong>
-              <span id="v3SettingsRoleMeta">Active session on MyServer Backend</span>
+          <div class="settings-account-card">
+            <span class="settings-avatar" id="v3SettingsAvatar" aria-hidden="true">U</span>
+            <div class="settings-account-copy">
+              <div class="settings-account-name" id="v3SettingsUserBadge">Signed-in Account</div>
+              <div class="settings-account-meta" id="v3SettingsRoleMeta">Active session on MyServer Backend</div>
             </div>
-            <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;">
-              <button type="button" class="btn btn-sec btn-sm" onclick="openAccountSettingsModal()">Manage Account</button>
-              <button type="button" class="btn btn-primary btn-sm" onclick="toggleAccountSwitcherPopover(event)">Switch Account</button>
-            </div>
+            <button type="button" class="btn-sm" onclick="toggleAccountSwitcherPopover(event)">Switch</button>
+          </div>
+          <div class="settings-account-actions">
+            <button type="button" class="btn-sm" onclick="openAccountSettingsModal()">Manage Account</button>
+            <button type="button" class="btn-sm" onclick="openConnectedDevicesModal()">Devices</button>
+            <button type="button" class="btn-sm danger" onclick="signOutActiveAccount()">Sign Out</button>
           </div>
         </div>
 
         <div class="settings-grid">
-          <div class="v3-card">
+          <section class="v3-card" aria-labelledby="hdrSetAppearance">
             <div class="settings-card-head">
-              <span class="settings-head-icon tone-green" aria-hidden="true">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
-              </span>
-              <h2 class="t-heading" style="margin:0;font-size:15px;">General &amp; Sync</h2>
+              <div class="settings-head-left">
+                <span class="settings-head-icon tone-green" aria-hidden="true">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 3v3m0 12v3M3 12h3m12 0h3"/></svg>
+                </span>
+                <div>
+                  <h2 id="hdrSetAppearance" class="t-heading" style="margin:0; font-size:15px;">Appearance &amp; Connection</h2>
+                </div>
+              </div>
             </div>
-            <div class="v3-switch-row">
-              <div class="v3-switch-info"><strong>Interface Language</strong><span>English (ENG) or Indonesian (ID)</span></div>
-              <button type="button" class="btn btn-sec btn-sm" id="v3SettingsLangVal" onclick="toggleLanguage()">ENG</button>
+            <div class="switch-row">
+              <div class="switch-info"><strong>Language</strong><span>Interface &amp; navigation labels</span></div>
+              <button type="button" class="btn-sm" id="v3SettingsLangVal" onclick="toggleLanguage()">English</button>
             </div>
-            <div class="v3-switch-row">
-              <div class="v3-switch-info"><strong>Clipboard Sync</strong><span>History, text &amp; image push</span></div>
-              <button type="button" class="btn btn-sec btn-sm" onclick="openClipboardSyncModal()">Open</button>
+            <div class="switch-row">
+              <div class="switch-info"><strong>Connected Devices</strong><span>Same-account PCs &amp; phones</span></div>
+              <button type="button" class="btn-sm" onclick="openConnectedDevicesModal()">Open</button>
             </div>
-            <div class="v3-switch-row">
-              <div class="v3-switch-info"><strong>Remote Control</strong><span>Configure Touchpad, Xbox &amp; PC layouts</span></div>
-              <button type="button" class="btn btn-sec btn-sm" onclick="openRemoteTouchpadModal()">Open</button>
+            <div class="switch-row">
+              <div class="switch-info"><strong>Remote Control</strong><span>Configure Touchpad, Xbox &amp; PC layouts</span></div>
+              <button type="button" class="btn-sm" onclick="openRemoteTouchpadModal()">Open</button>
             </div>
-          </div>
+          </section>
 
-          <div class="v3-card">
+          <section class="v3-card" aria-labelledby="hdrSetClipboard">
             <div class="settings-card-head">
-              <span class="settings-head-icon tone-blue" aria-hidden="true">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
-              </span>
-              <h2 class="t-heading" style="margin:0;font-size:15px;">Server &amp; Session</h2>
+              <div class="settings-head-left">
+                <span class="settings-head-icon tone-blue" aria-hidden="true">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/></svg>
+                </span>
+                <div>
+                  <h2 id="hdrSetClipboard" class="t-heading" style="margin:0; font-size:15px;">Clipboard Sync &amp; Privacy</h2>
+                </div>
+              </div>
+              <button type="button" class="btn-sm" onclick="openClipboardSyncModal()">History</button>
             </div>
-            <div class="v3-switch-row" id="v3SettingsAdminRow" style="display: none;">
-              <div class="v3-switch-info"><strong>Admin Control Panel</strong><span>Users, SMB disks, updates &amp; SSH</span></div>
-              <button type="button" class="btn btn-primary btn-sm" onclick="openAdminView()">Open Admin</button>
+            <div class="switch-row">
+              <div class="switch-info"><strong>Clipboard Sync</strong><span>Account-scoped text &amp; image sync</span></div>
+              <button type="button" class="btn-sm" onclick="openClipboardSyncModal()">Open</button>
             </div>
-            <div class="v3-switch-row">
-              <div class="v3-switch-info"><strong>MyServer Backend Version</strong><span id="v3SettingsVerText">v3.0.1 · Running live</span></div>
-              <button type="button" class="btn btn-danger btn-sm" onclick="signOutActiveAccount()">Sign Out</button>
+            <div class="switch-row">
+              <div class="switch-info"><strong>Shared Links</strong><span>Public links &amp; Shared With Me</span></div>
+              <button type="button" class="btn-sm" onclick="openSharedLinksView()">Open</button>
             </div>
-          </div>
+          </section>
+
+          <section class="v3-card" aria-labelledby="hdrSetSystem">
+            <div class="settings-card-head">
+              <div class="settings-head-left">
+                <span class="settings-head-icon tone-neutral" aria-hidden="true">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/></svg>
+                </span>
+                <div>
+                  <h2 id="hdrSetSystem" class="t-heading" style="margin:0; font-size:15px;">System &amp; Server</h2>
+                </div>
+              </div>
+            </div>
+            <div class="switch-row" id="v3SettingsAdminRow" style="display: none;">
+              <div class="switch-info"><strong>Admin Control Panel</strong><span>Users, SMB disks, updates &amp; SSH</span></div>
+              <button type="button" class="btn-sm primary" onclick="openAdminView()">Open Admin</button>
+            </div>
+            <div class="switch-row">
+              <div class="switch-info"><strong>Account Security</strong><span>Password, avatar &amp; sessions</span></div>
+              <button type="button" class="btn-sm" onclick="openAccountSettingsModal()">Manage</button>
+            </div>
+          </section>
+
+          <section class="v3-card" aria-labelledby="hdrSetUpdates">
+            <div class="settings-card-head">
+              <div class="settings-head-left">
+                <span class="settings-head-icon tone-green" aria-hidden="true">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></svg>
+                </span>
+                <div>
+                  <h2 id="hdrSetUpdates" class="t-heading" style="margin:0; font-size:15px;">Updates &amp; Diagnostics</h2>
+                </div>
+              </div>
+            </div>
+            <div class="switch-row">
+              <div class="switch-info"><strong>MyServer Backend</strong><span id="v3SettingsVerText">v3.0.2 · Running live</span></div>
+              <span class="status-pill">Healthy</span>
+            </div>
+            <div class="switch-row">
+              <div class="switch-info"><strong>Session Control</strong><span>End active session on this browser</span></div>
+              <button type="button" class="btn-sm danger" onclick="signOutActiveAccount()">Sign Out</button>
+            </div>
+          </section>
         </div>
       </div>
     </main>
@@ -10693,6 +11974,7 @@
       try { localStorage.setItem(LANG_STORAGE_KEY, currentLang); } catch (e) {}
       document.documentElement.lang = currentLang;
       applyI18nLabels();
+      if (typeof v3SyncLiveViews === 'function') v3SyncLiveViews();
       if (activeView === 'home') {
         renderDashboardAll();
       } else if (activeView === 'explorer' || activeView === 'shared-with-me') {
@@ -10760,7 +12042,6 @@
         langVal: 'langCode',
         lblInstallApp: 'installApp',
         lblBtnLogout: 'signOut',
-        dashHeading: 'navHome',
         lblHomeUpload: 'upload',
         dashCpuTitle: 'cpuTitle',
         dashRamTitle: 'ramTitle',
@@ -11731,6 +13012,7 @@
 
     async function checkAuthOnLoad() {
       applyI18nLabels();
+      if (typeof v3SyncLiveViews === 'function') v3SyncLiveViews();
       showAuthScreen('checking');
       try {
         const bsRes = await fetch(`${backendOrigin}/api/v1/auth/bootstrap-status`);
@@ -12862,7 +14144,7 @@
         const cosA = Math.cos(angle);
         const sinA = Math.sin(angle);
         const isLit = i < litCols;
-        const fill = isLit ? 'var(--accent)' : 'var(--dot-empty)';
+        const fill = isLit ? 'var(--brand-green)' : 'var(--dot-empty)';
         for (let rIdx = 0; rIdx < rings.length; rIdx++) {
           const rad = rings[rIdx];
           const cx = (60 + rad * cosA).toFixed(2);
@@ -12877,6 +14159,13 @@
       const cpu = (summary && summary.cpu) || { percent: 0, cores: 1, temperature_c: null };
       const mem = (summary && summary.mem) || { percent: 0, total_bytes: 0, used_bytes: 0 };
       const st = (summary && summary.storage) || { total_bytes: 0, used_bytes: 0, free_bytes: 0, percent: 0, disk_count: 0 };
+
+      const heroSubEl = document.getElementById('dashHeroSub');
+      if (heroSubEl) {
+        const hostLbl = window.location.host || 'MyServer';
+        const dCount = Number(st.disk_count || (summary && Array.isArray(summary.disks) ? summary.disks.length : currentDisks.length) || 0);
+        heroSubEl.textContent = `${hostLbl} · ${dCount} ${dCount === 1 ? 'disk' : 'disks'} active`;
+      }
 
       const tempEl = document.getElementById('dashCpuTemp');
       const cpuPctEl = document.getElementById('dashCpuPct');
@@ -12895,21 +14184,39 @@
       const ramTotalEl = document.getElementById('dashRamTotal');
       const ramPctEl = document.getElementById('dashRamPct');
       const ramUsedEl = document.getElementById('dashRamUsed');
+      const ramUnitEl = document.getElementById('dashRamUsedUnit');
       const ramDotsEl = document.getElementById('dashRamDots');
       const ramPct = Math.round(Number(mem.percent || 0));
-      if (ramTotalEl) ramTotalEl.textContent = mem.total_bytes > 0 ? formatBytes(mem.total_bytes) : '--';
+      if (ramTotalEl) ramTotalEl.textContent = mem.total_bytes > 0 ? `of ${formatBytes(mem.total_bytes)}` : '--';
       if (ramPctEl) ramPctEl.textContent = `${ramPct}%`;
-      if (ramUsedEl) ramUsedEl.textContent = mem.total_bytes > 0 ? `${formatBytes(mem.used_bytes)} ${t('usedSuffix')}` : '--';
+      if (ramUsedEl) {
+        if (mem.total_bytes > 0) {
+          const usedFmt = formatBytes(mem.used_bytes);
+          const parts = String(usedFmt).split(' ');
+          ramUsedEl.textContent = parts[0] || usedFmt;
+          if (ramUnitEl) ramUnitEl.textContent = parts.slice(1).join(' ');
+        } else {
+          ramUsedEl.textContent = '--';
+          if (ramUnitEl) ramUnitEl.textContent = '';
+        }
+      }
       if (ramDotsEl) {
         ramDotsEl.dataset.dots = String(ramPct);
         ramDotsEl.setAttribute('aria-label', `RAM usage ${ramPct} percent`);
       }
 
       const stTotalEl = document.getElementById('dashStorageTotal');
+      const stTotalStatEl = document.getElementById('dashStorageTotalStat');
+      const stUsedEl = document.getElementById('dashStorageUsed');
+      const stFreeEl = document.getElementById('dashStorageFree');
       const stPctText = document.getElementById('dashStorageRingPct');
       const stPct = Math.max(0, Math.min(100, Number(st.percent || 0)));
+      const stDisks = Number(st.disk_count || (summary && Array.isArray(summary.disks) ? summary.disks.length : currentDisks.length) || 0);
 
-      if (stTotalEl) stTotalEl.textContent = formatBytes(st.total_bytes || 0);
+      if (stTotalEl) stTotalEl.textContent = `${stDisks} ${stDisks === 1 ? 'mount' : 'mounts'}`;
+      if (stUsedEl) stUsedEl.textContent = formatBytes(st.used_bytes || 0);
+      if (stFreeEl) stFreeEl.textContent = formatBytes(st.free_bytes || 0);
+      if (stTotalStatEl) stTotalStatEl.textContent = formatBytes(st.total_bytes || 0);
       if (stPctText) stPctText.textContent = `${Math.round(stPct)}%`;
       renderStorageDotRing(stPct);
     }
@@ -12942,32 +14249,15 @@
 
         slot.innerHTML = `
           <div class="w-content align-top">
-            <div class="w-head">
-              <span class="w-title-wrap">
-                <span class="w-ico" aria-hidden="true">
-                  <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="2.5" y="3" width="11" height="4" rx="1"/><rect x="2.5" y="9" width="11" height="4" rx="1"/></svg>
-                </span>
-                <span class="w-title">${escapeHtml(t('servicesTitle'))}</span>
-              </span>
-              <span class="w-meta">${escapeHtml(formatUptimeShort(svc.uptime_seconds))}</span>
+            <div class="w-head card-header">
+              <span class="card-title-row">${escapeHtml(t('servicesTitle'))}</span>
+              <span class="card-meta">${escapeHtml(formatUptimeShort(svc.uptime_seconds))}</span>
             </div>
-            <div class="kv-list">
-              <div class="kv-row">
-                <span class="kv-key"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 4.5A1.5 1.5 0 0 1 3.5 3h3l1.3 1.5h4.7A1.5 1.5 0 0 1 14 6v5.5a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 11.5z"/></svg><span class="kv-label">${escapeHtml(t('smbSvc'))}</span></span>
-                <span class="kv-val">${smbDot}${escapeHtml(smbModeLabel)}</span>
-              </div>
-              <button type="button" class="kv-row kv-row-btn" onclick="openConnectedDevicesModal()">
-                <span class="kv-key"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="2.5" width="12" height="8.5" rx="1.3"/><path d="M5.5 13.5h5M8 11v2.5"/></svg><span class="kv-label">${escapeHtml(t('devicesSvc'))}</span></span>
-                <span class="kv-val">${devDot}${escapeHtml(devText)}<svg class="kv-chev" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M6 3.5L10.5 8 6 12.5"/></svg></span>
-              </button>
-              <button type="button" class="kv-row kv-row-btn" onclick="openBackupsModal()">
-                <span class="kv-key"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 7a5 5 0 0 0-8.6-2.5L3 6"/><path d="M3 3.2V6h2.8"/><path d="M3 9a5 5 0 0 0 8.6 2.5L13 10"/><path d="M13 12.8V10h-2.8"/></svg><span class="kv-label">${escapeHtml(t('backupsSvc'))}</span></span>
-                <span class="kv-val">${bkpDot}${escapeHtml(bkpText)}<svg class="kv-chev" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M6 3.5L10.5 8 6 12.5"/></svg></span>
-              </button>
-              <button type="button" class="kv-row kv-row-btn" onclick="openVmsModal()">
-                <span class="kv-key"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2 13.5 5v6L8 14 2.5 11V5z"/><path d="M2.5 5 8 8l5.5-3M8 8v6"/></svg><span class="kv-label">${escapeHtml(t('vmsSvc'))}</span></span>
-                <span class="kv-val">${vmDot}${Number(vms.running || 0)} ${escapeHtml(t('runningSuffix'))}<svg class="kv-chev" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M6 3.5L10.5 8 6 12.5"/></svg></span>
-              </button>
+            <div style="display:flex;flex-direction:column;gap:0;min-width:0;width:100%;">
+              <button type="button" class="service-row-btn" onclick="openAdminView()"><span>${escapeHtml(t('smbSvc'))}</span><span class="status-pill">${smb.running ? 'OK · ' : ''}${escapeHtml(smbModeLabel)}</span></button>
+              <button type="button" class="service-row-btn" onclick="openConnectedDevicesModal()"><span>${escapeHtml(t('devicesSvc'))}</span><span class="status-pill">${escapeHtml(devText)}</span></button>
+              <button type="button" class="service-row-btn" onclick="openBackupsModal()"><span>${escapeHtml(t('backupsSvc'))}</span><span class="status-pill ${bkp.error > 0 ? 'warn' : ''}">${escapeHtml(bkpText)}</span></button>
+              <button type="button" class="service-row-btn" onclick="openVmsModal()"><span>${escapeHtml(t('vmsSvc'))}</span><span class="status-pill">${Number(vms.running || 0)} ${escapeHtml(t('runningSuffix'))}</span></button>
             </div>
           </div>
           <div class="skel-layer" aria-hidden="true">
@@ -12979,7 +14269,7 @@
         `;
         const roleLayout = getEffectiveDashboardLayout();
         const roleEntry = roleLayout.widgets.find((w) => w.id === 'role_slot');
-        ensureWidgetEditOverlay(slot, 'role_slot', (roleEntry && roleEntry.size) || '1x1');
+        ensureWidgetEditOverlay(slot, 'role_slot', (roleEntry && roleEntry.size) || '2x1');
         return;
       }
 
@@ -13060,18 +14350,15 @@
         return;
       }
 
-      disks.forEach((d) => {
+      disks.slice(0, 3).forEach((d, idx) => {
         const pct = Math.max(0, Math.min(100, Math.round(Number(d.percent || 0))));
-        const color = pct >= 95 ? 'var(--danger)' : (pct >= 85 ? '#F59E0B' : 'var(--accent)');
+        const color = pct >= 95 ? 'var(--danger)' : (idx % 2 === 0 ? 'var(--brand-green)' : 'var(--brand-blue)');
         const row = document.createElement('div');
         row.className = 'disk-row';
         row.innerHTML = `
           <div class="disk-top">
-            <span class="disk-name">
-              <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="2" y="4" width="12" height="8" rx="1.5"/><circle cx="11" cy="8" r="0.8" fill="currentColor"/></svg>
-              <span class="truncate">${escapeHtml(d.label || d.name)}</span>
-            </span>
-            <span class="w-meta">${escapeHtml(formatBytes(d.used_bytes))} / ${escapeHtml(formatBytes(d.total_bytes))} (${pct}%)</span>
+            <strong class="truncate" style="font-size:12px;color:var(--ink);">${escapeHtml(d.label || d.name)}</strong>
+            <span class="w-meta">${escapeHtml(formatBytes(d.used_bytes))} / ${escapeHtml(formatBytes(d.total_bytes))} · ${pct}%</span>
           </div>
           <svg class="dot-bar-svg" data-dots="${pct}" data-color="${color}" aria-label="${escapeHtml(d.label || d.name)} ${pct} percent"></svg>
         `;
@@ -13658,86 +14945,84 @@
     function renderRecentFilesWidget() {
       const bodyEl = document.getElementById('dashRecentBody');
       const cntEl = document.getElementById('dashRecentCount');
-      if (!bodyEl || !cntEl) return;
-      const list = loadStoredList(getRecentStorageKey()).slice(0, 6);
-      cntEl.textContent = countLabel(list.length, 'itemSingular', 'itemsPlural');
+      if (!bodyEl) return;
+      const list = loadStoredList(getRecentStorageKey()).slice(0, 3);
+      if (cntEl) cntEl.textContent = countLabel(list.length, 'itemSingular', 'itemsPlural');
       bodyEl.innerHTML = '';
 
       if (!list.length) {
         bodyEl.innerHTML = `
-          <div class="dash-empty-box">
-            <span class="t-body-strong">${escapeHtml(t('emptyRecentTitle'))}</span>
-            <span class="t-meta">${escapeHtml(t('emptyRecentDesc'))}</span>
+          <div class="file-card" style="justify-content:flex-start;">
+            <span class="file-badge" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/></svg>
+            </span>
+            <div style="min-width:0;">
+              <div class="file-name">${escapeHtml(t('emptyRecentTitle'))}</div>
+              <div class="file-sub">${escapeHtml(t('emptyRecentDesc'))}</div>
+            </div>
           </div>
         `;
         return;
       }
 
       list.forEach((it) => {
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = 'recent-row';
+        const card = document.createElement('div');
+        card.className = 'file-card';
         const relTime = formatRelativeTime(it.openedAt);
         const metaTxt = `${formatBytes(it.size)}${relTime ? ' · ' + relTime : ''}`;
 
-        const leftSpan = document.createElement('span');
-        leftSpan.className = 'recent-left';
+        const mainBtn = document.createElement('button');
+        mainBtn.type = 'button';
+        mainBtn.className = 'file-main-btn';
 
         const extVal = (it.extension || (it.name && it.name.includes('.') ? '.' + it.name.split('.').pop() : '')).toLowerCase();
         if (it.path && isImageExtension(extVal)) {
           const box = document.createElement('span');
-          box.className = 'recent-thumb-box';
+          box.className = 'file-badge tone-media';
           const img = document.createElement('img');
-          img.className = 'recent-thumb-media';
           img.src = withAuthToken(`${backendOrigin}/api/v1/storage/thumbnail?path=${encodeURIComponent(it.path)}&size=128&v=4`);
           img.alt = it.name || '';
           img.loading = 'lazy';
           img.addEventListener('error', () => {
-            const fb = document.createElement('span');
-            fb.innerHTML = renderFileThumbBadge(it.name, extVal);
-            box.replaceWith(fb.firstElementChild || fb);
+            box.innerHTML = '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="m21 15-4.5-4.5L9 18"/></svg>';
           });
           box.appendChild(img);
-          leftSpan.appendChild(box);
+          mainBtn.appendChild(box);
         } else if (it.path && isVideoExtension(extVal)) {
           const box = document.createElement('span');
-          box.className = 'recent-thumb-box';
+          box.className = 'file-badge tone-video';
           const img = document.createElement('img');
-          img.className = 'recent-thumb-media';
           img.src = withAuthToken(`${backendOrigin}/api/v1/storage/thumbnail?path=${encodeURIComponent(it.path)}&size=128&v=4`);
           img.alt = it.name || '';
           img.loading = 'lazy';
           img.addEventListener('error', () => {
-            const fb = document.createElement('span');
-            fb.innerHTML = renderFileThumbBadge(it.name, extVal);
-            box.replaceWith(fb.firstElementChild || fb);
+            box.innerHTML = '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="20" height="14" rx="3"/><polygon points="10 9 16 12 10 15 10 9" fill="currentColor" stroke="none"/></svg>';
           });
-          const playOverlay = document.createElement('span');
-          playOverlay.className = 'recent-vid-play';
-          playOverlay.setAttribute('aria-hidden', 'true');
-          playOverlay.innerHTML = '<svg width="10" height="10" viewBox="0 0 16 16" fill="currentColor"><path d="M5 3.5l8 4.5-8 4.5V3.5z"/></svg>';
           box.appendChild(img);
-          box.appendChild(playOverlay);
-          leftSpan.appendChild(box);
+          mainBtn.appendChild(box);
         } else {
-          const thumbWrap = document.createElement('span');
-          thumbWrap.innerHTML = renderFileThumbBadge(it.name, extVal);
-          leftSpan.appendChild(thumbWrap.firstElementChild || thumbWrap);
+          const box = document.createElement('span');
+          box.className = 'file-badge';
+          box.innerHTML = '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/><path d="M16 13H8M16 17H8"/></svg>';
+          mainBtn.appendChild(box);
         }
 
-        const nameSpan = document.createElement('span');
-        nameSpan.className = 'file-name';
-        nameSpan.textContent = it.name || '';
-        leftSpan.appendChild(nameSpan);
+        const textWrap = document.createElement('div');
+        textWrap.style.cssText = 'min-width:0; flex:1 1 auto;';
+        textWrap.innerHTML = `<div class="file-name">${escapeHtml(it.name || '')}</div><div class="file-sub">${escapeHtml(metaTxt)}</div>`;
+        mainBtn.appendChild(textWrap);
+        mainBtn.onclick = () => openRecentFile(it);
 
-        const rightSpan = document.createElement('span');
-        rightSpan.className = 'kv-val';
-        rightSpan.textContent = metaTxt;
+        const openBtn = document.createElement('button');
+        openBtn.type = 'button';
+        openBtn.className = 'file-more-btn';
+        openBtn.setAttribute('aria-label', `Open ${it.name || 'file'}`);
+        openBtn.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 18 6-6-6-6"/></svg>';
+        openBtn.onclick = () => openRecentFile(it);
 
-        btn.appendChild(leftSpan);
-        btn.appendChild(rightSpan);
-        btn.onclick = () => openRecentFile(it);
-        bodyEl.appendChild(btn);
+        card.appendChild(mainBtn);
+        card.appendChild(openBtn);
+        bodyEl.appendChild(card);
       });
     }
 
@@ -13817,22 +15102,22 @@
       widgets: [
         { id: 'cpu', size: '1x1' },
         { id: 'ram', size: '1x1' },
-        { id: 'storage', size: '1x1' },
-        { id: 'disks', size: '1x1' },
+        { id: 'storage', size: '2x1' },
+        { id: 'disks', size: '2x1' },
         { id: 'network', size: '2x1' },
-        { id: 'transfer', size: '1x1' },
-        { id: 'role_slot', size: '1x1' },
+        { id: 'transfer', size: '2x1' },
+        { id: 'role_slot', size: '2x1' },
       ],
     };
 
     const DASHBOARD_WIDGET_CATALOG = [
       { id: 'cpu', group: 'core', defaultSize: '1x1', allowedSizes: ['1x1', '2x1'], adminOnly: false, titleKey: 'widgetCpuTitle', descKey: 'widgetCpuDesc' },
       { id: 'ram', group: 'core', defaultSize: '1x1', allowedSizes: ['1x1', '2x1'], adminOnly: false, titleKey: 'widgetRamTitle', descKey: 'widgetRamDesc' },
-      { id: 'storage', group: 'core', defaultSize: '1x1', allowedSizes: ['1x1', '2x1'], adminOnly: false, titleKey: 'widgetStorageTitle', descKey: 'widgetStorageDesc' },
-      { id: 'disks', group: 'core', defaultSize: '1x1', allowedSizes: ['1x1', '2x1', '1x2', '2x2'], adminOnly: false, titleKey: 'widgetDisksTitle', descKey: 'widgetDisksDesc' },
+      { id: 'storage', group: 'core', defaultSize: '2x1', allowedSizes: ['2x1', '1x1'], adminOnly: false, titleKey: 'widgetStorageTitle', descKey: 'widgetStorageDesc' },
+      { id: 'disks', group: 'core', defaultSize: '2x1', allowedSizes: ['2x1', '1x1', '1x2', '2x2'], adminOnly: false, titleKey: 'widgetDisksTitle', descKey: 'widgetDisksDesc' },
       { id: 'network', group: 'core', defaultSize: '2x1', allowedSizes: ['2x1', '2x2', '1x1'], adminOnly: false, titleKey: 'widgetNetworkTitle', descKey: 'widgetNetworkDesc' },
-      { id: 'transfer', group: 'core', defaultSize: '1x1', allowedSizes: ['1x1', '2x1'], adminOnly: false, titleKey: 'widgetTransferTitle', descKey: 'widgetTransferDesc' },
-      { id: 'role_slot', group: 'core', defaultSize: '1x1', allowedSizes: ['1x1', '2x1'], adminOnly: false, titleKey: 'widgetRoleSlotTitle', descKey: 'widgetRoleSlotDesc' },
+      { id: 'transfer', group: 'core', defaultSize: '2x1', allowedSizes: ['2x1', '1x1'], adminOnly: false, titleKey: 'widgetTransferTitle', descKey: 'widgetTransferDesc' },
+      { id: 'role_slot', group: 'core', defaultSize: '2x1', allowedSizes: ['2x1', '1x1'], adminOnly: false, titleKey: 'widgetRoleSlotTitle', descKey: 'widgetRoleSlotDesc' },
       { id: 'gallery_slideshow', group: 'optional', defaultSize: '1x1', allowedSizes: ['1x1', '2x1', '1x2', '2x2'], adminOnly: false, titleKey: 'widgetGallerySlideshowTitle', descKey: 'widgetGallerySlideshowDesc' },
       { id: 'shared_summary', group: 'optional', defaultSize: '1x1', allowedSizes: ['1x1', '2x1', '1x2'], adminOnly: false, titleKey: 'widgetSharedSummaryTitle', descKey: 'widgetSharedSummaryDesc' },
       { id: 'trash_summary', group: 'optional', defaultSize: '1x1', allowedSizes: ['1x1', '2x1'], adminOnly: false, titleKey: 'widgetTrashSummaryTitle', descKey: 'widgetTrashSummaryDesc' },
@@ -15292,6 +16577,8 @@
       const writable = isCurrentViewWritable();
       const newWrap = document.getElementById('newMenuWrap');
       if (newWrap) newWrap.style.display = writable ? 'block' : 'none';
+      const expNewBtn = document.getElementById('btnExpHeroNew');
+      if (expNewBtn) expNewBtn.style.display = writable ? 'inline-flex' : 'none';
       const fab = document.getElementById('mobileFab');
       if (fab) fab.classList.toggle('visible', activeView === 'explorer' && writable);
     }
@@ -15499,22 +16786,52 @@
       document.getElementById('btnForward').disabled = historyIndex >= historyStack.length - 1;
     }
 
+    let explorerTypeFilter = 'all';
+
+    function setExplorerTypeFilter(filter) {
+      explorerTypeFilter = filter || 'all';
+      document.querySelectorAll('#expTypeFilterStrip .chip-btn').forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.filter === explorerTypeFilter);
+      });
+      renderItems();
+    }
+
     function renderBreadcrumbs() {
       const trail = document.getElementById('breadcrumbTrail');
       const mobileTitle = document.getElementById('mobileFolderTitle');
       const mobileParentBtn = document.getElementById('btnMobileParent');
       const mobileStrip = document.getElementById('mobileCrumbStrip');
+      const expTrail = document.getElementById('expBreadcrumbTrail');
       trail.innerHTML = '';
+      if (expTrail) expTrail.innerHTML = '';
       if (mobileStrip) {
         mobileStrip.innerHTML = '';
         mobileStrip.classList.remove('is-visible');
       }
+
+      const appendExpCrumb = (label, onClick, isSep) => {
+        if (!expTrail) return;
+        if (isSep) {
+          const sp = document.createElement('span');
+          sp.setAttribute('aria-hidden', 'true');
+          sp.textContent = '/';
+          expTrail.appendChild(sp);
+          return;
+        }
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'breadcrumb-btn';
+        b.textContent = label;
+        if (typeof onClick === 'function') b.onclick = onClick;
+        expTrail.appendChild(b);
+      };
 
       if (activeView === 'shared-with-me') {
         const chip = document.createElement('span');
         chip.className = 'crumb-btn current';
         chip.textContent = t('sharedWithMe');
         trail.appendChild(chip);
+        appendExpCrumb(t('sharedWithMe'), () => openSharedWithMeView(), false);
         return;
       }
 
@@ -15536,6 +16853,9 @@
         chip.className = 'crumb-btn current truncate';
         chip.textContent = label;
         trail.appendChild(chip);
+        appendExpCrumb(t('serverRoot'), () => { clearSearch(); openDefaultStorage(); }, false);
+        appendExpCrumb('', null, true);
+        appendExpCrumb(label, null, false);
         return;
       }
 
@@ -15550,6 +16870,8 @@
       if (parts.length > 0) rootBtn.onclick = () => navigatePath('');
       trail.appendChild(rootBtn);
 
+      appendExpCrumb(t('serverRoot'), () => navigatePath(''), false);
+
       const visibleParts = parts.map((p, idx) => ({ name: p, path: parts.slice(0, idx + 1).join('/'), idx }));
       let renderList = visibleParts;
       if (visibleParts.length > 3) {
@@ -15561,12 +16883,14 @@
         sep.className = 'crumb-sep';
         sep.textContent = '›';
         trail.appendChild(sep);
+        appendExpCrumb('', null, true);
 
         if (seg.ellipsis) {
           const dots = document.createElement('span');
           dots.className = 'crumb-btn current';
           dots.textContent = '…';
           trail.appendChild(dots);
+          appendExpCrumb('…', null, false);
           return;
         }
         const isLast = i === renderList.length - 1;
@@ -15577,7 +16901,10 @@
         btn.title = seg.name;
         if (!isLast) btn.onclick = () => navigatePath(seg.path);
         trail.appendChild(btn);
+        appendExpCrumb(seg.name === '.trash' ? t('trash') : seg.name, () => navigatePath(seg.path), false);
       });
+
+      if (expTrail) expTrail.scrollLeft = expTrail.scrollWidth;
 
       if (mobileStrip && activeView === 'explorer' && parts.length > 1) {
         const mRoot = document.createElement('button');
@@ -15604,6 +16931,21 @@
       }
     }
 
+    function v3SyncExpViewIcon(withSwap) {
+      const btn = document.getElementById('btnExpToggleView');
+      if (!btn) return;
+      btn.setAttribute('aria-label', currentViewMode === 'list' ? 'Switch to Grid view' : 'Switch to List view');
+      const svg = currentViewMode === 'list'
+        ? '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1.5"></rect><rect x="14" y="3" width="7" height="7" rx="1.5"></rect><rect x="3" y="14" width="7" height="7" rx="1.5"></rect><rect x="14" y="14" width="7" height="7" rx="1.5"></rect></svg>'
+        : '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"></path></svg>';
+      btn.innerHTML = withSwap ? `<span class="icon-swap-anim">${svg}</span>` : svg;
+    }
+
+    function v3ToggleExplorerView() {
+      window._v3ExpViewSwap = true;
+      toggleViewMode();
+    }
+
     function switchView(mode) {
       currentViewMode = mode === 'list' ? 'list' : 'grid';
       try { localStorage.setItem('myserver_explorer_view_mode', currentViewMode); } catch (e) {}
@@ -15611,6 +16953,9 @@
       document.getElementById('btnViewList').classList.toggle('active', currentViewMode === 'list');
       document.getElementById('gridView').style.display = currentViewMode === 'grid' ? 'grid' : 'none';
       document.getElementById('listView').style.display = currentViewMode === 'list' ? 'flex' : 'none';
+      const swap = Boolean(window._v3ExpViewSwap);
+      window._v3ExpViewSwap = false;
+      v3SyncExpViewIcon(swap);
       const mobBtn = document.getElementById('btnMobileViewToggle');
       if (mobBtn) {
         mobBtn.setAttribute('aria-label', currentViewMode === 'grid' ? 'Switch to list view' : 'Switch to grid view');
@@ -15679,6 +17024,8 @@
       if (sf && document.activeElement !== sf && sf.value.trim().toLowerCase() !== searchQuery) sf.value = raw;
       const ms = document.getElementById('mobileSearchInput');
       if (ms && document.activeElement !== ms && ms.value.trim().toLowerCase() !== searchQuery) ms.value = raw;
+      const esp = document.getElementById('expSearchPillInput');
+      if (esp && document.activeElement !== esp && esp.value.trim().toLowerCase() !== searchQuery) esp.value = raw;
       if (searchDebounceTimer) { clearTimeout(searchDebounceTimer); searchDebounceTimer = null; }
       if (!raw) {
         if (isGlobalSearchActive || preSearchView) {
@@ -15703,6 +17050,8 @@
       if (searchDebounceTimer) { clearTimeout(searchDebounceTimer); searchDebounceTimer = null; }
       document.getElementById('searchFilter').value = '';
       document.getElementById('mobileSearchInput').value = '';
+      const esp = document.getElementById('expSearchPillInput');
+      if (esp) esp.value = '';
       const sb = document.getElementById('search-input');
       if (sb) sb.value = '';
       const md = document.getElementById('mobileDashSearchInput');
@@ -15818,6 +17167,13 @@
       if (searchQuery) {
         items = items.filter((it) => (it.name || '').toLowerCase().includes(searchQuery));
       }
+      if (explorerTypeFilter === 'dir') {
+        items = items.filter((it) => Boolean(it.is_dir));
+      } else if (explorerTypeFilter === 'media') {
+        items = items.filter((it) => !it.is_dir && (isImageExtension(it.extension) || isVideoExtension(it.extension)));
+      } else if (explorerTypeFilter === 'doc') {
+        items = items.filter((it) => !it.is_dir && !isImageExtension(it.extension) && !isVideoExtension(it.extension));
+      }
       items.sort((a, b) => {
         if (Boolean(a.is_dir) !== Boolean(b.is_dir)) return a.is_dir ? -1 : 1;
         let cmp = 0;
@@ -15827,15 +17183,32 @@
         return sortAsc ? cmp : -cmp;
       });
 
+      const expSub = document.getElementById('expHeroSub');
+      if (expSub) {
+        const hostLabel = window.location.host || 'MyServer';
+        const suffix = currentPath === '.trash'
+          ? `Trash · ${items.length} ${items.length === 1 ? 'item' : 'items'}`
+          : `${items.length} ${items.length === 1 ? 'item' : 'items'}`;
+        expSub.textContent = `${hostLabel} · ${suffix}`;
+      }
+      v3SyncExpViewIcon(false);
+      const selToggleBtn = document.getElementById('btnExpToggleSelect');
+      if (selToggleBtn) selToggleBtn.classList.toggle('active', Boolean(explorerSelectMode));
+
       renderExplorerLastOpened();
       if (items.length === 0) {
         const emptyTitle = document.getElementById('emptyStateTitle');
         const emptyDesc = document.getElementById('emptyStateDesc');
         const emptyBtn = document.getElementById('emptyStateActionBtn');
-        if (searchQuery) {
-          emptyTitle.textContent = t('noSearchTitle');
-          emptyDesc.textContent = t('noSearchDesc');
-          emptyBtn.style.display = 'none';
+        if (searchQuery || explorerTypeFilter !== 'all') {
+          emptyTitle.textContent = 'No matching files';
+          emptyDesc.textContent = explorerTypeFilter !== 'all' ? 'Reset filter or clear search query to see all items.' : t('noSearchDesc');
+          emptyBtn.textContent = 'Reset Filter';
+          emptyBtn.style.display = 'inline-flex';
+          emptyBtn.onclick = () => {
+            if (searchQuery) clearSearch();
+            setExplorerTypeFilter('all');
+          };
         } else if (activeView === 'shared-with-me') {
           emptyTitle.textContent = t('noSharedTitle');
           emptyDesc.textContent = t('noSharedDesc');
@@ -15849,11 +17222,13 @@
           emptyDesc.textContent = currentUserIsAdmin ? t('noDisksAdmin') : t('noDisksUser');
           emptyBtn.textContent = t('refresh');
           emptyBtn.style.display = 'inline-flex';
+          emptyBtn.onclick = () => handleEmptyStateAction();
         } else {
           emptyTitle.textContent = t('emptyFolder');
           emptyDesc.textContent = isCurrentViewWritable() ? t('emptyFolderWritable') : t('emptyFolderReadOnly');
           emptyBtn.textContent = t('uploadFiles');
           emptyBtn.style.display = isCurrentViewWritable() ? 'inline-flex' : 'none';
+          emptyBtn.onclick = () => handleEmptyStateAction();
         }
         setCenterState('empty');
         document.getElementById('gridView').style.display = 'none';
@@ -15872,10 +17247,20 @@
       window._explorerRenderedViewMode = currentViewMode;
       const frag = document.createDocumentFragment();
       if (currentViewMode === 'list') {
-        items.forEach((item) => frag.appendChild(createListRow(item)));
+        items.forEach((item, idx) => {
+          const el = createListRow(item);
+          el.classList.add('stagger-item');
+          el.style.setProperty('--i', String(Math.min(idx, 12)));
+          frag.appendChild(el);
+        });
         listRows.appendChild(frag);
       } else {
-        items.forEach((item) => frag.appendChild(createGridCard(item)));
+        items.forEach((item, idx) => {
+          const el = createGridCard(item);
+          el.classList.add('stagger-item');
+          el.style.setProperty('--i', String(Math.min(idx, 12)));
+          frag.appendChild(el);
+        });
         gridView.appendChild(frag);
       }
       updateExplorerSortLabel();
@@ -15993,88 +17378,106 @@
       el.addEventListener('touchcancel', clearLp, { passive: true });
     }
 
+    function v3FileBadgeSpec(item, isSelected) {
+      if (isSelected) {
+        return {
+          tone: 'tone-dir',
+          svg: '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>'
+        };
+      }
+      if (item && item.is_dir) {
+        return {
+          tone: 'tone-dir',
+          svg: '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg>'
+        };
+      }
+      if (item && isImageExtension(item.extension)) {
+        return {
+          tone: 'tone-media',
+          svg: '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="m21 15-4.5-4.5L9 18"/></svg>'
+        };
+      }
+      if (item && isVideoExtension(item.extension)) {
+        return {
+          tone: 'tone-video',
+          svg: '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="3"/><polygon points="10 9 16 12 10 15 10 9" fill="currentColor" stroke="none"/></svg>'
+        };
+      }
+      return {
+        tone: '',
+        svg: '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/><path d="M16 13H8M16 17H8"/></svg>'
+      };
+    }
+
+    function v3BuildItemBadgeEl(item, isSelected, sizePx) {
+      const ico = v3FileBadgeSpec(item, isSelected);
+      const badge = document.createElement('span');
+      badge.className = `file-badge ${ico.tone}`;
+      const thumbMParam = item && item.mtime ? `&m=${encodeURIComponent(item.mtime)}` : '';
+      if (!isSelected && item && !item.is_dir && isImageExtension(item.extension)) {
+        const img = document.createElement('img');
+        img.src = withAuthToken(`${backendOrigin}/api/v1/storage/thumbnail?path=${encodeURIComponent(item.relative_path)}&size=${sizePx}${thumbMParam}&v=4`);
+        img.alt = item.name || '';
+        img.loading = 'lazy';
+        img.onerror = () => { badge.innerHTML = ico.svg; };
+        badge.appendChild(img);
+      } else if (!isSelected && item && !item.is_dir && isVideoExtension(item.extension)) {
+        const img = document.createElement('img');
+        img.src = withAuthToken(`${backendOrigin}/api/v1/storage/thumbnail?path=${encodeURIComponent(item.relative_path)}&size=${sizePx}${thumbMParam}&v=4`);
+        img.alt = item.name || '';
+        img.loading = 'lazy';
+        img.onerror = () => { badge.innerHTML = ico.svg; };
+        badge.appendChild(img);
+      } else {
+        badge.innerHTML = ico.svg;
+      }
+      return badge;
+    }
+
     function createGridCard(item) {
       const card = document.createElement('div');
-      card.className = 'file-card';
+      const isSelected = explorerSelectedPaths.has(item.relative_path);
+      card.className = 'file-card' + (isSelected ? ' is-selected selected' : '');
       if (item.relative_path) card.dataset.relPath = item.relative_path;
-      if (explorerSelectedPaths.has(item.relative_path)) card.classList.add('is-selected');
       if (explorerClipboard && explorerClipboard.op === 'cut' && explorerClipboard.paths.includes(item.relative_path)) card.classList.add('is-cut');
       card.tabIndex = 0;
       attachExplorerTouchLongPress(card, item);
 
-      if (activeView === 'explorer' && currentPath !== '.trash' && item.relative_path) {
-        const chk = document.createElement('button');
-        chk.type = 'button';
-        chk.className = 'explorer-select-check';
-        chk.setAttribute('aria-label', `Select ${item.name || ''}`);
-        chk.innerHTML = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>';
-        chk.onclick = (e) => { e.stopPropagation(); toggleExplorerItemSelection(item.relative_path); };
-        card.appendChild(chk);
-      }
-
-      const preview = document.createElement('div');
-      preview.className = 'file-card-preview';
-      const extLabel = (item.extension || '').replace('.', '').toUpperCase();
-
-      const thumbMParam = item.mtime ? `&m=${encodeURIComponent(item.mtime)}` : '';
-      if (item.is_dir) {
-        preview.innerHTML = categorySvg(item);
-      } else if (isImageExtension(item.extension)) {
-        const img = document.createElement('img');
-        img.src = withAuthToken(`${backendOrigin}/api/v1/storage/thumbnail?path=${encodeURIComponent(item.relative_path)}&size=256${thumbMParam}&v=4`);
-        img.alt = item.name || '';
-        img.loading = 'lazy';
-        img.onerror = () => {
-          preview.innerHTML = categorySvg(item) + (extLabel ? `<span class="ext-pill">${escapeHtml(extLabel)}</span>` : '');
-        };
-        preview.appendChild(img);
-      } else if (isVideoExtension(item.extension)) {
-        const img = document.createElement('img');
-        img.src = withAuthToken(`${backendOrigin}/api/v1/storage/thumbnail?path=${encodeURIComponent(item.relative_path)}&size=256${thumbMParam}&v=4`);
-        img.alt = item.name || '';
-        img.loading = 'lazy';
-        img.onerror = () => {
-          preview.innerHTML = `${categorySvg(item)}<div class="play-badge"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="5 3 19 12 5 21 5 3"/></svg></div>` +
-            (extLabel ? `<span class="ext-pill">${escapeHtml(extLabel)}</span>` : '');
-        };
-        const badge = document.createElement('div');
-        badge.className = 'play-badge';
-        badge.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="5 3 19 12 5 21 5 3"/></svg>';
-        preview.appendChild(img);
-        preview.appendChild(badge);
-        if (extLabel) {
-          const pill = document.createElement('span');
-          pill.className = 'ext-pill';
-          pill.textContent = extLabel;
-          preview.appendChild(pill);
-        }
-      } else {
-        preview.innerHTML = categorySvg(item) + (extLabel ? `<span class="ext-pill">${escapeHtml(extLabel)}</span>` : '');
-      }
-      card.appendChild(preview);
-
-      const footer = document.createElement('div');
-      footer.className = 'file-card-footer';
-      const meta = document.createElement('div');
-      meta.className = 'file-card-meta';
-      const subText = item.is_shared_entry
-        ? t('byOwner', { owner: item.owner_username || '-' })
-        : (item.is_dir ? t('folder') : formatBytes(item.size));
-      meta.innerHTML = `
-        <div class="t-body-strong truncate" title="${escapeHtml(item.name)}">${escapeHtml(item.name)}</div>
-        <div class="t-meta tabular-nums truncate">${escapeHtml(subText)}</div>
-        ${item.is_shared_entry ? `<div style="margin-top:2px;">${roleChipHtml(item.shared_role)}</div>` : ''}
-      `;
-      footer.appendChild(meta);
+      const top = document.createElement('div');
+      top.className = 'file-card-top';
+      top.appendChild(v3BuildItemBadgeEl(item, isSelected, 256));
 
       const kebab = document.createElement('button');
       kebab.type = 'button';
-      kebab.className = 'kebab-btn';
-      kebab.setAttribute('aria-label', `Actions for ${item.name}`);
-      kebab.innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="5" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="12" cy="19" r="1"/></svg>`;
+      kebab.className = 'file-more-btn';
+      kebab.setAttribute('aria-label', `More actions for ${item.name}`);
+      kebab.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><circle cx="12" cy="12" r="1"></circle><circle cx="19" cy="12" r="1"></circle><circle cx="5" cy="12" r="1"></circle></svg>';
       kebab.onclick = (e) => { e.stopPropagation(); openItemActionsMenu(e, item); };
-      footer.appendChild(kebab);
-      card.appendChild(footer);
+      top.appendChild(kebab);
+      card.appendChild(top);
+
+      const subText = item.is_shared_entry
+        ? t('byOwner', { owner: item.owner_username || '-' })
+        : (item.is_dir ? t('folder') : `${formatBytes(item.size)} · ${formatDate(item.mtime)}`);
+
+      const body = document.createElement('button');
+      body.type = 'button';
+      body.className = 'file-grid-body';
+      body.innerHTML = `
+        <div class="file-name" title="${escapeHtml(item.name)}">${escapeHtml(item.name)}</div>
+        <div class="file-sub">${escapeHtml(subText)}</div>
+        ${item.is_shared_entry ? `<div style="margin-top:2px;">${roleChipHtml(item.shared_role)}</div>` : ''}
+      `;
+      body.onclick = (e) => {
+        e.stopPropagation();
+        if (card.dataset.lpJustFired === '1') { card.dataset.lpJustFired = ''; return; }
+        if (activeView === 'explorer' && currentPath !== '.trash' && item.relative_path && (explorerSelectMode || e.ctrlKey || e.metaKey)) {
+          toggleExplorerItemSelection(item.relative_path);
+          return;
+        }
+        handleItemOpen(item);
+      };
+      card.appendChild(body);
 
       card.onclick = (e) => {
         if (card.dataset.lpJustFired === '1') { card.dataset.lpJustFired = ''; return; }
@@ -16093,74 +17496,61 @@
 
     function createListRow(item) {
       const row = document.createElement('div');
-      row.className = 'list-row';
+      const isSelected = explorerSelectedPaths.has(item.relative_path);
+      row.className = 'file-card list-row' + (isSelected ? ' is-selected selected' : '');
       if (item.relative_path) row.dataset.relPath = item.relative_path;
-      if (explorerSelectedPaths.has(item.relative_path)) row.classList.add('is-selected');
       if (explorerClipboard && explorerClipboard.op === 'cut' && explorerClipboard.paths.includes(item.relative_path)) row.classList.add('is-cut');
       row.tabIndex = 0;
       attachExplorerTouchLongPress(row, item);
 
-      const nameCell = document.createElement('div');
-      nameCell.className = 'list-name-cell';
-      if (activeView === 'explorer' && currentPath !== '.trash' && item.relative_path) {
-        const chk = document.createElement('button');
-        chk.type = 'button';
-        chk.className = 'explorer-select-check';
-        chk.setAttribute('aria-label', `Select ${item.name || ''}`);
-        chk.innerHTML = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>';
-        chk.onclick = (e) => { e.stopPropagation(); toggleExplorerItemSelection(item.relative_path); };
-        nameCell.appendChild(chk);
-      }
-      if (!item.is_dir && (isImageExtension(item.extension) || isVideoExtension(item.extension))) {
+      const mainBtn = document.createElement('button');
+      mainBtn.type = 'button';
+      mainBtn.className = 'file-main-btn';
+
+      const ico = v3FileBadgeSpec(item, isSelected);
+      const badge = document.createElement('span');
+      badge.className = `file-badge ${ico.tone}`;
+      if (!isSelected && !item.is_dir && (isImageExtension(item.extension) || isVideoExtension(item.extension))) {
         const img = document.createElement('img');
         const listMParam = item.mtime ? `&m=${encodeURIComponent(item.mtime)}` : '';
-        img.className = 'list-thumb';
         img.src = withAuthToken(`${backendOrigin}/api/v1/storage/thumbnail?path=${encodeURIComponent(item.relative_path)}&size=128${listMParam}&v=4`);
         img.alt = item.name || '';
         img.loading = 'lazy';
-        img.onerror = () => {
-          const fallback = document.createElement('span');
-          fallback.innerHTML = renderFileThumbBadge(item.name, item.extension);
-          img.replaceWith(fallback);
-        };
-        nameCell.appendChild(img);
+        img.onerror = () => { badge.innerHTML = ico.svg; };
+        badge.appendChild(img);
       } else {
-        const iconSpan = document.createElement('span');
-        iconSpan.style.flexShrink = '0';
-        iconSpan.innerHTML = item.is_dir
-          ? '<svg width="22" height="22" viewBox="0 0 20 20" fill="var(--folder-tint)" aria-hidden="true"><path d="M2 5.5A1.5 1.5 0 0 1 3.5 4h4l1.5 1.5H16.5A1.5 1.5 0 0 1 18 7v7.5A1.5 1.5 0 0 1 16.5 16h-13A1.5 1.5 0 0 1 2 14.5v-9z"/></svg>'
-          : renderFileThumbBadge(item.name, item.extension);
-        nameCell.appendChild(iconSpan);
+        badge.innerHTML = ico.svg;
       }
+      mainBtn.appendChild(badge);
 
-      const nameCol = document.createElement('div');
-      nameCol.style.minWidth = '0';
-      const subMobile = item.is_shared_entry
-        ? `${t('byOwner', { owner: item.owner_username || '-' })}`
+      const info = document.createElement('div');
+      info.style.minWidth = '0';
+      info.style.flex = '1 1 auto';
+      const subText = item.is_shared_entry
+        ? t('byOwner', { owner: item.owner_username || '-' })
         : `${item.is_dir ? t('folder') : formatBytes(item.size)} · ${formatDate(item.mtime)}`;
-      nameCol.innerHTML = `
-        <div class="t-body-strong truncate" title="${escapeHtml(item.name)}">${escapeHtml(item.name)}</div>
-        <div class="t-meta tabular-nums truncate list-mobile-sub">${escapeHtml(subMobile)}</div>
-        ${item.is_shared_entry ? `<div class="list-mobile-sub" style="margin-top:2px;">${roleChipHtml(item.shared_role)}</div>` : ''}
+      info.innerHTML = `
+        <div class="file-name" title="${escapeHtml(item.name)}">${escapeHtml(item.name)}</div>
+        <div class="file-sub">${escapeHtml(subText)}</div>
+        ${item.is_shared_entry ? `<div style="margin-top:2px;">${roleChipHtml(item.shared_role)}</div>` : ''}
       `;
-      nameCell.appendChild(nameCol);
-      row.appendChild(nameCell);
-
-      const sizeCell = document.createElement('div');
-      sizeCell.className = 't-meta tabular-nums list-col-size';
-      sizeCell.innerHTML = item.is_shared_entry ? roleChipHtml(item.shared_role) : escapeHtml(item.is_dir ? '-' : formatBytes(item.size));
-      row.appendChild(sizeCell);
-
-      const dateCell = document.createElement('div');
-      dateCell.className = 't-meta tabular-nums list-col-date';
-      dateCell.textContent = item.is_shared_entry ? t('byOwner', { owner: item.owner_username || '-' }) : formatDate(item.mtime);
-      row.appendChild(dateCell);
+      mainBtn.appendChild(info);
+      mainBtn.onclick = (e) => {
+        e.stopPropagation();
+        if (row.dataset.lpJustFired === '1') { row.dataset.lpJustFired = ''; return; }
+        if (activeView === 'explorer' && currentPath !== '.trash' && item.relative_path && (explorerSelectMode || e.ctrlKey || e.metaKey)) {
+          toggleExplorerItemSelection(item.relative_path);
+          return;
+        }
+        handleItemOpen(item);
+      };
+      row.appendChild(mainBtn);
 
       const kebab = document.createElement('button');
       kebab.type = 'button';
-      kebab.className = 'kebab-btn';
-      kebab.setAttribute('aria-label', `Actions for ${item.name}`);
-      kebab.innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="5" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="12" cy="19" r="1"/></svg>`;
+      kebab.className = 'file-more-btn';
+      kebab.setAttribute('aria-label', `More actions for ${item.name}`);
+      kebab.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><circle cx="12" cy="12" r="1"></circle><circle cx="19" cy="12" r="1"></circle><circle cx="5" cy="12" r="1"></circle></svg>';
       kebab.onclick = (e) => { e.stopPropagation(); openItemActionsMenu(e, item); };
       row.appendChild(kebab);
 
@@ -16260,43 +17650,167 @@
       return actions;
     }
 
+    function v3GetActionSvg(id) {
+      const map = {
+        open: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>',
+        download: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0-4-4m4 4 4-4"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>',
+        share: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>',
+        open_laptop: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>',
+        open_windows_explorer: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>',
+        copy_desktop: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/></svg>',
+        rename: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>',
+        select: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="m9 12 2 2 4-4"/></svg>',
+        copy: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>',
+        cut: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/><path d="m10 13 4 0m-2-2 2 2-2 2"/></svg>',
+        duplicate: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>',
+        pin_favorite: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 1 1 0 0 0 1-1V4a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v1a1 1 0 0 0 1 1 1 1 0 0 1 1 1Z"/></svg>',
+        compress_zip: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/><path d="M10 12h4v4h-4Z"/></svg>',
+        extract_zip: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/><path d="M12 18v-6m0 0-2 2m2-2 2 2"/></svg>',
+        details: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4m0-4h.01"/></svg>',
+        delete: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M6 6l1 14a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-14"/></svg>'
+      };
+      return map[id] || map.details;
+    }
+
+    function openExplorerNewSheet() {
+      closeAllPopovers();
+      const body = document.getElementById('actionSheetBody');
+      if (!body) return;
+      body.innerHTML = `
+        <div class="sheet-handle"></div>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px;">
+          <h2 style="margin:0;font-size:18px;font-weight:800;color:var(--ink);">Create or Upload</h2>
+          <button type="button" class="icon-sm-btn" onclick="closeActionSheet()" aria-label="Close">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M18 6 6 18M6 6l12 12"/></svg>
+          </button>
+        </div>
+        <div class="tools-grid" style="grid-template-columns:repeat(2,minmax(0,1fr));">
+          <button type="button" class="tool-card" onclick="closeActionSheet(); openNewFolderModal();">
+            <div class="tool-card-top">
+              <span class="tool-icon tone-green"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/><path d="M12 11v6m-3-3h6"/></svg></span>
+              <span class="tool-status is-ok">DIR</span>
+            </div>
+            <div>
+              <strong>New Folder</strong>
+              <span class="tool-desc">Create in current directory</span>
+            </div>
+          </button>
+          <button type="button" class="tool-card" onclick="closeActionSheet(); triggerFileInput();">
+            <div class="tool-card-top">
+              <span class="tool-icon tone-blue"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" x2="12" y1="3" y2="15"/></svg></span>
+              <span class="tool-status is-blue">LAN/WAN</span>
+            </div>
+            <div>
+              <strong>Upload Files</strong>
+              <span class="tool-desc">Multi-worker Web Transfer</span>
+            </div>
+          </button>
+        </div>
+      `;
+      body.scrollTop = 0;
+      document.getElementById('actionSheetBackdrop').classList.add('active');
+    }
+
+    function openExplorerOptionsSheet() {
+      closeAllPopovers();
+      const body = document.getElementById('actionSheetBody');
+      if (!body) return;
+      const curSortLabel = sortField === 'size' ? 'Size' : (sortField === 'mtime' ? 'Date' : 'Name');
+      const dirArrow = sortAsc ? '↑' : '↓';
+      body.innerHTML = `
+        <div class="sheet-handle"></div>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:8px;">
+          <h2 style="margin:0;font-size:18px;font-weight:800;color:var(--ink);">File Manager Options</h2>
+          <button type="button" class="icon-sm-btn" onclick="closeActionSheet()" aria-label="Close">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M18 6 6 18M6 6l12 12"/></svg>
+          </button>
+        </div>
+        <div class="switch-row">
+          <div class="switch-info"><strong>Sort Order</strong><span>Current: ${escapeHtml(curSortLabel)} ${dirArrow}</span></div>
+          <div class="chip-strip">
+            <button type="button" class="btn-sm ${sortField === 'name' ? 'primary' : ''}" onclick="setSortBy('name'); openExplorerOptionsSheet();">Name${sortField === 'name' ? ' ' + dirArrow : ''}</button>
+            <button type="button" class="btn-sm ${sortField === 'mtime' ? 'primary' : ''}" onclick="setSortBy('mtime'); openExplorerOptionsSheet();">Date${sortField === 'mtime' ? ' ' + dirArrow : ''}</button>
+            <button type="button" class="btn-sm ${sortField === 'size' ? 'primary' : ''}" onclick="setSortBy('size'); openExplorerOptionsSheet();">Size${sortField === 'size' ? ' ' + dirArrow : ''}</button>
+          </div>
+        </div>
+        <div class="switch-row">
+          <div class="switch-info"><strong>Trash Bin</strong><span>Deleted files recoverable</span></div>
+          <button type="button" class="btn-sm" onclick="closeActionSheet(); openTrashView();">Open Trash</button>
+        </div>
+        ${isCurrentViewWritable() ? `
+          <div class="switch-row">
+            <div class="switch-info"><strong>Create or Upload</strong><span>Add folder or upload files</span></div>
+            <button type="button" class="btn-sm primary" onclick="openExplorerNewSheet();">+ New Item</button>
+          </div>
+        ` : ''}
+      `;
+      body.scrollTop = 0;
+      document.getElementById('actionSheetBackdrop').classList.add('active');
+    }
+
     function openItemActionsMenu(e, item) {
       closeAllPopovers();
       const actions = buildActionsForItem(item);
-      if (!actions.length) return;
+      const body = document.getElementById('actionSheetBody');
+      if (!body || !item) return;
 
-      if (window.innerWidth <= 860 || (e && (e._fromTouch || e.pointerType === 'touch'))) {
-        const body = document.getElementById('actionSheetBody');
-        body.innerHTML = `<div class="sheet-handle"></div><div class="t-body-strong truncate" style="flex-shrink:0;position:sticky;top:-8px;z-index:2;background:var(--bg-surface);padding:6px 12px 10px;border-bottom:1px solid var(--line);min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(item.name)}</div>`;
-        actions.forEach((act) => {
-          const btn = document.createElement('button');
-          btn.type = 'button';
-          btn.className = 'sheet-action-btn' + (act.danger ? ' danger' : '');
-          btn.textContent = act.label;
-          btn.onclick = () => { closeActionSheet(); act.fn(); };
-          body.appendChild(btn);
-        });
-        body.scrollTop = 0;
-        document.getElementById('actionSheetBackdrop').classList.add('active');
-        return;
-      }
+      const ico = v3FileBadgeSpec(item, false);
+      const hostLabel = window.location.host || 'MyServer';
+      const subText = item.is_shared_entry
+        ? t('byOwner', { owner: item.owner_username || '-' })
+        : `${item.is_dir ? t('folder') : formatBytes(item.size)} · ${hostLabel}`;
 
-      const pop = document.getElementById('actionPopover');
-      pop.innerHTML = '';
-      actions.forEach((act) => {
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = 'menu-action-btn' + (act.danger ? ' danger' : '');
-        btn.textContent = act.label;
-        btn.onclick = () => { closeAllPopovers(); act.fn(); };
-        pop.appendChild(btn);
+      const dlAct = actions.find((a) => a.id === 'download');
+      const shareAct = actions.find((a) => a.id === 'share');
+      const quickIds = new Set(['download', 'share']);
+      const listActions = actions.filter((a) => !quickIds.has(a.id));
+
+      body.innerHTML = `
+        <div class="sheet-handle"></div>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px;">
+          <h2 style="margin:0;font-size:18px;font-weight:800;color:var(--ink);">File Actions</h2>
+          <button type="button" class="icon-sm-btn" onclick="closeActionSheet()" aria-label="Close">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M18 6 6 18M6 6l12 12"/></svg>
+          </button>
+        </div>
+        <div class="sheet-item-head">
+          <div class="file-badge ${ico.tone}">${ico.svg}</div>
+          <div class="sheet-item-copy">
+            <div class="sheet-item-name" title="${escapeHtml(item.name)}">${escapeHtml(item.name)}</div>
+            <div class="sheet-item-meta">${escapeHtml(subText)}</div>
+          </div>
+        </div>
+        <div class="sheet-quick-grid" id="v3SheetQuickGrid"></div>
+        <div class="sheet-menu-list flush" id="v3SheetMenuList"></div>
+      `;
+
+      const qGrid = document.getElementById('v3SheetQuickGrid');
+      const addQuickBtn = (label, iconSvg, isPrimary, fn) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'sheet-quick-btn' + (isPrimary ? ' primary' : '');
+        b.innerHTML = `${iconSvg}<span>${escapeHtml(label)}</span>`;
+        b.onclick = () => { closeActionSheet(); fn(); };
+        qGrid.appendChild(b);
+      };
+      addQuickBtn(t('open') || 'Open', v3GetActionSvg('open'), true, () => handleItemOpen(item));
+      if (dlAct) addQuickBtn('Download', v3GetActionSvg('download'), false, dlAct.fn);
+      if (shareAct) addQuickBtn('Share', v3GetActionSvg('share'), false, shareAct.fn);
+      if (qGrid.children.length === 1) qGrid.style.gridTemplateColumns = '1fr';
+      else if (qGrid.children.length === 2) qGrid.style.gridTemplateColumns = 'repeat(2, minmax(0, 1fr))';
+
+      const mList = document.getElementById('v3SheetMenuList');
+      listActions.forEach((act) => {
+        const row = document.createElement('button');
+        row.type = 'button';
+        row.className = 'sheet-menu-row' + (act.danger ? ' danger' : '');
+        row.innerHTML = `<span class="sheet-menu-icon">${v3GetActionSvg(act.id)}</span><span>${escapeHtml(act.label)}</span>`;
+        row.onclick = () => { closeActionSheet(); act.fn(); };
+        mList.appendChild(row);
       });
-      pop.classList.add('active');
-      const rect = pop.getBoundingClientRect();
-      const left = Math.max(8, Math.min(e.clientX, window.innerWidth - rect.width - 8));
-      const top = Math.max(8, Math.min(e.clientY, window.innerHeight - rect.height - 8));
-      pop.style.left = `${left}px`;
-      pop.style.top = `${top}px`;
+
+      body.scrollTop = 0;
+      document.getElementById('actionSheetBackdrop').classList.add('active');
     }
 
     function toggleNewPopover(e) {
@@ -17130,11 +18644,149 @@
       });
     }
 
+    function v3SyncGalleryHeroSub() {
+      const subEl = document.getElementById('galHeroSub');
+      if (!subEl) return;
+      const hostLabel = window.location.host || 'MyServer';
+      const fVal = document.getElementById('galleryFilterFolder')?.value || '';
+      const folderLabel = fVal ? (fVal.split('/').filter(Boolean).pop() || fVal) : 'All Folders';
+      subEl.textContent = `${hostLabel} · ${folderLabel}`;
+    }
+
+    function v3ToggleGallerySearch(forceState) {
+      const wrap = document.getElementById('galSearchPillWrap');
+      const btn = document.getElementById('btnGalSearchToggle');
+      const inp = document.getElementById('galSearchPillInput');
+      const hiddenInp = document.getElementById('galleryFilterSearch');
+      if (!wrap) return;
+      const open = typeof forceState === 'boolean' ? forceState : (wrap.style.display === 'none' || !wrap.style.display);
+      wrap.style.display = open ? 'flex' : 'none';
+      if (btn) btn.classList.toggle('active', open);
+      if (open && inp) {
+        if (hiddenInp && inp.value !== hiddenInp.value) inp.value = hiddenInp.value;
+        setTimeout(() => { inp.focus(); }, 30);
+      } else if (!open) {
+        if (inp) inp.value = '';
+        if (hiddenInp && hiddenInp.value.trim()) {
+          hiddenInp.value = '';
+          loadGalleryMedia(false);
+        }
+      }
+    }
+
+    function v3OnGallerySearchInput(val) {
+      const hiddenInp = document.getElementById('galleryFilterSearch');
+      if (hiddenInp) hiddenInp.value = val || '';
+      debouncedLoadGalleryMedia();
+    }
+
+    function v3SetGalleryQuickFilter(kind) {
+      const tEl = document.getElementById('galleryFilterType');
+      const favBtn = document.getElementById('btnGalleryFavOnly');
+      const qk = kind || 'all';
+      if (qk === 'fav') {
+        if (tEl) tEl.value = 'all';
+        galleryFavoriteOnly = true;
+      } else {
+        if (tEl) tEl.value = qk;
+        galleryFavoriteOnly = false;
+      }
+      if (favBtn) {
+        favBtn.classList.toggle('active', galleryFavoriteOnly);
+        favBtn.setAttribute('aria-pressed', String(galleryFavoriteOnly));
+      }
+      document.querySelectorAll('#galTypeFilterStrip .chip-btn').forEach((b) => {
+        b.classList.toggle('active', b.dataset.gfilter === qk);
+      });
+      loadGalleryMedia(false);
+    }
+
+    function openGalleryOptionsSheet() {
+      closeAllPopovers();
+      const body = document.getElementById('actionSheetBody');
+      if (!body) return;
+      const folderSel = document.getElementById('galleryFilterFolder');
+      const sortSel = document.getElementById('galleryFilterSort');
+      const curFolder = folderSel ? folderSel.value : '';
+      const curSort = sortSel ? sortSel.value : 'newest';
+      const curFolderLabel = curFolder ? (curFolder.split('/').filter(Boolean).pop() || curFolder) : 'All Folders';
+      const folderOptions = [''].concat(Array.isArray(galleryFolders) ? galleryFolders : []);
+
+      body.innerHTML = `
+        <div class="sheet-handle"></div>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:6px;">
+          <h2 style="margin:0;font-size:18px;font-weight:800;color:var(--ink);">Gallery Options</h2>
+          <button type="button" class="icon-sm-btn" onclick="closeActionSheet()" aria-label="Close">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M18 6 6 18M6 6l12 12"/></svg>
+          </button>
+        </div>
+        <div class="sheet-field-group">
+          <div class="sheet-field-head">
+            <div class="switch-info"><strong>Grid Density</strong><span>Layout column density</span></div>
+            <span class="status-pill">${escapeHtml(galleryGridSize)}</span>
+          </div>
+          <div class="sheet-quick-grid" style="margin-bottom:0;">
+            <button type="button" class="sheet-quick-btn ${galleryGridSize === 'compact' ? 'primary' : ''}" onclick="setGalleryGridSize('compact'); openGalleryOptionsSheet();">3-Col</button>
+            <button type="button" class="sheet-quick-btn ${galleryGridSize === 'medium' ? 'primary' : ''}" onclick="setGalleryGridSize('medium'); openGalleryOptionsSheet();">2-Col</button>
+            <button type="button" class="sheet-quick-btn ${galleryGridSize === 'large' ? 'primary' : ''}" onclick="setGalleryGridSize('large'); openGalleryOptionsSheet();">Large</button>
+          </div>
+        </div>
+        <div class="sheet-field-group">
+          <div class="sheet-field-head">
+            <div class="switch-info"><strong>Media Folder</strong><span>Filter timeline source</span></div>
+            <span class="status-pill neutral">${escapeHtml(curFolderLabel)}</span>
+          </div>
+          <div class="chip-strip" id="v3GalFolderChips"></div>
+        </div>
+        <div class="sheet-field-group">
+          <div class="sheet-field-head">
+            <div class="switch-info"><strong>Sort Order</strong><span>Timeline sequence</span></div>
+          </div>
+          <div class="chip-strip">
+            <button type="button" class="btn-sm ${curSort === 'newest' ? 'primary' : ''}" onclick="const s=document.getElementById('galleryFilterSort'); if(s){s.value='newest'; loadGalleryMedia(false);} openGalleryOptionsSheet();">Newest</button>
+            <button type="button" class="btn-sm ${curSort === 'oldest' ? 'primary' : ''}" onclick="const s=document.getElementById('galleryFilterSort'); if(s){s.value='oldest'; loadGalleryMedia(false);} openGalleryOptionsSheet();">Oldest</button>
+            <button type="button" class="btn-sm ${curSort === 'name' ? 'primary' : ''}" onclick="const s=document.getElementById('galleryFilterSort'); if(s){s.value='name'; loadGalleryMedia(false);} openGalleryOptionsSheet();">Name</button>
+            <button type="button" class="btn-sm ${curSort === 'size' ? 'primary' : ''}" onclick="const s=document.getElementById('galleryFilterSort'); if(s){s.value='size'; loadGalleryMedia(false);} openGalleryOptionsSheet();">Size</button>
+          </div>
+        </div>
+        <div class="switch-row">
+          <div class="switch-info"><strong>Media Index</strong><span>Re-scan folders &amp; memories</span></div>
+          <div style="display:flex;gap:6px;">
+            <button type="button" class="btn-sm" onclick="closeActionSheet(); openGallerySetupModal();">Folders</button>
+            <button type="button" class="btn-sm primary" onclick="closeActionSheet(); loadGalleryMemories(true); loadGalleryMedia(false, true);">Refresh</button>
+          </div>
+        </div>
+      `;
+
+      const fcWrap = document.getElementById('v3GalFolderChips');
+      if (fcWrap) {
+        folderOptions.forEach((fp) => {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'btn-sm' + (curFolder === fp ? ' primary' : '');
+          b.textContent = fp ? (fp.split('/').filter(Boolean).pop() || fp) : 'All Folders';
+          b.onclick = () => {
+            if (folderSel) folderSel.value = fp;
+            v3SyncGalleryHeroSub();
+            loadGalleryMedia(false);
+            openGalleryOptionsSheet();
+          };
+          fcWrap.appendChild(b);
+        });
+      }
+      body.scrollTop = 0;
+      document.getElementById('actionSheetBackdrop').classList.add('active');
+    }
+
     function setGalleryMainTab(tab) {
       galleryMainTab = tab === 'albums' ? 'albums' : 'photos';
       galleryActiveAlbum = null;
       const pBtn = document.getElementById('galleryTabPhotos');
       const aBtn = document.getElementById('galleryTabAlbums');
+      const segBar = document.getElementById('galSegmentedBar');
+      const segP = document.getElementById('btnGalSegPhotos');
+      const segA = document.getElementById('btnGalSegAlbums');
+      const filterStrip = document.getElementById('galTypeFilterStrip');
       const subbar = document.getElementById('gallerySubbar');
       const albumsGrid = document.getElementById('galleryAlbumsGrid');
       const detailView = document.getElementById('galleryAlbumDetailView');
@@ -17146,6 +18798,10 @@
       const newerWrap = document.getElementById('galleryLoadNewerWrap');
       if (subbar) subbar.style.display = 'flex';
       if (detailView) detailView.classList.remove('is-active');
+      if (segBar) segBar.classList.toggle('pos-1', galleryMainTab === 'albums');
+      if (segP) segP.setAttribute('aria-pressed', String(galleryMainTab === 'photos'));
+      if (segA) segA.setAttribute('aria-pressed', String(galleryMainTab === 'albums'));
+      if (filterStrip) filterStrip.style.display = galleryMainTab === 'photos' ? 'flex' : 'none';
       if (pBtn) {
         pBtn.classList.toggle('active', galleryMainTab === 'photos');
         pBtn.setAttribute('aria-selected', String(galleryMainTab === 'photos'));
@@ -17350,7 +19006,12 @@
         hdr.innerHTML = `<div class="gallery-albums-section-title">${escapeHtml(titleText)}</div><div class="gallery-albums-section-sub">${escapeHtml(subText)}</div>`;
         const grid = document.createElement('div');
         grid.className = 'gallery-albums-cards-grid';
-        list.forEach((alb) => grid.appendChild(buildGalleryAlbumCardEl(alb)));
+        list.forEach((alb, idx) => {
+          const cardEl = buildGalleryAlbumCardEl(alb);
+          cardEl.classList.add('stagger-item');
+          cardEl.style.setProperty('--i', String(Math.min(idx, 12)));
+          grid.appendChild(cardEl);
+        });
         sec.appendChild(hdr);
         sec.appendChild(grid);
         albumsGrid.appendChild(sec);
@@ -18266,11 +19927,12 @@
         return;
       }
       strip.innerHTML = '';
-      activeList.forEach((mem) => {
+      activeList.forEach((mem, idx) => {
         const origIdx = galleryMemories.indexOf(mem);
         const card = document.createElement('button');
         card.type = 'button';
-        card.className = 'memory-card';
+        card.className = 'memory-card stagger-item';
+        card.style.setProperty('--i', String(Math.min(idx, 12)));
         const cover = mem.cover_item || mem.items[0];
         const titleTxt = getMemoryLocalizedTitle(mem);
         const subTxt = `${mem.count || mem.items.length} ${t((mem.count || mem.items.length) === 1 ? 'itemSingular' : 'itemsPlural')}`;
@@ -18664,21 +20326,20 @@
       const sentinel = document.getElementById('galleryScrollSentinel');
       const albumSentinel = document.getElementById('galleryAlbumScrollSentinel');
       const newerWrap = document.getElementById('galleryLoadNewerWrap');
-      const scrollBox = document.querySelector('#galleryView .content-scroll');
-      if (!sentinel || !scrollBox) return;
+      if (!sentinel) return;
       if (typeof IntersectionObserver !== 'undefined') {
         const observer = new IntersectionObserver((entries) => {
           if (entries.some((e) => e.isIntersecting) && activeView === 'gallery' && !galleryActiveAlbum && galleryMainTab === 'photos' && galleryHasMore && !galleryLoading) {
             loadMoreGalleryMedia();
           }
-        }, { root: scrollBox, rootMargin: '2200px 0px' });
+        }, { root: null, rootMargin: '2200px 0px' });
         observer.observe(sentinel);
         if (newerWrap) {
           const newerObs = new IntersectionObserver((entries) => {
             if (entries.some((e) => e.isIntersecting) && activeView === 'gallery' && !galleryActiveAlbum && galleryMainTab === 'photos' && galleryStartOffset > 0 && !galleryLoading && !galleryLoadingNewer) {
               loadNewerGalleryMedia();
             }
-          }, { root: scrollBox, rootMargin: '900px 0px 0px 0px' });
+          }, { root: null, rootMargin: '900px 0px 0px 0px' });
           newerObs.observe(newerWrap);
         }
         if (albumSentinel) {
@@ -18686,27 +20347,32 @@
             if (entries.some((e) => e.isIntersecting) && activeView === 'gallery' && galleryActiveAlbum && galleryAlbumHasMore && !galleryAlbumLoading) {
               loadMoreGalleryAlbum();
             }
-          }, { root: scrollBox, rootMargin: '1800px 0px' });
+          }, { root: null, rootMargin: '1800px 0px' });
           albumObs.observe(albumSentinel);
         }
       }
-      scrollBox.addEventListener('scroll', () => {
-        if (activeView !== 'gallery') return;
-        if (galleryActiveAlbum) {
-          if (galleryAlbumHasMore && !galleryAlbumLoading && scrollBox.scrollTop + scrollBox.clientHeight >= scrollBox.scrollHeight - 1800) {
-            loadMoreGalleryAlbum();
+      if (!window._v3GalleryWinScrollBound) {
+        window._v3GalleryWinScrollBound = true;
+        window.addEventListener('scroll', () => {
+          if (activeView !== 'gallery') return;
+          const docH = document.documentElement.scrollHeight || document.body.scrollHeight || 0;
+          const viewBottom = window.scrollY + window.innerHeight;
+          if (galleryActiveAlbum) {
+            if (galleryAlbumHasMore && !galleryAlbumLoading && viewBottom >= docH - 1800) {
+              loadMoreGalleryAlbum();
+            }
+            return;
           }
-          return;
-        }
-        if (galleryMainTab !== 'photos') return;
-        if (galleryStartOffset > 0 && !galleryLoading && !galleryLoadingNewer && scrollBox.scrollTop < 1400) {
-          loadNewerGalleryMedia();
-        }
-        if (!galleryHasMore || galleryLoading) return;
-        if (scrollBox.scrollTop + scrollBox.clientHeight >= scrollBox.scrollHeight - 2200) {
-          loadMoreGalleryMedia();
-        }
-      }, { passive: true });
+          if (galleryMainTab !== 'photos') return;
+          if (galleryStartOffset > 0 && !galleryLoading && !galleryLoadingNewer && window.scrollY < 1400) {
+            loadNewerGalleryMedia();
+          }
+          if (!galleryHasMore || galleryLoading) return;
+          if (viewBottom >= docH - 2200) {
+            loadMoreGalleryMedia();
+          }
+        }, { passive: true });
+      }
     }
 
     function formatGalleryDayLabel(mtimeSec) {
@@ -18926,12 +20592,16 @@
             galleryDayGridMap.set(dayLabel, entry);
           }
           entry.count += groupItems.length;
-          entry.hdr.textContent = `${dayLabel} (${entry.count})`;
+          entry.hdr.innerHTML = `<span>${escapeHtml(dayLabel)}</span><span class="status-pill neutral">Timeline · ${entry.count}</span>`;
           const frag = document.createDocumentFragment();
           const hasExistingTiles = entry.grid.children.length > 0;
           const hasFeaturedGroup = !hasExistingTiles && groupItems.length >= 5;
           groupItems.forEach((item, idx) => {
             const tileEl = buildGalleryTileElement(item);
+            if (!isIncremental) {
+              tileEl.classList.add('stagger-item');
+              tileEl.style.setProperty('--i', String(Math.min(idx, 12)));
+            }
             if (!hasExistingTiles && idx === 0) tileEl.classList.add('is-timeline-lead');
             if (hasFeaturedGroup && idx === 0) tileEl.classList.add('is-featured-lead');
             frag.appendChild(tileEl);
@@ -18946,6 +20616,7 @@
         listRows.appendChild(frag);
       }
 
+      v3SyncGalleryHeroSub();
       if (moreBtn) moreBtn.style.display = galleryHasMore ? 'inline-flex' : 'none';
     }
 
@@ -23821,25 +25492,29 @@
       const bar = document.getElementById('explorerSelectBar');
       const countEl = document.getElementById('explorerSelectCount');
       const selBtn = document.getElementById('btnExplorerSelectMode');
+      const expSelBtn = document.getElementById('btnExpToggleSelect');
       const allBtn = document.getElementById('btnExplorerSelectAll');
       const show = explorerSelectMode && activeView === 'explorer' && currentPath !== '.trash';
       document.body.classList.toggle('has-explorer-select', show);
       if (bar) bar.classList.toggle('is-active', show);
       if (selBtn) selBtn.classList.toggle('active', show);
+      if (expSelBtn) expSelBtn.classList.toggle('active', show);
       const n = explorerSelectedPaths.size;
       if (countEl) countEl.textContent = `${n} ${currentLang === 'id' ? 'dipilih' : 'selected'}`;
       ['btnExplorerBatchCopy', 'btnExplorerBatchCut', 'btnExplorerBatchDownload', 'btnExplorerBatchZip', 'btnExplorerBatchDelete'].forEach((id) => {
         const btn = document.getElementById(id);
         if (btn) btn.disabled = n === 0;
       });
-      const visiblePaths = (Array.isArray(currentItems) ? currentItems : []).map((x) => x && x.relative_path).filter(Boolean);
+      const visiblePaths = (Array.isArray(window._displayedExplorerItems) ? window._displayedExplorerItems : (Array.isArray(currentItems) ? currentItems : [])).map((x) => x && x.relative_path).filter(Boolean);
       if (allBtn) {
         const allSelected = visiblePaths.length > 0 && visiblePaths.every((p) => explorerSelectedPaths.has(p));
-        allBtn.textContent = allSelected ? (currentLang === 'id' ? 'Batal Semua' : 'Deselect All') : t('selectAll');
+        allBtn.textContent = allSelected ? (currentLang === 'id' ? 'Batal' : 'Clear') : 'Select All';
       }
-      document.querySelectorAll('#gridView .file-card, #listView .list-row').forEach((el) => {
+      document.querySelectorAll('#gridView .file-card, #listRows .file-card, #listView .list-row').forEach((el) => {
         const rp = el.dataset.relPath || '';
-        el.classList.toggle('is-selected', Boolean(rp && explorerSelectedPaths.has(rp)));
+        const selected = Boolean(rp && explorerSelectedPaths.has(rp));
+        el.classList.toggle('is-selected', selected);
+        el.classList.toggle('selected', selected);
         const isCut = Boolean(rp && explorerClipboard && explorerClipboard.op === 'cut' && explorerClipboard.paths.includes(rp));
         el.classList.toggle('is-cut', isCut);
       });
@@ -28481,7 +30156,7 @@
         void hd.offsetWidth;
         hd.classList.add('text-reveal');
       });
-      const cards = el.querySelectorAll('.widget:not(.widget-hidden), .tool-card, .file-card, .gallery-tile, .memory-card, .gallery-album-card, .v3-card, .panel-card, .upload-quick-btn');
+      const cards = el.querySelectorAll('.widget:not(.widget-hidden), .qa-btn, .tool-card, .file-card, .gallery-tile, .memory-card, .gallery-album-card, .v3-card, .panel-card, .upload-quick-btn');
       cards.forEach((card, idx) => {
         card.style.setProperty('--i', String(Math.min(idx, 8)));
         card.classList.remove('stagger-item');
@@ -28518,6 +30193,11 @@
 
     function v3SyncShell(viewName) {
       const cur = viewName || activeView || 'home';
+      const switched = Boolean(window._v3LastActiveView && window._v3LastActiveView !== cur);
+      window._v3LastActiveView = cur;
+      if (switched) {
+        try { window.scrollTo({ top: 0, behavior: 'auto' }); } catch (e) { window.scrollTo(0, 0); }
+      }
       const leftBtn = document.getElementById('v3TopbarLeftBtn');
       const mode = cur === 'home' ? 'home' : 'sub';
       const swapped = v3LastTopbarMode !== '' && v3LastTopbarMode !== mode;
@@ -28570,28 +30250,44 @@
 
     function v3SyncLiveViews() {
       const isAdmin = currentUserIsAdmin === true;
+      const hostLabel = window.location.host || 'MyServer';
       const adminTitle = document.getElementById('v3ToolAdminTitle');
       const adminDesc = document.getElementById('v3ToolAdminDesc');
       const adminStatus = document.getElementById('v3ToolAdminStatus');
       if (adminTitle) adminTitle.textContent = isAdmin ? 'Admin Panel' : 'Account Security';
-      if (adminDesc) adminDesc.textContent = isAdmin ? 'Users, SMB disks, updates & SSH' : 'Manage user credentials & sessions';
+      if (adminDesc) adminDesc.textContent = isAdmin ? 'Users, SMB, disks & VMs' : 'Manage user credentials & sessions';
       if (adminStatus) adminStatus.textContent = isAdmin ? 'Owner' : 'Account';
 
       const adminRow = document.getElementById('v3SettingsAdminRow');
       if (adminRow) adminRow.style.display = isAdmin ? 'flex' : 'none';
       const uBadge = document.getElementById('v3SettingsUserBadge');
       if (uBadge && typeof currentUser !== 'undefined' && currentUser) uBadge.textContent = currentUser;
+      const uAvatar = document.getElementById('v3SettingsAvatar');
+      if (uAvatar && typeof currentUser !== 'undefined' && currentUser) {
+        uAvatar.textContent = String(currentUser).trim().charAt(0).toUpperCase() || 'U';
+      }
       const rMeta = document.getElementById('v3SettingsRoleMeta');
-      if (rMeta) rMeta.textContent = isAdmin ? 'Administrator · Live Backend Session' : 'User · Live Backend Session';
-      const tPill = document.getElementById('v3ToolsTargetPill');
-      if (tPill) tPill.textContent = window.location.host || 'MyServer';
+      if (rMeta) rMeta.textContent = `${window.location.host || 'MyServer'} · ${isAdmin ? 'Administrator' : 'User'}`;
+      const lBtn = document.getElementById('v3SettingsLangVal');
+      if (lBtn) lBtn.textContent = currentLang === 'id' ? 'Indonesia' : 'English';
+      const tLabel = document.getElementById('v3ToolsTargetLabel');
+      if (tLabel) tLabel.textContent = hostLabel;
+      const g2Meta = document.getElementById('v3ToolsGroup2Meta');
+      if (g2Meta) g2Meta.textContent = hostLabel;
+      const g1Meta = document.getElementById('v3ToolsGroup1Meta');
+      if (g1Meta && typeof currentUser !== 'undefined' && currentUser) g1Meta.textContent = currentUser;
       if (typeof dashboardSummary !== 'undefined' && dashboardSummary && dashboardSummary.services) {
         const svc = dashboardSummary.services;
         const dEl = document.getElementById('v3ToolDevicesStatus');
         if (dEl && svc.devices) dEl.textContent = `${Number(svc.devices.online || 0)} online`;
         const bEl = document.getElementById('v3ToolBackupStatus');
-        if (bEl && svc.backups) bEl.textContent = `${Number(svc.backups.total || 0)} tasks`;
+        if (bEl && svc.backups) {
+          const totalB = Number(svc.backups.total || 0);
+          bEl.textContent = `${totalB} tasks`;
+          bEl.classList.toggle('live', totalB > 0);
+        }
       }
+      if (typeof v3SyncGalleryHeroSub === 'function') v3SyncGalleryHeroSub();
     }
 
     function v3HandleAdminToolClick() {
