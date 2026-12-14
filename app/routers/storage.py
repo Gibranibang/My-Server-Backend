@@ -663,7 +663,7 @@ def get_storage_disks(
     try:
         for entry in os.scandir(target_storage):
             if entry.is_dir():
-                if entry.name == ".trash":
+                if entry.name in (".trash", ".myserver-backup", ".myserver_thumbs"):
                     continue
                 sub_rel = entry.name
                 is_accessible = not is_forbidden_for_user(sub_rel, safe_user, allowed_list, is_admin=is_admin)
@@ -968,6 +968,8 @@ def browse_files_and_folders(
     items = []
     try:
         for entry in _scandir_bounded(target_dir, include_stat=True):
+            if entry["name"] in (".myserver-backup", ".myserver_thumbs"):
+                continue
             raw_sub = f"{canonical_rel}/{entry['name']}" if canonical_rel else entry["name"]
             try:
                 sub_rel, _ = resolve_safe_storage_target(storage_root, raw_sub)

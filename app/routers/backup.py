@@ -18,6 +18,7 @@ from fastapi.responses import FileResponse
 from app.auth import get_current_user, verify_active_jwt_user
 from app.database import normalize_user_role
 from app.services.smb_manager import resolve_safe_storage_target, is_storage_path_forbidden
+from app.services.backup_marker import BackupMarkerMissingError, verify_backup_folder_marker
 
 from app.models import (
     CheckHashesRequest, CheckHashesResponse,
@@ -196,6 +197,18 @@ def init_upload(req: InitUploadRequest, current_user: Dict[str, Any] = Depends(g
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
     _assert_backup_path_acl_or_403(safe_storage_rel, user_rec)
+    try:
+        verify_backup_folder_marker(
+            storage_dir=STORAGE_DIR,
+            target_folder=task["target_folder"],
+            task_id=task["task_id"],
+            device_id=str(task.get("device_id") or ""),
+            username=str(task.get("username") or ""),
+            existing_total_files=int(task.get("total_files") or 0),
+            resolve_fn=resolve_safe_storage_target,
+        )
+    except BackupMarkerMissingError as exc:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc))
     # Gunakan hash berkas + task_id sebagai upload_id unik stabil
     upload_id = hashlib.sha256(f"{req.task_id}:{req.relative_path}:{req.file_hash}".encode("utf-8")).hexdigest()[:32]
     _gc_stale_temp_sessions()
@@ -401,6 +414,18 @@ def commit_file(req: CommitFileRequest, current_user: Dict[str, Any] = Depends(g
             except ValueError as exc:
                 raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
             _assert_backup_path_acl_or_403(final_storage_rel, user_rec)
+            try:
+                verify_backup_folder_marker(
+                    storage_dir=STORAGE_DIR,
+                    target_folder=task["target_folder"],
+                    task_id=task["task_id"],
+                    device_id=str(task.get("device_id") or ""),
+                    username=str(task.get("username") or ""),
+                    existing_total_files=int(task.get("total_files") or 0),
+                    resolve_fn=resolve_safe_storage_target,
+                )
+            except BackupMarkerMissingError as exc:
+                raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc))
 
             os.makedirs(os.path.dirname(final_full_path), exist_ok=True)
             try:

@@ -10,6 +10,7 @@ from app.auth import get_control_plane_user
 from app.models import TaskCreateRequest, TaskResponse
 from app.config import STORAGE_DIR, is_admin_username
 from app.services.smb_manager import resolve_safe_storage_target, is_storage_path_forbidden
+from app.services.backup_marker import BackupMarkerMissingError, ensure_backup_folder_marker
 from app.database import upsert_task, upsert_device, get_db, log_activity, DB_PATH
 
 router = APIRouter(
@@ -172,6 +173,22 @@ def create_or_update_task(
             ).fetchone()
             if refreshed:
                 task_data = dict(refreshed)
+
+    try:
+        ensure_backup_folder_marker(
+            storage_dir=STORAGE_DIR,
+            target_folder=safe_target_folder,
+            task_id=canonical_task_id,
+            device_id=eff_device_id,
+            username=eff_username,
+            existing_total_files=int(task_data.get("total_files") or 0),
+            resolve_fn=resolve_safe_storage_target,
+        )
+    except BackupMarkerMissingError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=str(exc),
+        )
 
     log_activity(
         device_id=eff_device_id,

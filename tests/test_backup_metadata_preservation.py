@@ -61,6 +61,8 @@ def _load_backup_module(temp_root: str):
                 HTTP_401_UNAUTHORIZED=401,
                 HTTP_403_FORBIDDEN=403,
                 HTTP_404_NOT_FOUND=404,
+                HTTP_503_SERVICE_UNAVAILABLE=503,
+                HTTP_507_INSUFFICIENT_STORAGE=507,
             )
             fa.UploadFile = object
             fa.File = lambda default=..., **kw: default
@@ -577,6 +579,11 @@ class BackupMetadataPreservationTests(unittest.TestCase):
             diff_folder_id = f"{primary_16}_11223344"
             other_user_id = f"{primary_16}_55667788"
 
+            # Legacy backup directory already exists on disk
+            os.makedirs(os.path.join(storage_root, "DiskA", "Backup", "MobileBackup", "DCIM"), exist_ok=True)
+            with open(os.path.join(storage_root, "DiskA", "Backup", "MobileBackup", "DCIM", "orig_1.jpg"), "wb") as wf:
+                wf.write(b"x")
+
             upsert_device(dev_id, uid_alice, "Phone", "android", "0.2.39", db_path=db_p)
             upsert_device("and_other", uid_other, "Other", "android", "0.2.39", db_path=db_p)
             upsert_task(primary_16, dev_id, "Phone Backup", "DiskA/Backup/MobileBackup", "one_way", "alice", db_path=db_p)
@@ -645,6 +652,108 @@ class BackupMetadataPreservationTests(unittest.TestCase):
                 with get_db(db_p) as conn:
                     rem = {r["task_id"] for r in conn.execute("SELECT task_id FROM backup_tasks").fetchall()}
                     self.assertNotIn(diff_folder_id, rem)
+
+    def test_backup_folder_marker_created_and_blocks_unmounted_empty_target(self):
+        import json
+        import shutil
+        with tempfile.TemporaryDirectory() as tmp:
+            b_mod = _load_backup_module(tmp)
+            from app.routers import tasks as t_mod
+            from app.database import init_db, upsert_device, get_db
+            from app.models import TaskCreateRequest, InitUploadRequest
+            from app.services.backup_marker import BACKUP_MARKER_DIR_NAME, BACKUP_MARKER_FILE_NAME
+
+            db_p = os.path.join(tmp, "test_marker.db")
+            storage_root = os.path.join(tmp, "storage")
+            os.makedirs(storage_root, exist_ok=True)
+            init_db(db_p)
+
+            with get_db(db_p) as conn:
+                conn.execute(
+                    "INSERT INTO users (username, password_hash, role, allowed_disks) VALUES (?, ?, ?, ?)",
+                    ("alice", "h", "user", '["DiskA"]'),
+                )
+                uid_alice = int(conn.execute("SELECT id FROM users WHERE username = 'alice'").fetchone()[0])
+
+            dev_id = "and_marker_dev1"
+            task_id = "android_backup_and_marker_dev1"
+            upsert_device(dev_id, uid_alice, "Phone", "android", "0.2.40", db_path=db_p)
+            caller = {"user_id": uid_alice, "username": "alice", "role": "user", "is_admin": False, "allowed_disks": ["DiskA"]}
+            user_rec = {"username": "alice", "role": "user", "allowed_disks": ["DiskA"]}
+
+            with mock.patch.object(t_mod, "DB_PATH", db_p), \
+                 mock.patch.object(t_mod, "STORAGE_DIR", storage_root), \
+                 mock.patch.object(b_mod, "DB_PATH", db_p), \
+                 mock.patch.object(b_mod, "STORAGE_DIR", storage_root), \
+                 mock.patch.object(b_mod, "verify_active_jwt_user", return_value=user_rec):
+                # 1. Brand-new backup task creates .myserver-backup/marker.json
+                t_mod.create_or_update_task(
+                    TaskCreateRequest(
+                        task_id=task_id,
+                        device_id=dev_id,
+                        task_name="Phone Backup",
+                        target_folder="DiskA/Backup/MobileBackup",
+                        sync_mode="one_way",
+                    ),
+                    caller,
+                )
+                target_abs = os.path.join(storage_root, "DiskA", "Backup", "MobileBackup")
+                marker_file = os.path.join(target_abs, BACKUP_MARKER_DIR_NAME, BACKUP_MARKER_FILE_NAME)
+                self.assertTrue(os.path.isfile(marker_file))
+                with open(marker_file, "r", encoding="utf-8") as rf:
+                    meta = json.load(rf)
+                self.assertEqual(meta["task_id"], task_id)
+                self.assertEqual(meta["username"], "alice")
+                self.assertEqual(meta["target_folder"], "DiskA/Backup/MobileBackup")
+
+                # Simulate an already populated backup task whose marker & files disappeared (e.g. unmounted disk)
+                with get_db(db_p) as conn:
+                    conn.execute("UPDATE backup_tasks SET total_files = 100 WHERE task_id = ?", (task_id,))
+                shutil.rmtree(os.path.join(target_abs, BACKUP_MARKER_DIR_NAME))
+
+                # 2. Empty directory + missing marker with total_files > 0 -> blocked with 503
+                with self.assertRaises(b_mod.HTTPException) as ctx_t:
+                    t_mod.create_or_update_task(
+                        TaskCreateRequest(
+                            task_id=task_id,
+                            device_id=dev_id,
+                            task_name="Phone Backup",
+                            target_folder="DiskA/Backup/MobileBackup",
+                            sync_mode="one_way",
+                        ),
+                        caller,
+                    )
+                self.assertEqual(ctx_t.exception.status_code, 503)
+
+                with self.assertRaises(b_mod.HTTPException) as ctx_u:
+                    b_mod.init_upload(
+                        InitUploadRequest(
+                            task_id=task_id,
+                            relative_path="DCIM/a.jpg",
+                            file_size=10,
+                            file_hash=hashlib.sha256(b"0123456789").hexdigest(),
+                            total_chunks=1,
+                        ),
+                        user_rec,
+                    )
+                self.assertEqual(ctx_u.exception.status_code, 503)
+
+                # 3. Non-empty legacy folder without marker -> safely bootstraps marker.json
+                os.makedirs(os.path.join(target_abs, "DCIM"), exist_ok=True)
+                with open(os.path.join(target_abs, "DCIM", "existing.jpg"), "wb") as wf:
+                    wf.write(b"legacy")
+                resp_legacy = t_mod.create_or_update_task(
+                    TaskCreateRequest(
+                        task_id=task_id,
+                        device_id=dev_id,
+                        task_name="Phone Backup",
+                        target_folder="DiskA/Backup/MobileBackup",
+                        sync_mode="one_way",
+                    ),
+                    caller,
+                )
+                self.assertEqual(resp_legacy.task_id, task_id)
+                self.assertTrue(os.path.isfile(marker_file))
 
 
 if __name__ == "__main__":

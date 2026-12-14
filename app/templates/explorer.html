@@ -2,8 +2,8 @@
 <html lang="en" data-theme="light">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-  <meta name="theme-color" id="metaThemeColor" content="#F5F7F4">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" id="metaThemeColor" content="#F3F4F6">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="mobile-web-app-capable" content="yes">
@@ -6765,6 +6765,612 @@
     .xb-face-x.is-pressed { background: #3B82F6; color: #FFFFFF; box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.25); }
     .xb-face-b.is-pressed { background: #EF4444; color: #FFFFFF; box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.25); }
     .xb-face-a.is-pressed { background: #22C55E; color: #052E16; box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.25); }
+
+    /* ==========================================================================
+       MyServer v3.0 Modern Flat-Card Design System Layer
+       Strictly follows .agents/rules/myserver-ui-design.md
+       ========================================================================== */
+    :root {
+      --brand-green: #A6D957;
+      --brand-blue: #58A6D8;
+      --canvas: #0D0F10;
+      --card: #16191B;
+      --card-alt: #1F2326;
+      --accent-card: #243310;
+      --accent-card-ink: #EEF8D8;
+      --primary: var(--brand-green);
+      --on-primary: #111D04;
+      --ring-stroke: var(--brand-green);
+      --dock-bg: #181C1E;
+      --dock-active-bg: #A6D957;
+      --dock-active-ink: #111D04;
+      --dock-ink: #9BA3AB;
+      --radius-card: 24px;
+      --radius-pill: 999px;
+      --shadow-card: 0 2px 10px rgba(0, 0, 0, 0.28);
+      --shadow-float: 0 10px 28px rgba(0, 0, 0, 0.45);
+      --ease-standard: cubic-bezier(0.22, 1, 0.36, 1);
+      --ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
+      --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+      --stagger-step: 60ms;
+
+      --bg-base: #0D0F10;
+      --bg-surface: #16191B;
+      --bg-card: #16191B;
+      --bg-hover: #1F2326;
+      --surface-elevated: #16191B;
+      --ink: #F4F6F8;
+      --ink-muted: #9BA3AB;
+      --ink-subtle: #9BA3AB;
+      --line: rgba(255, 255, 255, 0.08);
+      --line-strong: rgba(255, 255, 255, 0.16);
+      --accent: #A6D957;
+      --accent-strong: #A6D957;
+      --accent-ink-text: #EEF8D8;
+      --accent-soft: #243310;
+      --accent-border: rgba(166, 217, 87, 0.35);
+      --sec-surface: #1F2326;
+      --series-sec: #58A6D8;
+      --dot-empty: #292E32;
+      --btn-primary-bg: #A6D957;
+      --btn-primary-border: transparent;
+      --btn-primary-ink: #111D04;
+      --btn-primary-shadow: none;
+      --btn-sec-bg: #1F2326;
+      --btn-sec-border: rgba(255, 255, 255, 0.09);
+      --btn-sec-ink: #F4F6F8;
+      --btn-sec-hover-bg: #292E32;
+      --input-bg: #1F2326;
+      --input-border: rgba(255, 255, 255, 0.12);
+      --input-focus: rgba(166, 217, 87, 0.55);
+      --danger-bg: rgba(248, 113, 113, 0.16);
+      --danger-ink: #FCA5A5;
+      --danger-text: #FCA5A5;
+      --ok-bg: #243310;
+      --ok-ink: #EEF8D8;
+      --info-bg: rgba(88, 166, 216, 0.16);
+      --info-ink: #58A6D8;
+    }
+
+    html[data-theme="light"] {
+      --brand-green: #4E7A12;
+      --brand-blue: #2F6F95;
+      --canvas: #F3F4F6;
+      --card: #FFFFFF;
+      --card-alt: #F6F7F8;
+      --accent-card: #E2F1C5;
+      --accent-card-ink: #162109;
+      --primary: var(--brand-green);
+      --on-primary: #FFFFFF;
+      --ring-stroke: var(--brand-green);
+      --dock-bg: #16181A;
+      --dock-active-bg: #E2F1C5;
+      --dock-active-ink: #162109;
+      --dock-ink: #A3A9B0;
+      --shadow-card: 0 2px 10px rgba(15, 23, 42, 0.025);
+      --shadow-float: 0 12px 32px rgba(20, 22, 25, 0.16);
+
+      --bg-base: #F3F4F6;
+      --bg-surface: #FFFFFF;
+      --bg-card: #FFFFFF;
+      --bg-hover: #F6F7F8;
+      --surface-elevated: #FFFFFF;
+      --ink: #141619;
+      --ink-muted: #5C635E;
+      --ink-subtle: #5C635E;
+      --line: rgba(20, 22, 25, 0.06);
+      --line-strong: rgba(20, 22, 25, 0.14);
+      --accent: #4E7A12;
+      --accent-strong: #4E7A12;
+      --accent-ink-text: #162109;
+      --accent-soft: #E2F1C5;
+      --accent-border: rgba(78, 122, 18, 0.28);
+      --sec-surface: #F6F7F8;
+      --series-sec: #2F6F95;
+      --dot-empty: #E5E8E4;
+      --btn-primary-bg: #4E7A12;
+      --btn-primary-border: transparent;
+      --btn-primary-ink: #FFFFFF;
+      --btn-primary-shadow: none;
+      --btn-sec-bg: #FFFFFF;
+      --btn-sec-border: rgba(20, 22, 25, 0.08);
+      --btn-sec-ink: #141619;
+      --btn-sec-hover-bg: #F6F7F8;
+      --input-bg: #F6F7F8;
+      --input-border: rgba(20, 22, 25, 0.09);
+      --input-focus: rgba(78, 122, 18, 0.45);
+      --danger-bg: #FDECEC;
+      --danger-ink: #B42318;
+      --danger-text: #B42318;
+      --ok-bg: #E2F1C5;
+      --ok-ink: #162109;
+      --info-bg: rgba(47, 111, 149, 0.10);
+      --info-ink: #2F6F95;
+    }
+
+    body {
+      background: var(--canvas);
+      color: var(--ink);
+    }
+
+    /* Hide legacy left sidebar & mobile drawer triggers in favor of 5-item floating dock */
+    #appSidebar,
+    .mobile-menu-btn,
+    #btnTopbarAccountHome,
+    #btnMobileAccountHome,
+    #mobileFab,
+    #btnAdminBack,
+    #adminActionSubbar {
+      display: none !important;
+    }
+
+    .app-shell {
+      display: block;
+      min-height: 100dvh;
+      background: var(--canvas);
+    }
+    .main-area {
+      width: 100%;
+      max-width: 1120px;
+      height: auto;
+      min-height: 100dvh;
+      margin: 0 auto;
+      padding: 0 14px calc(108px + env(safe-area-inset-bottom));
+      overflow: visible;
+    }
+    .workspace-view,
+    .content-scroll {
+      height: auto;
+      overflow: visible !important;
+      padding: 0 !important;
+    }
+    .dash-wrap { padding: 0 !important; }
+
+    @media (min-width: 880px) {
+      .main-area {
+        padding: 10px 28px 40px 104px;
+      }
+    }
+
+    /* Contextual Topbar (44px circular controls) */
+    .v3-topbar {
+      position: sticky;
+      top: 0;
+      z-index: 35;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: calc(10px + env(safe-area-inset-top)) 2px 10px;
+      background: linear-gradient(to bottom, var(--canvas) 72%, transparent);
+    }
+    .v3-topbar-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-left: auto;
+    }
+    .v3-circle-btn {
+      width: 44px;
+      height: 44px;
+      border-radius: 50%;
+      background: var(--card);
+      color: var(--ink);
+      border: none;
+      box-shadow: var(--shadow-card);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 800;
+      font-size: 14px;
+      cursor: pointer;
+      flex: 0 0 auto;
+      transition: transform 150ms var(--ease-standard), background-color 180ms var(--ease-in-out);
+    }
+    html[data-theme="dark"] .v3-circle-btn { border: 1px solid var(--line); }
+    .v3-circle-btn.is-active {
+      background: var(--accent-card);
+      color: var(--accent-card-ink);
+    }
+    .v3-circle-btn.is-avatar {
+      background: var(--accent-card);
+      color: var(--accent-card-ink);
+      overflow: hidden;
+    }
+    .v3-circle-btn:active { transform: scale(0.95); }
+
+    /* Mobile Progressive Blur + Fade Scrim & 5-Item Floating Dock */
+    .dock-scrim {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: 108px;
+      pointer-events: none;
+      z-index: 55;
+      -webkit-backdrop-filter: blur(14px);
+      backdrop-filter: blur(14px);
+      -webkit-mask-image: linear-gradient(to bottom, transparent 0%, rgba(0,0,0,0.72) 48%, #000 100%);
+      mask-image: linear-gradient(to bottom, transparent 0%, rgba(0,0,0,0.72) 48%, #000 100%);
+      background: linear-gradient(to bottom, transparent 0%, color-mix(in srgb, var(--canvas) 74%, transparent) 50%, var(--canvas) 100%);
+    }
+    .floating-dock {
+      position: fixed;
+      left: 50%;
+      bottom: calc(14px + env(safe-area-inset-bottom));
+      transform: translateX(-50%);
+      z-index: 60;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px;
+      border-radius: var(--radius-pill);
+      background: var(--dock-bg);
+      box-shadow: var(--shadow-float);
+    }
+    .dock-sliding-pill {
+      position: absolute;
+      top: 6px;
+      left: 6px;
+      width: 46px;
+      height: 46px;
+      border-radius: 50%;
+      background: var(--dock-active-bg);
+      z-index: 0;
+      pointer-events: none;
+      transition: transform 280ms var(--ease-standard);
+    }
+    .dock-btn {
+      position: relative;
+      z-index: 1;
+      width: 46px;
+      height: 46px;
+      border-radius: 50%;
+      border: none;
+      background: transparent;
+      color: var(--dock-ink);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: color 180ms var(--ease-in-out), transform 140ms var(--ease-standard);
+    }
+    .dock-btn:active { transform: scale(0.92); }
+    .dock-btn[aria-current="page"] { color: var(--dock-active-ink); }
+
+    @media (min-width: 880px) {
+      .dock-scrim { display: none; }
+      .floating-dock {
+        top: 50%;
+        left: 20px;
+        bottom: auto;
+        transform: translateY(-50%);
+        flex-direction: column;
+        padding: 7px;
+      }
+      .dock-sliding-pill { top: 7px; left: 7px; }
+    }
+
+    /* Clean Borderless Hero Header inside Workspace Views */
+    .workspace-view > .topbar {
+      height: auto !important;
+      min-height: 0 !important;
+      padding: 4px 0 12px !important;
+      background: transparent !important;
+      border-bottom: none !important;
+      flex-wrap: nowrap;
+      align-items: center;
+    }
+    .workspace-view > .topbar h1,
+    .hero-title {
+      font-size: 25px !important;
+      font-weight: 800 !important;
+      letter-spacing: -0.025em;
+      line-height: 1.15;
+    }
+    .hero-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 4px 0 14px;
+      flex-wrap: nowrap;
+    }
+    .hero-title-wrap { min-width: 0; flex: 1 1 auto; }
+    .hero-sub {
+      margin: 3px 0 0;
+      font-size: 12.5px;
+      color: var(--ink-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .hero-pill {
+      min-height: 38px;
+      padding: 0 14px;
+      border-radius: var(--radius-pill);
+      border: none;
+      background: var(--card);
+      color: var(--ink);
+      box-shadow: var(--shadow-card);
+      font-size: 12.5px;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      flex: 0 0 auto;
+      cursor: pointer;
+    }
+    .hero-pill.primary { background: var(--primary); color: var(--on-primary); }
+    html[data-theme="dark"] .hero-pill:not(.primary) { border: 1px solid var(--line); }
+
+    /* Keep Home Search icon available on desktop too */
+    #btnMobileDashSearch { display: inline-flex !important; }
+    #explorerActionSubbar .dropdown-anchor.desktop-only { display: inline-flex !important; }
+
+    /* Modern Borderless Flat-Card Surfaces */
+    .widget,
+    .panel-card,
+    .modal-dialog,
+    .account-switcher-popover,
+    .gallery-more-popover,
+    .file-card,
+    .album-card,
+    .dash-empty-state,
+    .files-panel,
+    .auth-card {
+      border-radius: var(--radius-card) !important;
+      background: var(--card) !important;
+      box-shadow: var(--shadow-card) !important;
+      border: none !important;
+    }
+    html[data-theme="dark"] .widget,
+    html[data-theme="dark"] .panel-card,
+    html[data-theme="dark"] .modal-dialog,
+    html[data-theme="dark"] .account-switcher-popover,
+    html[data-theme="dark"] .gallery-more-popover,
+    html[data-theme="dark"] .file-card,
+    html[data-theme="dark"] .album-card,
+    html[data-theme="dark"] .files-panel,
+    html[data-theme="dark"] .auth-card {
+      border: 1px solid var(--line) !important;
+    }
+
+    /* Pill Buttons & Custom Pill Selects */
+    .btn {
+      border-radius: var(--radius-pill) !important;
+      border: none !important;
+      box-shadow: none !important;
+      font-weight: 700;
+    }
+    .btn-primary {
+      background: var(--primary) !important;
+      color: var(--on-primary) !important;
+    }
+    .btn-sec {
+      background: var(--card-alt) !important;
+      color: var(--ink) !important;
+    }
+    .btn-danger {
+      background: var(--danger-bg) !important;
+      color: var(--danger-ink) !important;
+    }
+    select.form-input,
+    select.gallery-filter-control,
+    select.dash-slide-source-select,
+    select.xb-preset-select {
+      appearance: none;
+      -webkit-appearance: none;
+      border-radius: var(--radius-pill) !important;
+      padding-right: 30px !important;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%235C635E' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") !important;
+      background-repeat: no-repeat !important;
+      background-position: right 11px center !important;
+      background-size: 14px 14px !important;
+    }
+
+    /* True 1x1 / 2x1 / 1x2 / 2x2 Home Widget Grid & Edit Mode */
+    .dash-grid {
+      display: grid !important;
+      grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+      grid-auto-rows: 168px !important;
+      grid-auto-flow: dense !important;
+      gap: 12px !important;
+    }
+    @media (min-width: 880px) {
+      .dash-grid {
+        grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+        grid-auto-rows: 184px !important;
+        gap: 14px !important;
+      }
+    }
+    .widget { height: 100% !important; min-height: 0 !important; max-height: none !important; overflow: hidden !important; }
+    .widget.w-size-1x1 { grid-column: span 1 !important; grid-row: span 1 !important; }
+    .widget.w-size-2x1 { grid-column: span 2 !important; grid-row: span 1 !important; }
+    .widget.w-size-1x2 { grid-column: span 1 !important; grid-row: span 2 !important; }
+    .widget.w-size-2x2 { grid-column: span 2 !important; grid-row: span 2 !important; }
+
+    /* Single-Ring 16-Dot CPU & RAM KPI Matrix */
+    .kpi-dot-group {
+      flex-direction: row !important;
+      align-items: center !important;
+      justify-content: space-between !important;
+      gap: 8px !important;
+    }
+    .kpi-ring-dot-svg {
+      width: 46px !important;
+      height: 46px !important;
+      flex: 0 0 46px;
+      display: block;
+    }
+
+    /* High-Contrast Batch Select Bar */
+    .explorer-select-bar {
+      background: var(--card) !important;
+      border: 1.5px solid var(--brand-green) !important;
+      border-radius: 20px !important;
+      box-shadow: var(--shadow-card);
+    }
+
+    /* Quick Actions: Horizontal on desktop, Mobile-Only Compact 1:1 Squares */
+    .upload-quick-chips {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 10px;
+    }
+    .upload-quick-btn {
+      height: 72px;
+      border-radius: 20px !important;
+      background: var(--card) !important;
+      border: none !important;
+      box-shadow: var(--shadow-card);
+      justify-content: center;
+    }
+    @media (max-width: 639px) {
+      .upload-quick-btn {
+        aspect-ratio: 1 / 1;
+        height: auto !important;
+        max-height: 86px;
+        flex-direction: column;
+        gap: 6px;
+        text-align: center;
+      }
+    }
+
+    /* Tools Hub Grid (2 cols mobile, 4 cols desktop) + Borderless Card Squircles */
+    .v3-section-label {
+      font-size: 12px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--ink-muted);
+      margin: 14px 2px 10px;
+    }
+    .tools-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+    }
+    @media (min-width: 880px) {
+      .tools-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+    }
+    .tool-card {
+      min-height: 126px;
+      padding: 15px;
+      border-radius: var(--radius-card);
+      background: var(--card);
+      border: none;
+      box-shadow: var(--shadow-card);
+      text-align: left;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 10px;
+      cursor: pointer;
+      transition: transform 150ms var(--ease-standard), box-shadow 180ms var(--ease-in-out);
+    }
+    html[data-theme="dark"] .tool-card { border: 1px solid var(--line); }
+    .tool-card:active { transform: scale(0.98); }
+    .tool-card-top {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 8px;
+      width: 100%;
+    }
+    .tool-icon {
+      width: 42px;
+      height: 42px;
+      border-radius: 14px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex: 0 0 auto;
+    }
+    .tool-icon.tone-green { background: var(--accent-card); color: var(--accent-card-ink); }
+    .tool-icon.tone-blue { background: var(--info-bg); color: var(--brand-blue); }
+    .tool-icon.tone-neutral { background: var(--card-alt); color: var(--ink); }
+    .tool-status {
+      padding: 3px 9px;
+      border-radius: var(--radius-pill);
+      font-size: 10.5px;
+      font-weight: 700;
+      background: var(--card-alt);
+      color: var(--ink-muted);
+      white-space: nowrap;
+    }
+    .tool-status.is-ok { background: var(--accent-card); color: var(--accent-card-ink); }
+    .tool-status.is-blue { background: var(--info-bg); color: var(--brand-blue); }
+    .tool-card strong {
+      display: block;
+      font-size: 14px;
+      font-weight: 800;
+      color: var(--ink);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .tool-card span.tool-desc {
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+      font-size: 11.5px;
+      line-height: 1.35;
+      color: var(--ink-muted);
+    }
+
+    /* Settings Grid & Hairline Rows */
+    .settings-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 12px;
+    }
+    @media (min-width: 880px) {
+      .settings-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+    }
+    .v3-card {
+      padding: 16px;
+      border-radius: var(--radius-card);
+      background: var(--card);
+      box-shadow: var(--shadow-card);
+    }
+    html[data-theme="dark"] .v3-card { border: 1px solid var(--line); }
+    .v3-switch-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      min-height: 52px;
+      padding: 10px 0;
+      border-bottom: 1px solid var(--line);
+    }
+    .v3-switch-row:last-child { border-bottom: none; }
+    .v3-switch-info { min-width: 0; flex: 1 1 auto; }
+    .v3-switch-info strong { display: block; font-size: 13.5px; color: var(--ink); }
+    .v3-switch-info span { display: block; font-size: 12px; color: var(--ink-muted); overflow-wrap: anywhere; }
+
+    /* Unified Motion Primitives */
+    @keyframes v3StaggerIn {
+      from { opacity: 0; transform: translate3d(0, 10px, 0); }
+      to { opacity: 1; transform: translate3d(0, 0, 0); }
+    }
+    @keyframes v3IconSwapIn {
+      from { opacity: 0; transform: scale(0.76) rotate(-18deg); }
+      to { opacity: 1; transform: scale(1) rotate(0deg); }
+    }
+    .v3-stagger-item {
+      animation: v3StaggerIn 240ms var(--ease-standard) both;
+      animation-delay: calc(var(--i, 0) * var(--stagger-step));
+    }
+    .v3-icon-swap {
+      display: inline-flex;
+      animation: v3IconSwapIn 220ms var(--ease-spring) both;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .v3-stagger-item, .v3-icon-swap { animation: none !important; }
+      .dock-sliding-pill { transition: none !important; }
+    }
   </style>
 </head>
 <body>
@@ -7030,6 +7636,22 @@
 
     <!-- Right Main Workspace -->
     <main class="main-area" id="mainDropZone">
+      <!-- Contextual V3 Topbar -->
+      <div class="v3-topbar" id="v3Topbar">
+        <button type="button" class="v3-circle-btn" id="v3TopbarLeftBtn" aria-label="Edit home widgets" title="Edit widgets" onclick="v3HandleTopbarLeft()">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"></path><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4Z"></path></svg>
+        </button>
+        <div class="v3-topbar-right">
+          <button type="button" class="v3-circle-btn" id="v3NotifBtn" aria-label="Tasks & transfers" title="Tasks & transfers" onclick="v3OpenNotifCenter()">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
+          </button>
+          <button type="button" class="v3-circle-btn" id="v3ThemeBtn" aria-label="Switch theme" title="Switch theme" onclick="toggleTheme()">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+          </button>
+          <button type="button" class="v3-circle-btn is-avatar js-user-avatar" id="v3AvatarBtn" aria-label="Account switcher" title="Account & sync" onclick="toggleAccountSwitcherPopover(event)">?</button>
+        </div>
+      </div>
+
       <!-- Home Dashboard View (Default Post-Login Landing) -->
       <div id="dashboardView" class="workspace-view">
         <header class="topbar">
@@ -8014,8 +8636,189 @@
           </div>
         </div>
       </div>
+
+      <!-- Tools Hub View -->
+      <div id="toolsView" class="workspace-view" style="display: none;">
+        <div class="hero-header">
+          <div class="hero-title-wrap">
+            <h1 class="hero-title" id="lblV3ToolsHeading">Tools &amp; Utilities</h1>
+            <p class="hero-sub" id="v3ToolsSub">Remote control, sync &amp; sharing utilities</p>
+          </div>
+          <button type="button" class="hero-pill" id="v3ToolsTargetPill" onclick="openConnectedDevicesModal()">Devices</button>
+        </div>
+
+        <div class="v3-section-label">Device &amp; Sync</div>
+        <div class="tools-grid">
+          <button type="button" class="tool-card" onclick="openRemoteTouchpadModal()">
+            <div class="tool-card-top">
+              <span class="tool-icon tone-green"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="4"/><line x1="6" y1="12" x2="10" y2="12"/><line x1="8" y1="10" x2="8" y2="14"/><circle cx="15.5" cy="11" r="1"/><circle cx="17.5" cy="13" r="1"/></svg></span>
+              <span class="tool-status is-ok" id="v3ToolRemoteStatus">Ready</span>
+            </div>
+            <div>
+              <strong>Remote Control</strong>
+              <span class="tool-desc">Touchpad, Xbox 360 &amp; PC Gaming keys</span>
+            </div>
+          </button>
+
+          <button type="button" class="tool-card" onclick="openBackupsModal()">
+            <div class="tool-card-top">
+              <span class="tool-icon tone-green"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4m-5 5 5-5 5 5"/><path d="M20 16.5a3.5 3.5 0 0 1-3.5 3.5h-9A4.5 4.5 0 0 1 6 11.3 5.5 5.5 0 0 1 17 10a3.5 3.5 0 0 1 3 6.5Z"/></svg></span>
+              <span class="tool-status" id="v3ToolBackupStatus">Tasks</span>
+            </div>
+            <div>
+              <strong>Backups</strong>
+              <span class="tool-desc">Inspect active device backup tasks</span>
+            </div>
+          </button>
+
+          <button type="button" class="tool-card" onclick="openClipboardSyncModal()">
+            <div class="tool-card-top">
+              <span class="tool-icon tone-blue"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/></svg></span>
+              <span class="tool-status is-blue">Live WS</span>
+            </div>
+            <div>
+              <strong>Clipboard Sync</strong>
+              <span class="tool-desc">Account-scoped text &amp; screenshot sync</span>
+            </div>
+          </button>
+
+          <button type="button" class="tool-card" onclick="openUploadDestModal()">
+            <div class="tool-card-top">
+              <span class="tool-icon tone-blue"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" x2="12" y1="3" y2="15"/></svg></span>
+              <span class="tool-status is-blue">Upload</span>
+            </div>
+            <div>
+              <strong>Quick Upload</strong>
+              <span class="tool-desc">Send files to any storage directory</span>
+            </div>
+          </button>
+        </div>
+
+        <div class="v3-section-label">Sharing &amp; Server</div>
+        <div class="tools-grid">
+          <button type="button" class="tool-card" onclick="openSharedLinksView()">
+            <div class="tool-card-top">
+              <span class="tool-icon tone-blue"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4m0-11-6.8 4"/></svg></span>
+              <span class="tool-status is-blue" id="v3ToolSharedStatus">Links</span>
+            </div>
+            <div>
+              <strong>Shared Links</strong>
+              <span class="tool-desc">Public share links &amp; Shared With Me</span>
+            </div>
+          </button>
+
+          <button type="button" class="tool-card" onclick="openConnectedDevicesModal()">
+            <div class="tool-card-top">
+              <span class="tool-icon tone-neutral"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="14" height="10" rx="2"/><rect x="14" y="8" width="8" height="12" rx="2"/><path d="M6 18h6"/></svg></span>
+              <span class="tool-status" id="v3ToolDevicesStatus">Peers</span>
+            </div>
+            <div>
+              <strong>Connected Devices</strong>
+              <span class="tool-desc">Signed-in clients on this backend</span>
+            </div>
+          </button>
+
+          <button type="button" class="tool-card" onclick="openTrashView()">
+            <div class="tool-card-top">
+              <span class="tool-icon tone-neutral"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg></span>
+              <span class="tool-status">Recycle</span>
+            </div>
+            <div>
+              <strong>Trash Bin</strong>
+              <span class="tool-desc">Recover or permanently delete items</span>
+            </div>
+          </button>
+
+          <button type="button" class="tool-card" id="v3ToolAdminCard" onclick="v3HandleAdminToolClick()">
+            <div class="tool-card-top">
+              <span class="tool-icon tone-green"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></span>
+              <span class="tool-status is-ok" id="v3ToolAdminStatus">Account</span>
+            </div>
+            <div>
+              <strong id="v3ToolAdminTitle">Account Security</strong>
+              <span class="tool-desc" id="v3ToolAdminDesc">Manage user credentials &amp; sessions</span>
+            </div>
+          </button>
+        </div>
+      </div>
+
+      <!-- Backend Options & Settings View -->
+      <div id="settingsView" class="workspace-view" style="display: none;">
+        <div class="hero-header">
+          <div class="hero-title-wrap">
+            <h1 class="hero-title" id="lblV3SettingsHeading">Options &amp; Settings</h1>
+            <p class="hero-sub" id="v3SettingsSub">Account, display theme &amp; server preferences</p>
+          </div>
+        </div>
+
+        <div class="v3-card" style="margin-bottom: 12px;">
+          <div class="v3-switch-row">
+            <div class="v3-switch-info">
+              <strong id="v3SettingsUserBadge">Signed-in Account</strong>
+              <span id="v3SettingsRoleMeta">Active session on MyServer Backend</span>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;">
+              <button type="button" class="btn btn-sec btn-sm" onclick="openAccountSettingsModal()">Manage Account</button>
+              <button type="button" class="btn btn-primary btn-sm" onclick="toggleAccountSwitcherPopover(event)">Switch Account</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="settings-grid">
+          <div class="v3-card">
+            <div class="v3-switch-row">
+              <div class="v3-switch-info"><strong>Appearance Theme</strong><span>Switch Light &amp; Dark palette</span></div>
+              <button type="button" class="btn btn-sec btn-sm" id="v3SettingsThemeVal" onclick="toggleTheme()">Light</button>
+            </div>
+            <div class="v3-switch-row">
+              <div class="v3-switch-info"><strong>Interface Language</strong><span>English (ENG) or Indonesian (ID)</span></div>
+              <button type="button" class="btn btn-sec btn-sm" id="v3SettingsLangVal" onclick="toggleLanguage()">ENG</button>
+            </div>
+            <div class="v3-switch-row">
+              <div class="v3-switch-info"><strong>Clipboard Sync</strong><span>History, text &amp; image push</span></div>
+              <button type="button" class="btn btn-sec btn-sm" onclick="openClipboardSyncModal()">Open</button>
+            </div>
+          </div>
+
+          <div class="v3-card">
+            <div class="v3-switch-row">
+              <div class="v3-switch-info"><strong>Remote Control</strong><span>Configure Touchpad, Xbox &amp; PC layouts</span></div>
+              <button type="button" class="btn btn-sec btn-sm" onclick="openRemoteTouchpadModal()">Open</button>
+            </div>
+            <div class="v3-switch-row" id="v3SettingsAdminRow" style="display: none;">
+              <div class="v3-switch-info"><strong>Admin Control Panel</strong><span>Users, SMB disks, updates &amp; SSH</span></div>
+              <button type="button" class="btn btn-primary btn-sm" onclick="openAdminView()">Open Admin</button>
+            </div>
+            <div class="v3-switch-row">
+              <div class="v3-switch-info"><strong>MyServer Backend Version</strong><span id="v3SettingsVerText">v3.0.0 · Running live</span></div>
+              <button type="button" class="btn btn-danger btn-sm" onclick="signOutActiveAccount()">Sign Out</button>
+            </div>
+          </div>
+        </div>
+      </div>
     </main>
   </div>
+
+  <!-- Mobile Bottom Scrim + 5-Item Floating Dock -->
+  <div class="dock-scrim" aria-hidden="true"></div>
+  <nav class="floating-dock" id="v3FloatingDock" aria-label="Primary navigation">
+    <span class="dock-sliding-pill" id="dockSlidingPill" aria-hidden="true"></span>
+    <button type="button" class="dock-btn" id="v3NavHome" aria-label="Home" title="Home" aria-current="page" onclick="openHomeView()">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>
+    </button>
+    <button type="button" class="dock-btn" id="v3NavFiles" aria-label="Files" title="Files" onclick="openDefaultStorage()">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+    </button>
+    <button type="button" class="dock-btn" id="v3NavGallery" aria-label="Gallery" title="Gallery" onclick="openGalleryView()">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="m21 15-4.5-4.5L9 18"/></svg>
+    </button>
+    <button type="button" class="dock-btn" id="v3NavTools" aria-label="Tools" title="Tools" onclick="openToolsView()">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+    </button>
+    <button type="button" class="dock-btn" id="v3NavSettings" aria-label="Settings" title="Settings" onclick="openBackendSettingsView()">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>
+    </button>
+  </nav>
 
   <!-- Mobile FAB + for Home & Files -->
   <button type="button" class="mobile-fab" id="mobileFab" aria-label="Add files or folder" onclick="handleMobileFabClick()">
@@ -9478,7 +10281,7 @@
     function syncThemeMeta() {
       document.documentElement.setAttribute('data-theme', currentTheme);
       const metaColor = document.getElementById('metaThemeColor');
-      if (metaColor) metaColor.setAttribute('content', currentTheme === 'light' ? '#F5F7F4' : '#0B0E09');
+      if (metaColor) metaColor.setAttribute('content', currentTheme === 'light' ? '#F3F4F6' : '#0D0F10');
       const appleBar = document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]');
       if (appleBar) appleBar.setAttribute('content', currentTheme === 'light' ? 'default' : 'black-translucent');
       const themeVal = document.getElementById('theme-val');
@@ -9491,6 +10294,7 @@
           ? '<circle cx="8" cy="8" r="3"/><path d="M8 1.5v1.6M8 12.9v1.6M1.5 8h1.6M12.9 8h1.6M3.4 3.4l1.1 1.1M11.5 11.5l1.1 1.1M12.6 3.4l-1.1 1.1M4.5 11.5l-1.1 1.1"/>'
           : '<path d="M13.2 9.6A5.6 5.6 0 0 1 6.4 2.8a5.8 5.8 0 1 0 6.8 6.8z"/>';
       }
+      if (typeof v3SyncThemeBtn === 'function') v3SyncThemeBtn(true);
     }
 
     function t(key, vars) {
@@ -11318,8 +12122,12 @@
       indicator.classList.add('is-visible');
     }
 
-    function setActiveView(viewName) {
+    function setActiveView(viewName, isV3Back = false) {
       const prevLogical = `${activeView}:${currentPath === '.trash' ? 'trash' : ''}`;
+      if (!isV3Back && activeView && activeView !== viewName && Array.isArray(window.v3RouteHistory)) {
+        window.v3RouteHistory.push(activeView);
+        if (window.v3RouteHistory.length > 20) window.v3RouteHistory.shift();
+      }
       activeView = viewName;
       const nextLogical = `${viewName}:${currentPath === '.trash' ? 'trash' : ''}`;
       const viewEls = {
@@ -11328,13 +12136,20 @@
         'shared-with-me': document.getElementById('explorerView'),
         gallery: document.getElementById('galleryView'),
         'shared-links': document.getElementById('sharedLinksView'),
+        tools: document.getElementById('toolsView'),
+        settings: document.getElementById('settingsView'),
         admin: document.getElementById('adminView'),
       };
       document.getElementById('dashboardView').style.display = viewName === 'home' ? 'flex' : 'none';
       document.getElementById('explorerView').style.display = (viewName === 'explorer' || viewName === 'shared-with-me') ? 'flex' : 'none';
       document.getElementById('galleryView').style.display = viewName === 'gallery' ? 'flex' : 'none';
       document.getElementById('sharedLinksView').style.display = viewName === 'shared-links' ? 'flex' : 'none';
+      const toolsEl = document.getElementById('toolsView');
+      if (toolsEl) toolsEl.style.display = viewName === 'tools' ? 'flex' : 'none';
+      const settingsEl = document.getElementById('settingsView');
+      if (settingsEl) settingsEl.style.display = viewName === 'settings' ? 'flex' : 'none';
       document.getElementById('adminView').style.display = (viewName === 'admin' && currentUserIsAdmin) ? 'flex' : 'none';
+      if (typeof v3SyncShell === 'function') v3SyncShell(viewName);
       if (viewName !== 'home' && typeof stopDashGallerySlideshow === 'function') {
         stopDashGallerySlideshow();
       }
@@ -11538,9 +12353,28 @@
 
     function renderDotBars() {
       document.querySelectorAll('.dot-bar-svg').forEach((svg) => {
+        const pct = Math.max(0, Math.min(100, Number(svg.dataset.dots || 0)));
+        if (svg.id === 'dashCpuDots' || svg.id === 'dashRamDots') {
+          svg.classList.add('kpi-ring-dot-svg');
+          const colorVar = svg.id === 'dashCpuDots' ? 'var(--brand-green)' : 'var(--brand-blue)';
+          const dots = 16;
+          const lit = pct > 0 ? Math.max(1, Math.round((pct / 100) * dots)) : 0;
+          svg.setAttribute('viewBox', '0 0 46 46');
+          svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
+          let ringOut = '';
+          for (let i = 0; i < dots; i++) {
+            const a = -Math.PI / 2 + (i / dots) * Math.PI * 2;
+            const cx = (23 + 19 * Math.cos(a)).toFixed(1);
+            const cy = (23 + 19 * Math.sin(a)).toFixed(1);
+            ringOut += `<circle cx="${cx}" cy="${cy}" r="2.1" fill="${i < lit ? colorVar : 'var(--dot-empty)'}"/>`;
+          }
+          ringOut += `<text x="23" y="26.5" text-anchor="middle" fill="var(--ink)" font-size="11" font-weight="800">${Math.round(pct)}%</text>`;
+          svg.innerHTML = ringOut;
+          return;
+        }
+        svg.classList.remove('kpi-ring-dot-svg');
         const w = svg.getBoundingClientRect().width || (svg.closest('.w-2x1') ? 480 : 200);
         const cols = Math.max(12, Math.floor(w / 6));
-        const pct = Math.max(0, Math.min(100, Number(svg.dataset.dots || 0)));
         const fill = svg.dataset.color || 'var(--accent)';
         const rows = 3;
         const lit = Math.round((pct / 100) * cols);
@@ -11667,7 +12501,7 @@
       const cpuPctEl = document.getElementById('dashCpuPct');
       const cpuCoresEl = document.getElementById('dashCpuCores');
       const cpuDotsEl = document.getElementById('dashCpuDots');
-      if (tempEl) tempEl.textContent = (cpu.temperature_c !== null && cpu.temperature_c !== undefined) ? `${cpu.temperature_c}°C` : '--';
+      if (tempEl) tempEl.textContent = (cpu.temperature_c !== null && cpu.temperature_c !== undefined) ? `${cpu.temperature_c} °C` : '--';
       const cpuPct = Math.round(Number(cpu.percent || 0));
       if (cpuPctEl) cpuPctEl.textContent = `${cpuPct}%`;
       const cores = Number(cpu.cores || 1);
@@ -13208,6 +14042,7 @@
 
     function toggleDashboardEditMode() {
       setDashboardEditMode(!dashEditMode);
+      if (typeof v3SyncShell === 'function') v3SyncShell(activeView || 'home');
     }
 
     function animateDashGridFlip(mutateFn, skipCardEl = null) {
@@ -27229,6 +28064,170 @@
         }).join('');
       } catch (_) {}
     }
+
+    window.v3RouteHistory = [];
+    let v3LastTopbarMode = '';
+
+    function v3SyncThemeBtn(animate = false) {
+      const btn = document.getElementById('v3ThemeBtn');
+      if (!btn) return;
+      const svg = currentTheme === 'dark'
+        ? '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>'
+        : '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>';
+      btn.innerHTML = animate ? `<span class="v3-icon-swap">${svg}</span>` : svg;
+      const stVal = document.getElementById('v3SettingsThemeVal');
+      if (stVal) stVal.textContent = currentTheme === 'dark' ? 'Dark' : 'Light';
+      const lgVal = document.getElementById('v3SettingsLangVal');
+      if (lgVal) lgVal.textContent = currentLang === 'id' ? 'ID' : 'ENG';
+    }
+
+    function v3UpdateDockState(viewName) {
+      const dockMap = {
+        home: 0,
+        explorer: 1,
+        'shared-with-me': 1,
+        gallery: 2,
+        tools: 3,
+        'shared-links': 3,
+        admin: 3,
+        settings: 4,
+      };
+      const idx = dockMap[viewName] !== undefined ? dockMap[viewName] : 0;
+      const btnIds = ['v3NavHome', 'v3NavFiles', 'v3NavGallery', 'v3NavTools', 'v3NavSettings'];
+      btnIds.forEach((id, bIdx) => {
+        const b = document.getElementById(id);
+        if (!b) return;
+        if (bIdx === idx) b.setAttribute('aria-current', 'page');
+        else b.removeAttribute('aria-current');
+      });
+      const pill = document.getElementById('dockSlidingPill');
+      if (pill) {
+        const isDesktop = window.innerWidth >= 880;
+        pill.style.transform = isDesktop ? `translateY(${idx * 52}px)` : `translateX(${idx * 52}px)`;
+      }
+    }
+
+    function v3SyncShell(viewName) {
+      const cur = viewName || activeView || 'home';
+      const leftBtn = document.getElementById('v3TopbarLeftBtn');
+      const mode = cur === 'home' ? 'home' : 'sub';
+      const swapped = v3LastTopbarMode !== '' && v3LastTopbarMode !== mode;
+      v3LastTopbarMode = mode;
+      if (leftBtn) {
+        if (mode === 'home') {
+          leftBtn.classList.toggle('is-active', Boolean(typeof dashEditMode !== 'undefined' && dashEditMode));
+          leftBtn.setAttribute('aria-label', 'Edit home widgets');
+          leftBtn.setAttribute('title', 'Edit widgets');
+          const svg = '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"></path><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4Z"></path></svg>';
+          leftBtn.innerHTML = swapped ? `<span class="v3-icon-swap">${svg}</span>` : svg;
+        } else {
+          leftBtn.classList.remove('is-active');
+          leftBtn.setAttribute('aria-label', 'Go back');
+          leftBtn.setAttribute('title', 'Back');
+          const svg = '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5m7-7-7 7 7 7"/></svg>';
+          leftBtn.innerHTML = swapped ? `<span class="v3-icon-swap">${svg}</span>` : svg;
+        }
+      }
+      v3UpdateDockState(cur);
+      v3SyncThemeBtn(false);
+      v3SyncLiveViews();
+    }
+
+    function v3HandleTopbarLeft() {
+      const cur = activeView || 'home';
+      if (cur === 'home') {
+        toggleDashboardEditMode();
+        return;
+      }
+      const toolSubViews = new Set(['shared-links', 'admin']);
+      const fallback = (cur === 'explorer' && currentPath === '.trash') || toolSubViews.has(cur) ? 'tools' : 'home';
+      let prev = fallback;
+      while (window.v3RouteHistory.length) {
+        const cand = window.v3RouteHistory.pop();
+        if (cand && cand !== cur) {
+          prev = cand;
+          break;
+        }
+      }
+      if (prev === 'explorer') openDefaultStorage();
+      else if (prev === 'gallery') openGalleryView();
+      else if (prev === 'tools') openToolsView(true);
+      else if (prev === 'settings') openBackendSettingsView(true);
+      else if (prev === 'shared-links') openSharedLinksView();
+      else if (prev === 'admin' && currentUserIsAdmin) openAdminView();
+      else openHomeView();
+    }
+
+    function v3SyncLiveViews() {
+      const isAdmin = currentUserIsAdmin === true;
+      const adminTitle = document.getElementById('v3ToolAdminTitle');
+      const adminDesc = document.getElementById('v3ToolAdminDesc');
+      const adminStatus = document.getElementById('v3ToolAdminStatus');
+      if (adminTitle) adminTitle.textContent = isAdmin ? 'Admin Panel' : 'Account Security';
+      if (adminDesc) adminDesc.textContent = isAdmin ? 'Users, SMB disks, updates & SSH' : 'Manage user credentials & sessions';
+      if (adminStatus) adminStatus.textContent = isAdmin ? 'Owner' : 'Account';
+
+      const adminRow = document.getElementById('v3SettingsAdminRow');
+      if (adminRow) adminRow.style.display = isAdmin ? 'flex' : 'none';
+      const uBadge = document.getElementById('v3SettingsUserBadge');
+      if (uBadge && typeof currentUser !== 'undefined' && currentUser) uBadge.textContent = currentUser;
+      const rMeta = document.getElementById('v3SettingsRoleMeta');
+      if (rMeta) rMeta.textContent = isAdmin ? 'Administrator · Live Backend Session' : 'User · Live Backend Session';
+      const tPill = document.getElementById('v3ToolsTargetPill');
+      if (tPill) tPill.textContent = window.location.host || 'MyServer';
+      if (typeof dashboardSummary !== 'undefined' && dashboardSummary && dashboardSummary.services) {
+        const svc = dashboardSummary.services;
+        const dEl = document.getElementById('v3ToolDevicesStatus');
+        if (dEl && svc.devices) dEl.textContent = `${Number(svc.devices.online || 0)} online`;
+        const bEl = document.getElementById('v3ToolBackupStatus');
+        if (bEl && svc.backups) bEl.textContent = `${Number(svc.backups.total || 0)} tasks`;
+      }
+    }
+
+    function v3HandleAdminToolClick() {
+      if (currentUserIsAdmin === true) openAdminView();
+      else openAccountSettingsModal();
+    }
+
+    function v3OpenNotifCenter() {
+      openHomeView();
+      const card = document.getElementById('dashTransferCard');
+      if (card && typeof card.scrollIntoView === 'function') {
+        card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+      if (typeof showToast === 'function') showToast('Viewing live transfer & activity monitor', 'info');
+    }
+
+    function openToolsView(isBack = false) {
+      if (typeof closeMobileDrawer === 'function') closeMobileDrawer();
+      setActiveView('tools', isBack);
+      const grid = document.getElementById('toolsView');
+      if (grid) {
+        grid.querySelectorAll('.tool-card').forEach((el, i) => {
+          el.style.setProperty('--i', String(Math.min(i, 8)));
+          el.classList.remove('v3-stagger-item');
+          void el.offsetWidth;
+          el.classList.add('v3-stagger-item');
+        });
+      }
+    }
+
+    function openBackendSettingsView(isBack = false) {
+      if (typeof closeMobileDrawer === 'function') closeMobileDrawer();
+      setActiveView('settings', isBack);
+      const sv = document.getElementById('settingsView');
+      if (sv) {
+        sv.querySelectorAll('.v3-card').forEach((el, i) => {
+          el.style.setProperty('--i', String(Math.min(i, 8)));
+          el.classList.remove('v3-stagger-item');
+          void el.offsetWidth;
+          el.classList.add('v3-stagger-item');
+        });
+      }
+    }
+
+    window.addEventListener('resize', () => v3UpdateDockState(activeView || 'home'));
+    v3SyncShell('home');
   </script>
 </body>
 </html>
