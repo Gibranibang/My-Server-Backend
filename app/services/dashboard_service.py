@@ -8,7 +8,9 @@ import glob
 import json
 import logging
 import os
+import re
 import shutil
+import socket
 import threading
 import time
 from typing import Any, Dict, List, Optional, Tuple
@@ -459,6 +461,19 @@ def _query_trash_summary(storage_dir: str, max_entries: int = 500) -> Dict[str, 
     return {"count": count, "total_bytes": total_bytes}
 
 
+def _resolve_server_name() -> str:
+    env_name = str(os.environ.get("MYSERVER_NAME") or os.environ.get("SERVER_NAME") or "").strip()
+    if env_name:
+        return env_name
+    try:
+        host = str(socket.gethostname() or "").strip()
+    except Exception:
+        host = ""
+    if host and host.lower() not in ("myserver-backend", "localhost", "localhost.localdomain") and not re.fullmatch(r"[0-9a-f]{12,64}", host.lower()):
+        return host
+    return "MyServer"
+
+
 def build_dashboard_summary(
     current_user: Dict[str, Any],
     storage_dir: Optional[str] = None,
@@ -489,6 +504,7 @@ def build_dashboard_summary(
     free_b = sum(int(d["free_bytes"]) for d in disks)
 
     payload: Dict[str, Any] = {
+        "server_name": _resolve_server_name(),
         "username": username,
         "role": "admin" if is_admin else "user",
         "is_admin": is_admin,

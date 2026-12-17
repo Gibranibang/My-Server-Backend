@@ -2176,7 +2176,7 @@ def _generate_thumbnail_to_disk(
                 elif im.mode != "RGB":
                     im = im.convert("RGB")
                 try:
-                    webp_q = 72 if size <= 512 else 82
+                    webp_q = 78 if size <= 256 else 82
                     im.save(tmp_webp, format="WEBP", quality=webp_q, method=1)
                     os.replace(tmp_webp, webp_cache)
                     out_path, out_mime = webp_cache, "image/webp"
