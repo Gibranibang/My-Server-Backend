@@ -4965,10 +4965,10 @@
         transform: translate3d(0, 0, 0);
       }
       .modal-footer {
-        padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+        padding: 12px 16px max(32px, calc(16px + env(safe-area-inset-bottom, 0px)));
       }
       .modal-body:last-child {
-        padding-bottom: calc(16px + env(safe-area-inset-bottom));
+        padding-bottom: max(32px, calc(18px + env(safe-area-inset-bottom, 0px)));
       }
       .viewer-topbar {
         padding: env(safe-area-inset-top) 8px 0;
@@ -5360,7 +5360,9 @@
     }
     #remoteTouchpadModal.is-gamepad-fullscreen .modal-header,
     #remoteTouchpadModal.is-gamepad-fullscreen .rc-conn-bar,
-    #remoteTouchpadModal.is-gamepad-fullscreen .rc-seg-tabs {
+    #remoteTouchpadModal.is-gamepad-fullscreen .rc-seg-tabs,
+    #remoteTouchpadModal.is-gamepad-fullscreen #rcSegmentedBar,
+    #remoteTouchpadModal.is-gamepad-fullscreen .segmented-bar {
       display: none !important;
     }
     #remoteTouchpadModal.is-gamepad-fullscreen .modal-body {
@@ -7035,19 +7037,36 @@
     .v3-circle-btn:active { transform: scale(0.95); }
 
     /* Mobile Progressive Blur + Fade Scrim & 5-Item Floating Dock */
+    .top-scrim {
+      position: fixed;
+      left: 0;
+      right: 0;
+      top: 0;
+      height: calc(max(34px, env(safe-area-inset-top)) + 26px);
+      pointer-events: none;
+      z-index: 65;
+      opacity: 0;
+      transition: opacity 180ms var(--ease-in-out);
+      -webkit-backdrop-filter: blur(22px) saturate(1.2);
+      backdrop-filter: blur(22px) saturate(1.2);
+      -webkit-mask-image: linear-gradient(to top, transparent 0%, rgba(0, 0, 0, 0.55) 45%, #000 100%);
+      mask-image: linear-gradient(to top, transparent 0%, rgba(0, 0, 0, 0.55) 45%, #000 100%);
+      background: linear-gradient(to top, transparent 0%, color-mix(in srgb, var(--canvas) 78%, transparent) 52%, var(--canvas) 100%);
+    }
+    .top-scrim.is-scrolled { opacity: 1; }
     .dock-scrim {
       position: fixed;
       left: 0;
       right: 0;
       bottom: 0;
-      height: 108px;
+      height: 114px;
       pointer-events: none;
       z-index: 55;
-      -webkit-backdrop-filter: blur(14px);
-      backdrop-filter: blur(14px);
-      -webkit-mask-image: linear-gradient(to bottom, transparent 0%, rgba(0,0,0,0.72) 48%, #000 100%);
-      mask-image: linear-gradient(to bottom, transparent 0%, rgba(0,0,0,0.72) 48%, #000 100%);
-      background: linear-gradient(to bottom, transparent 0%, color-mix(in srgb, var(--canvas) 74%, transparent) 50%, var(--canvas) 100%);
+      -webkit-backdrop-filter: blur(22px) saturate(1.2);
+      backdrop-filter: blur(22px) saturate(1.2);
+      -webkit-mask-image: linear-gradient(to bottom, transparent 0%, rgba(0,0,0,0.48) 30%, rgba(0,0,0,0.92) 66%, #000 100%);
+      mask-image: linear-gradient(to bottom, transparent 0%, rgba(0,0,0,0.48) 30%, rgba(0,0,0,0.92) 66%, #000 100%);
+      background: linear-gradient(to bottom, transparent 0%, color-mix(in srgb, var(--canvas) 78%, transparent) 48%, color-mix(in srgb, var(--canvas) 96%, transparent) 100%);
     }
     .floating-dock {
       position: fixed;
@@ -7094,6 +7113,7 @@
     .dock-btn[aria-current="page"] { color: var(--dock-active-ink); }
 
     @media (min-width: 880px) {
+      .top-scrim,
       .dock-scrim { display: none; }
       .floating-dock {
         top: 50%;
@@ -7304,22 +7324,27 @@
       box-shadow: none !important;
       background: var(--card-alt) !important;
     }
+    .chart-plot { gap: 6px !important; }
     .chart-y {
       font-family: var(--font-body) !important;
       font-size: 10px !important;
       font-weight: 600 !important;
       color: var(--ink-muted) !important;
-      min-width: 26px !important;
+      width: 32px !important;
+      min-width: 32px !important;
       align-items: flex-start !important;
+      text-align: left !important;
+      padding: 1px 0 !important;
     }
-    .net-matrix-svg { height: 82px !important; }
+    .net-matrix-svg { height: 82px !important; width: 100% !important; display: block !important; }
     .chart-x {
-      padding-left: 34px !important;
+      padding-left: 38px !important;
+      padding-right: 0 !important;
       font-family: var(--font-body) !important;
       font-size: 10px !important;
       font-weight: 600 !important;
       color: var(--ink-muted) !important;
-      margin-top: 3px;
+      margin-top: 2px;
     }
     .kpi-top {
       display: flex;
@@ -7478,8 +7503,29 @@
     .status-pill.danger { background: var(--danger-bg); color: var(--danger-ink); }
     .status-pill.neutral { background: var(--card-alt); color: var(--ink-muted); }
     .w-size-1x1 .status-pill {
-      padding: 2px 7px !important;
+      padding: 2px 8px !important;
       font-size: 10.5px !important;
+      line-height: 1.2 !important;
+    }
+    .w-size-1x1 #dashDisksList {
+      overflow: hidden !important;
+      gap: 6px !important;
+    }
+    .w-size-1x1 .disk-row {
+      padding: 3px 0 !important;
+      gap: 4px !important;
+    }
+    .w-size-1x1 .disk-row:nth-child(n+3) { display: none !important; }
+    .w-size-1x1 .w-disk-bytes { display: none !important; }
+    .w-size-1x1 .service-row-btn {
+      min-height: 22px !important;
+      padding: 2px 0 !important;
+      font-size: 11.5px !important;
+      gap: 6px !important;
+    }
+    .w-size-1x1 .w-head .card-title-row {
+      font-size: 14px !important;
+      white-space: nowrap !important;
     }
     .dash-stat-pill,
     .fav-btn {
@@ -8497,33 +8543,93 @@
     }
     .dash-edit-bar.visible,
     .dash-edit-bar.is-visible { display: flex !important; }
+    .dash-edit-bar-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .dash-edit-bar-actions > .btn-sm {
+      min-width: 90px;
+      justify-content: center;
+      text-align: center;
+      white-space: nowrap;
+    }
+    @media (max-width: 639px) {
+      .dash-edit-bar {
+        flex-direction: column !important;
+        align-items: stretch !important;
+        gap: 10px !important;
+      }
+      .dash-edit-bar-actions {
+        display: grid !important;
+        grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+        gap: 8px !important;
+        width: 100% !important;
+      }
+      .dash-edit-bar-actions > .btn-sm {
+        width: 100% !important;
+        min-width: 0 !important;
+        padding: 0 6px !important;
+        height: 38px !important;
+        font-size: 11.5px !important;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+    }
     #dash-wrap.is-edit-mode .widget:not(.widget-hidden),
     .widget.is-editing {
       outline: 2px dashed var(--brand-green);
       outline-offset: -2px;
+      touch-action: pan-y;
+    }
+    #dash-wrap.is-reordering .widget,
+    body.is-widget-dragging .widget {
+      touch-action: none !important;
+    }
+    .widget.is-hold-arming {
+      transform: scale(0.975) !important;
+      outline: 2.5px solid var(--brand-green) !important;
+      outline-offset: -2px;
+      transition: transform 180ms var(--ease-standard) !important;
+    }
+    .widget.is-drag-placeholder {
+      opacity: 0.28 !important;
+      outline: 2px dashed var(--brand-green) !important;
+      outline-offset: -2px;
+    }
+    .widget-drag-ghost {
+      position: fixed !important;
+      z-index: 2500 !important;
+      pointer-events: none !important;
+      box-shadow: var(--shadow-float) !important;
+      opacity: 0.96;
+      will-change: transform;
+      margin: 0 !important;
+      touch-action: none !important;
     }
     #dash-wrap.is-edit-mode .widget .w-content {
       padding-top: 0 !important;
     }
     .widget-edit-bar {
       position: absolute !important;
-      top: 6px !important;
-      left: 6px !important;
-      right: 6px !important;
+      top: 8px !important;
+      right: 8px !important;
+      left: auto !important;
+      width: auto !important;
       z-index: 12 !important;
       display: none;
       align-items: center;
-      justify-content: space-between;
+      justify-content: flex-end;
       gap: 4px;
-      padding: 4px 5px !important;
+      padding: 4px !important;
       border: none !important;
-      border-radius: 12px !important;
+      border-radius: var(--radius-pill) !important;
       background: rgba(22, 24, 26, 0.88) !important;
       color: #F4F6F8 !important;
-      backdrop-filter: blur(6px);
-      -webkit-backdrop-filter: blur(6px);
-      max-width: none !important;
-      box-shadow: none !important;
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      max-width: calc(100% - 16px) !important;
+      box-shadow: var(--shadow-card) !important;
     }
     #dash-wrap.is-edit-mode .widget-edit-bar,
     .widget.is-editing .widget-edit-bar { display: flex !important; }
@@ -8591,20 +8697,51 @@
       display: grid;
       grid-template-columns: repeat(3, minmax(0, 1fr));
       gap: 10px;
+      width: 100%;
     }
     .upload-quick-btn {
-      height: 72px;
+      width: 100%;
+      min-width: 0;
+      max-width: 100%;
+      height: 82px;
+      padding: 10px 8px !important;
       border-radius: 20px !important;
-      background: var(--card) !important;
-      border: none !important;
-      box-shadow: var(--shadow-card);
+      background: var(--card-alt) !important;
+      border: 1px solid var(--line) !important;
+      box-shadow: none !important;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
       justify-content: center;
+      gap: 6px !important;
+      text-align: center;
+      overflow: hidden;
+      box-sizing: border-box;
+    }
+    .upload-quick-btn svg {
+      width: 20px;
+      height: 20px;
+      flex-shrink: 0;
+    }
+    .upload-quick-label {
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+      width: 100%;
+      max-width: 100%;
+      min-width: 0;
+      font-size: 11.5px;
+      line-height: 1.25;
+      font-weight: 600;
+      color: var(--ink);
+      word-break: break-word;
+      overflow-wrap: anywhere;
     }
     @media (max-width: 639px) {
       .upload-quick-btn {
-        aspect-ratio: 1 / 1;
-        height: auto !important;
-        max-height: 86px;
+        height: 86px !important;
+        max-height: 86px !important;
         flex-direction: column;
         gap: 6px;
         text-align: center;
@@ -8837,7 +8974,8 @@
       }
     }
     #settingsView .switch-row > button.btn-sm,
-    #settingsView .switch-row > .status-pill {
+    #settingsView .switch-row > .status-pill,
+    #settingsView #settingsBackendUpdateBtns > .btn-sm {
       min-width: 92px;
       justify-content: center;
       text-align: center;
@@ -8969,6 +9107,14 @@
     @keyframes iconSwapIn {
       from { opacity: 0; transform: rotate(-28deg) scale(0.72); }
       to { opacity: 1; transform: rotate(0) scale(1); }
+    }
+    @keyframes topbarBtnMorph {
+      0% { transform: scale(0.86); }
+      55% { transform: scale(1.06); }
+      100% { transform: scale(1); }
+    }
+    #v3TopbarLeftBtn.is-morphing {
+      animation: topbarBtnMorph 240ms var(--ease-spring) both;
     }
     @keyframes errorShake {
       0%, 100% { transform: translateX(0); }
@@ -9282,6 +9428,14 @@
     #remoteTouchpadModal.is-gamepad-fullscreen .modal-dialog,
     #remoteTouchpadModal.is-gamepad-fullscreen .xb-shell {
       background: var(--canvas) !important;
+      box-shadow: none !important;
+      padding: 0 !important;
+    }
+    #remoteTouchpadModal.is-gamepad-fullscreen #rcSegmentedBar,
+    #remoteTouchpadModal.is-gamepad-fullscreen .segmented-bar,
+    #remoteTouchpadModal.is-gamepad-fullscreen .rc-conn-bar,
+    #remoteTouchpadModal.is-gamepad-fullscreen .modal-header {
+      display: none !important;
     }
     #remoteTouchpadModal .xb-canvas {
       border-radius: 22px !important;
@@ -9343,20 +9497,20 @@
       min-height: 40px !important;
       padding: 0 16px !important;
       border-radius: var(--radius-pill) !important;
-      border: none !important;
+      border: 1px solid var(--line) !important;
       background: var(--card) !important;
       color: var(--ink) !important;
-      box-shadow: var(--shadow-float) !important;
+      box-shadow: var(--shadow-card) !important;
       font-family: var(--font-display) !important;
       font-size: 13px !important;
       font-weight: 700 !important;
       gap: 7px !important;
     }
     .xb-fs-edit-fab {
-      top: 12px !important;
+      top: max(10px, env(safe-area-inset-top)) !important;
     }
     .xb-fs-gyro-pill {
-      top: 12px !important;
+      top: max(10px, env(safe-area-inset-top)) !important;
     }
     html[data-theme="dark"] .xb-fs-edit-fab,
     html[data-theme="dark"] .xb-fs-gyro-pill {
@@ -9820,9 +9974,111 @@
     .expand-card-body.expanded { grid-template-rows: 1fr; opacity: 1; }
     .expand-card-inner { overflow: hidden; min-height: 0; }
 
+    /* Mobile Sheet Safe Area & Symmetrical Action Rows (Clipboard, Quick Share, Devices, Modals) */
+    .clip-toolbar-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      width: 100%;
+    }
+    .clip-history-meta-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 2px 2px 0;
+    }
+    @media (max-width: 639px) {
+      .modal-backdrop:not(.is-gamepad-fullscreen) {
+        padding: 0 !important;
+        align-items: flex-end !important;
+      }
+      .modal-backdrop:not(.is-gamepad-fullscreen) .modal-dialog,
+      .modal-backdrop:not(.is-gamepad-fullscreen) .modal-dialog.wide,
+      .modal-backdrop:not(.is-gamepad-fullscreen) .modal-dialog.modal-lg {
+        width: 100% !important;
+        max-width: 100% !important;
+        max-height: calc(100dvh - max(32px, env(safe-area-inset-top, 0px))) !important;
+        border-bottom-left-radius: 0 !important;
+        border-bottom-right-radius: 0 !important;
+      }
+      .modal-footer {
+        padding: 12px 16px max(32px, calc(16px + env(safe-area-inset-bottom, 0px))) !important;
+        display: flex !important;
+        align-items: center !important;
+        justify-content: stretch !important;
+        gap: 10px !important;
+        flex-wrap: nowrap !important;
+      }
+      .modal-footer > button,
+      .modal-footer > .btn {
+        flex: 1 1 0 !important;
+        min-width: 0 !important;
+        width: 100% !important;
+        justify-content: center !important;
+        text-align: center !important;
+        white-space: nowrap !important;
+        min-height: 44px !important;
+        padding: 0 12px !important;
+      }
+      .modal-footer > div {
+        display: flex !important;
+        flex: 2 1 0 !important;
+        gap: 8px !important;
+        min-width: 0 !important;
+      }
+      .modal-footer > div > button,
+      .modal-footer > div > .btn {
+        flex: 1 1 0 !important;
+        min-width: 0 !important;
+        justify-content: center !important;
+      }
+      .modal-body:last-child {
+        padding-bottom: max(32px, calc(18px + env(safe-area-inset-bottom, 0px))) !important;
+      }
+      .clip-composer .chip-strip,
+      #clipFilterStrip {
+        display: grid !important;
+        grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+        gap: 8px !important;
+        width: 100% !important;
+        overflow: visible !important;
+      }
+      .clip-composer .chip-strip > .btn-sm,
+      .clip-composer .chip-strip > label.btn-sm,
+      #clipFilterStrip > .chip-btn {
+        width: 100% !important;
+        min-width: 0 !important;
+        padding: 0 6px !important;
+        justify-content: center !important;
+        text-align: center !important;
+        white-space: nowrap !important;
+        overflow: hidden !important;
+        text-overflow: ellipsis !important;
+        font-size: 11px !important;
+        min-height: 38px !important;
+      }
+      .device-card-actions {
+        gap: 6px !important;
+      }
+      .device-card-actions.is-confirming {
+        display: grid !important;
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+        gap: 8px !important;
+        width: 100% !important;
+        margin-top: 4px;
+      }
+      .device-card-actions.is-confirming > .btn-sm {
+        width: 100% !important;
+        min-width: 0 !important;
+        justify-content: center !important;
+      }
+    }
+
     @media (prefers-reduced-motion: reduce) {
       .stagger-item, .v3-stagger-item, .reveal-content, .icon-swap-anim, .v3-icon-swap,
-      .shake-error, .alert-inline.visible, .text-reveal, .toast.show, .dash-edit-bar, .search-pill, .select-action-bar {
+      .shake-error, .alert-inline.visible, .text-reveal, .toast.show, .dash-edit-bar, .search-pill, .select-action-bar,
+      #v3TopbarLeftBtn.is-morphing {
         animation: none !important;
       }
       .dock-sliding-pill, .accordion-panel, .expand-card-body, .seg-btn { transition: none !important; }
@@ -10700,7 +10956,7 @@
         <div class="content-scroll">
           <div class="hero-header">
             <div class="hero-title-wrap">
-              <h1 class="hero-title" id="galHeroTitle">Gallery &amp; Memories</h1>
+              <h1 class="hero-title" id="galHeroTitle">Gallery</h1>
               <p class="hero-sub" id="galHeroSub">MyServer · All Folders</p>
             </div>
             <div style="display:flex; align-items:center; gap:6px; flex-shrink:0;">
@@ -11313,6 +11569,31 @@
         </div>
 
         <div class="settings-grid">
+          <section class="v3-card" aria-labelledby="hdrSetUpdates">
+            <div class="settings-card-head">
+              <div class="settings-head-left">
+                <span class="settings-head-icon tone-green" aria-hidden="true">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></svg>
+                </span>
+                <div>
+                  <h2 id="hdrSetUpdates" class="t-heading" style="margin:0; font-size:15px;">Updates &amp; Diagnostics</h2>
+                </div>
+              </div>
+              <span class="status-pill neutral mono" id="settingsBackendVersionChip">v3.0.4</span>
+            </div>
+            <div class="switch-row">
+              <div class="switch-info"><strong>MyServer Backend</strong><span id="v3SettingsVerText">v3.0.4 · Running live</span></div>
+              <div id="settingsBackendUpdateBtns" style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;align-items:center;">
+                <button type="button" class="btn-sm primary" id="btnSettingsCheckBackendUpdate" onclick="settingsCheckBackendUpdate()">Check Update</button>
+                <button type="button" class="btn-sm primary" id="btnSettingsBackendUpdateNow" style="display:none;" onclick="settingsApplyBackendUpdate()">Update Now</button>
+              </div>
+            </div>
+            <div class="switch-row">
+              <div class="switch-info"><strong>Session Control</strong><span>End active session on this browser</span></div>
+              <button type="button" class="btn-sm danger" onclick="signOutActiveAccount()">Sign Out</button>
+            </div>
+          </section>
+
           <section class="v3-card" aria-labelledby="hdrSetAppearance">
             <div class="settings-card-head">
               <div class="settings-head-left">
@@ -11380,33 +11661,13 @@
               <button type="button" class="btn-sm" onclick="openAccountSettingsModal()">Manage</button>
             </div>
           </section>
-
-          <section class="v3-card" aria-labelledby="hdrSetUpdates">
-            <div class="settings-card-head">
-              <div class="settings-head-left">
-                <span class="settings-head-icon tone-green" aria-hidden="true">
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></svg>
-                </span>
-                <div>
-                  <h2 id="hdrSetUpdates" class="t-heading" style="margin:0; font-size:15px;">Updates &amp; Diagnostics</h2>
-                </div>
-              </div>
-            </div>
-            <div class="switch-row">
-              <div class="switch-info"><strong>MyServer Backend</strong><span id="v3SettingsVerText">v3.0.3 · Running live</span></div>
-              <span class="status-pill">Healthy</span>
-            </div>
-            <div class="switch-row">
-              <div class="switch-info"><strong>Session Control</strong><span>End active session on this browser</span></div>
-              <button type="button" class="btn-sm danger" onclick="signOutActiveAccount()">Sign Out</button>
-            </div>
-          </section>
         </div>
       </div>
     </main>
   </div>
 
-  <!-- Mobile Bottom Scrim + 5-Item Floating Dock -->
+  <!-- Mobile Top & Bottom Blur Scrims + 5-Item Floating Dock -->
+  <div class="top-scrim" id="v3TopScrim" aria-hidden="true"></div>
   <div class="dock-scrim" aria-hidden="true"></div>
   <nav class="floating-dock" id="v3FloatingDock" aria-label="Primary navigation">
     <span class="dock-sliding-pill" id="dockSlidingPill" aria-hidden="true"></span>
@@ -12420,9 +12681,9 @@
         userRoleLabel: 'User',
         editDashboard: 'Edit Dashboard',
         editDashDone: 'Done',
-        editDashHint: 'Drag widgets or use arrows to reorder, resize presets, or add new widgets.',
-        addWidgetBtn: '+ Add Widget',
-        resetDefaultBtn: 'Reset Default',
+        editDashHint: 'Hold any widget 2s to move & reorder, tap size to resize, or add/remove widgets.',
+        addWidgetBtn: '+ Widget',
+        resetDefaultBtn: 'Reset',
         addWidgetModalTitle: 'Add Dashboard Widget',
         coreWidgetsSection: 'Core Widgets',
         optionalWidgetsSection: 'Optional Widgets',
@@ -12653,9 +12914,9 @@
         userRoleLabel: 'Pengguna',
         editDashboard: 'Edit Dasbor',
         editDashDone: 'Selesai',
-        editDashHint: 'Seret widget atau gunakan panah untuk mengatur urutan, ukuran preset, atau tambah widget.',
-        addWidgetBtn: '+ Tambah Widget',
-        resetDefaultBtn: 'Reset Bawaan',
+        editDashHint: 'Tahan widget 2 detik untuk memindahkan, ketuk ukuran untuk ubah ukuran, atau tambah/hapus.',
+        addWidgetBtn: '+ Widget',
+        resetDefaultBtn: 'Reset',
         addWidgetModalTitle: 'Tambah Widget Dasbor',
         coreWidgetsSection: 'Widget Inti',
         optionalWidgetsSection: 'Widget Opsional',
@@ -12977,6 +13238,7 @@
         lblNavGallery: 'navGallery',
         lblNavSharedLinks: 'navShared',
         lblGalleryHeader: 'galleryTitle',
+        galHeroTitle: 'galleryTitle',
         btnGalleryFolders: 'galleryFoldersBtn',
         btnGalleryRefresh: 'refresh',
         galleryTabPhotos: 'galleryTabPhotos',
@@ -14752,6 +15014,13 @@
       indicator.classList.add('is-visible');
     }
 
+    function v3UpdateTopScrim() {
+      const scrim = document.getElementById('v3TopScrim');
+      if (!scrim) return;
+      const y = window.scrollY || document.documentElement.scrollTop || 0;
+      scrim.classList.toggle('is-scrolled', y > 14);
+    }
+
     function setActiveView(viewName, isV3Back = false) {
       const prevLogical = `${activeView}:${currentPath === '.trash' ? 'trash' : ''}`;
       if (!isV3Back && activeView && activeView !== viewName && Array.isArray(window.v3RouteHistory)) {
@@ -14853,6 +15122,7 @@
       syncTopbarTransferHudMount();
       requestAnimationFrame(updateSidebarActiveIndicator);
       if (!spaPopping) pushSpaViewState(viewName, currentPath);
+      if (typeof v3UpdateTopScrim === 'function') requestAnimationFrame(v3UpdateTopScrim);
     }
 
     function startDashboardPolling() {
@@ -15001,17 +15271,23 @@
         }
         svg.classList.remove('kpi-ring-dot-svg');
         const w = svg.getBoundingClientRect().width || (svg.closest('.w-2x1') ? 480 : 200);
-        const cols = Math.max(12, Math.floor(w / 6));
+        const h = 16;
+        const cols = Math.max(14, Math.floor(w / 6.5));
         const fill = svg.dataset.color || 'var(--accent)';
         const rows = 3;
+        const dotR = 2.0;
         const lit = Math.round((pct / 100) * cols);
-        svg.setAttribute('viewBox', `0 0 ${cols * 6} 18`);
-        svg.setAttribute('preserveAspectRatio', 'xMinYMid meet');
+        const xSpan = Math.max(1, w - dotR * 2);
+        const xStep = cols > 1 ? (xSpan / (cols - 1)) : 0;
+        svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
+        svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
         let out = '';
         for (let c = 0; c < cols; c++) {
+          const cx = (dotR + c * xStep).toFixed(2);
           for (let r = 0; r < rows; r++) {
+            const cy = (2.5 + r * 5.5).toFixed(2);
             const on = c < lit;
-            out += `<circle cx="${c * 6 + 3}" cy="${r * 6 + 3}" r="2.05" fill="${on ? fill : 'var(--dot-empty)'}" opacity="${on ? 0.95 : 1}"/>`;
+            out += `<circle cx="${cx}" cy="${cy}" r="${dotR}" fill="${on ? fill : 'var(--dot-empty)'}" opacity="${on ? 0.95 : 1}"/>`;
           }
         }
         svg.innerHTML = out;
@@ -15023,11 +15299,13 @@
       if (!svg) return;
       const samples = netHistory.length ? netHistory : [{ rx: 0, tx: 0 }];
 
-      const w = svg.getBoundingClientRect().width || 560;
-      const cols = Math.max(16, Math.floor(w / 9));
-      const rows = 10;
-      svg.setAttribute('viewBox', `0 0 ${cols * 9} ${rows * 9}`);
-      svg.setAttribute('preserveAspectRatio', 'xMinYMid meet');
+      const rect = svg.getBoundingClientRect();
+      const w = Math.max(160, Math.round(rect.width || 480));
+      const h = Math.max(64, Math.round(rect.height || 82));
+      const cols = Math.max(18, Math.floor((w + 2) / 10));
+      const rows = 8;
+      svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
+      svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
 
       const padded = new Array(cols).fill({ rx: 0, tx: 0 });
       const offset = Math.max(0, cols - samples.length);
@@ -15052,17 +15330,22 @@
         metaEl.textContent = `${pingPrefix}DOWN ${latest.rx.toFixed(1)} · UP ${latest.tx.toFixed(1)} MB/s`;
       }
 
+      const dotR = 2.6;
+      const xStep = cols > 1 ? ((w - dotR * 2) / (cols - 1)) : 0;
+      const yStep = rows > 1 ? ((h - dotR * 2) / (rows - 1)) : 0;
       let out = '';
       for (let c = 0; c < cols; c++) {
         const s = padded[c];
         const txLit = s.tx >= 0.05 ? Math.max(1, Math.min(rows, Math.round((s.tx / nicePeak) * rows))) : 0;
         const rxLit = s.rx >= 0.05 ? Math.min(rows, Math.max(txLit + 1, Math.round(((s.tx + s.rx) / nicePeak) * rows))) : txLit;
+        const cx = (dotR + c * xStep).toFixed(2);
         for (let r = 0; r < rows; r++) {
           const fromBottom = rows - 1 - r;
           let fill = 'var(--dot-empty)';
           if (fromBottom < txLit) fill = 'var(--series-sec)';
           else if (fromBottom < rxLit) fill = 'var(--accent)';
-          out += `<circle cx="${c * 9 + 4.5}" cy="${r * 9 + 4.5}" r="2.6" fill="${fill}"/>`;
+          const cy = (dotR + r * yStep).toFixed(2);
+          out += `<circle cx="${cx}" cy="${cy}" r="${dotR}" fill="${fill}"/>`;
         }
       }
       svg.innerHTML = out;
@@ -15322,7 +15605,7 @@
         row.innerHTML = `
           <div class="disk-top">
             <strong class="truncate" style="font-size:12px;color:var(--ink);">${escapeHtml(d.label || d.name)}</strong>
-            <span class="w-meta">${escapeHtml(formatBytes(d.used_bytes))} / ${escapeHtml(formatBytes(d.total_bytes))} · ${pct}%</span>
+            <span class="w-meta"><span class="w-disk-bytes">${escapeHtml(formatBytes(d.used_bytes))} / ${escapeHtml(formatBytes(d.total_bytes))} · </span>${pct}%</span>
           </div>
           <svg class="dot-bar-svg" data-dots="${pct}" data-color="${color}" aria-label="${escapeHtml(d.label || d.name)} ${pct} percent"></svg>
         `;
@@ -16079,7 +16362,7 @@
       { id: 'ram', group: 'core', defaultSize: '1x1', allowedSizes: ['1x1', '2x1'], adminOnly: false, titleKey: 'widgetRamTitle', descKey: 'widgetRamDesc' },
       { id: 'storage', group: 'core', defaultSize: '2x1', allowedSizes: ['2x1', '1x1'], adminOnly: false, titleKey: 'widgetStorageTitle', descKey: 'widgetStorageDesc' },
       { id: 'disks', group: 'core', defaultSize: '2x1', allowedSizes: ['2x1', '1x1', '1x2', '2x2'], adminOnly: false, titleKey: 'widgetDisksTitle', descKey: 'widgetDisksDesc' },
-      { id: 'network', group: 'core', defaultSize: '2x1', allowedSizes: ['2x1', '2x2', '1x1'], adminOnly: false, titleKey: 'widgetNetworkTitle', descKey: 'widgetNetworkDesc' },
+      { id: 'network', group: 'core', defaultSize: '2x1', allowedSizes: ['2x1'], adminOnly: false, titleKey: 'widgetNetworkTitle', descKey: 'widgetNetworkDesc' },
       { id: 'transfer', group: 'core', defaultSize: '2x1', allowedSizes: ['2x1', '1x1'], adminOnly: false, titleKey: 'widgetTransferTitle', descKey: 'widgetTransferDesc' },
       { id: 'role_slot', group: 'core', defaultSize: '2x1', allowedSizes: ['2x1', '1x1'], adminOnly: false, titleKey: 'widgetRoleSlotTitle', descKey: 'widgetRoleSlotDesc' },
       { id: 'gallery_slideshow', group: 'optional', defaultSize: '1x1', allowedSizes: ['1x1', '2x1', '1x2', '2x2'], adminOnly: false, titleKey: 'widgetGallerySlideshowTitle', descKey: 'widgetGallerySlideshowDesc' },
@@ -16123,7 +16406,8 @@
         if (!meta || seen.has(wid)) continue;
         if (meta.adminOnly && currentUserIsAdmin !== true) continue;
         let sz = String(entry.size || meta.defaultSize || '1x1').trim().toLowerCase();
-        if (!['1x1', '2x1', '1x2', '2x2'].includes(sz)) sz = meta.defaultSize || '1x1';
+        const allowed = Array.isArray(meta.allowedSizes) && meta.allowedSizes.length ? meta.allowedSizes : ['1x1'];
+        if (!allowed.includes(sz)) sz = meta.defaultSize || allowed[0];
         seen.add(wid);
         cleaned.push({ id: wid, size: sz });
       }
@@ -16225,9 +16509,11 @@
       }, delayMs);
     }
 
-    function bindWidgetPointerDnd(handleEl, cardEl, widgetId) {
-      if (!handleEl || !cardEl || handleEl.dataset.ptrDndBound === '1') return;
-      handleEl.dataset.ptrDndBound = '1';
+    function bindWidgetCardHoldDrag(cardEl, widgetId) {
+      if (!cardEl || cardEl.dataset.holdDndBound === '1') return;
+      cardEl.dataset.holdDndBound = '1';
+      let holdTimer = null;
+      let armTimer = null;
       let dragging = false;
       let startX = 0;
       let startY = 0;
@@ -16236,23 +16522,32 @@
       let ghostEl = null;
       let lastSwapTs = 0;
 
+      const clearHoldTimers = () => {
+        if (armTimer) { clearTimeout(armTimer); armTimer = null; }
+        if (holdTimer) { clearTimeout(holdTimer); holdTimer = null; }
+        cardEl.classList.remove('is-hold-arming');
+      };
+
       const finishDrag = (persistChange) => {
-        if (!dragging) return;
+        clearHoldTimers();
+        if (!dragging) {
+          activePtrId = null;
+          return;
+        }
         dragging = false;
         const capId = activePtrId;
         activePtrId = null;
+        document.body.classList.remove('is-widget-dragging');
         try {
-          if (capId !== null && handleEl.hasPointerCapture && handleEl.hasPointerCapture(capId)) {
-            handleEl.releasePointerCapture(capId);
+          if (capId !== null && cardEl.hasPointerCapture && cardEl.hasPointerCapture(capId)) {
+            cardEl.releasePointerCapture(capId);
           }
         } catch (_) {}
-        window.removeEventListener('pointermove', onMove);
-        window.removeEventListener('pointerup', onEnd);
-        window.removeEventListener('pointercancel', onEnd);
-        window.removeEventListener('blur', onEnd);
+        window.removeEventListener('pointermove', onWindowMove);
+        window.removeEventListener('pointerup', onWindowEnd);
+        window.removeEventListener('pointercancel', onWindowEnd);
+        window.removeEventListener('blur', onWindowEnd);
         cardEl.classList.remove('is-pointer-dragging', 'is-dragging');
-        const allowHtml5Drag = dashEditMode && !(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
-        cardEl.setAttribute('draggable', allowHtml5Drag ? 'true' : 'false');
         document.querySelectorAll('#dash-grid .widget.is-drag-over').forEach((el) => el.classList.remove('is-drag-over'));
 
         const finalizeCleanup = () => {
@@ -16280,23 +16575,34 @@
         }
       };
 
-      const onMove = (ev) => {
-        if (!dragging || ev.pointerId !== activePtrId) return;
-        ev.preventDefault();
+      const onWindowMove = (ev) => {
+        if (ev.pointerId !== activePtrId) return;
         const dx = ev.clientX - startX;
         const dy = ev.clientY - startY;
+        if (!dragging) {
+          if (Math.hypot(dx, dy) > 12) {
+            clearHoldTimers();
+            activePtrId = null;
+            window.removeEventListener('pointermove', onWindowMove);
+            window.removeEventListener('pointerup', onWindowEnd);
+            window.removeEventListener('pointercancel', onWindowEnd);
+            window.removeEventListener('blur', onWindowEnd);
+          }
+          return;
+        }
+        ev.preventDefault();
         if (ghostEl) {
-          ghostEl.style.transform = `translate3d(${dx}px, ${dy}px, 0) scale(1.03)`;
+          ghostEl.style.transform = `translate3d(${dx}px, ${dy}px, 0) scale(1.04)`;
         }
 
-        const scroller = document.querySelector('.content-scroll');
-        if (scroller) {
-          if (ev.clientY < 86) scroller.scrollTop = Math.max(0, scroller.scrollTop - 10);
-          else if (ev.clientY > window.innerHeight - 86) scroller.scrollTop += 10;
+        if (ev.clientY < 96) {
+          window.scrollBy(0, -14);
+        } else if (ev.clientY > window.innerHeight - 96) {
+          window.scrollBy(0, 14);
         }
 
         const now = Date.now();
-        if (now - lastSwapTs < 170) return;
+        if (now - lastSwapTs < 160) return;
 
         const cards = Array.from(document.querySelectorAll('#dash-grid .widget[data-widget-id]:not(.widget-hidden)'));
         for (let i = 0; i < cards.length; i++) {
@@ -16322,51 +16628,63 @@
         }
       };
 
-      const onEnd = (ev) => {
-        if (!dragging || (ev && ev.pointerId !== undefined && ev.pointerId !== activePtrId)) return;
+      const onWindowEnd = (ev) => {
+        if (ev && ev.pointerId !== undefined && ev.pointerId !== activePtrId) return;
         finishDrag(true);
       };
 
-      handleEl.addEventListener('pointerdown', (ev) => {
+      cardEl.addEventListener('pointerdown', (ev) => {
         if (!dashEditMode) return;
         if (ev.pointerType === 'mouse' && ev.button !== 0) return;
-        if (dragging) finishDrag(false);
-        ev.preventDefault();
-        ev.stopPropagation();
-        dragging = true;
+        if (ev.target && ev.target.closest('input, select, textarea, button, .widget-edit-bar, .dash-slide-source-bar')) return;
+        finishDrag(false);
         activePtrId = ev.pointerId;
         startX = ev.clientX;
         startY = ev.clientY;
-        baseRect = cardEl.getBoundingClientRect();
         lastSwapTs = 0;
 
-        beginDashGridReorderPhase();
-        cardEl.setAttribute('draggable', 'false');
-        try { handleEl.setPointerCapture(ev.pointerId); } catch (_) {}
+        window.addEventListener('pointermove', onWindowMove, { passive: false });
+        window.addEventListener('pointerup', onWindowEnd);
+        window.addEventListener('pointercancel', onWindowEnd);
+        window.addEventListener('blur', onWindowEnd);
 
-        ghostEl = cardEl.cloneNode(true);
-        ghostEl.removeAttribute('id');
-        ghostEl.classList.remove('is-pointer-dragging', 'is-dragging', 'is-drag-placeholder');
-        ghostEl.classList.add('widget-drag-ghost');
-        ghostEl.style.left = `${baseRect.left}px`;
-        ghostEl.style.top = `${baseRect.top}px`;
-        ghostEl.style.width = `${baseRect.width}px`;
-        ghostEl.style.height = `${baseRect.height}px`;
-        ghostEl.style.transform = 'translate3d(0, 0, 0) scale(1.03)';
-        document.body.appendChild(ghostEl);
+        armTimer = setTimeout(() => {
+          armTimer = null;
+          if (!dashEditMode || dragging) return;
+          cardEl.classList.add('is-hold-arming');
+        }, 180);
 
-        cardEl.classList.add('is-drag-placeholder');
-        if (typeof triggerHaptic === 'function') triggerHaptic(10);
-        window.addEventListener('pointermove', onMove, { passive: false });
-        window.addEventListener('pointerup', onEnd);
-        window.addEventListener('pointercancel', onEnd);
-        window.addEventListener('blur', onEnd);
+        holdTimer = setTimeout(() => {
+          holdTimer = null;
+          clearHoldTimers();
+          if (!dashEditMode) return;
+          dragging = true;
+          baseRect = cardEl.getBoundingClientRect();
+          document.body.classList.add('is-widget-dragging');
+          beginDashGridReorderPhase();
+          try { cardEl.setPointerCapture(ev.pointerId); } catch (_) {}
+
+          ghostEl = cardEl.cloneNode(true);
+          ghostEl.removeAttribute('id');
+          ghostEl.classList.remove('is-hold-arming', 'is-pointer-dragging', 'is-dragging', 'is-drag-placeholder');
+          ghostEl.classList.add('widget-drag-ghost');
+          ghostEl.style.left = `${baseRect.left}px`;
+          ghostEl.style.top = `${baseRect.top}px`;
+          ghostEl.style.width = `${baseRect.width}px`;
+          ghostEl.style.height = `${baseRect.height}px`;
+          ghostEl.style.transform = 'translate3d(0, 0, 0) scale(1.04)';
+          document.body.appendChild(ghostEl);
+
+          cardEl.classList.add('is-drag-placeholder');
+          if (typeof triggerHaptic === 'function') triggerHaptic(22);
+        }, 2000);
       });
     }
 
     function resetTransientDashboardWidgetState() {
       const wrap = document.getElementById('dash-wrap');
       const grid = document.getElementById('dash-grid');
+      document.body.classList.remove('is-widget-dragging');
       if (dashReorderAnimTimer) {
         clearTimeout(dashReorderAnimTimer);
         dashReorderAnimTimer = null;
@@ -16379,7 +16697,7 @@
       if (grid) {
         grid.classList.remove('is-staggering');
         grid.querySelectorAll('.widget').forEach((el) => {
-          el.classList.remove('is-dragging', 'is-drag-over', 'is-drag-placeholder', 'is-pointer-dragging');
+          el.classList.remove('is-hold-arming', 'is-dragging', 'is-drag-over', 'is-drag-placeholder', 'is-pointer-dragging');
         });
       }
       document.querySelectorAll('.widget-drag-ghost').forEach((g) => {
@@ -16390,47 +16708,14 @@
 
     function ensureWidgetEditOverlay(cardEl, widgetId, currentSize) {
       if (!cardEl) return;
-      bindWidgetCardDnd(cardEl, widgetId);
-      if (!cardEl.classList.contains('is-pointer-dragging')) {
-        const allowHtml5Drag = dashEditMode && !(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
-        cardEl.setAttribute('draggable', allowHtml5Drag ? 'true' : 'false');
-      }
+      bindWidgetCardHoldDrag(cardEl, widgetId);
+      cardEl.setAttribute('draggable', 'false');
       let bar = cardEl.querySelector('.widget-edit-bar');
       if (!bar) {
         bar = document.createElement('div');
         bar.className = 'widget-edit-bar';
         bar.addEventListener('click', (ev) => ev.stopPropagation());
-
-        const leftGrp = document.createElement('div');
-        leftGrp.className = 'widget-edit-group';
-
-        const handle = document.createElement('span');
-        handle.className = 'widget-drag-handle';
-        handle.setAttribute('aria-hidden', 'true');
-        handle.innerHTML = '<svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor"><circle cx="5" cy="4" r="1.4"/><circle cx="11" cy="4" r="1.4"/><circle cx="5" cy="8" r="1.4"/><circle cx="11" cy="8" r="1.4"/><circle cx="5" cy="12" r="1.4"/><circle cx="11" cy="12" r="1.4"/></svg>';
-        bindWidgetPointerDnd(handle, cardEl, widgetId);
-
-        const btnPrev = document.createElement('button');
-        btnPrev.type = 'button';
-        btnPrev.className = 'widget-edit-btn js-w-prev';
-        btnPrev.innerHTML = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"></path></svg>';
-        btnPrev.addEventListener('click', (ev) => {
-          ev.stopPropagation();
-          moveDashboardWidget(widgetId, -1);
-        });
-
-        const btnNext = document.createElement('button');
-        btnNext.type = 'button';
-        btnNext.className = 'widget-edit-btn js-w-next';
-        btnNext.innerHTML = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"></path></svg>';
-        btnNext.addEventListener('click', (ev) => {
-          ev.stopPropagation();
-          moveDashboardWidget(widgetId, 1);
-        });
-
-        leftGrp.appendChild(handle);
-        leftGrp.appendChild(btnPrev);
-        leftGrp.appendChild(btnNext);
+        bar.addEventListener('pointerdown', (ev) => ev.stopPropagation());
 
         const rightGrp = document.createElement('div');
         rightGrp.className = 'widget-edit-group';
@@ -16454,21 +16739,18 @@
 
         rightGrp.appendChild(btnSize);
         rightGrp.appendChild(btnRem);
-
-        bar.appendChild(leftGrp);
         bar.appendChild(rightGrp);
         cardEl.insertBefore(bar, cardEl.firstChild);
       }
 
-      const prevBtn = bar.querySelector('.js-w-prev');
-      const nextBtn = bar.querySelector('.js-w-next');
+      const meta = DASHBOARD_WIDGET_MAP[widgetId];
+      const allowedSizes = (meta && Array.isArray(meta.allowedSizes)) ? meta.allowedSizes : ['1x1'];
       const sizeBtn = bar.querySelector('.js-w-size');
       const remBtn = bar.querySelector('.js-w-rem');
-      if (prevBtn) { prevBtn.title = t('widgetMovePrev'); prevBtn.setAttribute('aria-label', t('widgetMovePrev')); }
-      if (nextBtn) { nextBtn.title = t('widgetMoveNext'); nextBtn.setAttribute('aria-label', t('widgetMoveNext')); }
       if (sizeBtn) {
         sizeBtn.textContent = currentSize || '1x1';
-        sizeBtn.title = t('widgetCycleSize');
+        sizeBtn.disabled = allowedSizes.length <= 1;
+        sizeBtn.title = allowedSizes.length <= 1 ? `${currentSize || '1x1'}` : t('widgetCycleSize');
         sizeBtn.setAttribute('aria-label', `${t('widgetCycleSize')}: ${currentSize || '1x1'}`);
       }
       if (remBtn) { remBtn.title = t('widgetRemove'); remBtn.setAttribute('aria-label', t('widgetRemove')); }
@@ -16543,10 +16825,6 @@
         card.classList.add(`w-size-${entry.size}`);
         card.style.setProperty('--w-idx', String(Math.min(idx, 8)));
         ensureWidgetEditOverlay(card, entry.id, entry.size);
-        const prevBtn = card.querySelector('.js-w-prev');
-        const nextBtn = card.querySelector('.js-w-next');
-        if (prevBtn) prevBtn.disabled = idx === 0;
-        if (nextBtn) nextBtn.disabled = idx === desiredOrder.length - 1;
         if (needsDomReorder) grid.appendChild(card);
       });
 
@@ -19992,15 +20270,22 @@
         hdr.innerHTML = `<div class="gallery-albums-section-title">${escapeHtml(titleText)}</div><div class="gallery-albums-section-sub">${escapeHtml(subText)}</div>`;
         const grid = document.createElement('div');
         grid.className = 'gallery-albums-cards-grid';
+        const animAlbums = [];
         list.forEach((alb, idx) => {
           const cardEl = buildGalleryAlbumCardEl(alb);
-          cardEl.classList.add('stagger-item');
-          cardEl.style.setProperty('--i', String(Math.min(idx, 12)));
+          if (idx < 24) {
+            cardEl.classList.add('stagger-item');
+            cardEl.style.setProperty('--i', String(Math.min(idx, 8)));
+            animAlbums.push(cardEl);
+          }
           grid.appendChild(cardEl);
         });
         sec.appendChild(hdr);
         sec.appendChild(grid);
         albumsGrid.appendChild(sec);
+        if (animAlbums.length) {
+          setTimeout(() => animAlbums.forEach((c) => c.classList.remove('stagger-item')), 920);
+        }
       };
 
       appendSection(
@@ -20914,13 +21199,20 @@
         strip.style.display = 'none';
         return;
       }
+      const visitToken = window._v3GalleryEnterToken || 0;
+      const shouldStagger = !visitToken || window._v3GalleryMemoriesStaggerToken !== visitToken;
+      if (visitToken) window._v3GalleryMemoriesStaggerToken = visitToken;
+      const animCards = [];
       strip.innerHTML = '';
       activeList.forEach((mem, idx) => {
         const origIdx = galleryMemories.indexOf(mem);
         const card = document.createElement('button');
         card.type = 'button';
-        card.className = 'memory-card stagger-item';
-        card.style.setProperty('--i', String(Math.min(idx, 12)));
+        card.className = shouldStagger ? 'memory-card stagger-item' : 'memory-card';
+        if (shouldStagger) {
+          card.style.setProperty('--i', String(Math.min(idx, 8)));
+          animCards.push(card);
+        }
         const cover = mem.cover_item || mem.items[0];
         const titleTxt = getMemoryLocalizedTitle(mem);
         const subTxt = `${mem.count || mem.items.length} ${t((mem.count || mem.items.length) === 1 ? 'itemSingular' : 'itemsPlural')}`;
@@ -20938,6 +21230,9 @@
         strip.appendChild(card);
       });
       strip.style.display = strip.children.length > 0 ? 'flex' : 'none';
+      if (animCards.length) {
+        setTimeout(() => animCards.forEach((c) => c.classList.remove('stagger-item')), 920);
+      }
     }
 
     let activeMemoryStoryIndex = -1;
@@ -21150,15 +21445,21 @@
       if (!authToken) return;
       closeMobileDrawer();
       closeGalleryAlbumDetail(false);
+      window._v3GalleryEnterToken = (window._v3GalleryEnterToken || 0) + 1;
+      window._v3GalleryMediaStaggerToken = 0;
+      window._v3GalleryMemoriesStaggerToken = 0;
+      const enterToken = window._v3GalleryEnterToken;
       setGalleryGridSize(galleryGridSize);
+      setGalleryState('loading');
       setActiveView('gallery');
       setGalleryViewMode(galleryViewMode, false);
-      setGalleryState('loading');
       try {
         const res = await authFetch(`${backendOrigin}/api/v1/storage/gallery/config`);
+        if (enterToken !== window._v3GalleryEnterToken) return;
         if (res.status === 401) return;
         if (!res.ok) throw new Error(t('connFailed'));
         const data = await res.json();
+        if (enterToken !== window._v3GalleryEnterToken) return;
         galleryFolders = Array.isArray(data.folders) ? data.folders.filter(Boolean) : [];
         syncGalleryFolderFilterOptions();
         if (!galleryFolders.length) {
@@ -21170,9 +21471,12 @@
           setGalleryState('setup');
           return;
         }
-        loadGalleryMemories(false);
+        const memPromise = loadGalleryMemories(false);
         loadGalleryTimelineIndex(false);
-        await loadGalleryMedia(false, false);
+        await Promise.all([
+          Promise.race([memPromise, new Promise((resolve) => setTimeout(resolve, 450))]),
+          loadGalleryMedia(false, false)
+        ]);
       } catch (e) {
         setGalleryState('error', t('connFailed'));
       }
@@ -21565,6 +21869,13 @@
           if (!groups.has(label)) groups.set(label, []);
           groups.get(label).push(item);
         });
+        const visitToken = window._v3GalleryEnterToken || 0;
+        const allowBatchStagger = !isIncremental && (!visitToken || window._v3GalleryMediaStaggerToken !== visitToken);
+        if (allowBatchStagger && visitToken) {
+          window._v3GalleryMediaStaggerToken = visitToken;
+        }
+        let globalTileIdx = 0;
+        const animatedTiles = [];
         groups.forEach((groupItems, dayLabel) => {
           let entry = galleryDayGridMap.get(dayLabel);
           if (!entry) {
@@ -21589,25 +21900,25 @@
           const frag = document.createDocumentFragment();
           const hasExistingTiles = entry.grid.children.length > 0;
           const hasFeaturedGroup = !hasExistingTiles && groupItems.length >= 5;
-          const animatedTiles = [];
           groupItems.forEach((item, idx) => {
             const tileEl = buildGalleryTileElement(item);
-            if (!isIncremental) {
+            if (allowBatchStagger && globalTileIdx < 24) {
               tileEl.classList.add('stagger-item');
-              tileEl.style.setProperty('--i', String(Math.min(idx, 8)));
+              tileEl.style.setProperty('--i', String(Math.min(globalTileIdx, 8)));
               animatedTiles.push(tileEl);
             }
+            globalTileIdx += 1;
             if (!hasExistingTiles && idx === 0) tileEl.classList.add('is-timeline-lead');
             if (hasFeaturedGroup && idx === 0) tileEl.classList.add('is-featured-lead');
             frag.appendChild(tileEl);
           });
           entry.grid.appendChild(frag);
-          if (animatedTiles.length) {
-            setTimeout(() => {
-              animatedTiles.forEach((tEl) => tEl.classList.remove('stagger-item'));
-            }, 920);
-          }
         });
+        if (animatedTiles.length) {
+          setTimeout(() => {
+            animatedTiles.forEach((tEl) => tEl.classList.remove('stagger-item'));
+          }, 920);
+        }
       } else {
         const frag = document.createDocumentFragment();
         itemsToRender.forEach((item) => {
@@ -24412,7 +24723,8 @@
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.className = 'upload-quick-btn';
-        btn.innerHTML = `${UNIFIED_FOLDER_SVG}<span class="truncate">${escapeHtml(pk.label)}</span>`;
+        btn.title = pk.label;
+        btn.innerHTML = `${UNIFIED_FOLDER_SVG}<span class="upload-quick-label">${escapeHtml(pk.label)}</span>`;
         btn.onclick = () => selectAndUploadDestination(pk.path);
         chips.appendChild(btn);
       });
@@ -24866,8 +25178,8 @@
           const cancelLabel = currentLang === 'id' ? 'Batal' : 'Cancel';
 
           row.innerHTML = `
-            <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
-              <div class="switch-info">
+            <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+              <div class="switch-info" style="min-width:140px;">
                 <strong>${escapeHtml(d.device_name || d.device_id || 'Device')}</strong>
                 <span>${escapeHtml(metaVer)} · ${escapeHtml(ownerTxt)} · ${escapeHtml(formatDeviceLastSeen(d.last_seen))}</span>
               </div>
@@ -24886,6 +25198,7 @@
           const initBtn = row.querySelector('.js-revoke-init');
           if (initBtn && actionsEl) {
             initBtn.addEventListener('click', () => {
+              actionsEl.classList.add('is-confirming');
               actionsEl.innerHTML = `
                 <button type="button" class="btn-sm js-revoke-cancel">${escapeHtml(cancelLabel)}</button>
                 <button type="button" class="btn-sm danger shake-error js-revoke-confirm">${escapeHtml(confirmRevokeLabel)}</button>
@@ -26979,13 +27292,16 @@
             </label>
           </div>
         </div>
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+        <div class="clip-toolbar-stack">
           <div class="file-filter-strip" id="clipFilterStrip" style="margin-bottom:0;padding-bottom:0;" role="tablist" aria-label="Filter clipboard history">
             <button type="button" class="chip-btn active" data-clip-filter="all" onclick="setClipHistoryFilter('all')">All</button>
             <button type="button" class="chip-btn" data-clip-filter="text" onclick="setClipHistoryFilter('text')">Text</button>
             <button type="button" class="chip-btn" data-clip-filter="image" onclick="setClipHistoryFilter('image')">Screenshots</button>
           </div>
-          <button type="button" class="btn-sm danger" id="btnClearClipHistory" onclick="clearClipboardHistory()">Clear</button>
+          <div class="clip-history-meta-bar">
+            <span class="t-meta" id="lblClipHistorySub">Synced history</span>
+            <button type="button" class="btn-sm danger" id="btnClearClipHistory" onclick="clearClipboardHistory()">Clear</button>
+          </div>
         </div>
         <div id="clipHistoryList" style="display:flex;flex-direction:column;max-height:280px;overflow-y:auto;"></div>
       </div>
@@ -31296,7 +31612,7 @@
         void hd.offsetWidth;
         hd.classList.add('text-reveal');
       });
-      const cardSelector = (viewName === 'explorer' || viewName === 'shared-with-me')
+      const cardSelector = (viewName === 'explorer' || viewName === 'shared-with-me' || viewName === 'gallery')
         ? '.v3-card, .panel-card'
         : '.widget:not(.widget-hidden), .qa-btn, .tool-card, .file-card, .gallery-tile, .memory-card, .gallery-album-card, .v3-card, .panel-card, .upload-quick-btn';
       const cards = Array.from(el.querySelectorAll(cardSelector));
@@ -31340,6 +31656,8 @@
       }
     }
 
+    let v3TopbarMorphTimer = null;
+
     function v3SyncShell(viewName, skipAnimate = false) {
       const cur = viewName || activeView || 'home';
       const switched = Boolean(window._v3LastActiveView && window._v3LastActiveView !== cur);
@@ -31352,18 +31670,35 @@
       const swapped = v3LastTopbarMode !== '' && v3LastTopbarMode !== mode;
       v3LastTopbarMode = mode;
       if (leftBtn) {
+        const prevBtnMode = leftBtn.dataset.mode || '';
+        const needsIconUpdate = prevBtnMode !== mode || !leftBtn.firstElementChild;
+        leftBtn.dataset.mode = mode;
         if (mode === 'home') {
           leftBtn.classList.toggle('is-active', Boolean(typeof dashEditMode !== 'undefined' && dashEditMode));
           leftBtn.setAttribute('aria-label', 'Edit home widgets');
           leftBtn.setAttribute('title', 'Edit widgets');
-          const svg = '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"></path><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4Z"></path></svg>';
-          leftBtn.innerHTML = swapped ? `<span class="v3-icon-swap">${svg}</span>` : svg;
+          if (needsIconUpdate) {
+            const svg = '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"></path><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4Z"></path></svg>';
+            leftBtn.innerHTML = swapped ? `<span class="v3-icon-swap">${svg}</span>` : svg;
+          }
         } else {
           leftBtn.classList.remove('is-active');
           leftBtn.setAttribute('aria-label', 'Go back');
           leftBtn.setAttribute('title', 'Back');
-          const svg = '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5m7-7-7 7 7 7"/></svg>';
-          leftBtn.innerHTML = swapped ? `<span class="v3-icon-swap">${svg}</span>` : svg;
+          if (needsIconUpdate) {
+            const svg = '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5m7-7-7 7 7 7"/></svg>';
+            leftBtn.innerHTML = swapped ? `<span class="v3-icon-swap">${svg}</span>` : svg;
+          }
+        }
+        if (swapped && needsIconUpdate) {
+          leftBtn.classList.remove('is-morphing');
+          void leftBtn.offsetWidth;
+          leftBtn.classList.add('is-morphing');
+          if (v3TopbarMorphTimer) clearTimeout(v3TopbarMorphTimer);
+          v3TopbarMorphTimer = setTimeout(() => {
+            v3TopbarMorphTimer = null;
+            leftBtn.classList.remove('is-morphing');
+          }, 260);
         }
       }
       v3UpdateDockState(cur);
@@ -31441,10 +31776,65 @@
         if (kpiDev && svc.devices) kpiDev.textContent = String(Number(svc.devices.online || 0));
         const kpiVer = document.getElementById('adminKpiVersion');
         if (kpiVer && dashboardSummary.version) kpiVer.textContent = `v${dashboardSummary.version}`;
+        const setVerChip = document.getElementById('settingsBackendVersionChip');
+        if (setVerChip && dashboardSummary.version) setVerChip.textContent = `v${dashboardSummary.version}`;
       }
       v3SyncHomeHero();
       v3SyncExpHeroSub();
       if (typeof v3SyncGalleryHeroSub === 'function') v3SyncGalleryHeroSub();
+    }
+
+    async function settingsCheckBackendUpdate() {
+      const chip = document.getElementById('settingsBackendVersionChip');
+      const detail = document.getElementById('v3SettingsVerText');
+      const updBtn = document.getElementById('btnSettingsBackendUpdateNow');
+      const chkBtn = document.getElementById('btnSettingsCheckBackendUpdate');
+      if (detail) detail.textContent = 'Checking backend release...';
+      if (chkBtn) chkBtn.disabled = true;
+      try {
+        if (currentUserIsAdmin === true) {
+          const res = await authFetch(`${backendOrigin}/api/v1/system/update/check`);
+          if (res.status === 401) return;
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          const data = await res.json();
+          const curVer = data.current_version || (dashboardSummary && dashboardSummary.version) || '3.0.4';
+          if (chip) chip.textContent = `v${curVer}`;
+          if (data.status !== 'ok') {
+            if (detail) detail.textContent = `v${curVer} · Offline / check failed`;
+            if (updBtn) updBtn.style.display = 'none';
+          } else if (data.update_available && data.latest_version) {
+            if (detail) detail.textContent = `New Backend available: v${data.latest_version} (v${curVer})`;
+            if (updBtn) updBtn.style.display = 'inline-flex';
+          } else {
+            if (detail) detail.textContent = `v${curVer} · Up to date`;
+            if (updBtn) updBtn.style.display = 'none';
+          }
+        } else {
+          const res = await authFetch(`${backendOrigin}/api/v1/dashboard/summary`);
+          const data = res.ok ? await res.json() : null;
+          const curVer = (data && data.version) || (dashboardSummary && dashboardSummary.version) || '3.0.4';
+          if (chip) chip.textContent = `v${curVer}`;
+          if (detail) detail.textContent = `v${curVer} · Running live (admin required for OTA)`;
+          if (updBtn) updBtn.style.display = 'none';
+        }
+      } catch (e) {
+        if (detail) detail.textContent = `Could not check update: ${e.message || 'network error'}`;
+      } finally {
+        if (chkBtn) chkBtn.disabled = false;
+      }
+    }
+
+    async function settingsApplyBackendUpdate() {
+      if (currentUserIsAdmin !== true) return;
+      const updBtn = document.getElementById('btnSettingsBackendUpdateNow');
+      const detail = document.getElementById('v3SettingsVerText');
+      if (updBtn) updBtn.disabled = true;
+      if (detail) detail.textContent = 'Applying backend update...';
+      try {
+        await triggerRemoteBackendUpdate();
+      } finally {
+        if (updBtn) updBtn.disabled = false;
+      }
     }
 
     function v3HandleAdminToolClick() {
@@ -31471,7 +31861,9 @@
       setActiveView('settings', isBack);
     }
 
-    window.addEventListener('resize', () => v3UpdateDockState(activeView || 'home'));
+    window.addEventListener('scroll', v3UpdateTopScrim, { passive: true });
+    window.addEventListener('resize', () => { v3UpdateDockState(activeView || 'home'); v3UpdateTopScrim(); });
+    v3UpdateTopScrim();
     v3SyncShell('home', true);
   </script>
 </body>
