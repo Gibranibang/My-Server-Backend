@@ -8457,10 +8457,10 @@
       min-height: 52px;
       padding: 10px 0;
       border-bottom: 1px solid var(--line);
-      flex-wrap: wrap;
+      flex-wrap: nowrap;
     }
     .switch-row:last-child { border-bottom: none; }
-    .switch-info { min-width: 0; flex: 1 1 180px; }
+    .switch-info { min-width: 0; flex: 1 1 0; overflow-wrap: anywhere; }
     .switch-info strong { display: block; font-size: 13.5px; color: var(--ink); }
     .switch-info span { display: block; font-size: 12px; color: var(--ink-muted); }
 
@@ -8580,47 +8580,82 @@
     .widget.is-editing {
       outline: 2px dashed var(--brand-green);
       outline-offset: -2px;
-      touch-action: pan-y;
+      touch-action: none !important;
+      user-select: none;
+      -webkit-user-select: none;
     }
     #dash-wrap.is-reordering .widget,
     body.is-widget-dragging .widget {
       touch-action: none !important;
     }
+    @keyframes widgetJiggleEven {
+      0%, 100% { transform: rotate(-1.05deg); }
+      50% { transform: rotate(1.05deg); }
+    }
+    @keyframes widgetJiggleOdd {
+      0%, 100% { transform: rotate(1.1deg); }
+      50% { transform: rotate(-1.1deg); }
+    }
+    @keyframes widgetSnapPop {
+      0% { transform: scale(1.04); }
+      60% { transform: scale(0.985); }
+      100% { transform: scale(1); }
+    }
+    #dash-wrap.is-edit-mode:not(.is-reordering) .widget[data-widget-id]:not(.widget-hidden):not(.is-drag-placeholder):not(.is-hold-arming):not(.is-just-snapped):nth-child(2n) {
+      animation: widgetJiggleEven 270ms ease-in-out infinite;
+      transform-origin: 50% 50%;
+    }
+    #dash-wrap.is-edit-mode:not(.is-reordering) .widget[data-widget-id]:not(.widget-hidden):not(.is-drag-placeholder):not(.is-hold-arming):not(.is-just-snapped):nth-child(2n+1) {
+      animation: widgetJiggleOdd 295ms ease-in-out infinite;
+      transform-origin: 50% 50%;
+    }
+    .widget.is-just-snapped {
+      animation: widgetSnapPop 200ms var(--ease-spring) both !important;
+    }
     .widget.is-hold-arming {
-      transform: scale(0.975) !important;
+      transform: scale(1.02) !important;
       outline: 2.5px solid var(--brand-green) !important;
       outline-offset: -2px;
-      transition: transform 180ms var(--ease-standard) !important;
+      animation: none !important;
+      transition: transform 140ms var(--ease-spring) !important;
     }
     .widget.is-drag-placeholder {
-      opacity: 0.28 !important;
+      opacity: 0.24 !important;
       outline: 2px dashed var(--brand-green) !important;
       outline-offset: -2px;
+      animation: none !important;
     }
     .widget-drag-ghost {
       position: fixed !important;
       z-index: 2500 !important;
+      width: var(--ghost-w, auto) !important;
+      height: var(--ghost-h, auto) !important;
+      min-height: 0 !important;
+      max-height: none !important;
+      overflow: hidden !important;
+      box-sizing: border-box !important;
       pointer-events: none !important;
-      box-shadow: var(--shadow-float) !important;
-      opacity: 0.96;
+      box-shadow: 0 22px 48px rgba(14, 19, 11, 0.24), 0 8px 18px rgba(14, 19, 11, 0.12) !important;
+      opacity: 0.98 !important;
       will-change: transform;
       margin: 0 !important;
       touch-action: none !important;
+      animation: none !important;
     }
     #dash-wrap.is-edit-mode .widget .w-content {
       padding-top: 0 !important;
     }
     .widget-edit-bar {
       position: absolute !important;
-      top: 8px !important;
-      right: 8px !important;
+      top: 10px !important;
+      right: 10px !important;
       left: auto !important;
       width: auto !important;
       z-index: 12 !important;
       display: none;
       align-items: center;
       justify-content: flex-end;
-      gap: 4px;
+      gap: 6px;
       padding: 4px !important;
       border: none !important;
       border-radius: var(--radius-pill) !important;
@@ -8628,24 +8663,36 @@
       color: #F4F6F8 !important;
       backdrop-filter: blur(8px);
       -webkit-backdrop-filter: blur(8px);
-      max-width: calc(100% - 16px) !important;
+      max-width: calc(100% - 20px) !important;
       box-shadow: var(--shadow-card) !important;
+    }
+    .widget-edit-group {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
     }
     #dash-wrap.is-edit-mode .widget-edit-bar,
     .widget.is-editing .widget-edit-bar { display: flex !important; }
     .widget-edit-btn {
-      min-width: 24px !important;
-      height: 24px !important;
-      padding: 0 5px !important;
-      border-radius: 8px !important;
+      min-width: 34px !important;
+      height: 30px !important;
+      padding: 0 10px !important;
+      border-radius: var(--radius-pill) !important;
       border: none !important;
-      background: rgba(255, 255, 255, 0.14) !important;
+      background: rgba(255, 255, 255, 0.15) !important;
       color: #F4F6F8 !important;
-      font-size: 10px !important;
-      font-weight: 700 !important;
+      font-size: 11.5px !important;
+      font-weight: 800 !important;
       display: inline-flex;
       align-items: center;
       justify-content: center;
+      white-space: nowrap;
+    }
+    .widget-edit-btn.js-w-rem {
+      width: 30px !important;
+      min-width: 30px !important;
+      padding: 0 !important;
+      border-radius: 50% !important;
     }
     .widget-edit-btn:disabled {
       opacity: 0.38 !important;
@@ -8936,12 +8983,58 @@
       text-overflow: ellipsis;
     }
     .settings-account-actions {
-      display: flex;
-      flex-wrap: wrap;
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
       gap: 8px;
       margin-top: 12px;
       padding-top: 12px;
       border-top: 1px solid var(--line);
+    }
+    .settings-account-actions .btn-sm {
+      width: 100%;
+      min-width: 0;
+      padding: 0 6px !important;
+      justify-content: center;
+      text-align: center;
+      white-space: nowrap;
+      font-size: 12px !important;
+      min-height: 40px;
+    }
+    .settings-btn-flex-row {
+      display: flex;
+      align-items: stretch;
+      gap: 8px;
+      width: 100%;
+    }
+    .settings-btn-flex-row > button,
+    .settings-btn-flex-row > .btn,
+    .settings-btn-flex-row > .btn-sm {
+      flex: 1 1 0 !important;
+      min-width: 0 !important;
+      width: 100% !important;
+      min-height: 40px !important;
+      padding: 0 10px !important;
+      justify-content: center !important;
+      text-align: center !important;
+      white-space: nowrap !important;
+      font-size: 12px !important;
+      font-weight: 700 !important;
+    }
+    #settingsView .switch-row {
+      flex-wrap: nowrap !important;
+      align-items: center !important;
+    }
+    #settingsView .switch-info {
+      min-width: 0 !important;
+      flex: 1 1 0 !important;
+      overflow-wrap: anywhere;
+    }
+    #settingsView .sheet-field-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: nowrap;
     }
     .settings-grid {
       display: grid;
@@ -8958,19 +9051,8 @@
       }
     }
     @media (max-width: 639px) {
-      .settings-account-actions {
-        display: grid;
-        grid-template-columns: repeat(3, minmax(0, 1fr));
-        gap: 8px;
-      }
       .settings-account-actions .btn-sm {
-        width: 100%;
-        min-width: 0;
-        padding: 0 8px !important;
-        justify-content: center;
-        text-align: center;
-        white-space: nowrap;
-        font-size: 12px !important;
+        font-size: 11.5px !important;
       }
     }
     #settingsView .switch-row > button.btn-sm,
@@ -10078,7 +10160,9 @@
     @media (prefers-reduced-motion: reduce) {
       .stagger-item, .v3-stagger-item, .reveal-content, .icon-swap-anim, .v3-icon-swap,
       .shake-error, .alert-inline.visible, .text-reveal, .toast.show, .dash-edit-bar, .search-pill, .select-action-bar,
-      #v3TopbarLeftBtn.is-morphing {
+      #v3TopbarLeftBtn.is-morphing,
+      #dash-wrap.is-edit-mode .widget,
+      .widget.is-just-snapped {
         animation: none !important;
       }
       .dock-sliding-pill, .accordion-panel, .expand-card-body, .seg-btn { transition: none !important; }
@@ -11579,11 +11663,13 @@
                   <h2 id="hdrSetUpdates" class="t-heading" style="margin:0; font-size:15px;">Updates &amp; Diagnostics</h2>
                 </div>
               </div>
-              <span class="status-pill neutral mono" id="settingsBackendVersionChip">v3.0.4</span>
+              <span class="status-pill neutral mono" id="settingsBackendVersionChip">v3.0.5</span>
             </div>
-            <div class="switch-row">
-              <div class="switch-info"><strong>MyServer Backend</strong><span id="v3SettingsVerText">v3.0.4 · Running live</span></div>
-              <div id="settingsBackendUpdateBtns" style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;align-items:center;">
+            <div class="sheet-field-group">
+              <div class="sheet-field-head">
+                <div class="switch-info"><strong>MyServer Backend</strong><span id="v3SettingsVerText">v3.0.5 · Running live</span></div>
+              </div>
+              <div id="settingsBackendUpdateBtns" class="settings-btn-flex-row">
                 <button type="button" class="btn-sm primary" id="btnSettingsCheckBackendUpdate" onclick="settingsCheckBackendUpdate()">Check Update</button>
                 <button type="button" class="btn-sm primary" id="btnSettingsBackendUpdateNow" style="display:none;" onclick="settingsApplyBackendUpdate()">Update Now</button>
               </div>
@@ -12681,7 +12767,7 @@
         userRoleLabel: 'User',
         editDashboard: 'Edit Dashboard',
         editDashDone: 'Done',
-        editDashHint: 'Hold any widget 2s to move & reorder, tap size to resize, or add/remove widgets.',
+        editDashHint: 'Hold any widget 0.3s to move & reorder, tap size to resize, or add/remove widgets.',
         addWidgetBtn: '+ Widget',
         resetDefaultBtn: 'Reset',
         addWidgetModalTitle: 'Add Dashboard Widget',
@@ -12914,7 +13000,7 @@
         userRoleLabel: 'Pengguna',
         editDashboard: 'Edit Dasbor',
         editDashDone: 'Selesai',
-        editDashHint: 'Tahan widget 2 detik untuk memindahkan, ketuk ukuran untuk ubah ukuran, atau tambah/hapus.',
+        editDashHint: 'Tahan widget 0,3 detik untuk memindahkan, ketuk ukuran untuk ubah ukuran, atau tambah/hapus.',
         addWidgetBtn: '+ Widget',
         resetDefaultBtn: 'Reset',
         addWidgetModalTitle: 'Tambah Widget Dasbor',
@@ -16515,12 +16601,24 @@
       let holdTimer = null;
       let armTimer = null;
       let dragging = false;
+      let manualPan = false;
       let startX = 0;
       let startY = 0;
+      let lastX = 0;
+      let lastY = 0;
+      let lastMoveClientY = 0;
       let baseRect = null;
       let activePtrId = null;
       let ghostEl = null;
       let lastSwapTs = 0;
+      let autoScrollRaf = null;
+
+      const stopAutoScroll = () => {
+        if (autoScrollRaf) {
+          cancelAnimationFrame(autoScrollRaf);
+          autoScrollRaf = null;
+        }
+      };
 
       const clearHoldTimers = () => {
         if (armTimer) { clearTimeout(armTimer); armTimer = null; }
@@ -16528,94 +16626,21 @@
         cardEl.classList.remove('is-hold-arming');
       };
 
-      const finishDrag = (persistChange) => {
-        clearHoldTimers();
-        if (!dragging) {
-          activePtrId = null;
-          return;
-        }
-        dragging = false;
-        const capId = activePtrId;
-        activePtrId = null;
-        document.body.classList.remove('is-widget-dragging');
-        try {
-          if (capId !== null && cardEl.hasPointerCapture && cardEl.hasPointerCapture(capId)) {
-            cardEl.releasePointerCapture(capId);
-          }
-        } catch (_) {}
-        window.removeEventListener('pointermove', onWindowMove);
-        window.removeEventListener('pointerup', onWindowEnd);
-        window.removeEventListener('pointercancel', onWindowEnd);
-        window.removeEventListener('blur', onWindowEnd);
-        cardEl.classList.remove('is-pointer-dragging', 'is-dragging');
-        document.querySelectorAll('#dash-grid .widget.is-drag-over').forEach((el) => el.classList.remove('is-drag-over'));
-
-        const finalizeCleanup = () => {
-          if (ghostEl && ghostEl.parentNode) ghostEl.parentNode.removeChild(ghostEl);
-          ghostEl = null;
-          cardEl.classList.remove('is-drag-placeholder');
-          endDashGridReorderPhase(60);
-          if (persistChange) {
-            scheduleWorkspacePrefsSync();
-            requestAnimationFrame(() => renderDashboardCharts());
-          }
-        };
-
-        if (ghostEl && baseRect && persistChange) {
-          const destRect = cardEl.getBoundingClientRect();
-          const finalDx = destRect.left - baseRect.left;
-          const finalDy = destRect.top - baseRect.top;
-          ghostEl.style.transition = 'transform 180ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease';
-          void ghostEl.offsetWidth;
-          ghostEl.style.transform = `translate3d(${finalDx}px, ${finalDy}px, 0) scale(1)`;
-          ghostEl.style.opacity = '1';
-          setTimeout(finalizeCleanup, 190);
-        } else {
-          finalizeCleanup();
-        }
-      };
-
-      const onWindowMove = (ev) => {
-        if (ev.pointerId !== activePtrId) return;
-        const dx = ev.clientX - startX;
-        const dy = ev.clientY - startY;
-        if (!dragging) {
-          if (Math.hypot(dx, dy) > 12) {
-            clearHoldTimers();
-            activePtrId = null;
-            window.removeEventListener('pointermove', onWindowMove);
-            window.removeEventListener('pointerup', onWindowEnd);
-            window.removeEventListener('pointercancel', onWindowEnd);
-            window.removeEventListener('blur', onWindowEnd);
-          }
-          return;
-        }
-        ev.preventDefault();
-        if (ghostEl) {
-          ghostEl.style.transform = `translate3d(${dx}px, ${dy}px, 0) scale(1.04)`;
-        }
-
-        if (ev.clientY < 96) {
-          window.scrollBy(0, -14);
-        } else if (ev.clientY > window.innerHeight - 96) {
-          window.scrollBy(0, 14);
-        }
-
+      const runHitTestSwap = (cx, cy) => {
         const now = Date.now();
-        if (now - lastSwapTs < 160) return;
-
+        if (now - lastSwapTs < 110) return;
         const cards = Array.from(document.querySelectorAll('#dash-grid .widget[data-widget-id]:not(.widget-hidden)'));
         for (let i = 0; i < cards.length; i++) {
           const other = cards[i];
           if (other === cardEl) continue;
           const r = other.getBoundingClientRect();
-          const padX = Math.min(18, r.width * 0.08);
-          const padY = Math.min(18, r.height * 0.08);
+          const padX = Math.min(14, r.width * 0.08);
+          const padY = Math.min(14, r.height * 0.08);
           if (
-            ev.clientX >= r.left + padX &&
-            ev.clientX <= r.right - padX &&
-            ev.clientY >= r.top + padY &&
-            ev.clientY <= r.bottom - padY
+            cx >= r.left + padX &&
+            cx <= r.right - padX &&
+            cy >= r.top + padY &&
+            cy <= r.bottom - padY
           ) {
             const targetId = other.getAttribute('data-widget-id');
             if (targetId && targetId !== widgetId) {
@@ -16628,8 +16653,123 @@
         }
       };
 
+      const startAutoScrollLoop = () => {
+        if (autoScrollRaf) return;
+        const tick = () => {
+          if (!dragging) { autoScrollRaf = null; return; }
+          let speed = 0;
+          if (lastY < 105) {
+            speed = -Math.min(14, Math.max(4, Math.round((105 - lastY) * 0.16)));
+          } else if (lastY > window.innerHeight - 125) {
+            speed = Math.min(14, Math.max(4, Math.round((lastY - (window.innerHeight - 125)) * 0.16)));
+          }
+          if (speed !== 0) {
+            window.scrollBy(0, speed);
+            runHitTestSwap(lastX, lastY);
+          }
+          autoScrollRaf = requestAnimationFrame(tick);
+        };
+        autoScrollRaf = requestAnimationFrame(tick);
+      };
+
+      const detachWindowListeners = () => {
+        window.removeEventListener('pointermove', onWindowMove);
+        window.removeEventListener('pointerup', onWindowEnd);
+        window.removeEventListener('pointercancel', onWindowEnd);
+        window.removeEventListener('touchmove', onTouchScrollBlock);
+        window.removeEventListener('blur', onWindowEnd);
+      };
+
+      const onTouchScrollBlock = (ev) => {
+        if (!dashEditMode) return;
+        if (dragging || manualPan || holdTimer) {
+          if (ev.cancelable) ev.preventDefault();
+        }
+      };
+
+      const finishDrag = (persistChange) => {
+        clearHoldTimers();
+        stopAutoScroll();
+        manualPan = false;
+        if (!dragging) {
+          activePtrId = null;
+          detachWindowListeners();
+          return;
+        }
+        dragging = false;
+        const capId = activePtrId;
+        activePtrId = null;
+        document.body.classList.remove('is-widget-dragging');
+        try {
+          if (capId !== null && cardEl.hasPointerCapture && cardEl.hasPointerCapture(capId)) {
+            cardEl.releasePointerCapture(capId);
+          }
+        } catch (_) {}
+        detachWindowListeners();
+        cardEl.classList.remove('is-pointer-dragging', 'is-dragging');
+        document.querySelectorAll('#dash-grid .widget.is-drag-over').forEach((el) => el.classList.remove('is-drag-over'));
+
+        const finalizeCleanup = () => {
+          if (ghostEl && ghostEl.parentNode) ghostEl.parentNode.removeChild(ghostEl);
+          ghostEl = null;
+          cardEl.classList.remove('is-drag-placeholder');
+          cardEl.classList.remove('is-just-snapped');
+          void cardEl.offsetWidth;
+          cardEl.classList.add('is-just-snapped');
+          setTimeout(() => cardEl.classList.remove('is-just-snapped'), 220);
+          endDashGridReorderPhase(60);
+          if (persistChange) {
+            scheduleWorkspacePrefsSync();
+            requestAnimationFrame(() => renderDashboardCharts());
+          }
+        };
+
+        if (ghostEl && baseRect && persistChange) {
+          const destRect = cardEl.getBoundingClientRect();
+          const finalDx = destRect.left - baseRect.left;
+          const finalDy = destRect.top - baseRect.top;
+          ghostEl.style.transition = 'transform 210ms cubic-bezier(0.34, 1.45, 0.64, 1), opacity 180ms ease';
+          void ghostEl.offsetWidth;
+          ghostEl.style.transform = `translate3d(${finalDx}px, ${finalDy}px, 0) scale(1)`;
+          ghostEl.style.opacity = '1';
+          setTimeout(finalizeCleanup, 215);
+        } else {
+          finalizeCleanup();
+        }
+      };
+
+      const onWindowMove = (ev) => {
+        if (ev.pointerId !== activePtrId) return;
+        const dx = ev.clientX - startX;
+        const dy = ev.clientY - startY;
+        lastX = ev.clientX;
+        lastY = ev.clientY;
+        if (!dragging) {
+          if (!manualPan && Math.hypot(dx, dy) > 12) {
+            clearHoldTimers();
+            manualPan = true;
+            lastMoveClientY = ev.clientY;
+          }
+          if (manualPan) {
+            const deltaY = lastMoveClientY - ev.clientY;
+            lastMoveClientY = ev.clientY;
+            if (Math.abs(deltaY) > 0) window.scrollBy(0, deltaY);
+          }
+          return;
+        }
+        ev.preventDefault();
+        if (ghostEl) {
+          ghostEl.style.transform = `translate3d(${dx}px, ${dy}px, 0) scale(1.05)`;
+        }
+        runHitTestSwap(ev.clientX, ev.clientY);
+      };
+
       const onWindowEnd = (ev) => {
         if (ev && ev.pointerId !== undefined && ev.pointerId !== activePtrId) return;
+        if (ev && ev.type === 'pointercancel' && !dragging) {
+          finishDrag(false);
+          return;
+        }
         finishDrag(true);
       };
 
@@ -16641,23 +16781,28 @@
         activePtrId = ev.pointerId;
         startX = ev.clientX;
         startY = ev.clientY;
+        lastX = ev.clientX;
+        lastY = ev.clientY;
+        lastMoveClientY = ev.clientY;
         lastSwapTs = 0;
+        manualPan = false;
 
         window.addEventListener('pointermove', onWindowMove, { passive: false });
         window.addEventListener('pointerup', onWindowEnd);
         window.addEventListener('pointercancel', onWindowEnd);
+        window.addEventListener('touchmove', onTouchScrollBlock, { passive: false });
         window.addEventListener('blur', onWindowEnd);
 
         armTimer = setTimeout(() => {
           armTimer = null;
-          if (!dashEditMode || dragging) return;
+          if (!dashEditMode || dragging || manualPan) return;
           cardEl.classList.add('is-hold-arming');
-        }, 180);
+        }, 100);
 
         holdTimer = setTimeout(() => {
           holdTimer = null;
           clearHoldTimers();
-          if (!dashEditMode) return;
+          if (!dashEditMode || manualPan) return;
           dragging = true;
           baseRect = cardEl.getBoundingClientRect();
           document.body.classList.add('is-widget-dragging');
@@ -16666,18 +16811,22 @@
 
           ghostEl = cardEl.cloneNode(true);
           ghostEl.removeAttribute('id');
-          ghostEl.classList.remove('is-hold-arming', 'is-pointer-dragging', 'is-dragging', 'is-drag-placeholder');
+          ghostEl.querySelectorAll('.widget-edit-bar, .dash-slide-source-bar').forEach((el) => el.remove());
+          ghostEl.classList.remove('is-hold-arming', 'is-pointer-dragging', 'is-dragging', 'is-drag-placeholder', 'is-just-snapped');
           ghostEl.classList.add('widget-drag-ghost');
+          ghostEl.style.setProperty('--ghost-w', `${baseRect.width}px`);
+          ghostEl.style.setProperty('--ghost-h', `${baseRect.height}px`);
           ghostEl.style.left = `${baseRect.left}px`;
           ghostEl.style.top = `${baseRect.top}px`;
           ghostEl.style.width = `${baseRect.width}px`;
           ghostEl.style.height = `${baseRect.height}px`;
-          ghostEl.style.transform = 'translate3d(0, 0, 0) scale(1.04)';
+          ghostEl.style.transform = 'translate3d(0, 0, 0) scale(1.05)';
           document.body.appendChild(ghostEl);
 
           cardEl.classList.add('is-drag-placeholder');
+          startAutoScrollLoop();
           if (typeof triggerHaptic === 'function') triggerHaptic(22);
-        }, 2000);
+        }, 300);
       });
     }
 
@@ -16731,7 +16880,7 @@
         const btnRem = document.createElement('button');
         btnRem.type = 'button';
         btnRem.className = 'widget-edit-btn danger js-w-rem';
-        btnRem.innerHTML = '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"></path></svg>';
+        btnRem.innerHTML = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"></path></svg>';
         btnRem.addEventListener('click', (ev) => {
           ev.stopPropagation();
           removeDashboardWidget(widgetId);
