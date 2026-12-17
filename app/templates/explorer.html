@@ -13,10 +13,28 @@
   <title>MyServer</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Doto:wght@400..900&family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
   <style>
+    @font-face {
+      font-family: 'Doto';
+      font-style: normal;
+      font-weight: 400 900;
+      font-display: swap;
+      src: url('/static/fonts/doto-latin-ext.woff2') format('woff2');
+      unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+    }
+    @font-face {
+      font-family: 'Doto';
+      font-style: normal;
+      font-weight: 400 900;
+      font-display: swap;
+      src: url('/static/fonts/doto-latin.woff2') format('woff2');
+      unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+    }
+
     :root {
       --font-display: 'Plus Jakarta Sans', 'Inter', system-ui, -apple-system, sans-serif;
+      --font-doto: 'Doto', 'Plus Jakarta Sans', 'Inter', system-ui, -apple-system, sans-serif;
       --font-body: 'Inter', system-ui, -apple-system, sans-serif;
       --font-sans: var(--font-body);
       --font-mono: var(--font-body);
@@ -1570,7 +1588,6 @@
       border-color: var(--accent);
     }
     #addWidgetModal .modal-dialog,
-    #accountSwitcherPopover,
     .hud-toast {
       transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1), opacity 200ms cubic-bezier(0.22, 1, 0.36, 1);
     }
@@ -7088,8 +7105,8 @@
       box-shadow: var(--shadow-float);
     }
     html[data-theme="dark"] .floating-dock {
-      border: 1px solid rgba(255, 255, 255, 0.12);
-      box-shadow: 0 18px 42px rgba(0, 0, 0, 0.68), 0 0 0 1px rgba(255, 255, 255, 0.04);
+      border: none;
+      box-shadow: 0 18px 42px rgba(0, 0, 0, 0.68);
     }
     .dock-sliding-pill {
       position: absolute;
@@ -7151,6 +7168,15 @@
       font-weight: 800 !important;
       letter-spacing: -0.025em;
       line-height: 1.15;
+    }
+    #dashHeading,
+    #expHeroTitle,
+    #galHeroTitle,
+    #lblV3ToolsHeading,
+    #lblV3SettingsHeading {
+      font-family: var(--font-doto) !important;
+      font-weight: 700 !important;
+      letter-spacing: -0.015em;
     }
     .hero-header {
       display: flex;
@@ -7395,6 +7421,28 @@
       line-height: 1.1 !important;
       color: var(--ink);
     }
+    .kpi-value.doto-kpi,
+    .kpi-value.doto-kpi .kpi-unit,
+    .doto-num,
+    .w-disk-pct {
+      font-family: var(--font-doto) !important;
+      font-weight: 400 !important;
+      letter-spacing: -0.01em !important;
+      font-variant-numeric: tabular-nums !important;
+    }
+    .kpi-ring-dot-svg text {
+      font-family: var(--font-doto) !important;
+      font-weight: 400 !important;
+      font-variant-numeric: tabular-nums;
+    }
+    #dashNetMeta {
+      font-family: var(--font-doto) !important;
+      font-weight: 400 !important;
+      font-size: 11.5px !important;
+      letter-spacing: -0.02em;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
     .kpi-unit {
       font-size: 12px;
       font-weight: 500;
@@ -7430,7 +7478,7 @@
     }
     .storage-ring-box svg { width: 102px; height: 102px; }
     .storage-ring-center { position: absolute; text-align: center; pointer-events: none; }
-    .storage-ring-pct { font-family: var(--font-display); font-size: 18px; font-weight: 800; line-height: 1; color: var(--ink); }
+    .storage-ring-pct { font-family: var(--font-doto) !important; font-size: 18px; font-weight: 400 !important; line-height: 1; color: var(--ink); font-variant-numeric: tabular-nums; }
     .storage-ring-sub { font-size: 10px; font-weight: 600; color: var(--ink-muted); margin-top: 2px; }
     .storage-stats { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 5px; }
     .storage-stat-row {
@@ -8515,8 +8563,26 @@
     .switch-info strong { display: block; font-size: 13.5px; color: var(--ink); }
     .switch-info span { display: block; font-size: 12px; color: var(--ink-muted); }
 
-    /* Account Switcher Two-Card Floating Stack & Morph Expand/Minimize */
+    /* Account Switcher Two-Card Floating Stack, Dark Scrim & Morph Expand/Minimize */
+    .account-switcher-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 2350;
+      background: var(--scrim);
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+      transition: opacity 210ms var(--ease-standard), visibility 0s linear 240ms;
+    }
+    .account-switcher-backdrop.active {
+      opacity: 1;
+      visibility: visible;
+      pointer-events: auto;
+      transition: opacity 210ms var(--ease-standard), visibility 0s;
+    }
     .account-switcher-popover {
+      position: fixed;
+      z-index: 2360 !important;
       display: flex !important;
       flex-direction: column;
       gap: 10px;
@@ -8533,7 +8599,7 @@
       transform: translate3d(var(--pop-dx, 14px), var(--pop-dy, -12px), 0) scale(0.84);
       transition:
         opacity 190ms var(--ease-standard),
-        transform 250ms var(--ease-spring),
+        transform 240ms var(--ease-standard),
         visibility 0s linear 240ms;
     }
     .account-switcher-popover.active {
@@ -8566,13 +8632,14 @@
     .account-switcher-options-card {
       padding: 6px;
       opacity: 0;
-      transform: translateY(-6px) scale(0.96);
-      transition: opacity 180ms var(--ease-standard), transform 260ms var(--ease-spring);
+      transform: translateY(-6px) scale(0.94);
+      transition: opacity 150ms var(--ease-standard), transform 200ms var(--ease-standard);
+      transition-delay: 0ms;
     }
     .account-switcher-popover.active .account-switcher-options-card {
       opacity: 1;
       transform: translateY(0) scale(1);
-      transition-delay: 45ms;
+      transition: opacity 180ms var(--ease-standard) 45ms, transform 260ms var(--ease-spring) 45ms;
     }
     .account-switcher-options-btn {
       width: 100%;
@@ -8611,12 +8678,21 @@
     }
     .account-switcher-btn-row {
       display: flex;
+      flex-wrap: wrap;
       align-items: stretch;
       gap: 8px;
       width: 100%;
     }
     .account-switcher-btn-row > button,
+    .account-switcher-btn-row > .btn-sm,
     .account-switcher-btn-row .js-admin-switcher-btn {
+      flex: 1 1 auto !important;
+      width: auto !important;
+      min-width: max-content !important;
+      padding: 0 14px !important;
+      min-height: 40px !important;
+      font-size: 12px !important;
+      font-weight: 700 !important;
       background: var(--card-alt) !important;
       color: var(--ink) !important;
       border: none !important;
@@ -9299,6 +9375,7 @@
       width: 100%;
     }
     .settings-btn-flex-row > button,
+    .settings-btn-flex-row > a,
     .settings-btn-flex-row > .btn,
     .settings-btn-flex-row > .btn-sm {
       flex: 1 1 0 !important;
@@ -9859,6 +9936,31 @@
       background: transparent !important;
     }
     #adminView .data-table th { background: transparent !important; }
+    #adminBackendUpdateCard .settings-btn-flex-row {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+      width: 100%;
+    }
+    #adminBackendUpdateCard .settings-btn-flex-row > #btnUploadOtaZip {
+      grid-column: 1 / -1;
+    }
+    @media (min-width: 540px) {
+      #adminBackendUpdateCard .settings-btn-flex-row {
+        display: flex;
+      }
+    }
+    .admin-dot-progress-wrap {
+      width: 100%;
+      margin: 10px 0;
+      display: flex;
+      align-items: center;
+    }
+    .admin-dot-progress-wrap .dot-bar-svg {
+      width: 100%;
+      height: 18px;
+      display: block;
+    }
     .device-card {
       background: var(--card-alt) !important;
       border: none !important;
@@ -10603,7 +10705,7 @@
     .clip-toolbar-stack {
       display: flex;
       flex-direction: column;
-      gap: 8px;
+      gap: 10px;
       width: 100%;
     }
     .clip-history-meta-bar {
@@ -10612,6 +10714,89 @@
       justify-content: space-between;
       gap: 10px;
       padding: 2px 2px 0;
+    }
+    .clip-history-meta-bar > .btn-sm {
+      min-width: 84px;
+      min-height: 36px;
+      padding: 0 14px;
+    }
+    .clip-composer-actions {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 8px;
+      width: 100%;
+    }
+    .clip-composer-actions > .btn-sm,
+    .clip-composer-actions > label.btn-sm {
+      width: 100%;
+      min-width: 0;
+      min-height: 40px;
+      padding: 0 10px;
+      justify-content: center;
+      text-align: center;
+      white-space: nowrap;
+      font-size: 12px;
+      font-weight: 700;
+    }
+    .clip-composer-actions > .btn-sm:not(.primary):not(.danger),
+    .clip-composer-actions > label.btn-sm:not(.primary):not(.danger) {
+      background: var(--card-alt) !important;
+      border: none !important;
+      color: var(--ink) !important;
+    }
+    html[data-theme="dark"] .clip-composer-actions > .btn-sm:not(.primary):not(.danger),
+    html[data-theme="dark"] .clip-composer-actions > label.btn-sm:not(.primary):not(.danger) {
+      border: 1px solid var(--line) !important;
+    }
+    #clipFilterStrip {
+      display: grid !important;
+      grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+      gap: 8px !important;
+      width: 100% !important;
+      overflow: visible !important;
+      margin-bottom: 0 !important;
+      padding: 0 !important;
+    }
+    #clipFilterStrip > .chip-btn {
+      width: 100% !important;
+      min-width: 0 !important;
+      min-height: 38px !important;
+      padding: 0 8px !important;
+      justify-content: center !important;
+      text-align: center !important;
+      white-space: nowrap !important;
+      overflow: hidden !important;
+      text-overflow: ellipsis !important;
+      font-size: 12px !important;
+      box-shadow: none !important;
+    }
+    #clipFilterStrip > .chip-btn:not(.active) {
+      background: var(--card-alt) !important;
+      color: var(--ink) !important;
+    }
+    .clip-row-actions {
+      margin-top: 6px;
+    }
+    .clip-row-actions > .btn-sm,
+    .clip-row-actions > a.btn-sm {
+      background: var(--card) !important;
+      border: none !important;
+      box-shadow: var(--shadow-card) !important;
+      color: var(--ink) !important;
+      min-height: 38px !important;
+      text-decoration: none;
+    }
+    html[data-theme="dark"] .clip-row-actions > .btn-sm,
+    html[data-theme="dark"] .clip-row-actions > a.btn-sm {
+      border: 1px solid var(--line) !important;
+    }
+    #clipboardSyncModal .modal-footer.settings-btn-flex-row > .btn-sec {
+      background: var(--card-alt) !important;
+      border: none !important;
+      color: var(--ink) !important;
+    }
+    html[data-theme="dark"] #clipboardSyncModal .modal-footer.settings-btn-flex-row > .btn-sec {
+      border: 1px solid var(--line) !important;
     }
     @media (max-width: 639px) {
       .modal-backdrop:not(.is-gamepad-fullscreen) {
@@ -10661,27 +10846,22 @@
       .modal-body:last-child {
         padding-bottom: max(32px, calc(18px + env(safe-area-inset-bottom, 0px))) !important;
       }
-      .clip-composer .chip-strip,
-      #clipFilterStrip {
-        display: grid !important;
-        grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+      .clip-composer-actions {
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
         gap: 8px !important;
-        width: 100% !important;
-        overflow: visible !important;
       }
-      .clip-composer .chip-strip > .btn-sm,
-      .clip-composer .chip-strip > label.btn-sm,
+      .clip-composer-actions > .btn-sm,
+      .clip-composer-actions > label.btn-sm {
+        min-height: 40px !important;
+        padding: 0 12px !important;
+        font-size: 12px !important;
+      }
+      .clip-composer-actions > :last-child {
+        grid-column: 1 / -1 !important;
+      }
       #clipFilterStrip > .chip-btn {
-        width: 100% !important;
-        min-width: 0 !important;
+        font-size: 11.5px !important;
         padding: 0 6px !important;
-        justify-content: center !important;
-        text-align: center !important;
-        white-space: nowrap !important;
-        overflow: hidden !important;
-        text-overflow: ellipsis !important;
-        font-size: 11px !important;
-        min-height: 38px !important;
       }
       .device-card-actions {
         gap: 6px !important;
@@ -10710,7 +10890,7 @@
       .widget.is-just-snapped {
         animation: none !important;
       }
-      .dock-sliding-pill, .accordion-panel, .expand-card-body, .seg-btn, .dash-edit-shell, .dash-edit-bar, .widget-edit-bar, #accountSwitcherPopover, #accountSwitcherPopover .account-switcher-options-card { transition: none !important; }
+      .dock-sliding-pill, .accordion-panel, .expand-card-body, .seg-btn, .dash-edit-shell, .dash-edit-bar, .widget-edit-bar, .account-switcher-backdrop, .account-switcher-popover, .account-switcher-popover .account-switcher-options-card { transition: none !important; }
     }
   </style>
 </head>
@@ -11080,8 +11260,8 @@
                   </div>
                   <div class="kpi-bottom">
                     <div class="kpi-label" id="dashCpuTitle">CPU</div>
-                    <div class="kpi-value" id="dashCpuPct">0%</div>
-                    <div class="file-sub" id="dashCpuMetaLine"><span id="dashCpuCores">--</span> · <span id="dashCpuTemp">--</span></div>
+                    <div class="kpi-value doto-kpi" id="dashCpuTemp">-- °C</div>
+                    <div class="file-sub" id="dashCpuMetaLine"><span id="dashCpuCores">--</span><span id="dashCpuPct" style="display:none;">0%</span></div>
                   </div>
                 </div>
                 <div class="skel-layer" aria-hidden="true">
@@ -11101,7 +11281,7 @@
                   </div>
                   <div class="kpi-bottom">
                     <div class="kpi-label" id="dashRamTitle">RAM</div>
-                    <div class="kpi-value"><span id="dashRamUsed">--</span><span class="kpi-unit" id="dashRamUsedUnit"></span></div>
+                    <div class="kpi-value doto-kpi"><span id="dashRamUsed">--</span><span class="kpi-unit" id="dashRamUsedUnit"></span></div>
                     <div class="file-sub" id="dashRamMetaLine"><span id="dashRamTotal">--</span> <span id="dashRamPct" style="display:none;">0%</span></div>
                   </div>
                 </div>
@@ -11983,8 +12163,8 @@
                 </div>
                 <span class="chip" id="thumbCacheUsageChip">0 MB / 2.0 GB</span>
               </div>
-              <div class="admin-progress-wrap" id="thumbPrewarmProgressWrap">
-                <div class="admin-progress-bar" id="thumbPrewarmProgressBar"></div>
+              <div class="admin-dot-progress-wrap" id="thumbPrewarmProgressWrap">
+                <svg class="dot-bar-svg" id="thumbPrewarmProgressBar" data-dots="0" data-color="var(--brand-green)" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="Thumbnail cache progress"></svg>
               </div>
               <div class="admin-progress-meta">
                 <span id="thumbPrewarmStatusText">Idle</span>
@@ -12003,7 +12183,7 @@
               </span>
               <div class="settings-btn-flex-row">
                 <button type="button" class="btn btn-sec" id="btnThumbPrewarm" onclick="triggerThumbCachePrewarm()">Pre-warm Gallery</button>
-                <button type="button" class="btn btn-sec" id="btnThumbClear" onclick="triggerThumbCacheClear()">Clear Cache</button>
+                <button type="button" class="btn btn-sec" id="btnThumbClear" onclick="openClearThumbCacheConfirmModal()">Clear Cache</button>
               </div>
             </section>
 
@@ -12015,8 +12195,8 @@
                 </div>
                 <span class="chip tabular-nums" id="metaIndexPercentChip">0%</span>
               </div>
-              <div class="admin-progress-wrap" id="metaIndexProgressWrap">
-                <div class="admin-progress-bar" id="metaIndexProgressBar"></div>
+              <div class="admin-dot-progress-wrap" id="metaIndexProgressWrap">
+                <svg class="dot-bar-svg" id="metaIndexProgressBar" data-dots="0" data-color="var(--brand-green)" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="Gallery metadata index progress"></svg>
               </div>
               <div class="settings-btn-flex-row">
                 <button type="button" class="btn btn-sec" id="btnMetaIndexPrewarm" onclick="triggerMetaIndexPrewarm()">Scan Locations &amp; Dates</button>
@@ -12183,11 +12363,11 @@
                   <h2 id="hdrSetUpdates" class="t-heading" style="margin:0; font-size:15px;">Updates &amp; Diagnostics</h2>
                 </div>
               </div>
-              <span class="status-pill neutral mono" id="settingsBackendVersionChip">v3.0.6</span>
+              <span class="status-pill neutral mono" id="settingsBackendVersionChip">v3.0.7</span>
             </div>
             <div class="sheet-field-group">
               <div class="sheet-field-head">
-                <div class="switch-info"><strong>MyServer Backend</strong><span id="v3SettingsVerText">v3.0.6 · Running live</span></div>
+                <div class="switch-info"><strong>MyServer Backend</strong><span id="v3SettingsVerText">v3.0.7 · Running live</span></div>
               </div>
               <div id="settingsBackendUpdateBtns" class="settings-btn-flex-row">
                 <button type="button" class="btn-sm primary" id="btnSettingsCheckBackendUpdate" onclick="settingsCheckBackendUpdate()">Check Update</button>
@@ -12428,6 +12608,25 @@
       <div class="modal-footer">
         <button type="button" class="btn btn-sec" id="btnKeepFile" onclick="closeDeleteConfirmModal()">Keep File</button>
         <button type="button" class="btn btn-danger" id="btnConfirmDeleteItem" onclick="submitDelete()">Delete Item</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Clear Thumbnail Cache Verification Modal -->
+  <div class="modal-backdrop" id="clearThumbCacheConfirmModal" role="dialog" aria-modal="true" aria-labelledby="lblClearThumbModalTitle" onclick="if (event.target === this) closeClearThumbCacheConfirmModal()">
+    <div class="modal-dialog" onclick="stopSheetProp(event)">
+      <div class="modal-header">
+        <span class="t-heading" id="lblClearThumbModalTitle">Clear Thumbnail Cache</span>
+        <button type="button" class="icon-btn" aria-label="Close" onclick="closeClearThumbCacheConfirmModal()">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="modal-body">
+        <p class="t-body" id="clearThumbCacheConfirmMessage">Clear all cached thumbnails? Original photos and videos remain untouched.</p>
+      </div>
+      <div class="modal-footer settings-btn-flex-row">
+        <button type="button" class="btn btn-sec" id="btnCancelClearThumbCache" onclick="closeClearThumbCacheConfirmModal()">Cancel</button>
+        <button type="button" class="btn btn-danger" id="btnConfirmClearThumbCache" onclick="confirmThumbCacheClear()">Clear Cache</button>
       </div>
     </div>
   </div>
@@ -12994,6 +13193,7 @@
   </div>
 
   <!-- Google-Style Two-Card Account & Options Switcher Popover -->
+  <div class="account-switcher-backdrop" id="accountSwitcherBackdrop" aria-hidden="true" onclick="closeAccountSwitcherPopover()"></div>
   <div class="account-switcher-popover" id="accountSwitcherPopover" role="dialog" aria-label="Switch account" aria-hidden="true" onclick="stopSheetProp(event)">
     <div class="account-switcher-main-card">
       <div class="account-switcher-header">
@@ -13301,6 +13501,11 @@
         activeBadge: 'Active',
         adminRoleLabel: 'Admin',
         userRoleLabel: 'User',
+        clearThumbModalTitle: 'Clear Thumbnail Cache',
+        clearThumbConfirmDefault: 'Clear all cached thumbnails? Thumbnails will regenerate automatically in Gallery; original files stay safe.',
+        clearThumbConfirmFmt: 'Clear {count} cached thumbnails ({size})? Thumbnails will regenerate automatically in Gallery; original files stay safe.',
+        clearThumbCancelBtn: 'Cancel',
+        clearCacheBtn: 'Clear Cache',
         editDashboard: 'Edit Dashboard',
         editDashDone: 'Done',
         editDashHint: 'Hold any widget 0.3s to move & reorder, tap size to resize, or add/remove widgets.',
@@ -13534,6 +13739,11 @@
         activeBadge: 'Aktif',
         adminRoleLabel: 'Admin',
         userRoleLabel: 'Pengguna',
+        clearThumbModalTitle: 'Hapus Cache Thumbnail',
+        clearThumbConfirmDefault: 'Hapus semua cache thumbnail? Thumbnail akan dibuat ulang otomatis di Galeri; berkas asli tetap aman.',
+        clearThumbConfirmFmt: 'Hapus {count} cache thumbnail ({size})? Thumbnail akan dibuat ulang otomatis di Galeri; berkas asli tetap aman.',
+        clearThumbCancelBtn: 'Batal',
+        clearCacheBtn: 'Hapus Cache',
         editDashboard: 'Edit Dasbor',
         editDashDone: 'Selesai',
         editDashHint: 'Tahan widget 0,3 detik untuk memindahkan, ketuk ukuran untuk ubah ukuran, atau tambah/hapus.',
@@ -14033,7 +14243,10 @@
         lblAddAccountUsername: 'username',
         lblAddAccountPassword: 'password',
         btnCancelAddAccount: 'close',
-        addAccountSubmitBtn: 'signIn'
+        addAccountSubmitBtn: 'signIn',
+        lblClearThumbModalTitle: 'clearThumbModalTitle',
+        btnCancelClearThumbCache: 'clearThumbCancelBtn',
+        btnConfirmClearThumbCache: 'clearCacheBtn'
       };
       Object.keys(map).forEach((elId) => {
         const mappedId = elId === 'langVal' ? 'lang-val' : elId;
@@ -14976,6 +15189,11 @@
 
     function closeAccountSwitcherPopover() {
       const pop = document.getElementById('accountSwitcherPopover');
+      const backdrop = document.getElementById('accountSwitcherBackdrop');
+      if (backdrop) {
+        backdrop.classList.remove('active');
+        backdrop.setAttribute('aria-hidden', 'true');
+      }
       if (pop) {
         if (document.activeElement && pop.contains(document.activeElement)) {
           try { document.activeElement.blur(); } catch (_) {}
@@ -15103,6 +15321,11 @@
       pop.style.setProperty('--pop-origin', `${Math.round(originX)}px ${Math.round(originY)}px`);
       pop.style.setProperty('--pop-dx', `${popDx}px`);
       pop.style.setProperty('--pop-dy', `${popDy}px`);
+      const backdrop = document.getElementById('accountSwitcherBackdrop');
+      if (backdrop) {
+        backdrop.setAttribute('aria-hidden', 'false');
+        backdrop.classList.add('active');
+      }
       void pop.offsetWidth;
       pop.setAttribute('aria-hidden', 'false');
       pop.classList.add('active');
@@ -15911,12 +16134,14 @@
             const cy = (23 + 19 * Math.sin(a)).toFixed(1);
             ringOut += `<circle cx="${cx}" cy="${cy}" r="2.1" fill="${i < lit ? colorVar : 'var(--dot-empty)'}"/>`;
           }
-          ringOut += `<text x="23" y="26.5" text-anchor="middle" fill="var(--ink)" font-size="11" font-weight="800">${Math.round(pct)}%</text>`;
+          ringOut += `<text x="23" y="26.5" text-anchor="middle" fill="var(--ink)" font-family="var(--font-doto)" font-size="11" font-weight="400">${Math.round(pct)}%</text>`;
           svg.innerHTML = ringOut;
           return;
         }
         svg.classList.remove('kpi-ring-dot-svg');
-        const w = svg.getBoundingClientRect().width || (svg.closest('.w-2x1') ? 480 : 200);
+        const rectW = svg.getBoundingClientRect().width;
+        const cardW = svg.closest('.panel-card')?.getBoundingClientRect().width || 0;
+        const w = rectW > 20 ? rectW : (cardW > 40 ? cardW - 36 : (svg.closest('.w-2x1') ? 480 : 260));
         const h = 16;
         const cols = Math.max(14, Math.floor(w / 6.5));
         const fill = svg.dataset.color || 'var(--accent)';
@@ -16064,7 +16289,7 @@
       const cpuPctEl = document.getElementById('dashCpuPct');
       const cpuCoresEl = document.getElementById('dashCpuCores');
       const cpuDotsEl = document.getElementById('dashCpuDots');
-      if (tempEl) tempEl.textContent = (cpu.temperature_c !== null && cpu.temperature_c !== undefined) ? `${cpu.temperature_c} °C` : '--';
+      if (tempEl) tempEl.textContent = (cpu.temperature_c !== null && cpu.temperature_c !== undefined) ? `${cpu.temperature_c} °C` : '-- °C';
       const cpuPct = Math.round(Number(cpu.percent || 0));
       if (cpuPctEl) cpuPctEl.textContent = `${cpuPct}%`;
       const cores = Number(cpu.cores || 1);
@@ -16251,7 +16476,7 @@
         row.innerHTML = `
           <div class="disk-top">
             <strong class="truncate" style="font-size:12px;color:var(--ink);">${escapeHtml(d.label || d.name)}</strong>
-            <span class="w-meta"><span class="w-disk-bytes">${escapeHtml(formatBytes(d.used_bytes))} / ${escapeHtml(formatBytes(d.total_bytes))} · </span>${pct}%</span>
+            <span class="w-meta"><span class="w-disk-bytes">${escapeHtml(formatBytes(d.used_bytes))} / ${escapeHtml(formatBytes(d.total_bytes))} · </span><span class="w-disk-pct">${pct}%</span></span>
           </div>
           <svg class="dot-bar-svg" data-dots="${pct}" data-color="${color}" aria-label="${escapeHtml(d.label || d.name)} ${pct} percent"></svg>
         `;
@@ -17027,6 +17252,7 @@
     let dashEditMode = false;
     let activeDashboardLayout = null;
     let draggedWidgetId = null;
+    let activeHoldDragWidgetId = null;
     let dashStaggerTimer = null;
 
     function getDashboardLayoutStorageKey() {
@@ -17128,6 +17354,7 @@
       });
       cardEl.addEventListener('dragend', () => {
         draggedWidgetId = null;
+      activeHoldDragWidgetId = null;
         document.querySelectorAll('#dash-grid .widget.is-dragging, #dash-grid .widget.is-drag-over').forEach((el) => {
           el.classList.remove('is-dragging', 'is-drag-over');
         });
@@ -17206,7 +17433,7 @@
             if (targetId && targetId !== widgetId) {
               lastSwapTs = now;
               if (typeof triggerHaptic === 'function') triggerHaptic(6);
-              reorderDashboardWidgetBefore(widgetId, targetId, { skipPersist: true });
+              reorderDashboardWidgetBefore(widgetId, targetId, { skipPersist: true, skipDraggedCard: cardEl });
             }
             break;
           }
@@ -17272,6 +17499,7 @@
         const finalizeCleanup = () => {
           if (ghostEl && ghostEl.parentNode) ghostEl.parentNode.removeChild(ghostEl);
           ghostEl = null;
+          if (activeHoldDragWidgetId === widgetId) activeHoldDragWidgetId = null;
           cardEl.classList.remove('is-drag-placeholder');
           cardEl.classList.remove('is-just-snapped');
           void cardEl.offsetWidth;
@@ -17383,6 +17611,7 @@
           ghostEl.style.transform = 'translate3d(0, 0, 0) scale(1.05)';
           document.body.appendChild(ghostEl);
 
+          activeHoldDragWidgetId = widgetId;
           cardEl.classList.add('is-drag-placeholder');
           startAutoScrollLoop();
           if (typeof triggerHaptic === 'function') triggerHaptic(22);
@@ -17413,6 +17642,7 @@
         if (g && g.parentNode) g.parentNode.removeChild(g);
       });
       draggedWidgetId = null;
+      activeHoldDragWidgetId = null;
     }
 
     function ensureWidgetEditOverlay(cardEl, widgetId, currentSize) {
@@ -17537,7 +17767,9 @@
         const card = cardById[entry.id];
         if (!card) return;
         activeIds.add(entry.id);
-        card.classList.remove('widget-hidden', 'is-dragging', 'is-drag-over', 'is-drag-placeholder', 'is-pointer-dragging', ...DASHBOARD_SIZE_CLASSES);
+        const keepPlaceholder = Boolean(activeHoldDragWidgetId && entry.id === activeHoldDragWidgetId && !options.clearDragPlaceholder);
+        card.classList.remove('widget-hidden', 'is-dragging', 'is-drag-over', 'is-pointer-dragging', ...DASHBOARD_SIZE_CLASSES);
+        card.classList.toggle('is-drag-placeholder', keepPlaceholder);
         card.classList.add(`w-size-${entry.size}`);
         card.style.setProperty('--w-idx', String(Math.min(idx, 8)));
         ensureWidgetEditOverlay(card, entry.id, entry.size);
@@ -18223,7 +18455,7 @@
       const subEl = document.getElementById('dashSlideCaptionSub');
       const metaEl = document.getElementById('dashGallerySlideshowMeta');
       if (!imgA || !imgB || !slide) return;
-      const thumbUrl = buildThumbUrl(slide.item, 512);
+      const thumbUrl = buildThumbUrl(slide.item, 256);
       if (titleEl) titleEl.textContent = slide.title || t('memories');
       if (subEl) subEl.textContent = `${slide.count} ${t(slide.count === 1 ? 'itemSingular' : 'itemsPlural')}`;
       if (metaEl) metaEl.textContent = `${dashSlideshowIndex + 1}/${dashSlideshowSlides.length}`;
@@ -18505,7 +18737,7 @@
         btn.innerHTML = `
           <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;">
             <span class="truncate" style="font-weight:600;">${escapeHtml(d.name || d.relative_path || 'Disk')}</span>
-            <span class="t-meta" style="flex-shrink:0;">${pct}% · ${escapeHtml(formatBytes(free))} / ${escapeHtml(formatBytes(total))}</span>
+            <span class="t-meta" style="flex-shrink:0;"><span class="w-disk-pct">${pct}%</span> · ${escapeHtml(formatBytes(free))} / ${escapeHtml(formatBytes(total))}</span>
           </div>
           <div class="dash-bar-track"><div class="dash-bar-fill" style="width:${pct}%"></div></div>
         `;
@@ -18650,7 +18882,9 @@
       if (currentUserIsAdmin !== true) return;
       closeMobileDrawer();
       setActiveView('admin');
+      requestAnimationFrame(() => { if (typeof renderDotBars === 'function') renderDotBars(); });
       await Promise.all([loadAdminDisksInventory(), loadSmbStatus(), loadUsersList(), checkBackendUpdate(false), loadThumbCacheStats(), loadMetaIndexStats()]);
+      requestAnimationFrame(() => { if (typeof renderDotBars === 'function') renderDotBars(); });
     }
 
     function renderExplorerLoadingSkeleton() {
@@ -20709,7 +20943,7 @@
     let galleryAlbumFetchSeq = 0;
 
     function v3GetGalleryThumbSize() {
-      return galleryGridSize === 'large' ? 960 : 512;
+      return galleryGridSize === 'large' ? 512 : 256;
     }
 
     function setGalleryGridSize(size) {
@@ -20956,7 +21190,7 @@
       coverEl.className = 'gallery-album-cover';
       if (alb.cover && alb.cover.relative_path) {
         const img = document.createElement('img');
-        img.src = buildThumbUrl(alb.cover, 512);
+        img.src = buildThumbUrl(alb.cover, 256);
         img.alt = alb.title;
         img.loading = 'lazy';
         img.decoding = 'async';
@@ -22073,7 +22307,7 @@
         const titleTxt = getMemoryLocalizedTitle(mem);
         const subTxt = `${mem.count || mem.items.length} ${t((mem.count || mem.items.length) === 1 ? 'itemSingular' : 'itemsPlural')}`;
         const img = document.createElement('img');
-        img.src = buildThumbUrl(cover, 512);
+        img.src = buildThumbUrl(cover, 256);
         img.alt = titleTxt;
         img.loading = 'lazy';
         img.decoding = 'async';
@@ -22412,7 +22646,7 @@
         galleryPrefetchPromise = authFetch(`${backendOrigin}/api/v1/storage/gallery/media?${k2}`)
           .then((r) => (r && r.ok ? r.json() : null))
           .catch(() => null);
-      }, 120);
+      }, 1200);
     }
 
     async function loadGalleryMedia(append = false, forceRefresh = false) {
@@ -22488,14 +22722,14 @@
           if (entries.some((e) => e.isIntersecting) && activeView === 'gallery' && !galleryActiveAlbum && galleryMainTab === 'photos' && galleryHasMore && !galleryLoading) {
             loadMoreGalleryMedia();
           }
-        }, { root: null, rootMargin: '2200px 0px' });
+        }, { root: null, rootMargin: '750px 0px' });
         observer.observe(sentinel);
         if (newerWrap) {
           const newerObs = new IntersectionObserver((entries) => {
             if (entries.some((e) => e.isIntersecting) && activeView === 'gallery' && !galleryActiveAlbum && galleryMainTab === 'photos' && galleryStartOffset > 0 && !galleryLoading && !galleryLoadingNewer) {
               loadNewerGalleryMedia();
             }
-          }, { root: null, rootMargin: '900px 0px 0px 0px' });
+          }, { root: null, rootMargin: '750px 0px 0px 0px' });
           newerObs.observe(newerWrap);
         }
         if (albumSentinel) {
@@ -22503,7 +22737,7 @@
             if (entries.some((e) => e.isIntersecting) && activeView === 'gallery' && galleryActiveAlbum && galleryAlbumHasMore && !galleryAlbumLoading) {
               loadMoreGalleryAlbum();
             }
-          }, { root: null, rootMargin: '1800px 0px' });
+          }, { root: null, rootMargin: '750px 0px' });
           albumObs.observe(albumSentinel);
         }
       }
@@ -22514,17 +22748,17 @@
           const docH = document.documentElement.scrollHeight || document.body.scrollHeight || 0;
           const viewBottom = window.scrollY + window.innerHeight;
           if (galleryActiveAlbum) {
-            if (galleryAlbumHasMore && !galleryAlbumLoading && viewBottom >= docH - 1800) {
+            if (galleryAlbumHasMore && !galleryAlbumLoading && viewBottom >= docH - 750) {
               loadMoreGalleryAlbum();
             }
             return;
           }
           if (galleryMainTab !== 'photos') return;
-          if (galleryStartOffset > 0 && !galleryLoading && !galleryLoadingNewer && window.scrollY < 1400) {
+          if (galleryStartOffset > 0 && !galleryLoading && !galleryLoadingNewer && window.scrollY < 900) {
             loadNewerGalleryMedia();
           }
           if (!galleryHasMore || galleryLoading) return;
-          if (viewBottom >= docH - 2200) {
+          if (viewBottom >= docH - 750) {
             loadMoreGalleryMedia();
           }
         }, { passive: true });
@@ -24988,6 +25222,7 @@
       return `${val} B`;
     }
 
+    let lastThumbCacheStats = null;
     let adminPrewarmPollTimer = null;
     let adminThumbPrewarmActive = false;
     let adminMetaPrewarmActive = false;
@@ -25015,13 +25250,14 @@
       const statusEl = document.getElementById('thumbPrewarmStatusText');
       const pctEl = document.getElementById('thumbPrewarmPercentText');
       if (!data) return;
+      lastThumbCacheStats = data;
       const count = Number(data.file_count || 0);
       const totalB = Number(data.total_bytes || 0);
       const maxB = Number(data.max_bytes || (2 * 1024 * 1024 * 1024));
       const queued = Number(data.prewarm_queued || 0);
       const processed = Number(data.prewarm_processed || 0);
       const sessionTotal = Number(data.prewarm_session_total || 0);
-      const prewarmPct = Number(data.prewarm_percent != null ? data.prewarm_percent : (count > 0 ? 100 : 0));
+      const prewarmPct = Math.max(0, Math.min(100, Math.round(Number(data.prewarm_percent != null ? data.prewarm_percent : (count > 0 ? 100 : 0)))));
       adminThumbPrewarmActive = Boolean(data.prewarm_running || queued > 0);
       if (chipEl) {
         chipEl.textContent = `${formatThumbBytes(totalB)} / ${formatThumbBytes(maxB)}`;
@@ -25036,8 +25272,12 @@
         const queueText = adminThumbPrewarmActive ? ` · Pre-warming (${queued} queued)` : '';
         detailEl.textContent = `${count} cached thumbnails (${data.usage_percent || 0}% of max cap)${queueText}`;
       }
-      if (barEl) barEl.style.width = `${Math.max(0, Math.min(100, prewarmPct))}%`;
-      if (pctEl) pctEl.textContent = `${Math.max(0, Math.min(100, prewarmPct))}%`;
+      if (barEl) {
+        barEl.dataset.dots = String(prewarmPct);
+        barEl.setAttribute('aria-valuenow', String(prewarmPct));
+        if (typeof renderDotBars === 'function') renderDotBars();
+      }
+      if (pctEl) pctEl.textContent = `${prewarmPct}%`;
       if (statusEl) {
         if (adminThumbPrewarmActive) {
           statusEl.textContent = sessionTotal > 0 ? `Pre-warming ${processed} / ${sessionTotal} (${queued} queued)` : `Pre-warming (${queued} queued)`;
@@ -25057,10 +25297,14 @@
       const v2 = Number(data.indexed_v2 || 0);
       const withLoc = Number(data.with_location || 0);
       const queued = Number(data.queued || 0);
-      const pct = Math.max(0, Math.min(100, Number(data.percent || 0)));
+      const pct = Math.max(0, Math.min(100, Math.round(Number(data.percent || 0))));
       adminMetaPrewarmActive = Boolean(data.running || queued > 0);
       if (chipEl) chipEl.textContent = `${pct}%`;
-      if (barEl) barEl.style.width = `${pct}%`;
+      if (barEl) {
+        barEl.dataset.dots = String(pct);
+        barEl.setAttribute('aria-valuenow', String(pct));
+        if (typeof renderDotBars === 'function') renderDotBars();
+      }
       if (detailEl) {
         const runText = adminMetaPrewarmActive ? ` · Indexing (${queued} queued)` : '';
         detailEl.textContent = `${v2}/${total} indexed · ${withLoc} with GPS location${runText}`;
@@ -25152,6 +25396,34 @@
       } finally {
         if (btn) btn.disabled = false;
       }
+    }
+
+    function openClearThumbCacheConfirmModal() {
+      if (currentUserIsAdmin !== true) return;
+      const modal = document.getElementById('clearThumbCacheConfirmModal');
+      const msgEl = document.getElementById('clearThumbCacheConfirmMessage');
+      if (msgEl) {
+        const count = Number(lastThumbCacheStats?.file_count || 0);
+        const totalB = Number(lastThumbCacheStats?.total_bytes || 0);
+        msgEl.textContent = count > 0
+          ? t('clearThumbConfirmFmt', { count: String(count), size: formatThumbBytes(totalB) })
+          : t('clearThumbConfirmDefault');
+      }
+      if (modal) {
+        modal.classList.add('active');
+        syncViewerBodyLock();
+      }
+    }
+
+    function closeClearThumbCacheConfirmModal() {
+      const modal = document.getElementById('clearThumbCacheConfirmModal');
+      if (modal) modal.classList.remove('active');
+      syncViewerBodyLock();
+    }
+
+    function confirmThumbCacheClear() {
+      closeClearThumbCacheConfirmModal();
+      triggerThumbCacheClear();
     }
 
     async function triggerThumbCacheClear() {
@@ -26576,6 +26848,7 @@
         closeRenameModal();
         closeArchiveExtractModal();
         closeDeleteConfirmModal();
+        closeClearThumbCacheConfirmModal();
         closeCancelTransferModal();
         closeUserFormModal();
         closeDeleteUserModal();
@@ -27345,6 +27618,7 @@
         });
       }
       window.addEventListener('resize', renderDashboardCharts);
+      window.addEventListener('resize', () => { if (activeView === 'admin' && typeof renderDotBars === 'function') renderDotBars(); });
       window.addEventListener('resize', updateSidebarActiveIndicator);
       restoreFilesAccordionState();
       renderStorageDotRing(0);
@@ -28147,17 +28421,18 @@
       <div class="modal-body" style="display:flex;flex-direction:column;gap:12px;">
         <div class="clip-composer">
           <input type="text" class="clip-input" id="clipTextInput" placeholder="Type or paste text to sync across devices..." aria-label="Clipboard text to send">
-          <div class="chip-strip">
+          <div class="clip-composer-actions">
             <button type="button" class="btn-sm primary" onclick="pushClipboardText()">Send</button>
             <button type="button" class="btn-sm" onclick="pasteFromNativeClipboard()">Paste</button>
             <label class="btn-sm" style="cursor:pointer;">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg>
               Send Screenshot
               <input type="file" id="clipImageInput" accept="image/*" style="display:none;" onchange="pushClipboardImage(this)">
             </label>
           </div>
         </div>
         <div class="clip-toolbar-stack">
-          <div class="file-filter-strip" id="clipFilterStrip" style="margin-bottom:0;padding-bottom:0;" role="tablist" aria-label="Filter clipboard history">
+          <div class="file-filter-strip" id="clipFilterStrip" role="tablist" aria-label="Filter clipboard history">
             <button type="button" class="chip-btn active" data-clip-filter="all" onclick="setClipHistoryFilter('all')">All</button>
             <button type="button" class="chip-btn" data-clip-filter="text" onclick="setClipHistoryFilter('text')">Text</button>
             <button type="button" class="chip-btn" data-clip-filter="image" onclick="setClipHistoryFilter('image')">Screenshots</button>
@@ -28169,7 +28444,7 @@
         </div>
         <div id="clipHistoryList" style="display:flex;flex-direction:column;max-height:280px;overflow-y:auto;"></div>
       </div>
-      <div class="modal-footer">
+      <div class="modal-footer settings-btn-flex-row">
         <button type="button" class="btn btn-sec" onclick="loadClipboardHistory()">Refresh</button>
         <button type="button" class="btn btn-primary" onclick="closeClipboardSyncModal()">Close</button>
       </div>
@@ -28793,7 +29068,7 @@
       } catch (_) {}
       setTimeout(() => {
         if (remoteLayoutId === 'xbox' || remoteLayoutId === 'pc_gaming') applyXboxLayoutToDom();
-      }, 120);
+      }, 1200);
     }
 
     window.exitGamepadFullscreenFromNative = function () {
@@ -32406,6 +32681,8 @@
         return;
       }
       const textIco = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/></svg>';
+      const copyActIco = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>';
+      const saveActIco = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>';
       wrap.innerHTML = `<div class="clip-history-card">${items.map((it) => {
         if (it.kind === 'image') {
           const imgSrc = withAuthToken(`${backendOrigin}${it.image_url}`);
@@ -32414,7 +32691,7 @@
             <div class="clip-body">
               <div class="clip-meta-row"><strong>${escapeHtml(it.device_name || 'Device')}</strong><span>Screenshot</span></div>
               <div class="clip-snippet">${escapeHtml(it.filename || 'Screenshot')}</div>
-              <div class="chip-strip" style="margin-top:4px;"><a class="btn-sm" style="text-decoration:none;" href="${imgSrc}" download="${escapeHtml(it.filename || 'screenshot.png')}">Save</a></div>
+              <div class="clip-row-actions settings-btn-flex-row"><a class="btn-sm" href="${imgSrc}" download="${escapeHtml(it.filename || 'screenshot.png')}">${saveActIco} Save</a></div>
             </div>
           </div>`;
         }
@@ -32425,7 +32702,7 @@
           <div class="clip-body">
             <div class="clip-meta-row"><strong>${escapeHtml(it.device_name || 'Device')}</strong><span>Text</span></div>
             <div class="clip-snippet">${safeTxt}</div>
-            <div class="chip-strip" style="margin-top:4px;"><button type="button" class="btn-sm" onclick="copyClipText(decodeURIComponent('${encTxt}'))">Copy</button></div>
+            <div class="clip-row-actions settings-btn-flex-row"><button type="button" class="btn-sm" onclick="copyClipText(decodeURIComponent('${encTxt}'))">${copyActIco} Copy</button></div>
           </div>
         </div>`;
       }).join('')}</div>`;

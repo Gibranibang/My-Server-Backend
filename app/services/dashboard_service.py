@@ -611,6 +611,8 @@ def build_service_worker_js(version: Optional[str] = None) -> str:
         "  '/static/pdfjs/pdf.min.mjs',\n"
         "  '/static/pdfjs/pdf.worker.min.mjs',\n"
         "  '/static/vendor/uqr.mjs',\n"
+        "  '/static/fonts/doto-latin.woff2',\n"
+        "  '/static/fonts/doto-latin-ext.woff2',\n"
         "];\n"
         "\n"
         "function buildCleanThumbRequest(url) {\n"

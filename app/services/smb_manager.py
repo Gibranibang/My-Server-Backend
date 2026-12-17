@@ -422,12 +422,14 @@ _STATIC_MIME_TYPES = {
     ".css": "text/css; charset=utf-8",
     ".png": "image/png",
     ".svg": "image/svg+xml; charset=utf-8",
+    ".woff2": "font/woff2",
+    ".ttf": "font/ttf",
 }
 
 
 def resolve_static_bundle_asset(subdir: str, asset_path: str) -> Tuple[str, str]:
     """Resolusi aman aset statis vendored di bawah app/static/<subdir> dengan proteksi path traversal."""
-    if subdir not in ("pdfjs", "vendor", "icons"):
+    if subdir not in ("pdfjs", "vendor", "icons", "fonts"):
         raise FileNotFoundError("Aset statis tidak ditemukan")
     raw = str(asset_path or "")
     if not raw or "\x00" in raw:

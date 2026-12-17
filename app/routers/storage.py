@@ -184,7 +184,7 @@ THUMB_CACHE_TARGET_RATIO = 0.85
 THUMB_CACHE_ALLOWED_GB = (1, 2, 5, 10, 25, 100)
 THUMB_PREWARM_QUEUE_MAX = 12000
 _THUMB_PREVIEW_SKIP_EXTS = {".gif", ".svg"}
-_THUMB_SEMAPHORE = threading.BoundedSemaphore(3)
+_THUMB_SEMAPHORE = threading.BoundedSemaphore(2)
 _THUMB_PRUNE_LOCK = threading.Lock()
 _THUMB_LAST_PRUNE_TS = 0.0
 _THUMB_ACL_CACHE_LOCK = threading.Lock()
@@ -2036,7 +2036,7 @@ def _ffmpeg_generate_jpeg(src_path: str, dst_tmp: str, size: int, is_video: bool
     scale_filter = f"scale='min({int(size)},iw)':-2"
     seek_candidates = ("00:00:01", "00:00:00") if is_video else (None,)
     for seek_ts in seek_candidates:
-        cmd = [ffmpeg_bin, "-hide_banner", "-loglevel", "error", "-y"]
+        cmd = [ffmpeg_bin, "-hide_banner", "-loglevel", "error", "-threads", "1", "-y"]
         if seek_ts is not None:
             cmd.extend(["-ss", seek_ts])
         cmd.extend([
@@ -2136,6 +2136,28 @@ def _generate_thumbnail_to_disk(
         webp_cache = os.path.join(thumb_dir, f"{cache_key}.webp")
         rand_tag = uuid.uuid4().hex[:6]
 
+        # Fast-path: downscale from an already-cached larger thumbnail (avoids re-decoding 40MP RAW/HEIC or spawning ffmpeg)
+        for larger_sz in (256, 512, 1920):
+            if larger_sz <= size:
+                continue
+            larger_hit = _find_cached_thumb(thumb_dir, _thumb_cache_key(canonical_rel, file_mtime, larger_sz))
+            if larger_hit is not None:
+                tmp_webp_fast = f"{webp_cache}.tmp.{rand_tag}"
+                tmp_paths.append(tmp_webp_fast)
+                try:
+                    from PIL import Image
+                    with Image.open(larger_hit[0]) as cached_im:
+                        fast_resample = getattr(getattr(Image, "Resampling", Image), "BICUBIC", Image.BICUBIC)
+                        cached_im.thumbnail((size, size), resample=fast_resample)
+                        if cached_im.mode != "RGB":
+                            cached_im = cached_im.convert("RGB")
+                        cached_im.save(tmp_webp_fast, format="WEBP", quality=78 if size <= 256 else 82, method=1)
+                        os.replace(tmp_webp_fast, webp_cache)
+                        _prune_thumb_cache(thumb_dir)
+                        return webp_cache, "image/webp", cache_key
+                except Exception:
+                    pass
+
         if ext in _VALID_THUMB_VIDEO_EXTS:
             tmp_jpg = f"{jpg_cache}.tmp.{rand_tag}"
             tmp_paths.append(tmp_jpg)
@@ -2162,7 +2184,8 @@ def _generate_thumbnail_to_disk(
                     except Exception:
                         pass
                 im = ImageOps.exif_transpose(im)
-                resample_filter = getattr(getattr(Image, "Resampling", Image), "LANCZOS", Image.BICUBIC)
+                resample_name = "BICUBIC" if size <= 512 else "LANCZOS"
+                resample_filter = getattr(getattr(Image, "Resampling", Image), resample_name, Image.BICUBIC)
                 im.thumbnail((size, size), resample=resample_filter)
                 if im.mode in ("RGBA", "LA", "P"):
                     background = Image.new("RGB", im.size, (255, 255, 255))
@@ -2237,7 +2260,7 @@ def _thumb_prewarm_worker() -> None:
                             if processed_since_gc >= 40:
                                 processed_since_gc = 0
                                 gc.collect()
-                            time.sleep(0.04)
+                            time.sleep(0.10)
                     except Exception:
                         pass
             finally:
@@ -6264,20 +6287,14 @@ def list_gallery_media(
         try:
             thumb_dir = _thumb_cache_dir()
             warm_256: List[Tuple[str, str]] = []
-            warm_1920: List[Tuple[str, str]] = []
-            for item in sliced:
+            for item in sliced[:45]:
                 rel_p = item["relative_path"]
                 abs_p = os.path.join(storage_root, rel_p.replace("/", os.sep))
                 mt = int(item.get("fs_mtime") or 0)
                 if _find_cached_thumb(thumb_dir, _thumb_cache_key(rel_p, mt, 256)) is None:
                     warm_256.append((rel_p, abs_p))
-                if item.get("media_kind") == "image" and str(item.get("extension") or "").lower() not in _THUMB_PREVIEW_SKIP_EXTS:
-                    if _find_cached_thumb(thumb_dir, _thumb_cache_key(rel_p, mt, 1920)) is None:
-                        warm_1920.append((rel_p, abs_p))
             if warm_256:
                 _enqueue_thumbnail_prewarm(warm_256, size=256)
-            if warm_1920:
-                _enqueue_thumbnail_prewarm(warm_1920, size=1920)
         except Exception:
             pass
     sub_albums: List[Dict[str, Any]] = []

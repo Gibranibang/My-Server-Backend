@@ -45,6 +45,8 @@ EXCLUDED_EXACT_NAMES = {
 
 REQUIRED_PHASE14_FILES = (
     "app/services/dashboard_service.py",
+    "app/static/fonts/doto-latin.woff2",
+    "app/static/fonts/doto-latin-ext.woff2",
     "app/static/icons/icon-192.png",
     "app/static/icons/icon-512.png",
     "app/static/icons/icon-maskable-512.png",
@@ -112,7 +114,7 @@ def _sha256_file(path: Path) -> str:
 def build_archives(
     backend_dir: Path,
     desktop_resources_dir: Path | None = None,
-    expected_count: int = 39,
+    expected_count: int = 41,
 ) -> Dict[str, object]:
     entries = collect_runtime_files(backend_dir)
     if expected_count > 0 and len(entries) != expected_count:
@@ -240,7 +242,7 @@ def main() -> int:
     parser.add_argument("--backend-dir", type=Path, default=default_backend)
     parser.add_argument("--resources-dir", type=Path, default=default_desktop_res)
     parser.add_argument("--no-sync", action="store_true", help="Skip syncing to Desktop resources/")
-    parser.add_argument("--expected-count", type=int, default=39)
+    parser.add_argument("--expected-count", type=int, default=41)
     args = parser.parse_args()
 
     res_dir = None if args.no_sync else args.resources_dir

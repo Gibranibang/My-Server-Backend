@@ -382,6 +382,12 @@ def get_icons_static_asset(asset_path: str):
     return serve_static_bundle("icons", asset_path)
 
 
+@app.get("/static/fonts/{asset_path:path}", include_in_schema=False)
+def get_fonts_static_asset(asset_path: str):
+    """Menyajikan aset font lokal self-hosted (Doto)."""
+    return serve_static_bundle("fonts", asset_path)
+
+
 @app.get("/manifest.webmanifest", include_in_schema=False)
 def get_pwa_manifest():
     """Menyajikan Web App Manifest PWA secara deterministik."""
