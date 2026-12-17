@@ -7059,14 +7059,19 @@
       left: 0;
       right: 0;
       bottom: 0;
-      height: 114px;
+      height: calc(152px + env(safe-area-inset-bottom));
       pointer-events: none;
       z-index: 55;
-      -webkit-backdrop-filter: blur(22px) saturate(1.2);
-      backdrop-filter: blur(22px) saturate(1.2);
-      -webkit-mask-image: linear-gradient(to bottom, transparent 0%, rgba(0,0,0,0.48) 30%, rgba(0,0,0,0.92) 66%, #000 100%);
-      mask-image: linear-gradient(to bottom, transparent 0%, rgba(0,0,0,0.48) 30%, rgba(0,0,0,0.92) 66%, #000 100%);
-      background: linear-gradient(to bottom, transparent 0%, color-mix(in srgb, var(--canvas) 78%, transparent) 48%, color-mix(in srgb, var(--canvas) 96%, transparent) 100%);
+      -webkit-backdrop-filter: blur(24px) saturate(1.25);
+      backdrop-filter: blur(24px) saturate(1.25);
+      -webkit-mask-image: linear-gradient(to bottom, transparent 0%, rgba(0, 0, 0, 0.16) 20%, rgba(0, 0, 0, 0.54) 44%, rgba(0, 0, 0, 0.88) 70%, #000 100%);
+      mask-image: linear-gradient(to bottom, transparent 0%, rgba(0, 0, 0, 0.16) 20%, rgba(0, 0, 0, 0.54) 44%, rgba(0, 0, 0, 0.88) 70%, #000 100%);
+      background: linear-gradient(to bottom, transparent 0%, color-mix(in srgb, var(--canvas) 30%, transparent) 24%, color-mix(in srgb, var(--canvas) 74%, transparent) 54%, var(--canvas) 92%);
+    }
+    html[data-theme="dark"] .dock-scrim {
+      -webkit-backdrop-filter: blur(28px) saturate(1.3);
+      backdrop-filter: blur(28px) saturate(1.3);
+      background: linear-gradient(to bottom, transparent 0%, color-mix(in srgb, var(--canvas) 44%, transparent) 24%, color-mix(in srgb, var(--canvas) 86%, transparent) 54%, var(--canvas) 90%);
     }
     .floating-dock {
       position: fixed;
@@ -7081,6 +7086,10 @@
       border-radius: var(--radius-pill);
       background: var(--dock-bg);
       box-shadow: var(--shadow-float);
+    }
+    html[data-theme="dark"] .floating-dock {
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      box-shadow: 0 18px 42px rgba(0, 0, 0, 0.68), 0 0 0 1px rgba(255, 255, 255, 0.04);
     }
     .dock-sliding-pill {
       position: absolute;
@@ -7803,37 +7812,49 @@
     }
 
     #galleryGridView .gallery-media-grid,
-    #galleryAlbumDetailGrid .gallery-media-grid {
+    #galleryAlbumDetailGrid .gallery-media-grid,
+    #galleryLoadingSkeleton .gallery-media-grid,
+    #galleryAlbumDetailSkeleton .gallery-media-grid {
       display: grid !important;
       grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
       gap: 6px !important;
     }
     @media (min-width: 720px) {
       #galleryGridView .gallery-media-grid,
-      #galleryAlbumDetailGrid .gallery-media-grid {
+      #galleryAlbumDetailGrid .gallery-media-grid,
+      #galleryLoadingSkeleton .gallery-media-grid,
+      #galleryAlbumDetailSkeleton .gallery-media-grid {
         grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
         gap: 10px !important;
       }
     }
     #galleryGridView.grid-size-medium .gallery-media-grid,
-    #galleryAlbumDetailView.grid-size-medium .gallery-media-grid {
+    #galleryAlbumDetailView.grid-size-medium .gallery-media-grid,
+    #galleryLoadingSkeleton.grid-size-medium .gallery-media-grid,
+    #galleryAlbumDetailSkeleton.grid-size-medium .gallery-media-grid {
       grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
       gap: 10px !important;
     }
     @media (min-width: 720px) {
       #galleryGridView.grid-size-medium .gallery-media-grid,
-      #galleryAlbumDetailView.grid-size-medium .gallery-media-grid {
+      #galleryAlbumDetailView.grid-size-medium .gallery-media-grid,
+      #galleryLoadingSkeleton.grid-size-medium .gallery-media-grid,
+      #galleryAlbumDetailSkeleton.grid-size-medium .gallery-media-grid {
         grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
       }
     }
     #galleryGridView.grid-size-large .gallery-media-grid,
-    #galleryAlbumDetailView.grid-size-large .gallery-media-grid {
+    #galleryAlbumDetailView.grid-size-large .gallery-media-grid,
+    #galleryLoadingSkeleton.grid-size-large .gallery-media-grid,
+    #galleryAlbumDetailSkeleton.grid-size-large .gallery-media-grid {
       grid-template-columns: repeat(1, minmax(0, 1fr)) !important;
       gap: 12px !important;
     }
     @media (min-width: 720px) {
       #galleryGridView.grid-size-large .gallery-media-grid,
-      #galleryAlbumDetailView.grid-size-large .gallery-media-grid {
+      #galleryAlbumDetailView.grid-size-large .gallery-media-grid,
+      #galleryLoadingSkeleton.grid-size-large .gallery-media-grid,
+      #galleryAlbumDetailSkeleton.grid-size-large .gallery-media-grid {
         grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
       }
     }
@@ -8051,6 +8072,9 @@
       flex-wrap: wrap;
     }
     .chip-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
       min-height: 40px;
       padding: 0 14px;
       border-radius: var(--radius-pill);
@@ -8078,6 +8102,33 @@
       scrollbar-width: none;
     }
     .file-filter-strip::-webkit-scrollbar { display: none; }
+    #expTypeFilterStrip,
+    #galTypeFilterStrip {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 8px;
+      width: 100%;
+      overflow: visible;
+    }
+    #expTypeFilterStrip > .chip-btn,
+    #galTypeFilterStrip > .chip-btn {
+      width: 100%;
+      min-width: 0;
+      padding: 0 6px;
+      text-align: center;
+      font-size: 12.5px;
+    }
+    @media (min-width: 640px) {
+      #expTypeFilterStrip,
+      #galTypeFilterStrip {
+        gap: 10px;
+      }
+      #expTypeFilterStrip > .chip-btn,
+      #galTypeFilterStrip > .chip-btn {
+        font-size: 13px;
+        padding: 0 12px;
+      }
+    }
     .file-action-bar {
       display: flex;
       align-items: center;
@@ -8464,18 +8515,121 @@
     .switch-info strong { display: block; font-size: 13.5px; color: var(--ink); }
     .switch-info span { display: block; font-size: 12px; color: var(--ink-muted); }
 
-    /* Account Switcher Flat Card Surface */
+    /* Account Switcher Two-Card Floating Stack & Morph Expand/Minimize */
     .account-switcher-popover {
-      padding: 16px !important;
-      box-shadow: var(--shadow-float) !important;
+      display: flex !important;
+      flex-direction: column;
+      gap: 10px;
+      width: min(340px, calc(100vw - 24px)) !important;
+      max-width: calc(100vw - 24px) !important;
+      background: transparent !important;
+      border: none !important;
+      box-shadow: none !important;
+      padding: 0 !important;
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+      transform-origin: var(--pop-origin, top right);
+      transform: translate3d(var(--pop-dx, 14px), var(--pop-dy, -12px), 0) scale(0.84);
+      transition:
+        opacity 190ms var(--ease-standard),
+        transform 250ms var(--ease-spring),
+        visibility 0s linear 240ms;
     }
+    .account-switcher-popover.active {
+      opacity: 1 !important;
+      visibility: visible !important;
+      pointer-events: auto !important;
+      transform: translate3d(0, 0, 0) scale(1);
+      animation: none !important;
+      transition:
+        opacity 210ms var(--ease-standard),
+        transform 300ms var(--ease-spring),
+        visibility 0s;
+    }
+    .account-switcher-main-card,
+    .account-switcher-options-card {
+      background: var(--card);
+      border-radius: var(--radius-card);
+      box-shadow: var(--shadow-float);
+    }
+    html[data-theme="dark"] .account-switcher-main-card,
+    html[data-theme="dark"] .account-switcher-options-card {
+      border: 1px solid var(--line);
+    }
+    .account-switcher-main-card {
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .account-switcher-options-card {
+      padding: 6px;
+      opacity: 0;
+      transform: translateY(-6px) scale(0.96);
+      transition: opacity 180ms var(--ease-standard), transform 260ms var(--ease-spring);
+    }
+    .account-switcher-popover.active .account-switcher-options-card {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+      transition-delay: 45ms;
+    }
+    .account-switcher-options-btn {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 10px 12px;
+      border: none;
+      border-radius: 18px;
+      background: transparent;
+      color: var(--ink);
+      text-align: left;
+      cursor: pointer;
+      appearance: none;
+      -webkit-appearance: none;
+      transition: background-color 150ms var(--ease-in-out), transform 160ms var(--ease-spring);
+    }
+    .account-switcher-options-btn:hover { background: var(--card-alt); }
+    .account-switcher-options-btn:active { transform: scale(0.985); }
+    .account-switcher-options-copy {
+      flex: 1 1 auto;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .account-switcher-options-copy strong { font-size: 13.5px; font-weight: 700; color: var(--ink); line-height: 1.3; }
+    .account-switcher-options-copy span { font-size: 11.5px; color: var(--ink-muted); line-height: 1.35; }
     .account-switcher-header {
       background: transparent !important;
       border: none !important;
-      border-bottom: 1px solid var(--line) !important;
       border-radius: 0 !important;
-      padding: 0 0 12px !important;
-      margin-bottom: 6px !important;
+      padding: 0 !important;
+      margin: 0 !important;
+      gap: 12px !important;
+    }
+    .account-switcher-btn-row {
+      display: flex;
+      align-items: stretch;
+      gap: 8px;
+      width: 100%;
+    }
+    .account-switcher-btn-row > button,
+    .account-switcher-btn-row .js-admin-switcher-btn {
+      background: var(--card-alt) !important;
+      color: var(--ink) !important;
+      border: none !important;
+    }
+    html[data-theme="dark"] .account-switcher-btn-row > button,
+    html[data-theme="dark"] .account-switcher-btn-row .js-admin-switcher-btn {
+      border: 1px solid var(--line) !important;
+    }
+    .account-switcher-btn-row #switcherAdminSlot {
+      display: contents;
+    }
+    .account-switcher-btn-row #switcherAdminSlot:empty {
+      display: none;
     }
     .account-switcher-avatar {
       width: 44px !important;
@@ -8485,11 +8639,31 @@
       font-family: var(--font-display) !important;
       font-weight: 800 !important;
     }
+    #switcherActiveRole.badge {
+      border: none !important;
+      background: var(--accent-card) !important;
+      color: var(--accent-card-ink) !important;
+      padding: 2px 9px !important;
+      border-radius: var(--radius-pill) !important;
+      font-size: 11px !important;
+      font-weight: 700 !important;
+    }
+    .account-switcher-actions-list {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      padding-top: 8px;
+      border-top: 1px solid var(--line);
+    }
     .account-switcher-action {
       min-height: 44px !important;
       border-radius: 14px !important;
       padding: 10px 12px !important;
       font-weight: 600 !important;
+    }
+    .account-switcher-action:hover {
+      background: var(--card-alt) !important;
+      transform: translate3d(2px, 0, 0);
     }
 
     /* Pill Buttons & Custom Pill Selects */
@@ -8513,10 +8687,11 @@
     }
     select.form-input,
     select.gallery-filter-control,
+    select.dash-slide-source-sel,
     select.dash-slide-source-select,
     select.xb-preset-select {
-      appearance: none;
-      -webkit-appearance: none;
+      appearance: none !important;
+      -webkit-appearance: none !important;
       border-radius: var(--radius-pill) !important;
       padding-right: 30px !important;
       background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%235C635E' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") !important;
@@ -8524,25 +8699,78 @@
       background-position: right 11px center !important;
       background-size: 14px 14px !important;
     }
+    select.dash-slide-source-sel {
+      background-image: none !important;
+      height: 32px !important;
+      padding: 0 30px 0 12px !important;
+      background: var(--card) !important;
+      color: var(--ink) !important;
+      border: 1px solid var(--line) !important;
+      font-size: 12px !important;
+      font-weight: 700 !important;
+    }
+    .dash-slide-source-bar .select-pill-chevron {
+      right: 10px;
+      color: var(--ink-muted);
+    }
 
-    /* True 1x1 / 2x1 / 1x2 / 2x2 Home Widget Grid & Prototype Edit Mode */
+    /* True 1x1 / 2x1 / 1x2 / 2x2 Home Widget Grid & Morphing Edit Mode */
+    .dash-edit-shell {
+      display: grid;
+      grid-template-rows: 0fr;
+      opacity: 0;
+      margin-bottom: 0;
+      pointer-events: none;
+      visibility: hidden;
+      transition:
+        grid-template-rows 300ms var(--ease-standard),
+        opacity 220ms var(--ease-standard),
+        margin-bottom 300ms var(--ease-standard),
+        visibility 0s linear 300ms;
+    }
+    .dash-edit-shell.is-open {
+      grid-template-rows: 1fr;
+      opacity: 1;
+      margin-bottom: 16px;
+      pointer-events: auto;
+      visibility: visible;
+      transition:
+        grid-template-rows 300ms var(--ease-standard),
+        opacity 240ms var(--ease-standard),
+        margin-bottom 300ms var(--ease-standard),
+        visibility 0s;
+    }
+    .dash-edit-shell-inner {
+      min-height: 0;
+      overflow: hidden;
+      padding: 3px;
+      margin: -3px;
+    }
     .dash-edit-bar,
     .edit-mode-banner {
-      display: none;
+      display: flex !important;
       background: var(--accent-card) !important;
       color: var(--accent-card-ink) !important;
       border-radius: var(--radius-card) !important;
       border: none !important;
       padding: 14px 18px !important;
-      margin-bottom: 16px !important;
+      margin-bottom: 0 !important;
       align-items: center;
       justify-content: space-between;
       gap: 10px;
       flex-wrap: wrap;
       box-shadow: var(--shadow-card) !important;
+      transform-origin: top center;
+      transform: scale(0.95) translateY(-10px);
+      opacity: 0.72;
+      transition: transform 320ms var(--ease-spring), opacity 220ms var(--ease-standard);
     }
+    .dash-edit-shell.is-open .dash-edit-bar,
     .dash-edit-bar.visible,
-    .dash-edit-bar.is-visible { display: flex !important; }
+    .dash-edit-bar.is-visible {
+      transform: scale(1) translateY(0);
+      opacity: 1;
+    }
     .dash-edit-bar-actions {
       display: flex;
       align-items: center;
@@ -8601,11 +8829,27 @@
       60% { transform: scale(0.985); }
       100% { transform: scale(1); }
     }
-    #dash-wrap.is-edit-mode:not(.is-reordering) .widget[data-widget-id]:not(.widget-hidden):not(.is-drag-placeholder):not(.is-hold-arming):not(.is-just-snapped):nth-child(2n) {
+    @keyframes editModeCardIn {
+      0% { transform: scale(0.965); }
+      65% { transform: scale(1.014); }
+      100% { transform: scale(1); }
+    }
+    @keyframes editModeCardOut {
+      0% { transform: scale(1.012); }
+      100% { transform: scale(1); }
+    }
+    #dash-wrap.is-entering-edit .widget[data-widget-id]:not(.widget-hidden) {
+      animation: editModeCardIn 260ms var(--ease-spring) both !important;
+      animation-delay: calc(var(--w-idx, 0) * 18ms);
+    }
+    #dash-wrap.is-exiting-edit .widget[data-widget-id]:not(.widget-hidden) {
+      animation: editModeCardOut 220ms var(--ease-standard) both !important;
+    }
+    #dash-wrap.is-edit-mode:not(.is-reordering):not(.is-entering-edit) .widget[data-widget-id]:not(.widget-hidden):not(.is-drag-placeholder):not(.is-hold-arming):not(.is-just-snapped):nth-child(2n) {
       animation: widgetJiggleEven 270ms ease-in-out infinite;
       transform-origin: 50% 50%;
     }
-    #dash-wrap.is-edit-mode:not(.is-reordering) .widget[data-widget-id]:not(.widget-hidden):not(.is-drag-placeholder):not(.is-hold-arming):not(.is-just-snapped):nth-child(2n+1) {
+    #dash-wrap.is-edit-mode:not(.is-reordering):not(.is-entering-edit) .widget[data-widget-id]:not(.widget-hidden):not(.is-drag-placeholder):not(.is-hold-arming):not(.is-just-snapped):nth-child(2n+1) {
       animation: widgetJiggleOdd 295ms ease-in-out infinite;
       transform-origin: 50% 50%;
     }
@@ -8619,11 +8863,36 @@
       animation: none !important;
       transition: transform 140ms var(--ease-spring) !important;
     }
+    #dash-wrap.is-edit-mode .widget.is-drag-placeholder,
     .widget.is-drag-placeholder {
-      opacity: 0.24 !important;
+      background: color-mix(in srgb, var(--accent-card) 42%, var(--card-alt)) !important;
+      border: none !important;
       outline: 2px dashed var(--brand-green) !important;
       outline-offset: -2px;
+      box-shadow: none !important;
+      opacity: 1 !important;
       animation: none !important;
+    }
+    #dash-wrap.is-edit-mode .widget.is-drag-placeholder > *:not(.skel-layer),
+    .widget.is-drag-placeholder > *:not(.skel-layer) {
+      opacity: 0 !important;
+      visibility: hidden !important;
+      pointer-events: none !important;
+    }
+    #dash-wrap.is-edit-mode .widget.is-drag-placeholder > .skel-layer,
+    .widget.is-drag-placeholder > .skel-layer {
+      display: flex !important;
+      opacity: 1 !important;
+      visibility: visible !important;
+      z-index: 4 !important;
+      pointer-events: none !important;
+    }
+    .widget.is-drag-placeholder .skel-bar {
+      background: linear-gradient(90deg, color-mix(in srgb, var(--brand-green) 11%, var(--card-alt)) 25%, color-mix(in srgb, var(--brand-green) 24%, var(--card)) 50%, color-mix(in srgb, var(--brand-green) 11%, var(--card-alt)) 75%) !important;
+      background-size: 200% 100% !important;
+    }
+    .widget-drag-ghost .skel-layer {
+      display: none !important;
     }
     .widget-drag-ghost {
       position: fixed !important;
@@ -8652,7 +8921,7 @@
       left: auto !important;
       width: auto !important;
       z-index: 12 !important;
-      display: none;
+      display: flex !important;
       align-items: center;
       justify-content: flex-end;
       gap: 6px;
@@ -8665,6 +8934,15 @@
       -webkit-backdrop-filter: blur(8px);
       max-width: calc(100% - 20px) !important;
       box-shadow: var(--shadow-card) !important;
+      opacity: 0;
+      transform: scale(0.76) translateY(-6px);
+      transform-origin: top right;
+      pointer-events: none;
+      visibility: hidden;
+      transition:
+        opacity 180ms var(--ease-standard),
+        transform 240ms var(--ease-spring),
+        visibility 0s linear 200ms;
     }
     .widget-edit-group {
       display: inline-flex;
@@ -8672,7 +8950,17 @@
       gap: 6px;
     }
     #dash-wrap.is-edit-mode .widget-edit-bar,
-    .widget.is-editing .widget-edit-bar { display: flex !important; }
+    .widget.is-editing .widget-edit-bar {
+      opacity: 1;
+      transform: scale(1) translateY(0);
+      pointer-events: auto;
+      visibility: visible;
+      transition:
+        opacity 200ms var(--ease-standard),
+        transform 280ms var(--ease-spring),
+        visibility 0s;
+      transition-delay: calc(var(--w-idx, 0) * 22ms);
+    }
     .widget-edit-btn {
       min-width: 34px !important;
       height: 30px !important;
@@ -8835,6 +9123,10 @@
       .tools-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
       .tools-grid.cols-2,
       .bottom-sheet .tools-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    .tools-grid > .tool-card:last-child:nth-child(odd) {
+      grid-column: 1 / -1;
+      min-height: 98px;
     }
     .tool-card {
       width: 100%;
@@ -9023,12 +9315,27 @@
     #settingsView .switch-row {
       flex-wrap: nowrap !important;
       align-items: center !important;
+      padding: 14px 0 !important;
+      gap: 12px !important;
+    }
+    #settingsView .sheet-field-group {
+      padding: 14px 0 !important;
+      gap: 10px !important;
+    }
+    #settingsView .accordion-btn {
+      padding: 14px 0 !important;
+      gap: 12px !important;
     }
     #settingsView .switch-info {
       min-width: 0 !important;
       flex: 1 1 0 !important;
       overflow-wrap: anywhere;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
     }
+    #settingsView .switch-info strong { line-height: 1.35; }
+    #settingsView .switch-info span { line-height: 1.42; }
     #settingsView .sheet-field-head {
       display: flex;
       align-items: center;
@@ -9039,7 +9346,7 @@
     .settings-grid {
       display: grid;
       grid-template-columns: minmax(0, 1fr);
-      gap: 12px;
+      gap: 14px;
     }
     @media (min-width: 880px) {
       .settings-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: stretch; }
@@ -9079,7 +9386,7 @@
       align-items: center;
       justify-content: space-between;
       gap: 10px;
-      margin-bottom: 6px;
+      margin-bottom: 10px;
     }
     .settings-head-left {
       display: flex;
@@ -9109,7 +9416,7 @@
     }
     .select-pill-chevron {
       position: absolute;
-      right: 12px;
+      right: 11px;
       top: 50%;
       transform: translateY(-50%);
       pointer-events: none;
@@ -9121,17 +9428,34 @@
     .settings-select {
       appearance: none;
       -webkit-appearance: none;
-      min-height: 38px;
-      padding: 0 34px 0 14px;
+      min-height: 36px;
+      height: 36px;
+      padding: 0 30px 0 12px;
       border-radius: var(--radius-pill);
       border: 1px solid var(--line);
       background: var(--card-alt);
       color: var(--ink);
-      font-size: 12.5px;
+      font-size: 12px;
       font-weight: 700;
-      max-width: 176px;
+      line-height: 1.2;
+      max-width: 156px;
       text-overflow: ellipsis;
       cursor: pointer;
+    }
+    .select-pill-wrap.settings-select-full {
+      width: 100%;
+      display: flex;
+    }
+    .select-pill-wrap.settings-select-full > .settings-select {
+      width: 100%;
+      max-width: none;
+      min-height: 40px;
+      height: 40px;
+      padding: 0 36px 0 14px;
+      font-size: 12.5px;
+    }
+    .select-pill-wrap.settings-select-full > .select-pill-chevron {
+      right: 14px;
     }
     .toggle-pill {
       min-width: 54px;
@@ -9417,10 +9741,19 @@
     #sharedLinksView .panel-card {
       padding: 18px !important;
       gap: 12px !important;
+      border: none !important;
+      background: var(--card) !important;
+      box-shadow: var(--shadow-card) !important;
+      border-radius: var(--radius-card) !important;
+    }
+    html[data-theme="dark"] #adminView .panel-card,
+    html[data-theme="dark"] #sharedLinksView .panel-card {
+      border: 1px solid var(--line) !important;
     }
     #adminView .panel-card-header,
     #sharedLinksView .panel-card-header {
       padding-bottom: 10px !important;
+      border-bottom: 1px solid var(--line) !important;
     }
     #adminView .smb-mode-option {
       border-radius: 18px !important;
@@ -9436,26 +9769,236 @@
       border-color: color-mix(in srgb, var(--brand-green) 40%, transparent) !important;
     }
     #adminView .smb-mode-option.active .t-meta { color: var(--accent-card-ink) !important; opacity: 0.85; }
-    #adminView #adminSshOutput {
+    #adminView .chip,
+    #adminView .role-pill,
+    #sshTerminalModal .status-pill {
+      border: none !important;
+      min-height: 26px !important;
+      padding: 4px 10px !important;
+      border-radius: var(--radius-pill) !important;
+      font-size: 11px !important;
+      font-weight: 700 !important;
+      line-height: 1.25 !important;
+      display: inline-flex !important;
+      align-items: center !important;
+      gap: 5px !important;
       background: var(--card-alt) !important;
+      color: var(--ink) !important;
+    }
+    #adminView .chip.admin-pill-ok {
+      background: var(--accent-card) !important;
+      color: var(--accent-card-ink) !important;
+    }
+    #adminView .chip.admin-pill-warn {
+      background: var(--warn-bg) !important;
+      color: var(--warn-ink) !important;
+    }
+    #adminView .chip.chip-info,
+    #adminView .role-pill.admin {
+      background: color-mix(in srgb, var(--brand-blue) 12%, transparent) !important;
+      color: var(--brand-blue) !important;
+    }
+    html[data-theme="dark"] #adminView .chip.chip-info,
+    html[data-theme="dark"] #adminView .role-pill.admin {
+      background: color-mix(in srgb, var(--brand-blue) 18%, transparent) !important;
+    }
+    #adminView .role-pill.user,
+    #adminView .role-pill.viewer {
+      background: var(--card-alt) !important;
+      color: var(--ink-muted) !important;
+    }
+    #adminView .btn,
+    #adminView .btn-sm,
+    #sshTerminalModal .btn,
+    #sshTerminalModal .btn-sm {
+      border-radius: var(--radius-pill) !important;
+      border: none !important;
+      min-height: 40px !important;
+      font-weight: 700 !important;
+    }
+    #adminView .btn-sec,
+    #sshTerminalModal .btn-sec {
+      background: var(--card-alt) !important;
+      color: var(--ink) !important;
+    }
+    html[data-theme="dark"] #adminView .btn-sec,
+    html[data-theme="dark"] #sshTerminalModal .btn-sec {
       border: 1px solid var(--line) !important;
-      border-radius: 16px !important;
+    }
+    #adminView .btn-primary,
+    #sshTerminalModal .btn-primary {
+      background: var(--primary) !important;
+      color: var(--on-primary) !important;
+    }
+    #adminView .btn-danger {
+      background: var(--danger-bg) !important;
+      color: var(--danger-ink) !important;
+    }
+    #adminView #usersMobileCards {
+      gap: 0 !important;
+    }
+    #adminView .mobile-data-card {
+      background: transparent !important;
+      border: none !important;
+      border-top: 1px solid var(--line) !important;
+      border-radius: 0 !important;
+      padding: 14px 0 !important;
+      gap: 10px !important;
+      box-shadow: none !important;
+    }
+    #adminView .mobile-data-card:first-child {
+      border-top: none !important;
+      padding-top: 4px !important;
+    }
+    #adminView .mobile-data-card:last-child {
+      padding-bottom: 2px !important;
     }
     #adminView .data-table-wrap {
       border: none !important;
       border-radius: 16px !important;
-      background: var(--card-alt) !important;
+      background: transparent !important;
     }
     #adminView .data-table th { background: transparent !important; }
-    .mobile-data-card,
     .device-card {
       background: var(--card-alt) !important;
       border: none !important;
       border-radius: 18px !important;
       padding: 14px !important;
     }
-    html[data-theme="dark"] .mobile-data-card,
     html[data-theme="dark"] .device-card { border: 1px solid var(--line) !important; }
+
+    /* Tools SSH Terminal Modal */
+    #sshTerminalModal .modal-body {
+      padding-bottom: max(22px, calc(16px + env(safe-area-inset-bottom))) !important;
+    }
+    .ssh-status-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .ssh-form-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+    }
+    .ssh-form-field {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      min-width: 0;
+    }
+    .ssh-form-field .form-label {
+      font-size: 11.5px;
+      font-weight: 700;
+      color: var(--ink-muted);
+      margin: 0;
+    }
+    .ssh-form-field .clip-input {
+      min-height: 42px;
+      border-radius: 14px;
+      font-size: 13px;
+    }
+    .ssh-cmd-output {
+      background: var(--card-alt);
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      padding: 12px 14px;
+      min-height: 144px;
+      max-height: 240px;
+      overflow: auto;
+      font-size: 12px;
+      line-height: 1.5;
+      white-space: pre-wrap;
+      word-break: break-word;
+      color: var(--ink);
+      margin: 0;
+    }
+    .ssh-run-form {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      width: 100%;
+    }
+    .ssh-run-form .clip-input {
+      flex: 1 1 auto;
+      min-width: 0;
+      min-height: 42px;
+      border-radius: var(--radius-pill);
+    }
+
+    /* File Manager & Gallery Full-Width Skeleton Loaders */
+    #loadingState.active,
+    #galleryLoadingState.active,
+    #galleryAlbumDetailLoading.active {
+      display: block !important;
+      width: 100% !important;
+      min-height: 0 !important;
+      padding: 0 !important;
+      text-align: left !important;
+      align-items: stretch !important;
+      justify-content: flex-start !important;
+    }
+    .exp-skel-card {
+      background: var(--card);
+      border: none;
+      border-radius: 22px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      box-shadow: var(--shadow-card);
+    }
+    .exp-skel-row {
+      background: var(--card);
+      border: none;
+      border-radius: 22px;
+      padding: 12px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      box-shadow: var(--shadow-card);
+    }
+    html[data-theme="dark"] .exp-skel-card,
+    html[data-theme="dark"] .exp-skel-row {
+      border: 1px solid var(--line);
+    }
+    .gal-skel-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin: 10px 2px 10px;
+    }
+    .gal-skel-tile {
+      width: 100%;
+      aspect-ratio: 1 / 1;
+      border-radius: 16px;
+      box-shadow: var(--shadow-card);
+    }
+    #galleryLoadingSkeleton.grid-size-large .gal-skel-tile,
+    #galleryAlbumDetailSkeleton.grid-size-large .gal-skel-tile {
+      aspect-ratio: 16 / 10;
+      border-radius: 22px;
+    }
+    .gal-skel-album {
+      background: var(--card);
+      border-radius: 22px;
+      overflow: hidden;
+      box-shadow: var(--shadow-card);
+      padding-bottom: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    html[data-theme="dark"] .gal-skel-album {
+      border: 1px solid var(--line);
+    }
+    .gal-skel-album-cover {
+      width: 100%;
+      aspect-ratio: 1 / 1;
+      border-radius: 0;
+    }
 
     /* Remote Control Modal Prototype Flat-Card Alignments */
     .rc-conn-row { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
@@ -10162,10 +10705,12 @@
       .shake-error, .alert-inline.visible, .text-reveal, .toast.show, .dash-edit-bar, .search-pill, .select-action-bar,
       #v3TopbarLeftBtn.is-morphing,
       #dash-wrap.is-edit-mode .widget,
+      #dash-wrap.is-entering-edit .widget,
+      #dash-wrap.is-exiting-edit .widget,
       .widget.is-just-snapped {
         animation: none !important;
       }
-      .dock-sliding-pill, .accordion-panel, .expand-card-body, .seg-btn { transition: none !important; }
+      .dock-sliding-pill, .accordion-panel, .expand-card-body, .seg-btn, .dash-edit-shell, .dash-edit-bar, .widget-edit-bar, #accountSwitcherPopover, #accountSwitcherPopover .account-switcher-options-card { transition: none !important; }
     }
   </style>
 </head>
@@ -10508,15 +11053,19 @@
               <button type="button" class="btn btn-sec btn-sm" id="btnDashRetry">Retry</button>
             </div>
 
-            <div class="dash-edit-bar edit-mode-banner" id="dashEditBar" role="region" aria-label="Edit dashboard layout">
-              <div>
-                <strong>Editing Home Widgets</strong>
-                <div id="lblDashEditHint" style="font-size:12px; opacity:0.85;">Reorder, resize 1x1 / 2x1, change slideshow album, or add/remove widgets</div>
-              </div>
-              <div class="dash-edit-bar-actions chip-strip">
-                <button type="button" class="btn-sm primary" id="btnDashAddWidget" onclick="openAddWidgetModal()">+ Add Widget</button>
-                <button type="button" class="btn-sm" id="btnDashResetLayout" onclick="resetDashboardLayout()">Reset</button>
-                <button type="button" class="btn-sm" id="btnDashEditDone" onclick="toggleDashboardEditMode()">Done</button>
+            <div class="dash-edit-shell" id="dashEditShell">
+              <div class="dash-edit-shell-inner">
+                <div class="dash-edit-bar edit-mode-banner" id="dashEditBar" role="region" aria-label="Edit dashboard layout">
+                  <div>
+                    <strong>Editing Home Widgets</strong>
+                    <div id="lblDashEditHint" style="font-size:12px; opacity:0.85;">Hold any widget 0.3s to move &amp; reorder, tap size to resize, or add/remove widgets.</div>
+                  </div>
+                  <div class="dash-edit-bar-actions chip-strip">
+                    <button type="button" class="btn-sm primary" id="btnDashAddWidget" onclick="openAddWidgetModal()">+ Add Widget</button>
+                    <button type="button" class="btn-sm" id="btnDashResetLayout" onclick="resetDashboardLayout()">Reset</button>
+                    <button type="button" class="btn-sm" id="btnDashEditDone" onclick="toggleDashboardEditMode()">Done</button>
+                  </div>
+                </div>
               </div>
             </div>
 
@@ -10929,9 +11478,9 @@
             </div>
           </div>
 
-          <div class="state-center" id="loadingState" role="status">
-            <div class="spinner"></div>
-            <p class="t-body" id="loadingStateText">Loading files...</p>
+          <div class="state-center" id="loadingState" role="status" aria-live="polite">
+            <span class="sr-only" id="loadingStateText">Loading files...</span>
+            <div id="explorerLoadingSkeleton" aria-hidden="true"></div>
           </div>
 
           <div class="state-center" id="errorState" role="alert">
@@ -11187,9 +11736,9 @@
               </div>
             </div>
             <div class="gallery-subalbums-wrap" id="galleryAlbumSubAlbums" style="display:none;"></div>
-            <div class="state-center" id="galleryAlbumDetailLoading" role="status">
-              <div class="spinner"></div>
-              <p class="t-body">Loading album...</p>
+            <div class="state-center" id="galleryAlbumDetailLoading" role="status" aria-live="polite">
+              <span class="sr-only">Loading album...</span>
+              <div id="galleryAlbumDetailSkeleton" aria-hidden="true"></div>
             </div>
             <div class="state-center" id="galleryAlbumDetailEmpty">
               <p class="t-heading">No media in album</p>
@@ -11210,9 +11759,9 @@
             <span class="t-meta" id="btnGalleryLoadNewer" style="color: var(--ink-subtle);">Loading newer media...</span>
           </div>
 
-          <div class="state-center" id="galleryLoadingState" role="status">
-            <div class="spinner"></div>
-            <p class="t-body">Loading gallery...</p>
+          <div class="state-center" id="galleryLoadingState" role="status" aria-live="polite">
+            <span class="sr-only">Loading gallery...</span>
+            <div id="galleryLoadingSkeleton" aria-hidden="true"></div>
           </div>
           <div class="state-center" id="galleryErrorState" role="alert">
             <p class="t-heading">Failed to load gallery</p>
@@ -11374,7 +11923,7 @@
                   <span class="t-meta" id="lblSmbBackendDesc">Run Backend smbd with SQLite users and allowed_disks.</span>
                 </button>
               </div>
-              <div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center;">
+              <div class="settings-btn-flex-row">
                 <button type="button" class="btn btn-primary" id="btnApplySmbMode" onclick="applySmbMode()">Apply Mode</button>
                 <button type="button" class="btn btn-sec" id="btnSyncSamba" onclick="syncSambaNow()">Sync Config</button>
               </div>
@@ -11387,7 +11936,9 @@
                   <h2 class="t-heading" id="lblUsersCardTitle">Users &amp; Disk Access</h2>
                   <p class="t-meta" id="lblUsersCardSub">Manage Backend accounts and allowed_disks permissions.</p>
                 </div>
-                <button type="button" class="btn btn-primary btn-sm" id="btnAddUser" onclick="openAddUserModal()">Add User</button>
+              </div>
+              <div class="settings-btn-flex-row">
+                <button type="button" class="btn btn-primary" id="btnAddUser" onclick="openAddUserModal()">Add User</button>
               </div>
               <div id="adminZeroDiskGuidance" class="alert-warn" style="display: none;"></div>
               <div class="data-table-wrap desktop-table-wrap">
@@ -11416,9 +11967,9 @@
               </div>
               <div class="alert-inline" id="updateErrorBanner" role="alert"></div>
               <div class="alert-warn" id="updateRebuildNotice" style="display: none;"></div>
-              <div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center;">
+              <div class="settings-btn-flex-row">
                 <button type="button" class="btn btn-primary" id="btnUpdateNow" onclick="triggerRemoteBackendUpdate()" disabled>Update Now</button>
-                <button type="button" class="btn btn-sec" id="btnCheckUpdate" onclick="checkBackendUpdate(true)">Check for Update</button>
+                <button type="button" class="btn btn-sec" id="btnCheckUpdate" onclick="checkBackendUpdate(true)">Check Update</button>
                 <input type="file" id="otaZipInput" accept=".zip" class="sr-only" onchange="handleOtaZipSelected(this.files)">
                 <button type="button" class="btn btn-sec" id="btnUploadOtaZip" onclick="triggerOtaZipPicker()">Upload .zip</button>
               </div>
@@ -11439,18 +11990,18 @@
                 <span id="thumbPrewarmStatusText">Idle</span>
                 <span class="tabular-nums" id="thumbPrewarmPercentText">0%</span>
               </div>
-              <div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center;">
-                <span class="select-pill-wrap">
-                  <select id="thumbCacheMaxGbSelect" class="settings-select" aria-label="Max thumbnail cache size" onchange="updateThumbCacheMaxGb(this.value)">
-                    <option value="1">Max 1 GB</option>
-                    <option value="2" selected>Max 2 GB</option>
-                    <option value="5">Max 5 GB</option>
-                    <option value="10">Max 10 GB</option>
-                    <option value="25">Max 25 GB</option>
-                    <option value="100">Max 100 GB</option>
-                  </select>
-                  <svg class="select-pill-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
-                </span>
+              <span class="select-pill-wrap settings-select-full">
+                <select id="thumbCacheMaxGbSelect" class="settings-select" aria-label="Max thumbnail cache size" onchange="updateThumbCacheMaxGb(this.value)">
+                  <option value="1">Max 1 GB</option>
+                  <option value="2" selected>Max 2 GB</option>
+                  <option value="5">Max 5 GB</option>
+                  <option value="10">Max 10 GB</option>
+                  <option value="25">Max 25 GB</option>
+                  <option value="100">Max 100 GB</option>
+                </select>
+                <svg class="select-pill-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+              </span>
+              <div class="settings-btn-flex-row">
                 <button type="button" class="btn btn-sec" id="btnThumbPrewarm" onclick="triggerThumbCachePrewarm()">Pre-warm Gallery</button>
                 <button type="button" class="btn btn-sec" id="btnThumbClear" onclick="triggerThumbCacheClear()">Clear Cache</button>
               </div>
@@ -11467,51 +12018,9 @@
               <div class="admin-progress-wrap" id="metaIndexProgressWrap">
                 <div class="admin-progress-bar" id="metaIndexProgressBar"></div>
               </div>
-              <div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center;">
+              <div class="settings-btn-flex-row">
                 <button type="button" class="btn btn-sec" id="btnMetaIndexPrewarm" onclick="triggerMetaIndexPrewarm()">Scan Locations &amp; Dates</button>
               </div>
-            </section>
-
-            <section class="panel-card" id="adminSshCard">
-              <div class="panel-card-header">
-                <div>
-                  <h2 class="t-heading">SSH Terminal</h2>
-                  <p class="t-meta" id="adminSshStatusText">Connect to host shell or remote server via SSH.</p>
-                </div>
-                <span class="chip mono" id="adminSshBadge">Ready</span>
-              </div>
-              <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-bottom:10px;">
-                <div class="form-group">
-                  <label class="form-label" for="sshHostInput">Host / IP</label>
-                  <input type="text" class="form-input mono" id="sshHostInput" value="127.0.0.1" placeholder="127.0.0.1">
-                </div>
-                <div class="form-group">
-                  <label class="form-label" for="sshPortInput">Port</label>
-                  <input type="number" class="form-input mono" id="sshPortInput" value="22" min="1" max="65535">
-                </div>
-                <div class="form-group">
-                  <label class="form-label" for="sshUserInput">Username</label>
-                  <input type="text" class="form-input mono" id="sshUserInput" value="root" placeholder="root">
-                </div>
-                <div class="form-group">
-                  <label class="form-label" for="sshPassInput">Password (optional)</label>
-                  <input type="password" class="form-input" id="sshPassInput" placeholder="Session password">
-                </div>
-              </div>
-              <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
-                <button type="button" class="btn btn-sec btn-sm" onclick="testAdminSsh()">Test SSH</button>
-                <button type="button" class="btn btn-sec btn-sm" onclick="saveAdminSshConfig()">Save Profile</button>
-                <button type="button" class="btn btn-sec btn-sm" onclick="runAdminSshCommand('uptime')">uptime</button>
-                <button type="button" class="btn btn-sec btn-sm" onclick="runAdminSshCommand('df -h')">df -h</button>
-                <button type="button" class="btn btn-sec btn-sm" onclick="runAdminSshCommand('free -h')">free -h</button>
-                <button type="button" class="btn btn-sec btn-sm" onclick="runAdminSshCommand('docker ps --format \"table {{.Names}}\\t{{.Status}}\"')">docker ps</button>
-                <button type="button" class="btn btn-sec btn-sm" onclick="clearAdminSshOutput()">Clear</button>
-              </div>
-              <pre id="adminSshOutput" class="mono" style="background:var(--bg-base);border:1px solid var(--line);border-radius:8px;padding:12px;min-height:140px;max-height:280px;overflow:auto;font-size:12px;line-height:1.45;white-space:pre-wrap;word-break:break-word;margin-bottom:10px;">SSH ready. Enter a command below or click Test SSH.</pre>
-              <form style="display:flex;gap:8px;" onsubmit="event.preventDefault(); runAdminSshCommand();">
-                <input type="text" class="form-input mono" id="sshCommandInput" placeholder="Enter shell command (e.g. uname -a)" style="flex:1;min-width:0;">
-                <button type="submit" class="btn btn-primary btn-sm">Run</button>
-              </form>
             </section>
           </div>
         </div>
@@ -11614,6 +12123,17 @@
             </div>
           </button>
 
+          <button type="button" class="tool-card" id="v3ToolSshCard" onclick="openSshTerminalModal()">
+            <div class="tool-card-top">
+              <span class="tool-icon tone-blue"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg></span>
+              <span class="tool-status info" id="v3ToolSshStatus">Shell</span>
+            </div>
+            <div class="tool-card-body">
+              <span class="tool-title">SSH Terminal</span>
+              <span class="tool-desc">Secure host shell &amp; quick server commands</span>
+            </div>
+          </button>
+
           <button type="button" class="tool-card" id="v3ToolAdminCard" onclick="v3HandleAdminToolClick()">
             <div class="tool-card-top">
               <span class="tool-icon tone-neutral"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/></svg></span>
@@ -11636,7 +12156,7 @@
           </div>
         </div>
 
-        <div class="v3-card" style="margin-bottom: 12px;">
+        <div class="v3-card" style="margin-bottom: 14px;">
           <div class="settings-account-card">
             <span class="settings-avatar" id="v3SettingsAvatar" aria-hidden="true">U</span>
             <div class="settings-account-copy">
@@ -11663,11 +12183,11 @@
                   <h2 id="hdrSetUpdates" class="t-heading" style="margin:0; font-size:15px;">Updates &amp; Diagnostics</h2>
                 </div>
               </div>
-              <span class="status-pill neutral mono" id="settingsBackendVersionChip">v3.0.5</span>
+              <span class="status-pill neutral mono" id="settingsBackendVersionChip">v3.0.6</span>
             </div>
             <div class="sheet-field-group">
               <div class="sheet-field-head">
-                <div class="switch-info"><strong>MyServer Backend</strong><span id="v3SettingsVerText">v3.0.5 · Running live</span></div>
+                <div class="switch-info"><strong>MyServer Backend</strong><span id="v3SettingsVerText">v3.0.6 · Running live</span></div>
               </div>
               <div id="settingsBackendUpdateBtns" class="settings-btn-flex-row">
                 <button type="button" class="btn-sm primary" id="btnSettingsCheckBackendUpdate" onclick="settingsCheckBackendUpdate()">Check Update</button>
@@ -12473,37 +12993,53 @@
     </div>
   </div>
 
-  <!-- Google-Style Multi-Account Switcher Popover (Phase 16) -->
-  <div class="account-switcher-popover" id="accountSwitcherPopover" role="dialog" aria-label="Switch account" onclick="stopSheetProp(event)">
-    <div class="account-switcher-header">
-      <div class="account-switcher-avatar" id="switcherActiveAvatar">?</div>
-      <div class="account-switcher-meta">
-        <span class="t-body-strong truncate" id="switcherActiveName">-</span>
-        <span class="t-meta truncate" id="switcherActiveUsername">-</span>
-        <div class="account-switcher-role-row">
-          <span class="badge" id="switcherActiveRole">User</span>
+  <!-- Google-Style Two-Card Account & Options Switcher Popover -->
+  <div class="account-switcher-popover" id="accountSwitcherPopover" role="dialog" aria-label="Switch account" aria-hidden="true" onclick="stopSheetProp(event)">
+    <div class="account-switcher-main-card">
+      <div class="account-switcher-header">
+        <div class="account-switcher-avatar" id="switcherActiveAvatar">?</div>
+        <div class="account-switcher-meta">
+          <span class="t-body-strong truncate" id="switcherActiveName">-</span>
+          <span class="t-meta truncate" id="switcherActiveUsername">-</span>
+          <div class="account-switcher-role-row">
+            <span class="badge" id="switcherActiveRole">User</span>
+          </div>
         </div>
       </div>
-      <div class="account-switcher-header-actions">
-        <button type="button" class="btn btn-sec btn-sm" id="btnManageAccountFromSwitcher" onclick="closeAccountSwitcherPopover(); openAccountSettingsModal();">Manage Account</button>
+      <div class="account-switcher-btn-row settings-btn-flex-row">
+        <button type="button" class="btn-sm" id="btnManageAccountFromSwitcher" onclick="closeAccountSwitcherPopover(); openAccountSettingsModal();">Manage Account</button>
         <div id="switcherAdminSlot"></div>
       </div>
+      <div class="account-switcher-section-label" id="lblSwitcherOtherAccounts" style="display: none;">Other accounts</div>
+      <div class="account-switcher-list" id="switcherAccountsList" style="display: none;"></div>
+      <div class="account-switcher-actions-list">
+        <button type="button" class="account-switcher-action" id="btnAddAnotherAccount" onclick="closeAccountSwitcherPopover(); openAddAccountModal('', false);">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="19" y1="8" x2="19" y2="14"/><line x1="22" y1="11" x2="16" y2="11"/></svg>
+          <span id="lblAddAnotherAccount">Add another account</span>
+        </button>
+        <button type="button" class="account-switcher-action" id="btnSignOutActive" onclick="signOutActiveAccount()">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+          <span id="lblSignOutActive">Sign out of this account</span>
+        </button>
+        <button type="button" class="account-switcher-action danger" id="btnSignOutAll" onclick="signOutAllAccounts()">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+          <span id="lblSignOutAll">Sign out of all accounts</span>
+        </button>
+      </div>
     </div>
-    <div class="account-switcher-section-label" id="lblSwitcherOtherAccounts" style="display: none;">Other accounts</div>
-    <div class="account-switcher-list" id="switcherAccountsList"></div>
-    <div class="account-switcher-divider"></div>
-    <button type="button" class="account-switcher-action" id="btnAddAnotherAccount" onclick="closeAccountSwitcherPopover(); openAddAccountModal('', false);">
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="19" y1="8" x2="19" y2="14"/><line x1="22" y1="11" x2="16" y2="11"/></svg>
-      <span id="lblAddAnotherAccount">Add another account</span>
-    </button>
-    <button type="button" class="account-switcher-action" id="btnSignOutActive" onclick="signOutActiveAccount()">
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
-      <span id="lblSignOutActive">Sign out of this account</span>
-    </button>
-    <button type="button" class="account-switcher-action danger" id="btnSignOutAll" onclick="signOutAllAccounts()">
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
-      <span id="lblSignOutAll">Sign out of all accounts</span>
-    </button>
+
+    <div class="account-switcher-options-card">
+      <button type="button" class="account-switcher-options-btn" id="btnSwitcherOptions" onclick="closeAccountSwitcherPopover(); openBackendSettingsView();">
+        <span class="settings-head-icon tone-green" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>
+        </span>
+        <span class="account-switcher-options-copy">
+          <strong id="lblSwitcherOptionsTitle">Options</strong>
+          <span id="lblSwitcherOptionsSub">Preferences, updates &amp; sync</span>
+        </span>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="color:var(--ink-muted);flex-shrink:0;" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
+      </button>
+    </div>
   </div>
 
   <!-- Add / Re-Auth Account Modal (Phase 16) -->
@@ -14440,7 +14976,13 @@
 
     function closeAccountSwitcherPopover() {
       const pop = document.getElementById('accountSwitcherPopover');
-      if (pop) pop.classList.remove('active');
+      if (pop) {
+        if (document.activeElement && pop.contains(document.activeElement)) {
+          try { document.activeElement.blur(); } catch (_) {}
+        }
+        pop.classList.remove('active');
+        pop.setAttribute('aria-hidden', 'true');
+      }
     }
 
     function renderAccountSwitcherPopover() {
@@ -14491,6 +15033,7 @@
         listEl.innerHTML = '';
         const others = vault.accounts.filter((a) => Number(a.user_id) !== Number(currentUserId) && a.username !== currentUser);
         if (otherLbl) otherLbl.style.display = others.length ? 'block' : 'none';
+        listEl.style.display = others.length ? 'flex' : 'none';
         others.forEach((acc) => {
           const btn = document.createElement('button');
           btn.type = 'button';
@@ -14527,25 +15070,42 @@
       closeAllPopovers();
       if (!willOpen) return;
       renderAccountSwitcherPopover();
-      pop.classList.add('active');
-      const trigger = event && event.currentTarget ? event.currentTarget : null;
+      const trigger = event && event.currentTarget ? event.currentTarget : document.getElementById('v3AvatarBtn');
+      const popW = Math.min(340, window.innerWidth - 24);
+      const popH = pop.offsetHeight || 360;
+      let left = window.innerWidth - popW - 16;
+      let top = 66;
+      let originX = popW - 22;
+      let originY = -10;
+      let popDx = 14;
+      let popDy = -14;
       if (trigger && trigger.getBoundingClientRect) {
         const rect = trigger.getBoundingClientRect();
-        const popW = Math.min(310, window.innerWidth - 24);
-        const popH = pop.offsetHeight || 280;
-        let left = rect.right - popW;
+        left = rect.right - popW;
         if (rect.left < 260 && window.innerWidth > 768) {
           left = rect.left;
         }
         left = Math.max(12, Math.min(left, window.innerWidth - popW - 12));
-        let top = rect.bottom + 8;
+        top = rect.bottom + 10;
         if (top + popH > window.innerHeight - 12) {
-          top = Math.max(12, rect.top - popH - 8);
+          top = Math.max(12, rect.top - popH - 10);
         }
-        pop.style.left = `${Math.round(left)}px`;
-        pop.style.right = 'auto';
-        pop.style.top = `${Math.round(top)}px`;
+        const trigCx = rect.left + rect.width / 2;
+        const trigCy = rect.top + rect.height / 2;
+        originX = Math.max(24, Math.min(popW - 24, trigCx - left));
+        originY = trigCy < top ? -8 : Math.min(popH + 8, Math.max(-8, trigCy - top));
+        popDx = Math.max(-24, Math.min(24, Math.round((trigCx - (left + popW / 2)) * 0.14)));
+        popDy = trigCy < top ? -14 : 14;
       }
+      pop.style.left = `${Math.round(left)}px`;
+      pop.style.right = 'auto';
+      pop.style.top = `${Math.round(top)}px`;
+      pop.style.setProperty('--pop-origin', `${Math.round(originX)}px ${Math.round(originY)}px`);
+      pop.style.setProperty('--pop-dx', `${popDx}px`);
+      pop.style.setProperty('--pop-dy', `${popDy}px`);
+      void pop.offsetWidth;
+      pop.setAttribute('aria-hidden', 'false');
+      pop.classList.add('active');
     }
 
     function openAddAccountModal(prefillUsername = '', isReauth = false) {
@@ -16811,7 +17371,7 @@
 
           ghostEl = cardEl.cloneNode(true);
           ghostEl.removeAttribute('id');
-          ghostEl.querySelectorAll('.widget-edit-bar, .dash-slide-source-bar').forEach((el) => el.remove());
+          ghostEl.querySelectorAll('.widget-edit-bar, .dash-slide-source-bar, .skel-layer').forEach((el) => el.remove());
           ghostEl.classList.remove('is-hold-arming', 'is-pointer-dragging', 'is-dragging', 'is-drag-placeholder', 'is-just-snapped');
           ghostEl.classList.add('widget-drag-ghost');
           ghostEl.style.setProperty('--ghost-w', `${baseRect.width}px`);
@@ -16859,6 +17419,13 @@
       if (!cardEl) return;
       bindWidgetCardHoldDrag(cardEl, widgetId);
       cardEl.setAttribute('draggable', 'false');
+      if (!cardEl.querySelector(':scope > .skel-layer')) {
+        const skel = document.createElement('div');
+        skel.className = 'skel-layer';
+        skel.setAttribute('aria-hidden', 'true');
+        skel.innerHTML = '<div class="skel-bar" style="height:14px;width:44%"></div><div class="skel-bar" style="height:34px;width:68%"></div><div class="skel-bar" style="height:18px;width:96%"></div>';
+        cardEl.appendChild(skel);
+      }
       let bar = cardEl.querySelector('.widget-edit-bar');
       if (!bar) {
         bar = document.createElement('div');
@@ -17083,13 +17650,34 @@
       // Single unified entrance animation is handled by v3AnimateViewEntrance('home')
     }
 
+    let dashEditModeAnimTimer = null;
+
     function setDashboardEditMode(active) {
-      dashEditMode = Boolean(active);
+      const next = Boolean(active);
+      const prev = dashEditMode === true;
+      dashEditMode = next;
       resetTransientDashboardWidgetState();
       const wrap = document.getElementById('dash-wrap');
+      const shell = document.getElementById('dashEditShell');
       const bar = document.getElementById('dashEditBar');
       const btn = document.getElementById('btnDashEditMode');
-      if (wrap) wrap.classList.toggle('is-edit-mode', dashEditMode);
+      if (dashEditModeAnimTimer) {
+        clearTimeout(dashEditModeAnimTimer);
+        dashEditModeAnimTimer = null;
+      }
+      if (wrap) {
+        wrap.classList.remove('is-entering-edit', 'is-exiting-edit');
+        if (prev !== next) {
+          void wrap.offsetWidth;
+          wrap.classList.add(next ? 'is-entering-edit' : 'is-exiting-edit');
+          dashEditModeAnimTimer = setTimeout(() => {
+            dashEditModeAnimTimer = null;
+            wrap.classList.remove('is-entering-edit', 'is-exiting-edit');
+          }, next ? 270 : 230);
+        }
+        wrap.classList.toggle('is-edit-mode', dashEditMode);
+      }
+      if (shell) shell.classList.toggle('is-open', dashEditMode);
       if (bar) bar.classList.toggle('visible', dashEditMode);
       if (btn) {
         btn.setAttribute('aria-pressed', String(dashEditMode));
@@ -18065,8 +18653,46 @@
       await Promise.all([loadAdminDisksInventory(), loadSmbStatus(), loadUsersList(), checkBackendUpdate(false), loadThumbCacheStats(), loadMetaIndexStats()]);
     }
 
+    function renderExplorerLoadingSkeleton() {
+      const skel = document.getElementById('explorerLoadingSkeleton');
+      if (!skel) return;
+      if (currentViewMode === 'list') {
+        skel.className = 'files-list';
+        skel.innerHTML = Array.from({ length: 6 }, (_, i) => `
+          <div class="exp-skel-row">
+            <div style="display:flex;align-items:center;gap:12px;flex:1 1 auto;min-width:0;">
+              <div class="skel-bar" style="width:42px;height:42px;border-radius:14px;flex:0 0 auto;"></div>
+              <div style="display:flex;flex-direction:column;gap:6px;flex:1 1 auto;min-width:0;">
+                <div class="skel-bar" style="width:${54 + ((i * 11) % 30)}%;height:13px;"></div>
+                <div class="skel-bar" style="width:${34 + ((i * 7) % 18)}%;height:10px;"></div>
+              </div>
+            </div>
+            <div class="skel-bar skel-circle" style="width:28px;height:28px;"></div>
+          </div>
+        `).join('');
+      } else {
+        skel.className = 'files-grid';
+        skel.innerHTML = Array.from({ length: 8 }, (_, i) => `
+          <div class="exp-skel-card">
+            <div class="file-card-top">
+              <div class="skel-bar" style="width:42px;height:42px;border-radius:14px;"></div>
+              <div class="skel-bar skel-circle" style="width:28px;height:28px;"></div>
+            </div>
+            <div class="file-grid-body">
+              <div class="skel-bar" style="width:${64 + ((i * 9) % 24)}%;height:13px;"></div>
+              <div class="skel-bar" style="width:${42 + ((i * 7) % 18)}%;height:10px;margin-top:4px;"></div>
+            </div>
+          </div>
+        `).join('');
+      }
+    }
+
     function setCenterState(state, errMsg = '') {
-      document.getElementById('loadingState').classList.toggle('active', state === 'loading');
+      const loadingEl = document.getElementById('loadingState');
+      if (loadingEl) {
+        loadingEl.classList.toggle('active', state === 'loading');
+        if (state === 'loading') renderExplorerLoadingSkeleton();
+      }
       document.getElementById('errorState').classList.toggle('active', state === 'error');
       document.getElementById('emptyState').classList.toggle('active', state === 'empty');
       if (state === 'error') {
@@ -18368,6 +18994,10 @@
         mobBtn.innerHTML = currentViewMode === 'list'
           ? '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/></svg>'
           : '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="8" x2="21" y1="6" y2="6"/><line x1="8" x2="21" y1="12" y2="12"/><line x1="8" x2="21" y1="18" y2="18"/><line x1="3" x2="3.01" y1="6" y2="6"/><line x1="3" x2="3.01" y1="12" y2="12"/><line x1="3" x2="3.01" y1="18" y2="18"/></svg>';
+      }
+      const loadingEl = document.getElementById('loadingState');
+      if (loadingEl && loadingEl.classList.contains('active')) {
+        renderExplorerLoadingSkeleton();
       }
       if (window._explorerRenderedViewMode !== currentViewMode && Array.isArray(window._displayedExplorerItems) && window._displayedExplorerItems.length > 0) {
         renderItems();
@@ -19783,6 +20413,59 @@
       openItemOnDesktop(item, sec);
     }
 
+    function buildGallerySkeletonHtml(isAlbumDetail = false) {
+      if (!isAlbumDetail && galleryMainTab === 'albums') {
+        return `<div class="gallery-albums-grid">${Array.from({ length: 4 }, (_, i) => `
+          <div class="gal-skel-album">
+            <div class="skel-bar gal-skel-album-cover"></div>
+            <div style="padding:0 12px;display:flex;flex-direction:column;gap:6px;">
+              <div class="skel-bar" style="width:${58 + ((i * 11) % 24)}%;height:13px;"></div>
+              <div class="skel-bar" style="width:38%;height:10px;"></div>
+            </div>
+          </div>
+        `).join('')}</div>`;
+      }
+      if (!isAlbumDetail && galleryViewMode === 'list') {
+        return `<div class="files-list">${Array.from({ length: 6 }, (_, i) => `
+          <div class="exp-skel-row">
+            <div style="display:flex;align-items:center;gap:12px;flex:1 1 auto;min-width:0;">
+              <div class="skel-bar" style="width:42px;height:42px;border-radius:12px;flex:0 0 auto;"></div>
+              <div style="display:flex;flex-direction:column;gap:6px;flex:1 1 auto;min-width:0;">
+                <div class="skel-bar" style="width:${52 + ((i * 13) % 30)}%;height:13px;"></div>
+                <div class="skel-bar" style="width:${32 + ((i * 7) % 18)}%;height:10px;"></div>
+              </div>
+            </div>
+            <div class="skel-bar" style="width:48px;height:12px;border-radius:6px;"></div>
+          </div>
+        `).join('')}</div>`;
+      }
+      const tileCount = galleryGridSize === 'large' ? 4 : (galleryGridSize === 'medium' ? 6 : 9);
+      return `
+        <div class="gal-skel-head">
+          <div class="skel-bar" style="width:124px;height:18px;border-radius:8px;"></div>
+          <div class="skel-bar" style="width:76px;height:22px;border-radius:999px;"></div>
+        </div>
+        <div class="gallery-media-grid">
+          ${Array.from({ length: tileCount }, () => '<div class="skel-bar gal-skel-tile"></div>').join('')}
+        </div>
+      `;
+    }
+
+    function renderGalleryLoadingSkeleton() {
+      const target = document.getElementById('galleryLoadingSkeleton');
+      if (target) {
+        target.classList.remove('grid-size-compact', 'grid-size-medium', 'grid-size-large');
+        target.classList.add(`grid-size-${galleryGridSize || 'medium'}`);
+        target.innerHTML = buildGallerySkeletonHtml(false);
+      }
+      const albumTarget = document.getElementById('galleryAlbumDetailSkeleton');
+      if (albumTarget) {
+        albumTarget.classList.remove('grid-size-compact', 'grid-size-medium', 'grid-size-large');
+        albumTarget.classList.add(`grid-size-${galleryGridSize || 'medium'}`);
+        albumTarget.innerHTML = buildGallerySkeletonHtml(true);
+      }
+    }
+
     // Gallery (v2.1.0)
     function setGalleryState(state, errMsg = '') {
       const loading = document.getElementById('galleryLoadingState');
@@ -19791,7 +20474,10 @@
       const empty = document.getElementById('galleryEmptyState');
       const grid = document.getElementById('galleryGridView');
       const list = document.getElementById('galleryListView');
-      if (loading) loading.classList.toggle('active', state === 'loading');
+      if (loading) {
+        loading.classList.toggle('active', state === 'loading');
+        if (state === 'loading') renderGalleryLoadingSkeleton();
+      }
       if (error) error.classList.toggle('active', state === 'error');
       if (setup) setup.classList.toggle('active', state === 'setup');
       if (empty) empty.classList.toggle('active', state === 'empty');
@@ -20049,6 +20735,11 @@
           img.src = buildThumbUrl({ relative_path: p, mtime: mv }, targetSz);
         });
       });
+      const loadingEl = document.getElementById('galleryLoadingState');
+      const albumLoadingEl = document.getElementById('galleryAlbumDetailLoading');
+      if ((loadingEl && loadingEl.classList.contains('active')) || (albumLoadingEl && albumLoadingEl.classList.contains('active'))) {
+        renderGalleryLoadingSkeleton();
+      }
     }
 
     function v3SyncGalleryHeroSub() {
@@ -20213,7 +20904,7 @@
       if (segBar) segBar.classList.toggle('pos-1', galleryMainTab === 'albums');
       if (segP) segP.setAttribute('aria-pressed', String(galleryMainTab === 'photos'));
       if (segA) segA.setAttribute('aria-pressed', String(galleryMainTab === 'albums'));
-      if (filterStrip) filterStrip.style.display = galleryMainTab === 'photos' ? 'flex' : 'none';
+      if (filterStrip) filterStrip.style.display = galleryMainTab === 'photos' ? '' : 'none';
       if (pBtn) {
         pBtn.classList.toggle('active', galleryMainTab === 'photos');
         pBtn.setAttribute('aria-selected', String(galleryMainTab === 'photos'));
@@ -20234,10 +20925,17 @@
       } else {
         if (albumsGrid) albumsGrid.classList.remove('is-active');
         if (gridViewEl) gridViewEl.style.display = galleryViewMode === 'grid' ? 'block' : 'none';
-        if (memStrip && galleryMemories.length) memStrip.style.display = 'flex';
+        if (memStrip && galleryMemories.length) {
+          const wasHidden = memStrip.style.display === 'none' || !memStrip.children.length;
+          if (wasHidden) renderGalleryMemoriesStrip(true);
+          else memStrip.style.display = 'flex';
+        }
         renderGalleryMedia(false);
       }
       if (typeof v3SyncGalleryHeroSub === 'function') v3SyncGalleryHeroSub();
+      if (document.getElementById('galleryLoadingState')?.classList.contains('active') && typeof renderGalleryLoadingSkeleton === 'function') {
+        renderGalleryLoadingSkeleton();
+      }
       updateGalleryScrubberVisibility();
     }
 
@@ -20480,7 +21178,10 @@
         galleryAlbumDayGridMap.clear();
         if (detailGrid) detailGrid.innerHTML = '';
         if (emptyEl) emptyEl.classList.remove('active');
-        if (loadingEl) loadingEl.classList.add('active');
+        if (loadingEl) {
+          loadingEl.classList.add('active');
+          if (typeof renderGalleryLoadingSkeleton === 'function') renderGalleryLoadingSkeleton();
+        }
         if (loadMoreBtn) loadMoreBtn.style.display = 'none';
         if (slideBtn) slideBtn.style.display = 'none';
       } else if (loadMoreInd) {
@@ -21288,13 +21989,14 @@
       });
     }
 
-    async function loadGalleryMemories(forceRefresh = false) {
+    async function loadGalleryMemories(forceRefresh = false, expectToken = 0) {
       const strip = document.getElementById('galleryMemoriesStrip');
       if (!authToken || !galleryFolders.length) {
         galleryMemories = [];
         if (strip) { strip.innerHTML = ''; strip.style.display = 'none'; }
         return;
       }
+      const reqToken = expectToken || window._v3GalleryEnterToken || 0;
       try {
         const ld = buildLocalDateQueryParams();
         const qs = new URLSearchParams({
@@ -21305,6 +22007,7 @@
         const res = await authFetch(`${backendOrigin}/api/v1/storage/gallery/memories?${qs.toString()}`);
         if (!res.ok) return;
         const data = await res.json();
+        if (reqToken && reqToken !== (window._v3GalleryEnterToken || 0)) return;
         const nowTs = Math.floor(Date.now() / 1000);
         const rawMem = Array.isArray(data.memories) ? data.memories : [];
         galleryMemories = rawMem.filter((m) => m && (!m.expires_at || Number(m.expires_at) > nowTs));
@@ -21336,9 +22039,13 @@
       return (currentLang === 'id' ? mem.title_id : mem.title_en) || mem.title || t('memories');
     }
 
-    function renderGalleryMemoriesStrip() {
+    function renderGalleryMemoriesStrip(forceStagger = false) {
       const strip = document.getElementById('galleryMemoriesStrip');
       if (!strip) return;
+      if (window._v3MemStaggerTimer) {
+        clearTimeout(window._v3MemStaggerTimer);
+        window._v3MemStaggerTimer = null;
+      }
       const nowTs = Math.floor(Date.now() / 1000);
       const activeList = Array.isArray(galleryMemories)
         ? galleryMemories.filter((m) => m && Array.isArray(m.items) && m.items.length > 0 && (!m.expires_at || Number(m.expires_at) > nowTs))
@@ -21349,7 +22056,7 @@
         return;
       }
       const visitToken = window._v3GalleryEnterToken || 0;
-      const shouldStagger = !visitToken || window._v3GalleryMemoriesStaggerToken !== visitToken;
+      const shouldStagger = forceStagger || !visitToken || window._v3GalleryMemoriesStaggerToken !== visitToken;
       if (visitToken) window._v3GalleryMemoriesStaggerToken = visitToken;
       const animCards = [];
       strip.innerHTML = '';
@@ -21359,7 +22066,7 @@
         card.type = 'button';
         card.className = shouldStagger ? 'memory-card stagger-item' : 'memory-card';
         if (shouldStagger) {
-          card.style.setProperty('--i', String(Math.min(idx, 8)));
+          card.style.setProperty('--i', String(Math.min(idx + 1, 8)));
           animCards.push(card);
         }
         const cover = mem.cover_item || mem.items[0];
@@ -21378,9 +22085,12 @@
         card.onclick = () => openMemoriesStory(origIdx >= 0 ? origIdx : mem);
         strip.appendChild(card);
       });
-      strip.style.display = strip.children.length > 0 ? 'flex' : 'none';
+      strip.style.display = (strip.children.length > 0 && galleryMainTab === 'photos' && !galleryActiveAlbum) ? 'flex' : 'none';
       if (animCards.length) {
-        setTimeout(() => animCards.forEach((c) => c.classList.remove('stagger-item')), 920);
+        window._v3MemStaggerTimer = setTimeout(() => {
+          window._v3MemStaggerTimer = null;
+          animCards.forEach((c) => c.classList.remove('stagger-item'));
+        }, 960);
       }
     }
 
@@ -21598,6 +22308,11 @@
       window._v3GalleryMediaStaggerToken = 0;
       window._v3GalleryMemoriesStaggerToken = 0;
       const enterToken = window._v3GalleryEnterToken;
+      const memStrip = document.getElementById('galleryMemoriesStrip');
+      if (memStrip) {
+        memStrip.innerHTML = '';
+        memStrip.style.display = 'none';
+      }
       setGalleryGridSize(galleryGridSize);
       setGalleryState('loading');
       setActiveView('gallery');
@@ -21620,7 +22335,7 @@
           setGalleryState('setup');
           return;
         }
-        const memPromise = loadGalleryMemories(false);
+        const memPromise = loadGalleryMemories(false, enterToken);
         loadGalleryTimelineIndex(false);
         await Promise.all([
           Promise.race([memPromise, new Promise((resolve) => setTimeout(resolve, 450))]),
@@ -24551,10 +25266,10 @@
         const disks = Array.isArray(u.allowed_disks) ? u.allowed_disks : [];
         const driveIcon = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="3"/><line x1="2" y1="14" x2="22" y2="14"/><circle cx="7" cy="17" r="1"/></svg>';
         const disksHtml = disks.length
-          ? disks.map((d) => `<span class="chip" style="display:inline-flex;align-items:center;gap:5px;">${driveIcon}<span>${escapeHtml(d)}</span></span>`).join(' ')
+          ? disks.map((d) => `<span class="chip">${driveIcon}<span>${escapeHtml(d)}</span></span>`).join(' ')
           : (isAdm
-              ? `<span class="chip" style="background:var(--ok-bg);border-color:var(--ok-border);color:var(--ok-ink);display:inline-flex;align-items:center;gap:5px;">${driveIcon}<span>All Disks</span></span>`
-              : `<span class="chip" style="background:var(--warn-bg);border-color:var(--warn-border);color:var(--warn-ink);">No Disks Assigned</span>`);
+              ? `<span class="chip admin-pill-ok">${driveIcon}<span>All Disks</span></span>`
+              : `<span class="chip admin-pill-warn">No Disks Assigned</span>`);
         const protectedUser = u.username === 'admin' || u.username === 'root';
 
         const tr = document.createElement('tr');
@@ -24582,10 +25297,10 @@
         card.innerHTML = `
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
             <span class="t-body-strong">${escapeHtml(u.username)}</span>
-            <span class="role-pill ${isAdm ? 'admin' : 'user'}">${escapeHtml(rawRole)}</span>
+            <span class="role-pill ${isAdm ? 'admin' : 'user'}">${escapeHtml(roleLabel)}</span>
           </div>
-          <div style="display:flex;flex-wrap:wrap;gap:4px;">${disksHtml}</div>
-          <div style="display:flex;gap:8px;" data-mu-act></div>
+          <div style="display:flex;flex-wrap:wrap;gap:6px;">${disksHtml}</div>
+          <div class="settings-btn-flex-row" data-mu-act></div>
         `;
         const mAct = card.querySelector('[data-mu-act]');
         const meBtn = document.createElement('button');
@@ -27461,11 +28176,85 @@
     </div>
   </div>
 
+  <!-- Tools SSH Terminal Modal -->
+  <div class="modal-backdrop" id="sshTerminalModal" role="dialog" aria-modal="true" aria-labelledby="lblToolsSshTitle" onclick="closeSshTerminalModal()">
+    <div class="modal-dialog" onclick="stopSheetProp(event)">
+      <div class="modal-header">
+        <span class="t-heading" id="lblToolsSshTitle">SSH Terminal</span>
+        <button type="button" class="icon-btn" aria-label="Close" onclick="closeSshTerminalModal()">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="modal-body" style="display:flex;flex-direction:column;gap:12px;">
+        <div class="ssh-status-bar">
+          <p class="t-meta" id="adminSshStatusText" style="margin:0;">Run shell commands on your host or target SSH server.</p>
+          <span class="status-pill mono" id="adminSshBadge">Ready</span>
+        </div>
+        <div class="alert-warn" id="sshToolAdminNotice" style="display:none;">Administrator access is required to run host SSH sessions.</div>
+        <div class="ssh-form-grid">
+          <div class="ssh-form-field">
+            <label class="form-label" for="sshHostInput">Host / IP</label>
+            <input type="text" class="clip-input mono" id="sshHostInput" value="127.0.0.1" placeholder="127.0.0.1">
+          </div>
+          <div class="ssh-form-field">
+            <label class="form-label" for="sshPortInput">Port</label>
+            <input type="number" class="clip-input mono" id="sshPortInput" value="22" min="1" max="65535">
+          </div>
+          <div class="ssh-form-field">
+            <label class="form-label" for="sshUserInput">Username</label>
+            <input type="text" class="clip-input mono" id="sshUserInput" value="root" placeholder="root">
+          </div>
+          <div class="ssh-form-field">
+            <label class="form-label" for="sshPassInput">Password (optional)</label>
+            <input type="password" class="clip-input" id="sshPassInput" placeholder="Session password">
+          </div>
+        </div>
+        <div class="settings-btn-flex-row">
+          <button type="button" class="btn btn-sec" id="btnSshTestConn" onclick="testAdminSsh()">Test Connection</button>
+          <button type="button" class="btn btn-sec" id="btnSshSaveProf" onclick="saveAdminSshConfig()">Save Profile</button>
+        </div>
+        <div class="file-filter-strip" style="margin-bottom:0;padding-bottom:0;" aria-label="Quick shell commands">
+          <button type="button" class="chip-btn" onclick="runAdminSshCommand('uptime')">uptime</button>
+          <button type="button" class="chip-btn" onclick="runAdminSshCommand('df -h')">df -h</button>
+          <button type="button" class="chip-btn" onclick="runAdminSshCommand('free -h')">free -h</button>
+          <button type="button" class="chip-btn" onclick="runAdminSshCommand('docker ps --format &quot;table {{.Names}}\\t{{.Status}}&quot;')">docker ps</button>
+          <button type="button" class="chip-btn" onclick="clearAdminSshOutput()">Clear</button>
+        </div>
+        <pre id="adminSshOutput" class="mono ssh-cmd-output">SSH ready. Test connection or run a command below.</pre>
+        <form class="ssh-run-form" onsubmit="event.preventDefault(); runAdminSshCommand();">
+          <input type="text" class="clip-input mono" id="sshCommandInput" placeholder="Enter command (e.g. uname -a)" aria-label="Shell command">
+          <button type="submit" class="btn btn-primary" id="btnSshRunCmd">Run</button>
+        </form>
+      </div>
+    </div>
+  </div>
+
   <script>
     // Legacy mobile sidebar swipe removed (5-item floating dock navigation active)
 
-    // Admin SSH Terminal helpers (Item 15)
+    // Tools SSH Terminal helpers
+    function openSshTerminalModal() {
+      if (typeof closeMobileDrawer === 'function') closeMobileDrawer();
+      if (typeof closeAllPopovers === 'function') closeAllPopovers();
+      const isAdm = currentUserIsAdmin === true;
+      const notice = document.getElementById('sshToolAdminNotice');
+      const badge = document.getElementById('adminSshBadge');
+      if (notice) notice.style.display = isAdm ? 'none' : 'block';
+      if (badge) badge.textContent = isAdm ? 'Ready' : 'Admin Only';
+      ['btnSshTestConn', 'btnSshSaveProf', 'btnSshRunCmd', 'sshCommandInput'].forEach((id) => {
+        const el = document.getElementById(id);
+        if (el) el.disabled = !isAdm;
+      });
+      document.getElementById('sshTerminalModal')?.classList.add('active');
+      if (isAdm) loadAdminSshConfig();
+    }
+
+    function closeSshTerminalModal() {
+      document.getElementById('sshTerminalModal')?.classList.remove('active');
+    }
+
     async function loadAdminSshConfig() {
+      if (currentUserIsAdmin !== true) return;
       try {
         const res = await authFetch(`${backendOrigin}/api/v1/admin/ssh/config`);
         if (!res.ok) return;
@@ -27478,6 +28267,7 @@
     }
 
     async function saveAdminSshConfig() {
+      if (currentUserIsAdmin !== true) return;
       try {
         const payload = {
           host: (document.getElementById('sshHostInput')?.value || '127.0.0.1').trim(),
@@ -27495,10 +28285,11 @@
 
     function clearAdminSshOutput() {
       const el = document.getElementById('adminSshOutput');
-      if (el) el.textContent = '';
+      if (el) el.textContent = 'SSH ready. Test connection or run a command below.';
     }
 
     async function testAdminSsh() {
+      if (currentUserIsAdmin !== true) return;
       const badge = document.getElementById('adminSshBadge');
       const out = document.getElementById('adminSshOutput');
       if (badge) badge.textContent = 'Testing...';
@@ -27524,6 +28315,7 @@
     }
 
     async function runAdminSshCommand(presetCmd) {
+      if (currentUserIsAdmin !== true) return;
       const inp = document.getElementById('sshCommandInput');
       const cmd = (presetCmd || (inp ? inp.value : '') || '').trim();
       if (!cmd) return;
@@ -31820,15 +32612,20 @@
       v3LastTopbarMode = mode;
       if (leftBtn) {
         const prevBtnMode = leftBtn.dataset.mode || '';
-        const needsIconUpdate = prevBtnMode !== mode || !leftBtn.firstElementChild;
-        leftBtn.dataset.mode = mode;
+        const editKey = mode === 'home' ? (Boolean(typeof dashEditMode !== 'undefined' && dashEditMode) ? 'home-edit' : 'home') : 'sub';
+        const needsIconUpdate = prevBtnMode !== editKey || !leftBtn.firstElementChild;
+        const shouldMorph = (swapped || (prevBtnMode && prevBtnMode !== editKey)) && needsIconUpdate;
+        leftBtn.dataset.mode = editKey;
         if (mode === 'home') {
-          leftBtn.classList.toggle('is-active', Boolean(typeof dashEditMode !== 'undefined' && dashEditMode));
-          leftBtn.setAttribute('aria-label', 'Edit home widgets');
-          leftBtn.setAttribute('title', 'Edit widgets');
+          const isEditing = Boolean(typeof dashEditMode !== 'undefined' && dashEditMode);
+          leftBtn.classList.toggle('is-active', isEditing);
+          leftBtn.setAttribute('aria-label', isEditing ? 'Done editing widgets' : 'Edit home widgets');
+          leftBtn.setAttribute('title', isEditing ? 'Done editing' : 'Edit widgets');
           if (needsIconUpdate) {
-            const svg = '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"></path><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4Z"></path></svg>';
-            leftBtn.innerHTML = swapped ? `<span class="v3-icon-swap">${svg}</span>` : svg;
+            const svg = isEditing
+              ? '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>'
+              : '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"></path><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4Z"></path></svg>';
+            leftBtn.innerHTML = shouldMorph ? `<span class="v3-icon-swap">${svg}</span>` : svg;
           }
         } else {
           leftBtn.classList.remove('is-active');
@@ -31836,10 +32633,10 @@
           leftBtn.setAttribute('title', 'Back');
           if (needsIconUpdate) {
             const svg = '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5m7-7-7 7 7 7"/></svg>';
-            leftBtn.innerHTML = swapped ? `<span class="v3-icon-swap">${svg}</span>` : svg;
+            leftBtn.innerHTML = shouldMorph ? `<span class="v3-icon-swap">${svg}</span>` : svg;
           }
         }
-        if (swapped && needsIconUpdate) {
+        if (shouldMorph) {
           leftBtn.classList.remove('is-morphing');
           void leftBtn.offsetWidth;
           leftBtn.classList.add('is-morphing');
@@ -31890,6 +32687,8 @@
       if (adminTitle) adminTitle.textContent = isAdmin ? 'Admin Panel' : 'Account Security';
       if (adminDesc) adminDesc.textContent = isAdmin ? 'Users, SMB, disks & VMs' : 'Manage user credentials & sessions';
       if (adminStatus) adminStatus.textContent = isAdmin ? 'Owner' : 'Account';
+      const sshStatus = document.getElementById('v3ToolSshStatus');
+      if (sshStatus) sshStatus.textContent = isAdmin ? 'Shell' : 'Admin';
 
       const adminRow = document.getElementById('v3SettingsAdminRow');
       if (adminRow) adminRow.style.display = isAdmin ? 'flex' : 'none';
