@@ -4627,6 +4627,11 @@
     }
     .gallery-timeline-scrubber.is-dragging .gallery-scrubber-pill,
     .gallery-scrubber-pill.is-visible { opacity: 1; }
+    #galleryView .gallery-timeline-scrubber,
+    #galleryTimelineScrubber {
+      display: none !important;
+      pointer-events: none !important;
+    }
     #explorerView .gallery-timeline-scrubber {
       top: calc(74px + env(safe-area-inset-top, 0px));
       bottom: calc(28px + env(safe-area-inset-bottom, 0px));
@@ -13137,12 +13142,6 @@
             <button type="button" class="btn btn-sec" id="btnGalleryLoadMore" style="display: none;" onclick="loadMoreGalleryMedia()">Load more</button>
           </div>
         </div>
-        <div class="gallery-timeline-scrubber" id="galleryTimelineScrubber" aria-hidden="true">
-          <div class="gallery-scrubber-track" id="galleryScrubberTrack">
-            <div class="gallery-scrubber-thumb" id="galleryScrubberThumb"></div>
-          </div>
-          <div class="gallery-scrubber-pill" id="galleryScrubberPill"></div>
-        </div>
       </div>
 
       <!-- Shared Links & Shared with Me Workspace View -->
@@ -13525,11 +13524,11 @@
                   <h2 id="hdrSetUpdates" class="t-heading" style="margin:0; font-size:15px;">Updates &amp; Diagnostics</h2>
                 </div>
               </div>
-              <span class="status-pill neutral mono" id="settingsBackendVersionChip">v3.0.15</span>
+              <span class="status-pill neutral mono" id="settingsBackendVersionChip">v3.0.16</span>
             </div>
             <div class="sheet-field-group">
               <div class="sheet-field-head">
-                <div class="switch-info"><strong>MyServer Backend</strong><span id="v3SettingsVerText">v3.0.15 · Running live</span></div>
+                <div class="switch-info"><strong>MyServer Backend</strong><span id="v3SettingsVerText">v3.0.16 · Running live</span></div>
               </div>
               <div id="settingsBackendUpdateBtns" class="settings-btn-flex-row">
                 <button type="button" class="btn-sm primary" id="btnSettingsCheckBackendUpdate" onclick="settingsCheckBackendUpdate()">Check Update</button>
@@ -22259,15 +22258,7 @@
 
     function updateGalleryScrubberVisibility() {
       const scrubber = document.getElementById('galleryTimelineScrubber');
-      if (!scrubber) return;
-      const scrollBox = document.querySelector('#galleryView .content-scroll');
-      const isScrollable = !scrollBox || (scrollBox.scrollHeight - scrollBox.clientHeight > 60);
-      const showPhotos = galleryMainTab === 'photos' && !galleryActiveAlbum && galleryFolders.length > 0 && galleryViewMode === 'grid' && galleryTimelineBuckets.length > 1;
-      const showAlbumDetail = Boolean(galleryActiveAlbum) && (galleryAlbumTimelineBuckets.length > 1 || (galleryAlbumTotal > 12 && isScrollable));
-      const showAlbumsMenu = galleryMainTab === 'albums' && !galleryActiveAlbum && galleryFolders.length > 0 && isScrollable;
-      const show = showPhotos || showAlbumDetail || showAlbumsMenu;
-      scrubber.classList.toggle('has-buckets', show);
-      scrubber.setAttribute('aria-hidden', String(!show));
+      if (scrubber) scrubber.remove();
     }
 
     async function loadGalleryAlbumTimelineIndex(opts = {}) {
@@ -23282,215 +23273,7 @@
 
     function initGalleryTimelineScrubber() {
       const scrubber = document.getElementById('galleryTimelineScrubber');
-      const track = document.getElementById('galleryScrubberTrack');
-      const thumb = document.getElementById('galleryScrubberThumb');
-      const pill = document.getElementById('galleryScrubberPill');
-      const scrollBox = document.querySelector('#galleryView .content-scroll');
-      if (!scrubber || !track || !thumb || !pill || !scrollBox) return;
-
-      let pendingBucket = null;
-      let lastHapticBucketKey = '';
-      let scrubRafId = null;
-      let pendingClientY = 0;
-
-      const scheduleSilentBucketFetch = (bucket) => {
-        if (!bucket) return;
-        const key = String(bucket.key || '');
-        if (key && key === galleryScrubLastFetchKey && galleryLoading) return;
-        if (galleryScrubFetchTimer) clearTimeout(galleryScrubFetchTimer);
-        galleryScrubFetchTimer = setTimeout(() => {
-          galleryScrubFetchTimer = null;
-          if (!galleryScrubberDragging || !pendingBucket) return;
-          const b = pendingBucket;
-          galleryScrubLastFetchKey = String(b.key || '');
-          jumpToGalleryTimelineBucket(b, { silent: true });
-        }, 160);
-      };
-
-      const applyScrubAtClientY = (clientY) => {
-        const rect = track.getBoundingClientRect();
-        if (!rect.height) return;
-        const ratio = Math.max(0, Math.min(1, (clientY - rect.top) / rect.height));
-        const pct = Math.round(ratio * 1000) / 10;
-        thumb.style.top = `clamp(14px, ${pct}%, calc(100% - 14px))`;
-        pill.style.top = `clamp(18px, ${pct}%, calc(100% - 18px))`;
-
-        if (galleryActiveAlbum || galleryMainTab === 'albums') {
-          const maxScroll = Math.max(0, scrollBox.scrollHeight - scrollBox.clientHeight);
-          scrollBox.scrollTop = Math.round(ratio * maxScroll);
-          if (galleryActiveAlbum && galleryAlbumTimelineBuckets.length) {
-            const bIdx = Math.min(galleryAlbumTimelineBuckets.length - 1, Math.floor(ratio * galleryAlbumTimelineBuckets.length));
-            pill.textContent = formatTimelineMonthLabel(galleryAlbumTimelineBuckets[bIdx]);
-          } else if (galleryActiveAlbum) {
-            pill.textContent = (galleryActiveAlbum.title || 'Album');
-          } else {
-            if (ratio < 0.35) pill.textContent = currentLang === 'id' ? 'Album Anda' : 'Your Albums';
-            else if (ratio < 0.7) pill.textContent = currentLang === 'id' ? 'Koleksi Pintar' : 'Smart Collections';
-            else pill.textContent = currentLang === 'id' ? 'Tempat' : 'Places';
-          }
-          return;
-        }
-        if (!galleryTimelineBuckets.length) return;
-        const { bucket, inBucketRatio } = findTimelineBucketForRatio(ratio);
-        if (!bucket) return;
-        pendingBucket = bucket;
-        pill.textContent = formatTimelineMonthLabel(pendingBucket);
-        const curBucketKey = String(pendingBucket.key || '');
-        if (curBucketKey && curBucketKey !== lastHapticBucketKey) {
-          lastHapticBucketKey = curBucketKey;
-          triggerHaptic(8);
-        }
-
-        const monthKey = String(pendingBucket.key || '');
-        const sections = Array.from(document.querySelectorAll('#galleryGridView .gallery-date-section'));
-        let startSecIdx = -1;
-        let endSecIdx = -1;
-        sections.forEach((sec, sIdx) => {
-          const hdr = sec.querySelector('.gallery-date-group-hdr');
-          if (hdr && hdr.getAttribute('data-month-key') === monthKey) {
-            if (startSecIdx === -1) startSecIdx = sIdx;
-            endSecIdx = sIdx;
-          }
-        });
-        const gridWrap = document.getElementById('galleryGridView');
-        if (startSecIdx !== -1) {
-          if (gridWrap) gridWrap.classList.remove('is-scrub-loading');
-          const boxRect = scrollBox.getBoundingClientRect();
-          const startTop = Math.max(0, Math.round(sections[startSecIdx].getBoundingClientRect().top - boxRect.top + scrollBox.scrollTop));
-          const nextSec = sections[endSecIdx + 1];
-          const maxScroll = Math.max(startTop, scrollBox.scrollHeight - scrollBox.clientHeight);
-          const endTop = nextSec ? Math.max(startTop, Math.round(nextSec.getBoundingClientRect().top - boxRect.top + scrollBox.scrollTop)) : maxScroll;
-          scrollBox.scrollTop = Math.round(startTop + inBucketRatio * Math.max(0, endTop - startTop));
-          markScrubTargetMonth(monthKey, true);
-          highlightScrubLeadTile(monthKey, false);
-        } else {
-          markScrubTargetMonth(null, true);
-          if (gridWrap) gridWrap.classList.add('is-scrub-loading');
-          scheduleSilentBucketFetch(pendingBucket);
-        }
-      };
-
-      const scheduleIdleHide = () => {
-        if (galleryScrubberIdleTimer) clearTimeout(galleryScrubberIdleTimer);
-        galleryScrubberIdleTimer = setTimeout(() => {
-          if (!galleryScrubberDragging) {
-            scrubber.classList.remove('is-visible');
-            pill.classList.remove('is-visible');
-            markScrubTargetMonth(null, false);
-          }
-        }, 1400);
-      };
-
-      scrollBox.addEventListener('scroll', () => {
-        if (activeView !== 'gallery') return;
-        if (galleryActiveAlbum || galleryMainTab === 'albums') {
-          scrubber.classList.add('is-visible');
-          if (!galleryScrubberDragging) {
-            const maxScroll = Math.max(1, scrollBox.scrollHeight - scrollBox.clientHeight);
-            const ratio = Math.max(0, Math.min(1, scrollBox.scrollTop / maxScroll));
-            const pct = Math.round(ratio * 1000) / 10;
-            thumb.style.top = `clamp(14px, ${pct}%, calc(100% - 14px))`;
-            pill.style.top = `clamp(18px, ${pct}%, calc(100% - 18px))`;
-            if (galleryActiveAlbum && galleryAlbumTimelineBuckets.length) {
-              const bIdx = Math.min(galleryAlbumTimelineBuckets.length - 1, Math.floor(ratio * galleryAlbumTimelineBuckets.length));
-              pill.textContent = formatTimelineMonthLabel(galleryAlbumTimelineBuckets[bIdx]);
-            }
-          }
-          scheduleIdleHide();
-          return;
-        }
-        if (!galleryTimelineBuckets.length || galleryViewMode !== 'grid') return;
-        scrubber.classList.add('is-visible');
-        if (!galleryScrubberDragging) {
-          const maxScroll = Math.max(1, scrollBox.scrollHeight - scrollBox.clientHeight);
-          const localRatio = Math.max(0, Math.min(1, scrollBox.scrollTop / maxScroll));
-          const totalCount = getGalleryTimelineTotalCount();
-          const loadedSpan = Math.max(1, galleryItems.length);
-          const globalOffset = galleryStartOffset + localRatio * loadedSpan;
-          const ratio = Math.max(0, Math.min(1, globalOffset / totalCount));
-          const pct = Math.round(ratio * 1000) / 10;
-          thumb.style.top = `clamp(14px, ${pct}%, calc(100% - 14px))`;
-          pill.style.top = `clamp(18px, ${pct}%, calc(100% - 18px))`;
-          const boxTop = scrollBox.getBoundingClientRect().top;
-          const hdrs = document.querySelectorAll('#galleryGridView .gallery-date-group-hdr');
-          let currentLbl = '';
-          for (let i = 0; i < hdrs.length; i += 1) {
-            const h = hdrs[i];
-            if (h.getBoundingClientRect().top <= boxTop + 80) {
-              currentLbl = h.getAttribute('data-month-label') || '';
-            } else {
-              if (!currentLbl) currentLbl = h.getAttribute('data-month-label') || '';
-              break;
-            }
-          }
-          if (currentLbl) pill.textContent = currentLbl;
-        }
-        scheduleIdleHide();
-      }, { passive: true });
-
-      track.addEventListener('pointerdown', (e) => {
-        if (!galleryActiveAlbum && galleryMainTab !== 'albums' && !galleryTimelineBuckets.length) return;
-        e.preventDefault();
-        galleryScrubberDragging = true;
-        galleryScrubLastFetchKey = '';
-        pendingClientY = e.clientY;
-        scrubber.classList.add('is-dragging', 'is-visible');
-        pill.classList.add('is-visible');
-        if (track.setPointerCapture) {
-          try { track.setPointerCapture(e.pointerId); } catch (err) {}
-        }
-        applyScrubAtClientY(e.clientY);
-      });
-
-      track.addEventListener('pointermove', (e) => {
-        if (!galleryScrubberDragging) return;
-        e.preventDefault();
-        pendingClientY = e.clientY;
-        if (!scrubRafId) {
-          scrubRafId = requestAnimationFrame(() => {
-            scrubRafId = null;
-            if (galleryScrubberDragging) applyScrubAtClientY(pendingClientY);
-          });
-        }
-      });
-
-      const finishScrub = () => {
-        if (!galleryScrubberDragging) return;
-        galleryScrubberDragging = false;
-        if (scrubRafId) {
-          cancelAnimationFrame(scrubRafId);
-          scrubRafId = null;
-        }
-        if (galleryScrubFetchTimer) {
-          clearTimeout(galleryScrubFetchTimer);
-          galleryScrubFetchTimer = null;
-        }
-        scrubber.classList.remove('is-dragging');
-        const gridWrap = document.getElementById('galleryGridView');
-        if (gridWrap) gridWrap.classList.remove('is-scrub-loading');
-        scheduleIdleHide();
-        if (pendingBucket) {
-          const b = pendingBucket;
-          pendingBucket = null;
-          const monthKey = String(b.key || '');
-          const hdr = document.querySelector(`#galleryGridView .gallery-date-group-hdr[data-month-key="${CSS.escape(monthKey)}"]`);
-          if (!hdr) {
-            jumpToGalleryTimelineBucket(b, { silent: true }).then(() => {
-              markScrubTargetMonth(null, false);
-            });
-          } else {
-            highlightScrubLeadTile(monthKey, true);
-            setTimeout(() => {
-              if (!galleryScrubberDragging) markScrubTargetMonth(null, false);
-            }, 900);
-          }
-        } else {
-          markScrubTargetMonth(null, false);
-        }
-      };
-
-      track.addEventListener('pointerup', finishScrub);
-      track.addEventListener('pointercancel', finishScrub);
+      if (scrubber) scrubber.remove();
     }
 
     const _fastScrubberControllers = [];
@@ -35427,7 +35210,7 @@
           if (res.status === 401) return;
           if (!res.ok) throw new Error(`HTTP ${res.status}`);
           const data = await res.json();
-          const curVer = data.current_version || (dashboardSummary && dashboardSummary.version) || '3.0.15';
+          const curVer = data.current_version || (dashboardSummary && dashboardSummary.version) || '3.0.16';
           if (chip) chip.textContent = `v${curVer}`;
           if (data.status !== 'ok') {
             if (detail) detail.textContent = `v${curVer} · Offline / check failed`;
@@ -35442,7 +35225,7 @@
         } else {
           const res = await authFetch(`${backendOrigin}/api/v1/dashboard/summary`);
           const data = res.ok ? await res.json() : null;
-          const curVer = (data && data.version) || (dashboardSummary && dashboardSummary.version) || '3.0.15';
+          const curVer = (data && data.version) || (dashboardSummary && dashboardSummary.version) || '3.0.16';
           if (chip) chip.textContent = `v${curVer}`;
           if (detail) detail.textContent = `v${curVer} · Running live (admin required for OTA)`;
           if (updBtn) updBtn.style.display = 'none';
