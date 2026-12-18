@@ -7090,6 +7090,7 @@
       backdrop-filter: blur(28px) saturate(1.3);
       background: linear-gradient(to bottom, transparent 0%, color-mix(in srgb, var(--canvas) 44%, transparent) 24%, color-mix(in srgb, var(--canvas) 86%, transparent) 54%, var(--canvas) 90%);
     }
+    :root { --kb-inset: 0px; }
     .dock-cluster {
       position: fixed;
       left: 16px;
@@ -7101,7 +7102,11 @@
       justify-content: center;
       gap: 10px;
       pointer-events: none;
-      transition: gap 300ms var(--ease-standard), opacity 180ms var(--ease-in-out);
+      transition: gap 300ms var(--ease-standard), bottom 180ms var(--ease-standard), opacity 180ms var(--ease-in-out);
+    }
+    html.is-native-kb-anim .dock-cluster,
+    html.is-native-kb-anim .dock-search-results {
+      transition-property: gap, opacity, transform !important;
     }
     @media (min-width: 640px) and (max-width: 879px) {
       .dock-cluster {
@@ -7262,21 +7267,44 @@
       overflow: visible;
       transition: opacity 200ms var(--ease-standard) 90ms;
     }
-    .dock-search-input {
+    .dock-search-shell .dock-search-input,
+    #dockSearchInput,
+    #dockSearchInput:hover,
+    #dockSearchInput:focus,
+    #dockSearchInput:focus-visible,
+    #dockSearchInput:active {
       flex: 1 1 auto;
       min-width: 0;
       height: 40px;
-      border: none;
-      background: transparent;
-      color: #F4F6F8;
+      -webkit-appearance: none !important;
+      appearance: none !important;
+      border: none !important;
+      outline: none !important;
+      outline-offset: 0 !important;
+      box-shadow: none !important;
+      background: transparent !important;
+      background-color: transparent !important;
+      border-radius: 0 !important;
+      color: #F4F6F8 !important;
+      caret-color: var(--dock-active-bg);
       font-family: inherit;
-      font-size: 14.5px;
+      font-size: 15.5px !important;
       font-weight: 500;
-      outline: none;
-      padding: 0 4px;
+      padding: 0 4px !important;
+    }
+    #dockSearchInput:-webkit-autofill,
+    #dockSearchInput:-webkit-autofill:focus {
+      -webkit-text-fill-color: #F4F6F8 !important;
+      -webkit-box-shadow: 0 0 0 1000px transparent inset !important;
+      transition: background-color 9999s ease-out;
     }
     .dock-search-input::placeholder { color: rgba(244, 246, 248, 0.56); }
-    .dock-search-input::-webkit-search-cancel-button { display: none; }
+    .dock-search-input::-webkit-search-cancel-button,
+    .dock-search-input::-webkit-search-decoration,
+    .dock-search-input::-webkit-search-results-button {
+      -webkit-appearance: none !important;
+      display: none !important;
+    }
     .dock-search-close {
       flex: 0 0 36px;
       width: 36px;
@@ -7316,6 +7344,7 @@
     @media (max-width: 879px) {
       .dock-cluster.is-search-open {
         gap: 0;
+        bottom: calc(12px + max(env(safe-area-inset-bottom), var(--kb-inset, 0px)));
       }
       .dock-cluster.is-search-open .floating-dock {
         width: 0;
@@ -7328,6 +7357,9 @@
         width: 100%;
         padding: 6px 10px 6px 6px;
         gap: 8px;
+      }
+      html.is-inline-dock-search .main-area {
+        padding-bottom: calc(168px + max(env(safe-area-inset-bottom), var(--kb-inset, 0px))) !important;
       }
     }
 
@@ -7351,11 +7383,12 @@
       position: fixed;
       left: 16px;
       right: 16px;
-      bottom: calc(82px + env(safe-area-inset-bottom));
+      bottom: calc(80px + max(env(safe-area-inset-bottom), var(--kb-inset, 0px)));
       z-index: 62;
-      max-height: min(54dvh, 420px);
-      overflow-y: auto;
-      overscroll-behavior: contain;
+      display: flex;
+      flex-direction: column;
+      max-height: min(58dvh, calc(100dvh - 104px - env(safe-area-inset-top) - max(env(safe-area-inset-bottom), var(--kb-inset, 0px))));
+      overflow: hidden;
       border-radius: 24px;
       background: var(--card);
       box-shadow: 0 18px 48px rgba(15, 23, 42, 0.16);
@@ -7364,7 +7397,18 @@
       visibility: hidden;
       transform: translateY(12px) scale(0.97);
       pointer-events: none;
-      transition: opacity 220ms var(--ease-standard), transform 260ms var(--ease-spring), visibility 0s linear 260ms;
+      transition: opacity 220ms var(--ease-standard), transform 260ms var(--ease-spring), bottom 180ms var(--ease-standard), max-height 180ms var(--ease-standard), visibility 0s linear 260ms;
+    }
+    html.has-kb-open .dock-search-results {
+      max-height: calc(100dvh - 104px - env(safe-area-inset-top) - max(env(safe-area-inset-bottom), var(--kb-inset, 0px)));
+    }
+    .dock-search-res-scroll {
+      flex: 1 1 auto;
+      min-height: 0;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      -webkit-overflow-scrolling: touch;
+      padding-right: 2px;
     }
     @media (min-width: 640px) and (max-width: 879px) {
       .dock-search-results {
@@ -7381,9 +7425,10 @@
       visibility: visible;
       transform: translateY(0) scale(1);
       pointer-events: auto;
-      transition: opacity 220ms var(--ease-standard), transform 260ms var(--ease-spring), visibility 0s;
+      transition: opacity 220ms var(--ease-standard), transform 260ms var(--ease-spring), bottom 180ms var(--ease-standard), max-height 180ms var(--ease-standard), visibility 0s;
     }
     .dock-search-res-head {
+      flex: 0 0 auto;
       display: flex;
       align-items: center;
       justify-content: space-between;
@@ -7452,6 +7497,7 @@
       color: var(--ink-muted);
     }
     .dock-search-all-btn {
+      flex: 0 0 auto;
       width: 100%;
       min-height: 40px;
       margin-top: 8px;
@@ -7468,6 +7514,53 @@
       justify-content: center;
       transition: transform 140ms var(--ease-standard), filter 160ms ease;
     }
+    .active-search-bar {
+      display: none;
+      align-items: center;
+      gap: 6px;
+      margin: 0 0 12px;
+      max-width: 100%;
+    }
+    .active-search-bar.is-visible { display: inline-flex; }
+    .active-search-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      min-height: 36px;
+      max-width: calc(100% - 42px);
+      padding: 0 14px;
+      border: none;
+      border-radius: var(--radius-pill);
+      background: var(--accent-card);
+      color: var(--accent-card-ink);
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      overflow: hidden;
+    }
+    .active-search-pill span {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .active-search-clear {
+      width: 36px;
+      height: 36px;
+      flex: 0 0 36px;
+      border: none;
+      border-radius: 50%;
+      background: var(--card);
+      color: var(--ink);
+      box-shadow: var(--shadow-card);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+    html[data-theme="dark"] .active-search-clear { border: 1px solid var(--line); }
+    .active-search-pill:active,
+    .active-search-clear:active { transform: scale(0.95); }
     .dock-search-all-btn:active { transform: scale(0.98); }
 
     body.has-viewer-open .dock-cluster,
@@ -12013,13 +12106,15 @@
             <button type="button" class="segmented-btn" id="btnSubTabSharedWithMeExp" aria-pressed="true" onclick="openSharedWithMeView()">Shared With Me</button>
           </div>
 
-          <label class="search-pill">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
-              <circle cx="11" cy="11" r="7"></circle>
-              <path d="m20 20-3.5-3.5"></path>
-            </svg>
-            <input type="search" id="expSearchPillInput" oninput="handleSearchFilter(this.value)" placeholder="Search files, folders, backup targets..." aria-label="Search storage">
-          </label>
+          <div class="active-search-bar" id="expActiveSearchWrap">
+            <button type="button" class="active-search-pill" id="expActiveSearchEditBtn" onclick="openDockSearch()" aria-label="Edit search filter">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg>
+              <span id="expActiveSearchLabel">Search</span>
+            </button>
+            <button type="button" class="active-search-clear" id="expActiveSearchClearBtn" onclick="clearSearch()" aria-label="Clear file search" title="Clear search">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+            </button>
+          </div>
 
           <div class="file-filter-strip" id="expTypeFilterStrip" role="tablist" aria-label="Filter files by type">
             <button type="button" class="chip-btn active" data-filter="all" onclick="setExplorerTypeFilter('all')">All</button>
@@ -12185,9 +12280,6 @@
               <p class="hero-sub" id="galHeroSub">MyServer · All Folders</p>
             </div>
             <div style="display:flex; align-items:center; gap:6px; flex-shrink:0;">
-              <button type="button" class="icon-sm-btn" id="btnGalSearchToggle" onclick="v3ToggleGallerySearch()" aria-label="Search gallery">
-                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg>
-              </button>
               <button type="button" class="icon-sm-btn" id="btnGalOptionsSheet" onclick="openGalleryOptionsSheet()" aria-label="Gallery view options">
                 <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><circle cx="12" cy="12" r="1"></circle><circle cx="19" cy="12" r="1"></circle><circle cx="5" cy="12" r="1"></circle></svg>
               </button>
@@ -12200,10 +12292,15 @@
             <button type="button" class="segmented-btn" id="btnGalSegAlbums" aria-pressed="false" onclick="setGalleryMainTab('albums')">Albums</button>
           </div>
 
-          <label class="search-pill" id="galSearchPillWrap" style="display:none;">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg>
-            <input id="galSearchPillInput" type="search" oninput="v3OnGallerySearchInput(this.value)" placeholder="Search photos, videos, places..." aria-label="Search gallery">
-          </label>
+          <div class="active-search-bar" id="galActiveSearchWrap">
+            <button type="button" class="active-search-pill" id="galActiveSearchEditBtn" onclick="openDockSearch()" aria-label="Edit gallery search">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg>
+              <span id="galActiveSearchLabel">Search</span>
+            </button>
+            <button type="button" class="active-search-clear" id="galActiveSearchClearBtn" onclick="clearGalleryActiveSearch()" aria-label="Clear gallery search" title="Clear search">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+            </button>
+          </div>
 
           <div class="gallery-subbar" id="gallerySubbar">
             <div class="seg-group gallery-subbar-tabs" id="galleryTabGroup" style="grid-template-columns: repeat(2, 1fr);" role="tablist" aria-label="Gallery mode">
@@ -12777,11 +12874,11 @@
                   <h2 id="hdrSetUpdates" class="t-heading" style="margin:0; font-size:15px;">Updates &amp; Diagnostics</h2>
                 </div>
               </div>
-              <span class="status-pill neutral mono" id="settingsBackendVersionChip">v3.0.8</span>
+              <span class="status-pill neutral mono" id="settingsBackendVersionChip">v3.0.9</span>
             </div>
             <div class="sheet-field-group">
               <div class="sheet-field-head">
-                <div class="switch-info"><strong>MyServer Backend</strong><span id="v3SettingsVerText">v3.0.8 · Running live</span></div>
+                <div class="switch-info"><strong>MyServer Backend</strong><span id="v3SettingsVerText">v3.0.9 · Running live</span></div>
               </div>
               <div id="settingsBackendUpdateBtns" class="settings-btn-flex-row">
                 <button type="button" class="btn-sm primary" id="btnSettingsCheckBackendUpdate" onclick="settingsCheckBackendUpdate()">Check Update</button>
@@ -12894,7 +12991,7 @@
         <svg class="dock-search-ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.35-4.35"/></svg>
       </button>
       <div class="dock-search-form" id="dockSearchForm">
-        <input type="search" class="dock-search-input" id="dockSearchInput" placeholder="Search files, folders, media..." aria-label="Search files, folders, and media" oninput="handleDockSearchInput(this.value)" onkeydown="handleDockSearchKeydown(event)">
+        <input type="search" class="dock-search-input" id="dockSearchInput" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" placeholder="Search files, folders, media..." aria-label="Search files, folders, and media" oninput="handleDockSearchInput(this.value)" onkeydown="handleDockSearchKeydown(event)">
         <button type="button" class="dock-search-close" id="btnCloseDockSearch" aria-label="Close search" title="Close" onclick="closeDockSearch()">
           <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
         </button>
@@ -19879,6 +19976,7 @@
     }
 
     function renderItems() {
+      syncExplorerActiveSearchChip();
       const gridView = document.getElementById('gridView');
       const listRows = document.getElementById('listRows');
       gridView.innerHTML = '';
@@ -23102,6 +23200,7 @@
 
     async function loadGalleryMedia(append = false, forceRefresh = false) {
       if (!authToken) return;
+      if (typeof syncGalleryActiveSearchChip === 'function') syncGalleryActiveSearchChip();
       updateGalleryFilterDot();
       if (!galleryFolders.length) {
         setGalleryState('setup');
@@ -33339,6 +33438,72 @@
     let dockSearchTimer = null;
     let dockSearchReqSeq = 0;
     let dockSearchItemsCache = [];
+    let dockSearchKbPx = 0;
+
+    function isInlineDockSearchView(viewName) {
+      const v = viewName || activeView || 'home';
+      return v === 'explorer' || v === 'gallery';
+    }
+
+    function applyDockKeyboardInset(px) {
+      const val = Math.max(0, Math.round(Number(px) || 0));
+      dockSearchKbPx = val;
+      document.documentElement.style.setProperty('--kb-inset', `${val}px`);
+      document.documentElement.classList.toggle('has-kb-open', val > 0);
+      if (dockSearchOpen) positionDockSearchResults();
+    }
+
+    window.__setNativeKeyboardInset = function(cssPx, isAnimating) {
+      window._nativeKbActive = true;
+      document.documentElement.classList.toggle('is-native-kb-anim', Boolean(isAnimating));
+      applyDockKeyboardInset(cssPx);
+    };
+
+    function syncDockKeyboardInsetFromViewport() {
+      if (window._nativeKbActive) return;
+      const vv = window.visualViewport;
+      if (!vv || window.innerWidth >= 880) {
+        applyDockKeyboardInset(0);
+        return;
+      }
+      const kb = Math.max(0, Math.round(window.innerHeight - (vv.height + vv.offsetTop)));
+      applyDockKeyboardInset(kb > 120 ? kb : 0);
+    }
+
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener('resize', syncDockKeyboardInsetFromViewport, { passive: true });
+      window.visualViewport.addEventListener('scroll', syncDockKeyboardInsetFromViewport, { passive: true });
+    }
+
+    function syncExplorerActiveSearchChip() {
+      const wrap = document.getElementById('expActiveSearchWrap');
+      const lbl = document.getElementById('expActiveSearchLabel');
+      if (!wrap || !lbl) return;
+      const q = (typeof searchQuery === 'string' ? searchQuery : '').trim();
+      const raw = document.getElementById('searchFilter')?.value?.trim() || q;
+      const show = Boolean(raw) && !dockSearchOpen;
+      wrap.classList.toggle('is-visible', show);
+      if (show) lbl.textContent = `Search: "${raw}"`;
+    }
+
+    function syncGalleryActiveSearchChip() {
+      const wrap = document.getElementById('galActiveSearchWrap');
+      const lbl = document.getElementById('galActiveSearchLabel');
+      if (!wrap || !lbl) return;
+      const q = (document.getElementById('galleryFilterSearch')?.value || '').trim();
+      const show = Boolean(q) && !dockSearchOpen;
+      wrap.classList.toggle('is-visible', show);
+      if (show) lbl.textContent = `Search: "${q}"`;
+    }
+
+    function clearGalleryActiveSearch() {
+      const hiddenInp = document.getElementById('galleryFilterSearch');
+      if (hiddenInp) hiddenInp.value = '';
+      const dockInp = document.getElementById('dockSearchInput');
+      if (dockInp && activeView === 'gallery') dockInp.value = '';
+      syncGalleryActiveSearchChip();
+      loadGalleryMedia(false);
+    }
 
     function positionDockSearchResults() {
       const panel = document.getElementById('dockSearchResults');
@@ -33353,7 +33518,7 @@
         panel.style.top = `${top}px`;
         panel.style.bottom = 'auto';
         panel.style.width = `${Math.round(width)}px`;
-        panel.style.maxHeight = `${Math.max(220, Math.min(440, window.innerHeight - top - 24))}px`;
+        panel.style.maxHeight = `${Math.max(200, Math.min(440, window.innerHeight - top - 24))}px`;
       } else {
         panel.style.left = '';
         panel.style.right = '';
@@ -33372,32 +33537,65 @@
       const panel = document.getElementById('dockSearchResults');
       if (!cluster || !trigger) return;
       closeAllPopovers();
+      const curView = activeView || 'home';
+      const inlineMode = isInlineDockSearchView(curView);
       dockSearchOpen = true;
       cluster.classList.add('is-search-open');
+      document.documentElement.classList.toggle('is-inline-dock-search', inlineMode);
       trigger.setAttribute('aria-expanded', 'true');
-      if (backdrop) {
-        backdrop.setAttribute('aria-hidden', 'false');
-        backdrop.classList.add('is-open');
-      }
-      if (panel) {
-        if ((input && input.value.trim()) || dockSearchItemsCache.length) {
-          positionDockSearchResults();
-          panel.setAttribute('aria-hidden', 'false');
-          panel.classList.add('is-open');
+      if (input) {
+        if (curView === 'explorer') {
+          const folderLeaf = currentPath ? String(currentPath).split('/').filter(Boolean).pop() : '';
+          input.placeholder = folderLeaf ? `Search in ${folderLeaf}...` : 'Search files & folders...';
+          const curExpQ = document.getElementById('searchFilter')?.value?.trim() || (typeof searchQuery === 'string' ? searchQuery.trim() : '');
+          if (curExpQ && !input.value) input.value = curExpQ;
+        } else if (curView === 'gallery') {
+          input.placeholder = 'Search photos, videos, places...';
+          const curGalQ = document.getElementById('galleryFilterSearch')?.value?.trim() || '';
+          if (curGalQ && !input.value) input.value = curGalQ;
         } else {
+          input.placeholder = 'Search files, folders, media...';
+        }
+      }
+      if (typeof syncExplorerActiveSearchChip === 'function') syncExplorerActiveSearchChip();
+      if (typeof syncGalleryActiveSearchChip === 'function') syncGalleryActiveSearchChip();
+      if (inlineMode) {
+        if (backdrop) {
+          backdrop.setAttribute('aria-hidden', 'true');
+          backdrop.classList.remove('is-open');
+        }
+        if (panel) {
           panel.setAttribute('aria-hidden', 'true');
           panel.classList.remove('is-open');
+        }
+      } else {
+        if (backdrop) {
+          backdrop.setAttribute('aria-hidden', 'false');
+          backdrop.classList.add('is-open');
+        }
+        if (panel) {
+          if ((input && input.value.trim()) || dockSearchItemsCache.length) {
+            positionDockSearchResults();
+            panel.setAttribute('aria-hidden', 'false');
+            panel.classList.add('is-open');
+          } else {
+            panel.setAttribute('aria-hidden', 'true');
+            panel.classList.remove('is-open');
+          }
         }
       }
       setTimeout(() => {
         if (dockSearchOpen && input) {
           try { input.focus({ preventScroll: true }); } catch (e) { input.focus(); }
         }
+        syncDockKeyboardInsetFromViewport();
         positionDockSearchResults();
       }, 80);
     }
 
-    function closeDockSearch(skipFocusReset = false) {
+    function closeDockSearch(skipFocusReset = false, opts = {}) {
+      const keepFilter = Boolean(opts && opts.keepFilter);
+      const wasInlineView = isInlineDockSearchView(activeView);
       dockSearchOpen = false;
       dockSearchReqSeq++;
       if (dockSearchTimer) { clearTimeout(dockSearchTimer); dockSearchTimer = null; }
@@ -33407,6 +33605,7 @@
       const panel = document.getElementById('dockSearchResults');
       const input = document.getElementById('dockSearchInput');
       if (cluster) cluster.classList.remove('is-search-open');
+      document.documentElement.classList.remove('is-inline-dock-search');
       if (trigger) trigger.setAttribute('aria-expanded', 'false');
       if (backdrop) {
         backdrop.setAttribute('aria-hidden', 'true');
@@ -33418,17 +33617,27 @@
       }
       if (input) input.value = '';
       dockSearchItemsCache = [];
+      if (!keepFilter && wasInlineView) {
+        if (activeView === 'explorer' && (searchQuery || isGlobalSearchActive)) {
+          clearSearch();
+        } else if (activeView === 'gallery' && (document.getElementById('galleryFilterSearch')?.value || '').trim()) {
+          clearGalleryActiveSearch();
+        }
+      }
+      syncExplorerActiveSearchChip();
+      syncGalleryActiveSearchChip();
       if (!skipFocusReset && input && document.activeElement === input) {
         input.blur();
       }
     }
 
     function toggleDockSearch() {
-      if (dockSearchOpen) closeDockSearch();
+      if (dockSearchOpen) closeDockSearch(false, { keepFilter: false });
       else openDockSearch();
     }
 
     function renderDockSearchSkeleton(queryText) {
+      if (isInlineDockSearchView()) return;
       const panel = document.getElementById('dockSearchResults');
       if (!panel || !dockSearchOpen) return;
       positionDockSearchResults();
@@ -33441,12 +33650,13 @@
           </div>
         </div>
       `).join('');
-      panel.innerHTML = `<div class="dock-search-res-head"><span>Searching &ldquo;${escapeHtml(queryText)}&rdquo;</span></div>${rows}`;
+      panel.innerHTML = `<div class="dock-search-res-head"><span>Searching &ldquo;${escapeHtml(queryText)}&rdquo;</span></div><div class="dock-search-res-scroll">${rows}</div>`;
       panel.setAttribute('aria-hidden', 'false');
       panel.classList.add('is-open');
     }
 
     function renderDockSearchResultsList(queryText, items, errorMsg = '') {
+      if (isInlineDockSearchView()) return;
       const panel = document.getElementById('dockSearchResults');
       if (!panel || !dockSearchOpen) return;
       positionDockSearchResults();
@@ -33465,7 +33675,7 @@
         return;
       }
       const head = `<div class="dock-search-res-head"><span>Results</span><span>${list.length}${list.length >= 24 ? '+' : ''}</span></div>`;
-      const rowsHtml = list.slice(0, 12).map((item, idx) => {
+      const rowsHtml = list.map((item, idx) => {
         const ico = typeof v3FileBadgeSpec === 'function' ? v3FileBadgeSpec(item, false) : { tone: 'tone-doc', svg: '' };
         const isMedia = !item.is_dir && (isImageExtension(item.extension) || isVideoExtension(item.extension));
         const mParam = item.mtime ? `&m=${encodeURIComponent(item.mtime)}` : '';
@@ -33488,12 +33698,13 @@
         `;
       }).join('');
       const allBtn = `<button type="button" class="dock-search-all-btn" onclick="openDockSearchInExplorer()">View all results in Files</button>`;
-      panel.innerHTML = `${head}${rowsHtml}${allBtn}`;
+      panel.innerHTML = `${head}<div class="dock-search-res-scroll">${rowsHtml}</div>${allBtn}`;
       panel.setAttribute('aria-hidden', 'false');
       panel.classList.add('is-open');
     }
 
     async function runDockQuickSearch(rawQuery) {
+      if (isInlineDockSearchView()) return;
       const q = (rawQuery || '').trim();
       if (!q || !dockSearchOpen || !authToken) return;
       const seq = ++dockSearchReqSeq;
@@ -33515,7 +33726,7 @@
     function openDockSearchResult(idx) {
       const item = dockSearchItemsCache[idx];
       if (!item) return;
-      closeDockSearch(true);
+      closeDockSearch(true, { keepFilter: true });
       if (item.is_dir) {
         if (typeof navigatePath === 'function') navigatePath(item.relative_path || '', true);
       } else {
@@ -33531,7 +33742,22 @@
     function openDockSearchInExplorer() {
       const input = document.getElementById('dockSearchInput');
       const q = input ? input.value.trim() : '';
-      closeDockSearch(true);
+      if (activeView === 'explorer') {
+        closeDockSearch(false, { keepFilter: true });
+        if (typeof handleSearchFilter === 'function') handleSearchFilter(q);
+        return;
+      }
+      if (activeView === 'gallery') {
+        closeDockSearch(false, { keepFilter: true });
+        if (typeof galleryMainTab !== 'undefined' && galleryMainTab !== 'photos' && typeof setGalleryMainTab === 'function') {
+          setGalleryMainTab('photos');
+        }
+        const hiddenInp = document.getElementById('galleryFilterSearch');
+        if (hiddenInp) hiddenInp.value = q;
+        loadGalleryMedia(false);
+        return;
+      }
+      closeDockSearch(true, { keepFilter: true });
       if (q && typeof runServerSearch === 'function') {
         runServerSearch(q, '');
       } else if (typeof openDefaultStorage === 'function') {
@@ -33540,7 +33766,21 @@
     }
 
     function handleDockSearchInput(val) {
-      const q = (val || '').trim();
+      const raw = val || '';
+      const q = raw.trim();
+      if (activeView === 'explorer') {
+        if (typeof handleSearchFilter === 'function') handleSearchFilter(raw);
+        return;
+      }
+      if (activeView === 'gallery') {
+        if (typeof galleryMainTab !== 'undefined' && galleryMainTab !== 'photos' && typeof setGalleryMainTab === 'function') {
+          setGalleryMainTab('photos');
+        }
+        const hiddenInp = document.getElementById('galleryFilterSearch');
+        if (hiddenInp) hiddenInp.value = raw;
+        if (typeof debouncedLoadGalleryMedia === 'function') debouncedLoadGalleryMedia();
+        return;
+      }
       if (dockSearchTimer) { clearTimeout(dockSearchTimer); dockSearchTimer = null; }
       const panel = document.getElementById('dockSearchResults');
       if (!q) {
@@ -33559,7 +33799,7 @@
       if (!event) return;
       if (event.key === 'Escape') {
         event.preventDefault();
-        closeDockSearch();
+        closeDockSearch(false, { keepFilter: false });
       } else if (event.key === 'Enter') {
         event.preventDefault();
         openDockSearchInExplorer();
@@ -33567,15 +33807,15 @@
     }
 
     document.getElementById('v3FloatingDock')?.addEventListener('click', () => {
-      if (dockSearchOpen) closeDockSearch(true);
+      if (dockSearchOpen) closeDockSearch(true, { keepFilter: true });
     });
 
     let v3TopbarMorphTimer = null;
 
     function v3SyncShell(viewName, skipAnimate = false) {
       const cur = viewName || activeView || 'home';
-      if (dockSearchOpen) closeDockSearch(true);
       const switched = Boolean(window._v3LastActiveView && window._v3LastActiveView !== cur);
+      if (dockSearchOpen && switched) closeDockSearch(true, { keepFilter: false });
       window._v3LastActiveView = cur;
       if (switched) {
         try { window.scrollTo({ top: 0, behavior: 'auto' }); } catch (e) { window.scrollTo(0, 0); }
@@ -33719,7 +33959,7 @@
           if (res.status === 401) return;
           if (!res.ok) throw new Error(`HTTP ${res.status}`);
           const data = await res.json();
-          const curVer = data.current_version || (dashboardSummary && dashboardSummary.version) || '3.0.8';
+          const curVer = data.current_version || (dashboardSummary && dashboardSummary.version) || '3.0.9';
           if (chip) chip.textContent = `v${curVer}`;
           if (data.status !== 'ok') {
             if (detail) detail.textContent = `v${curVer} · Offline / check failed`;
@@ -33734,7 +33974,7 @@
         } else {
           const res = await authFetch(`${backendOrigin}/api/v1/dashboard/summary`);
           const data = res.ok ? await res.json() : null;
-          const curVer = (data && data.version) || (dashboardSummary && dashboardSummary.version) || '3.0.8';
+          const curVer = (data && data.version) || (dashboardSummary && dashboardSummary.version) || '3.0.9';
           if (chip) chip.textContent = `v${curVer}`;
           if (detail) detail.textContent = `v${curVer} · Running live (admin required for OTA)`;
           if (updBtn) updBtn.style.display = 'none';
