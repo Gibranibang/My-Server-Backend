@@ -6665,6 +6665,40 @@ def _curate_moment_items(
     return picked
 
 
+_MONTH_NAMES_ID = (
+    "", "Januari", "Februari", "Maret", "April", "Mei", "Juni",
+    "Juli", "Agustus", "September", "Oktober", "November", "Desember",
+)
+
+
+def _is_quality_memory_media(item: Dict[str, Any]) -> bool:
+    if _is_screenshot_or_junk(item) and not item.get("is_favorite"):
+        return False
+    w = item.get("width")
+    h = item.get("height")
+    if isinstance(w, int) and isinstance(h, int) and w > 0 and h > 0:
+        if max(w, h) < 400 and not item.get("is_favorite"):
+            return False
+    return True
+
+
+def _pick_distinct_cover(
+    items_list: List[Dict[str, Any]],
+    used_covers: Set[str],
+) -> Dict[str, Any]:
+    for idx, it in enumerate(items_list):
+        rp = str(it.get("relative_path") or "")
+        if rp and rp not in used_covers:
+            used_covers.add(rp)
+            if idx > 0:
+                items_list.insert(0, items_list.pop(idx))
+            return it
+    rp0 = str(items_list[0].get("relative_path") or "")
+    if rp0:
+        used_covers.add(rp0)
+    return items_list[0]
+
+
 def _build_gallery_memories_payload(
     storage_root: str,
     db_path: str,
@@ -6676,7 +6710,7 @@ def _build_gallery_memories_payload(
     local_date: Optional[str] = None,
     utc_offset_sec: Optional[int] = None,
 ) -> Dict[str, Any]:
-    """Build ephemeral, date-relevant Google-Photos-style Memories strip and Albums metadata."""
+    """Build 3-tier Google-Photos-style daily Memories strip (4-6 curated cards) & Albums metadata."""
     valid_folders, all_items = _collect_sorted_gallery_items(
         storage_root=storage_root,
         db_path=db_path,
@@ -6695,16 +6729,27 @@ def _build_gallery_memories_payload(
     cur_month = now_local.month
     cur_day = now_local.day
     today_date = now_local.date()
+    day_ordinal = today_date.toordinal()
     end_of_today_utc = int(
         datetime(cur_year, cur_month, cur_day, 23, 59, 59, tzinfo=timezone.utc).timestamp()
     ) - offset_sec
 
+    username = str((user_rec or {}).get("username") or "user")
+    daily_seed_key = f"{username}:{now_local.strftime('%Y-%m-%d')}"
+    daily_seed_int = int.from_bytes(hashlib.sha256(daily_seed_key.encode("utf-8")).digest()[:8], "big")
+    _daily_rng = random.Random(daily_seed_int)
+
     exact_otd: List[Dict[str, Any]] = []
+    week_years_past: List[Dict[str, Any]] = []
     recent_days_map: Dict[str, List[Dict[str, Any]]] = {}
     this_month_items: List[Dict[str, Any]] = []
     prev_month_items: List[Dict[str, Any]] = []
     year_items: List[Dict[str, Any]] = []
     loc_buckets: Dict[str, List[Dict[str, Any]]] = {}
+    archive_days_map: Dict[str, List[Dict[str, Any]]] = {}
+    throwback_month_map: Dict[Tuple[int, int], List[Dict[str, Any]]] = {}
+    year_all_map: Dict[int, List[Dict[str, Any]]] = {}
+    clean_items: List[Dict[str, Any]] = []
 
     prev_year = cur_year if cur_month > 1 else cur_year - 1
     prev_month = cur_month - 1 if cur_month > 1 else 12
@@ -6714,6 +6759,10 @@ def _build_gallery_memories_payload(
         loc_nm = str(item.get("location_name") or "").strip()
         if loc_nm and not loc_nm.startswith("Area "):
             loc_buckets.setdefault(loc_nm, []).append(item)
+
+        is_quality = _is_quality_memory_media(item)
+        if is_quality:
+            clean_items.append(item)
 
         eff_mtime = int(item.get("mtime") or 0)
         if eff_mtime <= 0:
@@ -6725,25 +6774,52 @@ def _build_gallery_memories_payload(
 
         if dt.year < cur_year and dt.month == cur_month and dt.day == cur_day:
             exact_otd.append(item)
+        elif dt.year < cur_year and is_quality:
+            try:
+                ref_past_dt = datetime(dt.year, cur_month, min(cur_day, calendar.monthrange(dt.year, cur_month)[1]), tzinfo=timezone.utc).date()
+                if 1 <= abs((ref_past_dt - dt.date()).days) <= 3:
+                    week_years_past.append(item)
+            except Exception:
+                pass
 
         delta_days = (today_date - dt.date()).days
-        if 1 <= delta_days <= 5 and (not _is_screenshot_or_junk(item) or item.get("is_favorite")):
+        if 1 <= delta_days <= 5 and is_quality:
             d_key = dt.strftime("%Y-%m-%d")
             recent_days_map.setdefault(d_key, []).append(item)
 
-        if dt.year == cur_year and dt.month == cur_month:
-            if not _is_screenshot_or_junk(item) or item.get("is_favorite"):
-                this_month_items.append(item)
-        if dt.year == prev_year and dt.month == prev_month:
-            if not _is_screenshot_or_junk(item) or item.get("is_favorite"):
-                prev_month_items.append(item)
-        if dt.year == review_year and (not _is_screenshot_or_junk(item) or item.get("is_favorite")):
+        if is_quality:
+            if delta_days > 14:
+                archive_days_map.setdefault(dt.strftime("%Y-%m-%d"), []).append(item)
+            if delta_days > 60:
+                throwback_month_map.setdefault((dt.year, dt.month), []).append(item)
+            year_all_map.setdefault(dt.year, []).append(item)
+
+        if dt.year == cur_year and dt.month == cur_month and is_quality:
+            this_month_items.append(item)
+        if dt.year == prev_year and dt.month == prev_month and is_quality:
+            prev_month_items.append(item)
+        if dt.year == review_year and is_quality:
             year_items.append(item)
 
     memories: List[Dict[str, Any]] = []
+    used_covers: Set[str] = set()
+    used_ids: Set[str] = set()
+    target_max = 6
 
-    # 1. Exact "On This Day" across all past years (hides automatically after midnight)
-    otd_clean = [it for it in exact_otd if not _is_screenshot_or_junk(it) or it.get("is_favorite")]
+    def _push_memory(card: Dict[str, Any]) -> bool:
+        cid = str(card.get("id") or "")
+        items_c = card.get("items") or []
+        if not cid or cid in used_ids or not items_c:
+            return False
+        cover_it = _pick_distinct_cover(items_c, used_covers)
+        card["cover_item"] = cover_it
+        memories.append(card)
+        used_ids.add(cid)
+        return True
+
+    # === Tier 1: Contextual Today ===
+    # 1. Exact "On This Day" (max 1 card; hides automatically after midnight)
+    otd_clean = [it for it in exact_otd if _is_quality_memory_media(it)]
     otd_pool = otd_clean if otd_clean else exact_otd
     otd_items = _curate_moment_items(
         otd_pool, max_items=45, cur_month=cur_month, cur_day=cur_day, offset_sec=offset_sec, balance_by_year=True
@@ -6760,7 +6836,7 @@ def _build_gallery_memories_payload(
             sub_txt = f"{years_present[0]} ({len(otd_items)} items)"
         else:
             sub_txt = f"{len(otd_items)} items"
-        memories.append({
+        _push_memory({
             "id": f"on_this_day_{cur_month:02d}_{cur_day:02d}",
             "kind": "on_this_day",
             "title_en": "On This Day",
@@ -6768,11 +6844,25 @@ def _build_gallery_memories_payload(
             "subtitle": sub_txt,
             "count": len(otd_items),
             "expires_at": end_of_today_utc,
-            "cover_item": otd_items[0],
             "items": otd_items,
         })
+    elif len(week_years_past) >= 5:
+        wy_items = _curate_moment_items(
+            week_years_past, max_items=36, cur_month=0, cur_day=0, offset_sec=offset_sec, balance_by_year=True
+        )
+        if len(wy_items) >= 5:
+            _push_memory({
+                "id": f"week_past_{cur_month:02d}_{cur_day:02d}",
+                "kind": "on_this_day",
+                "title_en": "This Week in Years Past",
+                "title_id": "Minggu Ini di Tahun Lalu",
+                "subtitle": f"{len(wy_items)} moments",
+                "count": len(wy_items),
+                "expires_at": end_of_today_utc,
+                "items": wy_items,
+            })
 
-    # 2. Recent GPS Trips (exclude inferred Home / Frequent daily locations; require >= 4 real moments in last 14d)
+    # 2. Recent GPS Trips (exclude inferred Home locations; keep exact title/kind for compatibility)
     total_geo_items = sum(len(v) for v in loc_buckets.values())
     home_locations: Set[str] = set()
     loc_day_sets: Dict[str, Set[str]] = {}
@@ -6820,10 +6910,12 @@ def _build_gallery_memories_payload(
                     home_locations.add(loc_nm)
 
     recent_loc_candidates: List[Tuple[int, str, List[Dict[str, Any]]]] = []
+    flashback_loc_candidates: List[Tuple[str, List[Dict[str, Any]]]] = []
     for loc_nm, l_items in loc_buckets.items():
         if loc_nm in home_locations or loc_nm.startswith("Area "):
             continue
         recent_trip_items: List[Dict[str, Any]] = []
+        older_trip_items: List[Dict[str, Any]] = []
         latest_ts = 0
         for it in l_items:
             ts_it = int(it.get("mtime") or 0)
@@ -6834,21 +6926,29 @@ def _build_gallery_memories_payload(
             except Exception:
                 continue
             age_days = (today_date - dt_it.date()).days
-            if 0 <= age_days <= 14 and (not _is_screenshot_or_junk(it) or it.get("is_favorite")):
+            if not _is_quality_memory_media(it):
+                continue
+            if 0 <= age_days <= 14:
                 recent_trip_items.append(it)
                 if ts_it > latest_ts:
                     latest_ts = ts_it
-        if len(recent_trip_items) < 4 or latest_ts <= 0:
-            continue
-        recent_loc_candidates.append((latest_ts, loc_nm, recent_trip_items))
+            elif age_days > 14:
+                older_trip_items.append(it)
+        if len(recent_trip_items) >= 4 and latest_ts > 0:
+            recent_loc_candidates.append((latest_ts, loc_nm, recent_trip_items))
+        elif len(older_trip_items) >= 6:
+            flashback_loc_candidates.append((loc_nm, older_trip_items))
+
     recent_loc_candidates.sort(key=lambda x: (-x[0], -len(x[2])))
+    recent_trip_locs: Set[str] = set()
     for idx, (latest_ts, loc_nm, l_items) in enumerate(recent_loc_candidates[:2]):
         l_slice = _curate_moment_items(
-            l_items, max_items=32, cur_month=cur_month, cur_day=cur_day, offset_sec=offset_sec
+            l_items, max_items=32, cur_month=0, cur_day=0, offset_sec=offset_sec
         )
         if not l_slice:
             continue
-        memories.append({
+        recent_trip_locs.add(loc_nm)
+        _push_memory({
             "id": f"loc_recent_{idx}_{loc_nm.lower().replace(' ', '_')}",
             "kind": "location_trip",
             "location_name": loc_nm,
@@ -6857,15 +6957,14 @@ def _build_gallery_memories_payload(
             "subtitle": f"{len(l_slice)} items",
             "count": len(l_slice),
             "expires_at": int(latest_ts + 14 * 86400),
-            "cover_item": l_slice[0],
             "items": l_slice,
         })
 
-    # 3. Recent Event Spotlight (dense shooting day within past 1..5 days; expires automatically after day 5)
+    # 3. Recent Event Spotlight (1..5 days ago)
     best_recent_day = None
     for d_key, d_items in recent_days_map.items():
         curated_day = _curate_moment_items(
-            d_items, max_items=30, cur_month=cur_month, cur_day=cur_day, offset_sec=offset_sec
+            d_items, max_items=30, cur_month=0, cur_day=0, offset_sec=offset_sec
         )
         if len(curated_day) >= 6:
             day_dt = datetime.strptime(d_key, "%Y-%m-%d")
@@ -6876,7 +6975,7 @@ def _build_gallery_memories_payload(
         _, day_dt, day_items = best_recent_day
         exp_ts = int(datetime(day_dt.year, day_dt.month, day_dt.day, 23, 59, 59, tzinfo=timezone.utc).timestamp()) + (5 * 86400) - offset_sec
         label_en = f"{day_dt.day} {_MONTH_NAMES_EN[day_dt.month][:3]}"
-        memories.append({
+        _push_memory({
             "id": f"recent_event_{day_dt.strftime('%Y%m%d')}",
             "kind": "recent_event",
             "title_en": f"Highlights, {label_en}",
@@ -6884,67 +6983,119 @@ def _build_gallery_memories_payload(
             "subtitle": f"{len(day_items)} moments",
             "count": len(day_items),
             "expires_at": exp_ts,
-            "cover_item": day_items[0],
             "items": day_items,
         })
 
-    # 4. Month Recap (only visible in last 3 days of the month OR first 3 days of next month)
+    # 4. Month Recap & 5. Year in Review (same calendar triggers)
     days_in_cur_month = calendar.monthrange(cur_year, cur_month)[1]
     if cur_day >= days_in_cur_month - 2 and len(this_month_items) >= 8:
-        m_items = _curate_moment_items(
-            this_month_items, max_items=32, cur_month=cur_month, cur_day=cur_day, offset_sec=offset_sec
-        )
+        m_items = _curate_moment_items(this_month_items, max_items=32, cur_month=0, cur_day=0, offset_sec=offset_sec)
         next_m_dt = (datetime(cur_year, cur_month, 28, tzinfo=timezone.utc) + timedelta(days=7)).replace(day=4)
         exp_ts = int(next_m_dt.timestamp()) - offset_sec
-        memories.append({
-            "id": f"month_recap_{cur_year}_{cur_month:02d}",
-            "kind": "this_month",
-            "title_en": f"{_MONTH_NAMES_EN[cur_month]} Recap",
-            "title_id": f"Kilas {_MONTH_NAMES_EN[cur_month]}",
-            "subtitle": f"{_MONTH_NAMES_EN[cur_month]} {cur_year}",
-            "count": len(m_items),
-            "expires_at": exp_ts,
-            "cover_item": m_items[0],
-            "items": m_items,
-        })
+        if len(m_items) >= 5:
+            _push_memory({
+                "id": f"month_recap_{cur_year}_{cur_month:02d}",
+                "kind": "this_month",
+                "title_en": f"{_MONTH_NAMES_EN[cur_month]} Recap",
+                "title_id": f"Kilas {_MONTH_NAMES_ID[cur_month]}",
+                "subtitle": f"{_MONTH_NAMES_EN[cur_month]} {cur_year}",
+                "count": len(m_items),
+                "expires_at": exp_ts,
+                "items": m_items,
+            })
     elif cur_day <= 3 and len(prev_month_items) >= 8:
-        m_items = _curate_moment_items(
-            prev_month_items, max_items=32, cur_month=cur_month, cur_day=cur_day, offset_sec=offset_sec
-        )
+        m_items = _curate_moment_items(prev_month_items, max_items=32, cur_month=0, cur_day=0, offset_sec=offset_sec)
         exp_ts = int(datetime(cur_year, cur_month, 3, 23, 59, 59, tzinfo=timezone.utc).timestamp()) - offset_sec
-        memories.append({
-            "id": f"month_recap_{prev_year}_{prev_month:02d}",
-            "kind": "this_month",
-            "title_en": f"{_MONTH_NAMES_EN[prev_month]} Recap",
-            "title_id": f"Kilas {_MONTH_NAMES_EN[prev_month]}",
-            "subtitle": f"{_MONTH_NAMES_EN[prev_month]} {prev_year}",
-            "count": len(m_items),
-            "expires_at": exp_ts,
-            "cover_item": m_items[0],
-            "items": m_items,
-        })
+        if len(m_items) >= 5:
+            _push_memory({
+                "id": f"month_recap_{prev_year}_{prev_month:02d}",
+                "kind": "this_month",
+                "title_en": f"{_MONTH_NAMES_EN[prev_month]} Recap",
+                "title_id": f"Kilas {_MONTH_NAMES_ID[prev_month]}",
+                "subtitle": f"{_MONTH_NAMES_EN[prev_month]} {prev_year}",
+                "count": len(m_items),
+                "expires_at": exp_ts,
+                "items": m_items,
+            })
 
-    # 5. Year in Review (only active Dec 20 through Jan 7)
     if ((cur_month == 12 and cur_day >= 20) or (cur_month == 1 and cur_day <= 7)) and len(year_items) >= 15:
-        yr_items = _curate_moment_items(
-            year_items, max_items=40, cur_month=cur_month, cur_day=cur_day, offset_sec=offset_sec
-        )
+        yr_items = _curate_moment_items(year_items, max_items=40, cur_month=0, cur_day=0, offset_sec=offset_sec)
         exp_ts = int(datetime(review_year + 1, 1, 7, 23, 59, 59, tzinfo=timezone.utc).timestamp()) - offset_sec
-        memories.append({
-            "id": f"year_in_review_{review_year}",
-            "kind": "year_in_review",
-            "title_en": f"{review_year} in Review",
-            "title_id": f"Kilas Balik {review_year}",
-            "subtitle": f"{len(yr_items)} highlights",
-            "count": len(yr_items),
-            "expires_at": exp_ts,
-            "cover_item": yr_items[0],
-            "items": yr_items,
-        })
+        if len(yr_items) >= 5:
+            _push_memory({
+                "id": f"year_in_review_{review_year}",
+                "kind": "year_in_review",
+                "title_en": f"{review_year} in Review",
+                "title_id": f"Kilas Balik {review_year}",
+                "subtitle": f"{len(yr_items)} highlights",
+                "count": len(yr_items),
+                "expires_at": exp_ts,
+                "items": yr_items,
+            })
 
+    # === Tier 2: Archive Trip & Event Mining (across entire archive) ===
+    if len(memories) < target_max and flashback_loc_candidates:
+        curated_flashbacks: List[Tuple[str, List[Dict[str, Any]]]] = []
+        for loc_nm, f_items in sorted(flashback_loc_candidates, key=lambda x: x[0].lower()):
+            if loc_nm in recent_trip_locs:
+                continue
+            c_list = _curate_moment_items(f_items, max_items=30, cur_month=0, cur_day=0, offset_sec=offset_sec)
+            if len(c_list) >= 6:
+                curated_flashbacks.append((loc_nm, c_list))
+        if curated_flashbacks:
+            loc_nm, f_slice = curated_flashbacks[day_ordinal % len(curated_flashbacks)]
+            _push_memory({
+                "id": f"flashback_loc_{loc_nm.lower().replace(' ', '_')}",
+                "kind": "location_trip",
+                "location_name": loc_nm,
+                "title_en": f"Back to {loc_nm}",
+                "title_id": f"Kembali ke {loc_nm}",
+                "subtitle": f"{len(f_slice)} highlights",
+                "count": len(f_slice),
+                "expires_at": end_of_today_utc,
+                "items": f_slice,
+            })
+
+    if len(memories) < target_max and archive_days_map:
+        spike_clusters: List[Tuple[datetime, List[Dict[str, Any]]]] = []
+        sorted_day_keys = sorted(archive_days_map.keys())
+        used_day_keys: Set[str] = set()
+        for dk in sorted_day_keys:
+            if dk in used_day_keys:
+                continue
+            day_dt = datetime.strptime(dk, "%Y-%m-%d")
+            next_dk = (day_dt + timedelta(days=1)).strftime("%Y-%m-%d")
+            combined = list(archive_days_map[dk])
+            consumed = [dk]
+            if next_dk in archive_days_map and len(archive_days_map[next_dk]) >= 4:
+                combined.extend(archive_days_map[next_dk])
+                consumed.append(next_dk)
+            curated_sp = _curate_moment_items(combined, max_items=32, cur_month=0, cur_day=0, offset_sec=offset_sec)
+            if len(curated_sp) >= 8:
+                spike_clusters.append((day_dt, curated_sp))
+                used_day_keys.update(consumed)
+        if spike_clusters:
+            spike_pick_idx = (day_ordinal * 7 + 3) % len(spike_clusters)
+            sp_dt, sp_items = spike_clusters[spike_pick_idx]
+            sp_label_en = f"{sp_dt.day} {_MONTH_NAMES_EN[sp_dt.month][:3]} {sp_dt.year}"
+            sp_label_id = f"{sp_dt.day} {_MONTH_NAMES_ID[sp_dt.month][:3]} {sp_dt.year}"
+            _push_memory({
+                "id": f"past_event_{sp_dt.strftime('%Y%m%d')}",
+                "kind": "recent_event",
+                "title_en": f"Special Moments",
+                "title_id": f"Momen Spesial",
+                "subtitle": f"{sp_label_en} · {len(sp_items)} items",
+                "count": len(sp_items),
+                "expires_at": end_of_today_utc,
+                "items": sp_items,
+            })
+
+    # === Tier 3: Thematic & Discovery Fill (ensure 4-6 diverse cards daily) ===
     folder_counts: Dict[str, int] = {}
     parent_buckets: Dict[str, List[Dict[str, Any]]] = {}
     primary_buckets: Dict[str, Dict[str, Any]] = {}
+    fav_items_clean: List[Dict[str, Any]] = []
+    vid_items_clean: List[Dict[str, Any]] = []
     fav_total = 0
     vid_total = 0
     fav_cover = None
@@ -6985,12 +7136,114 @@ def _build_gallery_memories_payload(
                 pb["sub_children"].add(sub_child)
         if item.get("is_favorite"):
             fav_total += 1
+            fav_items_clean.append(item)
             if fav_cover is None:
                 fav_cover = item
         if item.get("media_kind") == "video":
             vid_total += 1
+            if not _is_screenshot_or_junk(item):
+                vid_items_clean.append(item)
             if vid_cover is None:
                 vid_cover = item
+
+    # 3a. Throwback Month (> 60 days old, >= 8 quality items)
+    if len(memories) < target_max and throwback_month_map:
+        tb_candidates = [
+            (ym, m_list)
+            for ym, m_list in sorted(throwback_month_map.items())
+            if len(m_list) >= 8 and f"month_recap_{ym[0]}_{ym[1]:02d}" not in used_ids
+        ]
+        if tb_candidates:
+            _daily_rng.shuffle(tb_candidates)
+            (tb_yr, tb_mo), raw_tb = tb_candidates[day_ordinal % len(tb_candidates)]
+            tb_curated = _curate_moment_items(raw_tb, max_items=30, cur_month=0, cur_day=0, offset_sec=offset_sec)
+            if len(tb_curated) >= 6:
+                _push_memory({
+                    "id": f"throwback_{tb_yr}_{tb_mo:02d}",
+                    "kind": "this_month",
+                    "title_en": f"{_MONTH_NAMES_EN[tb_mo]} {tb_yr}",
+                    "title_id": f"Kenangan {_MONTH_NAMES_ID[tb_mo]} {tb_yr}",
+                    "subtitle": f"{len(tb_curated)} moments",
+                    "count": len(tb_curated),
+                    "expires_at": end_of_today_utc,
+                    "items": tb_curated,
+                })
+
+    # 3b. Best of [Year]
+    if len(memories) < target_max and year_all_map:
+        yr_candidates = [
+            (yr, y_list)
+            for yr, y_list in sorted(year_all_map.items())
+            if len(y_list) >= 8 and f"year_in_review_{yr}" not in used_ids
+        ]
+        if yr_candidates:
+            _daily_rng.shuffle(yr_candidates)
+            best_yr, raw_yr = yr_candidates[(day_ordinal + 2) % len(yr_candidates)]
+            yr_curated = _curate_moment_items(raw_yr, max_items=32, cur_month=0, cur_day=0, offset_sec=offset_sec)
+            if len(yr_curated) >= 6:
+                _push_memory({
+                    "id": f"best_of_{best_yr}",
+                    "kind": "year_in_review",
+                    "title_en": f"Best of {best_yr}",
+                    "title_id": f"Terbaik dari {best_yr}",
+                    "subtitle": f"{len(yr_curated)} highlights",
+                    "count": len(yr_curated),
+                    "expires_at": end_of_today_utc,
+                    "items": yr_curated,
+                })
+
+    # 3c. Album Spotlight
+    if len(memories) < target_max and parent_buckets:
+        album_cands = []
+        for a_dir, a_items in sorted(parent_buckets.items()):
+            a_clean = [it for it in a_items if _is_quality_memory_media(it)]
+            if len(a_clean) >= 6:
+                album_cands.append((a_dir, a_clean))
+        if album_cands:
+            _daily_rng.shuffle(album_cands)
+            a_dir, a_raw = album_cands[(day_ordinal * 5) % len(album_cands)]
+            a_name = a_dir.rsplit("/", 1)[-1] if "/" in a_dir else a_dir
+            a_curated = _curate_moment_items(a_raw, max_items=28, cur_month=0, cur_day=0, offset_sec=offset_sec)
+            if len(a_curated) >= 5:
+                _push_memory({
+                    "id": f"album_spot_{hashlib.md5(a_dir.encode('utf-8')).hexdigest()[:8]}",
+                    "kind": "this_month",
+                    "title_en": f"{a_name}",
+                    "title_id": f"Sorotan: {a_name}",
+                    "subtitle": f"{len(a_curated)} highlights",
+                    "count": len(a_curated),
+                    "expires_at": end_of_today_utc,
+                    "items": a_curated,
+                })
+
+    # 3d. Favorites Mix / Video Highlights
+    if len(memories) < target_max and len(fav_items_clean) >= 5:
+        fav_curated = _curate_moment_items(fav_items_clean, max_items=28, cur_month=0, cur_day=0, offset_sec=offset_sec)
+        if len(fav_curated) >= 5:
+            _push_memory({
+                "id": "favorites_spotlight",
+                "kind": "this_month",
+                "title_en": "Favorite Moments",
+                "title_id": "Momen Favorit",
+                "subtitle": f"{len(fav_curated)} favorites",
+                "count": len(fav_curated),
+                "expires_at": end_of_today_utc,
+                "items": fav_curated,
+            })
+
+    if len(memories) < target_max and len(vid_items_clean) >= 5:
+        vid_curated = _curate_moment_items(vid_items_clean, max_items=24, cur_month=0, cur_day=0, offset_sec=offset_sec)
+        if len(vid_curated) >= 5:
+            _push_memory({
+                "id": "video_highlights",
+                "kind": "recent_event",
+                "title_en": "Video Highlights",
+                "title_id": "Sorotan Video",
+                "subtitle": f"{len(vid_curated)} clips",
+                "count": len(vid_curated),
+                "expires_at": end_of_today_utc,
+                "items": vid_curated,
+            })
 
     primary_albums = [
         {
@@ -7044,7 +7297,7 @@ def _build_gallery_memories_payload(
     return {
         "configured": True,
         "local_date": now_local.strftime("%Y-%m-%d"),
-        "memories": memories[:5],
+        "memories": memories[:target_max],
         "album_counts": album_counts,
     }
 
@@ -7092,17 +7345,17 @@ def _build_smart_widget_mix_payload(
         # Keep recent chronological order for explicit timeline mode
         picked_items = pool[:limit]
     else:
-        non_junk = [it for it in all_items if not _is_screenshot_or_junk(it) or it.get("is_favorite")]
+        non_junk = [it for it in all_items if _is_quality_memory_media(it)]
         pool = non_junk if len(non_junk) >= 10 else list(all_items)
         if not pool:
             return {"configured": True, "source": clean_src, "total_pool": 0, "slides": []}
 
-        # Deduplicate 90s burst clusters before stratifying across Album x Month
+        # Deduplicate 90s burst clusters without giving On-This-Day a score bonus
         deduped = _curate_moment_items(
             pool,
             max_items=max(limit * 4, 600),
-            cur_month=cur_month,
-            cur_day=cur_day,
+            cur_month=0,
+            cur_day=0,
             offset_sec=offset_sec,
             balance_by_year=False,
         )
@@ -7116,45 +7369,136 @@ def _build_smart_widget_mix_payload(
                 if len(deduped) >= max(limit * 3, 400):
                     break
 
-        strata: Dict[Tuple[str, str], List[Tuple[float, Dict[str, Any]]]] = {}
-        for it in deduped:
-            rel_p = str(it.get("relative_path") or "")
-            album_dir = os.path.dirname(rel_p).replace("\\", "/").strip("/") or str(it.get("source_folder") or "root")
-            eff_ts = int(it.get("mtime") or 0)
-            try:
-                ym = datetime.fromtimestamp(eff_ts + offset_sec, tz=timezone.utc).strftime("%Y-%m") if eff_ts > 0 else "0000-00"
-            except Exception:
-                ym = "0000-00"
-            base_score = _score_gallery_item(it, cur_month=cur_month, cur_day=cur_day, offset_sec=offset_sec)
-            # Small jitter keeps repeated loads varied while favoring high-quality & geotagged photos
-            noisy_score = base_score + rng.uniform(-14.0, 14.0)
-            strata.setdefault((album_dir, ym), []).append((noisy_score, it))
+        today_date = now_local.date()
 
-        buckets: List[List[Dict[str, Any]]] = []
-        for s_list in strata.values():
-            s_list.sort(key=lambda x: -x[0])
-            buckets.append([it for _, it in s_list])
-        rng.shuffle(buckets)
-
-        picked_items = []
-        ptrs = [0] * len(buckets)
-        seen_out: Set[str] = set()
-        while len(picked_items) < limit:
-            progressed = False
-            for bi, b_items in enumerate(buckets):
-                if len(picked_items) >= limit:
-                    break
-                while ptrs[bi] < len(b_items):
-                    cand = b_items[ptrs[bi]]
-                    ptrs[bi] += 1
-                    rp = str(cand.get("relative_path") or "")
-                    if rp not in seen_out:
-                        seen_out.add(rp)
-                        picked_items.append(cand)
+        def _shuffle_weighted_strata(cand_list: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+            if not cand_list:
+                return []
+            strata: Dict[Tuple[str, str], List[Tuple[float, Dict[str, Any]]]] = {}
+            for it in cand_list:
+                rel_p = str(it.get("relative_path") or "")
+                album_dir = os.path.dirname(rel_p).replace("\\", "/").strip("/") or str(it.get("source_folder") or "root")
+                eff_ts = int(it.get("mtime") or 0)
+                try:
+                    ym = datetime.fromtimestamp(eff_ts + offset_sec, tz=timezone.utc).strftime("%Y-%m") if eff_ts > 0 else "0000-00"
+                except Exception:
+                    ym = "0000-00"
+                base_score = _score_gallery_item(it, cur_month=0, cur_day=0, offset_sec=offset_sec)
+                noisy_score = base_score + rng.uniform(-14.0, 14.0)
+                strata.setdefault((album_dir, ym), []).append((noisy_score, it))
+            b_list: List[List[Dict[str, Any]]] = []
+            for s_list in strata.values():
+                s_list.sort(key=lambda x: -x[0])
+                b_list.append([it for _, it in s_list])
+            rng.shuffle(b_list)
+            out_s: List[Dict[str, Any]] = []
+            ptrs_s = [0] * len(b_list)
+            while len(out_s) < len(cand_list):
+                progressed = False
+                for bi, b_items in enumerate(b_list):
+                    if ptrs_s[bi] < len(b_items):
+                        out_s.append(b_items[ptrs_s[bi]])
+                        ptrs_s[bi] += 1
                         progressed = True
+                if not progressed:
+                    break
+            return out_s
+
+        if clean_src == "auto" and len(deduped) >= 12:
+            deep_raw: List[Dict[str, Any]] = []
+            recent_raw: List[Dict[str, Any]] = []
+            fav_raw: List[Dict[str, Any]] = []
+            otd_raw: List[Dict[str, Any]] = []
+
+            for it in deduped:
+                eff_ts = int(it.get("mtime") or 0)
+                age_days = 9999
+                is_otd_win = False
+                if eff_ts > 0:
+                    try:
+                        dt = datetime.fromtimestamp(eff_ts + offset_sec, tz=timezone.utc)
+                        age_days = (today_date - dt.date()).days
+                        if dt.year < now_local.year:
+                            ref_past = datetime(dt.year, cur_month, min(cur_day, calendar.monthrange(dt.year, cur_month)[1]), tzinfo=timezone.utc).date()
+                            is_otd_win = abs((ref_past - dt.date()).days) <= 3
+                    except Exception:
+                        pass
+                if is_otd_win:
+                    otd_raw.append(it)
+                if it.get("is_favorite"):
+                    fav_raw.append(it)
+                if 0 <= age_days <= 90:
+                    recent_raw.append(it)
+                else:
+                    deep_raw.append(it)
+
+            b_deep = _shuffle_weighted_strata(deep_raw or deduped)
+            b_recent = _shuffle_weighted_strata(recent_raw)
+            b_fav = _shuffle_weighted_strata(fav_raw)
+            b_otd = _shuffle_weighted_strata(otd_raw)
+
+            q_otd = max(1, int(round(limit * 0.15))) if b_otd else 0
+            q_fav = int(round(limit * 0.18)) if b_fav else 0
+            q_recent = int(round(limit * 0.25)) if b_recent else 0
+            q_deep = max(1, limit - q_otd - q_fav - q_recent)
+
+            raw_candidates: List[Dict[str, Any]] = []
+            seen_out: Set[str] = set()
+
+            def _take_from(src_list: List[Dict[str, Any]], cap: int) -> None:
+                taken = 0
+                for cand in src_list:
+                    if taken >= cap or len(raw_candidates) >= limit * 2:
                         break
-            if not progressed:
-                break
+                    rp = str(cand.get("relative_path") or "")
+                    if rp and rp not in seen_out:
+                        seen_out.add(rp)
+                        raw_candidates.append(cand)
+                        taken += 1
+
+            _take_from(b_deep, q_deep)
+            _take_from(b_recent, q_recent)
+            _take_from(b_fav, q_fav)
+            _take_from(b_otd, q_otd)
+            for spill in (b_deep, b_recent, b_fav, _shuffle_weighted_strata(deduped)):
+                _take_from(spill, limit)
+
+            # Apply anti-clumping spacing (minimum 4 slides apart for same day OR same album)
+            rng.shuffle(raw_candidates)
+            picked_items = []
+            deferred = list(raw_candidates)
+            recent_days_win: List[str] = []
+            recent_dirs_win: List[str] = []
+            while deferred and len(picked_items) < limit:
+                chosen_idx = 0
+                for idx_c, cand in enumerate(deferred):
+                    rp_c = str(cand.get("relative_path") or "")
+                    dir_c = os.path.dirname(rp_c).replace("\\", "/").strip("/")
+                    ts_c = int(cand.get("mtime") or 0)
+                    day_c = ""
+                    if ts_c > 0:
+                        try:
+                            day_c = datetime.fromtimestamp(ts_c + offset_sec, tz=timezone.utc).strftime("%Y-%m-%d")
+                        except Exception:
+                            day_c = ""
+                    if (not day_c or day_c not in recent_days_win) and (not dir_c or dir_c not in recent_dirs_win):
+                        chosen_idx = idx_c
+                        break
+                picked_c = deferred.pop(chosen_idx)
+                picked_items.append(picked_c)
+                rp_p = str(picked_c.get("relative_path") or "")
+                dir_p = os.path.dirname(rp_p).replace("\\", "/").strip("/")
+                ts_p = int(picked_c.get("mtime") or 0)
+                day_p = ""
+                if ts_p > 0:
+                    try:
+                        day_p = datetime.fromtimestamp(ts_p + offset_sec, tz=timezone.utc).strftime("%Y-%m-%d")
+                    except Exception:
+                        day_p = ""
+                recent_days_win = (recent_days_win + [day_p])[-4:]
+                recent_dirs_win = (recent_dirs_win + [dir_p])[-4:]
+        else:
+            picked_items = _shuffle_weighted_strata(deduped)[:limit]
 
     slides: List[Dict[str, Any]] = []
     for it in picked_items:
