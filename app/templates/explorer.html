@@ -7350,7 +7350,33 @@
     .dock-profile-btn:active { transform: scale(0.92); }
 
     @media (max-width: 879px) {
-      .dock-cluster.is-search-kb-wait {
+      .dock-cluster {
+        display: block;
+        height: 58px;
+      }
+      .floating-dock {
+        position: absolute;
+        top: 0;
+        left: calc(50% - 141px);
+        width: 214px;
+        height: 58px;
+        transform-origin: left center;
+        will-change: opacity, transform;
+        transition: opacity 180ms var(--ease-in-out) 60ms, transform 240ms var(--ease-standard) 40ms;
+      }
+      .dock-search-shell {
+        position: absolute;
+        top: 0;
+        right: calc(50% - 141px);
+        width: 58px;
+        height: 58px;
+        z-index: 2;
+        will-change: width, right;
+        transition: right 280ms var(--ease-standard), width 280ms var(--ease-standard), padding 260ms var(--ease-standard), gap 220ms var(--ease-standard), box-shadow 200ms var(--ease-in-out);
+      }
+      .dock-cluster.is-search-kb-wait,
+      .dock-cluster.is-search-open,
+      .dock-cluster.is-search-closing {
         --kb-lift: max(0px, calc(var(--kb-inset, 0px) - env(safe-area-inset-bottom) - 2px));
         transform: translate3d(0, calc(-1 * var(--kb-lift, 0px)), 0);
       }
@@ -7370,23 +7396,30 @@
         opacity: 0.001;
         pointer-events: auto;
       }
-      .dock-cluster.is-search-open {
-        gap: 0;
-        --kb-lift: max(0px, calc(var(--kb-inset, 0px) - env(safe-area-inset-bottom) - 2px));
-        transform: translate3d(0, calc(-1 * var(--kb-lift, 0px)), 0);
-      }
       .dock-cluster.is-search-open .floating-dock {
-        width: 0;
-        padding: 0;
         opacity: 0;
-        transform: scale(0.84);
+        transform: scale(0.88) translate3d(-12px, 0, 0);
         pointer-events: none;
+        transition: opacity 150ms var(--ease-in-out), transform 220ms var(--ease-standard);
       }
       .dock-cluster.is-search-open .dock-search-shell {
+        right: 0;
         width: 100%;
         padding: 6px 10px 6px 6px;
         gap: 8px;
-        transition: width 300ms var(--ease-standard), padding 300ms var(--ease-standard), gap 240ms var(--ease-standard), box-shadow 200ms var(--ease-in-out);
+      }
+      .dock-cluster.is-search-open .dock-search-form {
+        flex: 1 1 auto;
+        width: auto;
+        opacity: 1;
+        pointer-events: auto;
+        overflow: visible;
+        transition: opacity 160ms var(--ease-standard) 95ms;
+      }
+      .dock-cluster.is-search-closing .dock-search-form {
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity 70ms ease;
       }
       html.has-kb-open.is-inline-dock-search .main-area {
         padding-bottom: calc(168px + max(env(safe-area-inset-bottom), var(--kb-inset, 0px))) !important;
@@ -8157,16 +8190,22 @@
       justify-content: space-between !important;
       gap: 6px !important;
       min-width: 0;
+      width: 100%;
     }
     #dashDisksList .disk-top > strong {
-      min-width: 0;
-      flex: 1 1 auto;
+      display: block !important;
+      width: auto !important;
+      min-width: 0 !important;
+      flex: 1 1 auto !important;
       font-size: 12.5px !important;
       font-weight: 700 !important;
-      color: var(--ink);
+      color: var(--ink) !important;
     }
+    #dashDisksList .disk-top .w-meta,
     #dashDisksList .w-meta {
-      flex: 0 0 auto;
+      width: auto !important;
+      max-width: none !important;
+      flex: 0 0 auto !important;
       font-size: 11px !important;
       text-align: right;
     }
@@ -8406,7 +8445,9 @@
     }
 
     #galleryMemoriesStrip {
-      gap: 10px !important;
+      display: flex;
+      align-items: stretch;
+      gap: 8px !important;
       overflow-x: auto !important;
       overflow-y: visible !important;
       scroll-snap-type: x proximity;
@@ -8415,46 +8456,31 @@
       padding: 4px 2px 14px !important;
       margin-top: 0 !important;
       margin-bottom: 6px !important;
+      contain: layout style;
       scrollbar-width: none;
     }
     #galleryMemoriesStrip::-webkit-scrollbar { display: none; }
     .memory-card {
       position: relative;
-      flex: 0 0 154px !important;
-      width: 154px !important;
-      height: 180px !important;
-      border-radius: 22px !important;
-      overflow: visible !important;
+      flex: 0 0 auto !important;
+      width: 196px;
+      height: 186px !important;
+      border-radius: 24px !important;
+      overflow: hidden !important;
       border: none !important;
-      box-shadow: none !important;
+      box-shadow: var(--shadow-card) !important;
       text-align: left;
-      background: transparent !important;
+      background: var(--card-alt) !important;
       padding: 0 !important;
       scroll-snap-align: start;
       appearance: none;
       -webkit-appearance: none;
-    }
-    .memory-card-m3-frame {
-      position: relative;
-      width: 100%;
-      height: 100%;
-      border-radius: 22px;
-      overflow: hidden;
-      background: var(--card-alt);
-      box-shadow: var(--shadow-card);
-      transform: scale(calc(0.90 + 0.10 * var(--m3-focus, 1))) translateZ(0);
-      opacity: calc(0.76 + 0.24 * var(--m3-focus, 1));
-      clip-path: inset(0 calc((1 - var(--m3-focus, 1)) * 5px) round calc(22px - (1 - var(--m3-focus, 1)) * 4px));
-      transform-origin: center center;
-      will-change: transform, opacity, clip-path;
+      will-change: width;
       transition: box-shadow 180ms var(--ease-standard);
     }
     @media (hover: hover) {
       .memory-card:hover {
         transform: translateY(-2px);
-        box-shadow: none !important;
-      }
-      .memory-card:hover .memory-card-m3-frame {
         box-shadow: var(--shadow-float) !important;
       }
     }
@@ -8463,7 +8489,7 @@
       height: 100%;
       object-fit: cover;
       display: block;
-      transform: translate3d(var(--m3-px, 0px), 0, 0) scale(1.12);
+      transform: translate3d(var(--m3-px, 0px), 0, 0) scale(1.06);
       will-change: transform;
     }
     .memory-card-scrim {
@@ -8473,34 +8499,32 @@
       display: flex;
       flex-direction: column;
       justify-content: flex-end;
-      padding: 12px !important;
+      padding: 13px !important;
       color: #FFFFFF;
       gap: 2px;
+      opacity: var(--m3-meta-op, 1);
+      transition: opacity 90ms linear;
     }
     .memory-card-title {
       font-size: 13.5px !important;
       font-weight: 800;
       line-height: 1.2;
       color: #FFFFFF;
-      opacity: calc(0.55 + 0.45 * var(--m3-focus, 1));
-      transform: translate3d(calc((1 - var(--m3-focus, 1)) * 5px), 0, 0);
     }
     .memory-card-sub {
       font-size: 11px !important;
-      opacity: calc(0.45 + 0.41 * var(--m3-focus, 1));
+      opacity: 0.86;
       color: #FFFFFF;
-      transform: translate3d(calc((1 - var(--m3-focus, 1)) * 5px), 0, 0);
     }
     @media (prefers-reduced-motion: reduce) {
-      .memory-card-m3-frame {
-        transform: none !important;
-        opacity: 1 !important;
-        clip-path: none !important;
+      .memory-card {
+        width: 156px !important;
       }
-      .memory-card img,
-      .memory-card-title,
-      .memory-card-sub {
+      .memory-card img {
         transform: none !important;
+      }
+      .memory-card-scrim {
+        opacity: 1 !important;
       }
     }
 
@@ -11467,22 +11491,34 @@
       justify-content: center;
       animation: themeSunMoonSpring 340ms var(--ease-spring) both;
     }
-    html.is-theme-vt::view-transition-old(root),
-    html.is-theme-vt::view-transition-new(root) {
-      animation: none;
-      mix-blend-mode: normal;
+    @keyframes themeRadialReveal {
+      from { clip-path: circle(0px at var(--vt-x, 90%) var(--vt-y, 6%)); }
+      to { clip-path: circle(var(--vt-r, 150vmax) at var(--vt-x, 90%) var(--vt-y, 6%)); }
     }
-    html.is-theme-vt::view-transition-old(root) { z-index: 1; }
-    html.is-theme-vt::view-transition-new(root) { z-index: 9998; }
+    html.is-theme-vt .top-scrim,
+    html.is-theme-vt .dock-scrim {
+      -webkit-backdrop-filter: none !important;
+      backdrop-filter: none !important;
+    }
+    html.is-theme-vt::view-transition-old(root) {
+      animation: none !important;
+      mix-blend-mode: normal;
+      z-index: 1;
+    }
+    html.is-theme-vt::view-transition-new(root) {
+      animation: themeRadialReveal 360ms cubic-bezier(0.22, 1, 0.36, 1) both !important;
+      mix-blend-mode: normal;
+      z-index: 9998;
+    }
     html.is-theme-vt::view-transition-group(v3-theme-btn) {
       animation: none;
       z-index: 10001;
     }
     html.is-theme-vt::view-transition-old(v3-theme-btn) {
-      animation: themeSunMoonExit 220ms var(--ease-standard) both;
+      animation: themeSunMoonExit 200ms var(--ease-standard) both;
     }
     html.is-theme-vt::view-transition-new(v3-theme-btn) {
-      animation: themeSunMoonSpring 360ms var(--ease-spring) both;
+      animation: themeSunMoonSpring 340ms var(--ease-spring) both;
     }
     .shake-error,
     .alert-inline.visible {
@@ -13195,11 +13231,11 @@
                   <h2 id="hdrSetUpdates" class="t-heading" style="margin:0; font-size:15px;">Updates &amp; Diagnostics</h2>
                 </div>
               </div>
-              <span class="status-pill neutral mono" id="settingsBackendVersionChip">v3.0.10</span>
+              <span class="status-pill neutral mono" id="settingsBackendVersionChip">v3.0.11</span>
             </div>
             <div class="sheet-field-group">
               <div class="sheet-field-head">
-                <div class="switch-info"><strong>MyServer Backend</strong><span id="v3SettingsVerText">v3.0.10 · Running live</span></div>
+                <div class="switch-info"><strong>MyServer Backend</strong><span id="v3SettingsVerText">v3.0.11 · Running live</span></div>
               </div>
               <div id="settingsBackendUpdateBtns" class="settings-btn-flex-row">
                 <button type="button" class="btn-sm primary" id="btnSettingsCheckBackendUpdate" onclick="settingsCheckBackendUpdate()">Check Update</button>
@@ -14921,6 +14957,10 @@
 
       const useBtnVt = Boolean(themeBtn && themeBtn.offsetParent !== null);
       themeTransitionActive = true;
+      const rootStyle = document.documentElement.style;
+      rootStyle.setProperty('--vt-x', `${Math.round(x)}px`);
+      rootStyle.setProperty('--vt-y', `${Math.round(y)}px`);
+      rootStyle.setProperty('--vt-r', `${endRadius}px`);
       document.documentElement.classList.add('is-theme-vt');
       if (useBtnVt) themeBtn.style.viewTransitionName = 'v3-theme-btn';
 
@@ -14936,16 +14976,6 @@
         applyThemeUpdate(true);
         return;
       }
-      vt.ready.then(() => {
-        document.documentElement.animate(
-          { clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${endRadius}px at ${x}px ${y}px)`] },
-          {
-            duration: 400,
-            easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
-            pseudoElement: '::view-transition-new(root)',
-          }
-        );
-      }).catch(() => {});
       vt.finished.finally(() => {
         document.documentElement.classList.remove('is-theme-vt');
         if (useBtnVt) themeBtn.style.viewTransitionName = '';
@@ -22202,7 +22232,10 @@
         if (memStrip && galleryMemories.length) {
           const wasHidden = memStrip.style.display === 'none' || !memStrip.children.length;
           if (wasHidden) renderGalleryMemoriesStrip(true);
-          else memStrip.style.display = 'flex';
+          else {
+            memStrip.style.display = 'flex';
+            scheduleGalleryCarouselMotion();
+          }
         }
         renderGalleryMedia(false);
       }
@@ -23321,24 +23354,40 @@
       const strip = document.getElementById('galleryMemoriesStrip');
       if (!strip || strip.style.display === 'none' || !strip.children.length) return;
       if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-      const sRect = strip.getBoundingClientRect();
-      const sW = sRect.width || 0;
-      if (sW <= 0) return;
+      const W = strip.clientWidth || 0;
+      if (W <= 0) return;
+      const scrollL = strip.scrollLeft || 0;
+      const gap = 8;
+      const isCompact = W < 640;
+      const largeW = isCompact ? Math.round(W * 0.56) : Math.round(Math.min(256, W * 0.36));
+      const mediumW = isCompact ? Math.round(W * 0.27) : Math.round(Math.min(156, W * 0.22));
+      const smallW = isCompact ? Math.max(40, W - largeW - mediumW - gap * 2) : Math.round(Math.min(84, W * 0.12));
       const cards = strip.children;
-      for (let i = 0; i < cards.length; i += 1) {
+      const n = cards.length;
+      let cursorX = -scrollL;
+      for (let i = 0; i < n; i += 1) {
         const card = cards[i];
-        const cRect = card.getBoundingClientRect();
-        const center = cRect.left + cRect.width * 0.5;
-        const norm = (center - sRect.left) / sW;
-        let focus = 1;
-        if (norm < 0.14) {
-          focus = Math.max(0, Math.min(1, (norm + 0.18) / 0.32));
-        } else if (norm > 0.72) {
-          focus = Math.max(0, Math.min(1, (1.08 - norm) / 0.36));
+        let w = smallW;
+        if (n === 1) {
+          w = Math.min(W, Math.max(largeW, 240));
+        } else if (cursorX <= 0) {
+          w = largeW;
+        } else if (cursorX < largeW + gap) {
+          const t = 1 - (cursorX / (largeW + gap));
+          w = mediumW + (largeW - mediumW) * t;
+        } else if (cursorX < largeW + gap + mediumW + gap) {
+          const t = 1 - ((cursorX - (largeW + gap)) / (mediumW + gap));
+          w = smallW + (mediumW - smallW) * t;
         }
-        const pxShift = Math.max(-12, Math.min(12, (0.5 - Math.max(-0.2, Math.min(1.2, norm))) * 18));
-        card.style.setProperty('--m3-focus', focus.toFixed(3));
+        const metaOp = n === 1
+          ? 1
+          : Math.max(0, Math.min(1, (w - (smallW + 14)) / Math.max(1, (mediumW + 10 - (smallW + 14)))));
+        const pxShift = Math.max(-10, Math.min(10, (0.35 - Math.max(-0.2, Math.min(1.1, cursorX / W))) * 14));
+        card.style.width = `${w.toFixed(1)}px`;
+        card.style.flexBasis = `${w.toFixed(1)}px`;
+        card.style.setProperty('--m3-meta-op', metaOp.toFixed(2));
         card.style.setProperty('--m3-px', `${pxShift.toFixed(2)}px`);
+        cursorX += w + gap;
       }
     }
 
@@ -23385,8 +23434,6 @@
         const cover = mem.cover_item || mem.items[0];
         const titleTxt = getMemoryLocalizedTitle(mem);
         const subTxt = `${mem.count || mem.items.length} ${t((mem.count || mem.items.length) === 1 ? 'itemSingular' : 'itemsPlural')}`;
-        const frame = document.createElement('div');
-        frame.className = 'memory-card-m3-frame';
         const img = document.createElement('img');
         img.src = buildThumbUrl(cover, 448);
         img.alt = titleTxt;
@@ -23395,9 +23442,8 @@
         const scrim = document.createElement('div');
         scrim.className = 'memory-card-scrim';
         scrim.innerHTML = `<div class="memory-card-title truncate">${escapeHtml(titleTxt)}</div><div class="memory-card-sub truncate">${escapeHtml(subTxt)}</div>`;
-        frame.appendChild(img);
-        frame.appendChild(scrim);
-        card.appendChild(frame);
+        card.appendChild(img);
+        card.appendChild(scrim);
         card.onclick = () => openMemoriesStory(origIdx >= 0 ? origIdx : mem);
         strip.appendChild(card);
       });
@@ -34120,10 +34166,10 @@
         dockSearchExpandTimer = null;
       }
       if (isDesktop || dockSearchKbPx > 0) {
-        cluster.classList.remove('is-search-kb-wait');
+        cluster.classList.remove('is-search-kb-wait', 'is-search-closing');
         cluster.classList.add('is-search-open');
       } else {
-        cluster.classList.remove('is-search-open');
+        cluster.classList.remove('is-search-open', 'is-search-closing');
         cluster.classList.add('is-search-kb-wait');
         dockSearchExpandTimer = setTimeout(commitMobileDockSearchExpand, 420);
       }
@@ -34178,6 +34224,8 @@
       positionDockSearchResults();
     }
 
+    let dockSearchClosingTimer = null;
+
     function closeDockSearch(skipFocusReset = false, opts = {}) {
       const keepFilter = Boolean(opts && opts.keepFilter);
       const wasInlineView = isInlineDockSearchView(activeView);
@@ -34185,6 +34233,7 @@
       dockSearchReqSeq++;
       if (dockSearchTimer) { clearTimeout(dockSearchTimer); dockSearchTimer = null; }
       if (dockSearchExpandTimer) { clearTimeout(dockSearchExpandTimer); dockSearchExpandTimer = null; }
+      if (dockSearchClosingTimer) { clearTimeout(dockSearchClosingTimer); dockSearchClosingTimer = null; }
       const cluster = document.getElementById('v3DockCluster');
       const deskBar = document.getElementById('v3DesktopTopSearch');
       const trigger = document.getElementById('v3NavSearch');
@@ -34193,8 +34242,18 @@
       const mobInp = document.getElementById('dockSearchInput');
       const deskInp = document.getElementById('desktopDockSearchInput');
       if (cluster) {
+        const hadKb = dockSearchKbPx > 0 && window.innerWidth < 880;
         cluster.classList.remove('is-search-kb-wait');
         cluster.classList.remove('is-search-open');
+        if (hadKb) {
+          cluster.classList.add('is-search-closing');
+          dockSearchClosingTimer = setTimeout(() => {
+            dockSearchClosingTimer = null;
+            cluster.classList.remove('is-search-closing');
+          }, 380);
+        } else {
+          cluster.classList.remove('is-search-closing');
+        }
       }
       if (deskBar) {
         deskBar.classList.remove('is-open');
@@ -34557,7 +34616,7 @@
           if (res.status === 401) return;
           if (!res.ok) throw new Error(`HTTP ${res.status}`);
           const data = await res.json();
-          const curVer = data.current_version || (dashboardSummary && dashboardSummary.version) || '3.0.10';
+          const curVer = data.current_version || (dashboardSummary && dashboardSummary.version) || '3.0.11';
           if (chip) chip.textContent = `v${curVer}`;
           if (data.status !== 'ok') {
             if (detail) detail.textContent = `v${curVer} · Offline / check failed`;
@@ -34572,7 +34631,7 @@
         } else {
           const res = await authFetch(`${backendOrigin}/api/v1/dashboard/summary`);
           const data = res.ok ? await res.json() : null;
-          const curVer = (data && data.version) || (dashboardSummary && dashboardSummary.version) || '3.0.10';
+          const curVer = (data && data.version) || (dashboardSummary && dashboardSummary.version) || '3.0.11';
           if (chip) chip.textContent = `v${curVer}`;
           if (detail) detail.textContent = `v${curVer} · Running live (admin required for OTA)`;
           if (updBtn) updBtn.style.display = 'none';
