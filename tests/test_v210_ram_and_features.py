@@ -255,6 +255,78 @@ class TestV210RamAndFeatures(unittest.TestCase):
                 app_db.DB_PATH = orig_db
                 app_config.DB_PATH = orig_cfg_db
 
+    def test_search_partition_isolation_acl(self):
+        import app.config as app_config
+        import app.database as app_db
+        import app.routers.storage as storage_mod
+
+        orig_storage = app_config.STORAGE_DIR
+        orig_mod_storage = storage_mod.STORAGE_DIR
+        orig_db = app_db.DB_PATH
+        with tempfile.TemporaryDirectory() as tmp:
+            storage_dir = os.path.join(tmp, "storage")
+            disk_a = os.path.join(storage_dir, "DiskA")
+            disk_b = os.path.join(storage_dir, "DiskB")
+            other_backup = os.path.join(storage_dir, "pc_backups", "alice")
+            os.makedirs(os.path.join(disk_a, "DCIM"), exist_ok=True)
+            os.makedirs(disk_b, exist_ok=True)
+            os.makedirs(other_backup, exist_ok=True)
+            with open(os.path.join(disk_a, "DCIM", "holiday_photo.heic"), "wb") as fh:
+                fh.write(b"fake-heic")
+            with open(os.path.join(disk_b, "holiday_secret_b.txt"), "w", encoding="utf-8") as fh:
+                fh.write("secret-b")
+            with open(os.path.join(other_backup, "holiday_alice_backup.txt"), "w", encoding="utf-8") as fh:
+                fh.write("alice-backup")
+            try:
+                os.symlink(disk_b, os.path.join(disk_a, "link_to_b"))
+            except OSError:
+                pass
+
+            db_path = os.path.join(tmp, "meta.db")
+            app_db.DB_PATH = db_path
+            app_db.init_db(db_path)
+            u = app_db.create_or_update_user("bob", "BobPass123", role="user", allowed_disks=["DiskA"], db_path=db_path)
+            user_ctx = {"uid": u["id"], "sub": "bob", "role": "user", "allowed_disks": ["DiskA"], "is_admin": False}
+            sa = app_db.create_or_update_user("scoped_adm", "AdmPass123", role="admin", allowed_disks=["DiskA"], db_path=db_path)
+            sa_ctx = {"uid": sa["id"], "sub": "scoped_adm", "role": "admin", "allowed_disks": ["DiskA"], "is_admin": True}
+            fa = app_db.create_or_update_user("full_adm", "FullPass123", role="admin", allowed_disks=[], db_path=db_path)
+            fa_ctx = {"uid": fa["id"], "sub": "full_adm", "role": "admin", "allowed_disks": [], "is_admin": True}
+            nd = app_db.create_or_update_user("nodisk_u", "NoPass123", role="user", allowed_disks=[], db_path=db_path)
+            nd_ctx = {"uid": nd["id"], "sub": "nodisk_u", "role": "user", "allowed_disks": [], "is_admin": False}
+
+            app_config.STORAGE_DIR = storage_dir
+            storage_mod.STORAGE_DIR = storage_dir
+            try:
+                # Standard user only searches inside DiskA (never DiskB, symlinked DiskB, or other user's pc_backups)
+                user_search = storage_mod.search_storage_items(q="holiday", path="", limit=50, current_user=user_ctx)
+                self.assertEqual([it["relative_path"] for it in user_search["items"]], ["DiskA/DCIM/holiday_photo.heic"])
+                user_scoped = storage_mod.search_storage_items(q="holiday", path="DiskA", limit=50, current_user=user_ctx)
+                self.assertEqual([it["relative_path"] for it in user_scoped["items"]], ["DiskA/DCIM/holiday_photo.heic"])
+                with self.assertRaises(storage_mod.HTTPException) as exc_u:
+                    storage_mod.search_storage_items(q="holiday", path="DiskB", limit=50, current_user=user_ctx)
+                self.assertEqual(exc_u.exception.status_code, 403)
+
+                # User with empty allowed_disks sees zero results
+                nd_search = storage_mod.search_storage_items(q="holiday", path="", limit=50, current_user=nd_ctx)
+                self.assertEqual(nd_search["items"], [])
+
+                # Scoped admin restricted to DiskA MUST NOT see DiskB or pc_backups
+                sa_search = storage_mod.search_storage_items(q="holiday", path="", limit=50, current_user=sa_ctx)
+                self.assertEqual([it["relative_path"] for it in sa_search["items"]], ["DiskA/DCIM/holiday_photo.heic"])
+                with self.assertRaises(storage_mod.HTTPException) as exc_sa:
+                    storage_mod.search_storage_items(q="holiday", path="DiskB", limit=50, current_user=sa_ctx)
+                self.assertEqual(exc_sa.exception.status_code, 403)
+
+                # Unrestricted admin sees both DiskA and DiskB
+                fa_search = storage_mod.search_storage_items(q="holiday", path="", limit=50, current_user=fa_ctx)
+                fa_names = {it["name"] for it in fa_search["items"]}
+                self.assertIn("holiday_photo.heic", fa_names)
+                self.assertIn("holiday_secret_b.txt", fa_names)
+            finally:
+                app_config.STORAGE_DIR = orig_storage
+                storage_mod.STORAGE_DIR = orig_mod_storage
+                app_db.DB_PATH = orig_db
+
     def test_search_and_gallery_endpoints_and_ui_markers(self):
         import app.config as app_config
         import app.database as app_db

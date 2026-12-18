@@ -563,10 +563,21 @@ def resolve_effective_path_permission(
         return {"level": "none", "via": "none", "grant": None, "is_share_root": False}
     norm_rel = "/".join(parts)
 
-    if is_admin:
-        return {"level": "system_admin", "via": "admin", "grant": None, "is_share_root": False}
-
     eff_user = str((user_rec or {}).get("username") or "").strip().lower()
+    if is_admin:
+        is_trash_root = norm_rel == ".trash" or norm_rel.startswith(".trash/")
+        if not allowed_list or not norm_rel or is_trash_root:
+            return {"level": "system_admin", "via": "admin", "grant": None, "is_share_root": False}
+        root_norm = parts[0].lower().replace(" ", "_")
+        allowed_norms = {
+            str(a).lower().replace("/media/", "").replace("/data/", "").strip("/").replace(" ", "_").split("/")[0]
+            for a in allowed_list
+            if str(a).strip()
+        }
+        in_scoped_pc_backups = root_norm == "pc_backups" and "pc_backups" not in allowed_norms
+        if not in_scoped_pc_backups and not is_forbidden_for_user(norm_rel, eff_user, allowed_list, is_admin=True):
+            return {"level": "system_admin", "via": "admin", "grant": None, "is_share_root": False}
+
     if norm_rel and eff_user and not is_forbidden_for_user(norm_rel, eff_user, allowed_list, is_admin=False):
         return {"level": "owner", "via": "disk", "grant": None, "is_share_root": False}
 
@@ -5770,6 +5781,31 @@ def _resolve_media_location(abs_path: str, is_video: bool) -> Tuple[Optional[flo
     return (None, None, None)
 
 
+def _is_search_target_forbidden(
+    rel_path: str,
+    eff_user: Optional[str],
+    allowed_list: Optional[List[str]],
+    is_admin: bool,
+) -> bool:
+    """Strictly enforce partition/user isolation and exclude internal hidden folders from search."""
+    clean_rel = str(rel_path or "").strip().replace("\\", "/").strip("/")
+    parts = [p for p in clean_rel.split("/") if p and p != "."]
+    if any(p.startswith(".") for p in parts):
+        return True
+    if is_forbidden_for_user(clean_rel, eff_user, allowed_list, is_admin=is_admin):
+        return True
+    if is_admin and allowed_list and parts:
+        root_norm = parts[0].lower().replace(" ", "_")
+        allowed_norms = {
+            str(a).lower().replace("/media/", "").replace("/data/", "").strip("/").replace(" ", "_").split("/")[0]
+            for a in allowed_list
+            if str(a).strip()
+        }
+        if root_norm == "pc_backups" and "pc_backups" not in allowed_norms:
+            return True
+    return False
+
+
 def _authorized_search_roots(
     storage_root: str,
     eff_user: str,
@@ -5791,14 +5827,20 @@ def _authorized_search_roots(
         return [(canon, abs_p)]
 
     roots: List[Tuple[str, str]] = []
-    if os.path.isdir(storage_root):
+    storage_real = os.path.realpath(storage_root)
+    if os.path.isdir(storage_real):
         try:
-            for entry in os.scandir(storage_root):
+            for entry in os.scandir(storage_real):
                 if not entry.is_dir() or entry.name.startswith("."):
                     continue
-                sub_rel = entry.name
-                if is_admin or not is_forbidden_for_user(sub_rel, eff_user, allowed_list, is_admin=False):
-                    roots.append((sub_rel, os.path.realpath(entry.path)))
+                try:
+                    cand_rel, cand_abs = resolve_safe_storage_target(storage_real, entry.name)
+                except ValueError:
+                    continue
+                if not cand_rel:
+                    continue
+                if not _is_search_target_forbidden(cand_rel, eff_user, allowed_list, is_admin=is_admin):
+                    roots.append((cand_rel, cand_abs))
         except OSError:
             pass
     return roots
@@ -5821,6 +5863,13 @@ def search_storage_items(
     eff_user, allowed_list, is_admin = _resolve_authenticated_acl(current_user, None, None)
     user_rec = _resolve_caller_user_record(current_user, eff_user)
     db_path = _db_path()
+
+    clean_scope = str(path or "").strip().replace("\\", "/").strip("/")
+    scope_is_share = False
+    if clean_scope:
+        canon_scope, _ = _resolve_storage_or_400(storage_root, clean_scope)
+        scope_perm = resolve_effective_path_permission(canon_scope, user_rec, allowed_list, is_admin, db_path=db_path)
+        scope_is_share = scope_perm.get("via") == "internal_share"
 
     roots = _authorized_search_roots(
         storage_root, eff_user, allowed_list, is_admin, user_rec, db_path, scope_path=path
@@ -5861,9 +5910,10 @@ def search_storage_items(
                     safe_rel, safe_abs = resolve_safe_storage_target(storage_real, sub_rel)
                 except ValueError:
                     continue
-                if not is_admin and is_forbidden_for_user(safe_rel, eff_user, allowed_list, is_admin=False):
-                    # Tetap izinkan jika ada shared access pada root scope
-                    if not path:
+                if any(seg.startswith(".") for seg in safe_rel.split("/")):
+                    continue
+                if _is_search_target_forbidden(safe_rel, eff_user, allowed_list, is_admin=is_admin):
+                    if not (scope_is_share and (safe_rel == root_rel or safe_rel.startswith(root_rel + "/"))):
                         continue
                 is_dir = bool(entry["is_dir"])
                 if is_dir and depth < 6:
