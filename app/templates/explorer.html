@@ -8659,7 +8659,7 @@
     #galleryMemoriesStrip {
       display: block;
       position: relative;
-      height: 174px;
+      height: 204px;
       overflow: hidden !important;
       padding: 4px 0 14px !important;
       margin-top: 0 !important;
@@ -8669,13 +8669,13 @@
     .m3-carousel-wrap {
       position: relative;
       width: 100%;
-      height: 156px;
+      height: 186px;
       overflow: hidden;
     }
     .m3-carousel-stage {
       position: relative;
       width: 100%;
-      height: 156px;
+      height: 186px;
       overflow: hidden;
       contain: layout style size;
       z-index: 1;
@@ -8699,7 +8699,7 @@
     .m3-carousel-scroller::-webkit-scrollbar { display: none !important; width: 0 !important; height: 0 !important; }
     .m3-carousel-runway {
       position: relative;
-      height: 156px;
+      height: 186px;
       pointer-events: none;
     }
     .m3-snap-track {
@@ -8719,9 +8719,9 @@
       position: absolute;
       top: 0;
       left: 0;
-      width: 156px;
-      height: 156px !important;
-      border-radius: 22px !important;
+      width: 190px;
+      height: 186px !important;
+      border-radius: 24px !important;
       overflow: hidden !important;
       border: none !important;
       box-shadow: var(--shadow-card) !important;
@@ -8733,17 +8733,6 @@
       contain: layout style paint;
       will-change: transform;
       transition: box-shadow 180ms var(--ease-standard);
-    }
-    @media (min-width: 640px) {
-      #galleryMemoriesStrip { height: 202px; }
-      .m3-carousel-wrap,
-      .m3-carousel-stage,
-      .m3-carousel-runway { height: 184px; }
-      .memory-card {
-        width: 190px;
-        height: 184px !important;
-        border-radius: 24px !important;
-      }
     }
     .memory-card-inner {
       position: relative;
@@ -13536,11 +13525,11 @@
                   <h2 id="hdrSetUpdates" class="t-heading" style="margin:0; font-size:15px;">Updates &amp; Diagnostics</h2>
                 </div>
               </div>
-              <span class="status-pill neutral mono" id="settingsBackendVersionChip">v3.0.14</span>
+              <span class="status-pill neutral mono" id="settingsBackendVersionChip">v3.0.15</span>
             </div>
             <div class="sheet-field-group">
               <div class="sheet-field-head">
-                <div class="switch-info"><strong>MyServer Backend</strong><span id="v3SettingsVerText">v3.0.14 · Running live</span></div>
+                <div class="switch-info"><strong>MyServer Backend</strong><span id="v3SettingsVerText">v3.0.15 · Running live</span></div>
               </div>
               <div id="settingsBackendUpdateBtns" class="settings-btn-flex-row">
                 <button type="button" class="btn-sm primary" id="btnSettingsCheckBackendUpdate" onclick="settingsCheckBackendUpdate()">Check Update</button>
@@ -23737,48 +23726,31 @@
     function buildGalleryCarouselKeylines(W, n) {
       const gap = 8;
       if (n <= 1) {
-        const loneW = Math.min(W, Math.max(196, Math.round(W * 0.56)));
-        return { W, n, gap, L: loneW, S: loneW, stepPx: 0, statesX: [[0]], statesW: [[loneW]] };
+        const loneW = Math.min(W, Math.max(220, Math.round(W * 0.62)));
+        return { W, n, gap, L: loneW, M: loneW, stepPx: 0, statesX: [[0]], statesW: [[loneW]] };
       }
       const isDesktop = W >= 640;
       let T = [];
-      let numLarge = 1;
+      let M = 0;
       if (!isDesktop) {
-        if (n === 2) {
-          const L = Math.round((W - gap) * 0.58);
-          const M = (W - gap) - L;
-          T = [L, M];
-        } else {
-          const avail = W - 2 * gap;
-          const L = Math.round(avail * 0.45);
-          const M = Math.round(avail * 0.31);
-          const S = avail - L - M;
-          T = [L, M, S];
-        }
+        const avail = W - gap;
+        const L = Math.round(avail * 0.58);
+        M = avail - L;
+        T = [L, M];
+      } else if (n === 2) {
+        const avail = W - gap;
+        const L = Math.round(avail * 0.58);
+        M = avail - L;
+        T = [L, M];
       } else {
-        if (n === 2) {
-          const L = Math.round((W - gap) * 0.62);
-          const M = (W - gap) - L;
-          T = [L, M];
-        } else if (n === 3) {
-          const avail = W - 2 * gap;
-          const L = Math.round(avail * 0.48);
-          const M = Math.round(avail * 0.31);
-          const S = avail - L - M;
-          T = [L, M, S];
-        } else {
-          const avail = W - 3 * gap;
-          const L = Math.round(avail * 0.33);
-          const M = Math.round(avail * 0.21);
-          const S = avail - (L * 2 + M);
-          T = [L, L, M, S];
-          numLarge = 2;
-        }
+        const avail = W - 2 * gap;
+        const L = Math.round(avail * 0.42);
+        M = Math.round(avail * 0.29);
+        const M2 = avail - L - M;
+        T = [L, M, M2];
       }
       const m = T.length;
       const L = T[0];
-      const M = T[numLarge];
-      const S = T[m - 1];
       const statesX = [];
       const statesW = [];
 
@@ -23787,15 +23759,15 @@
         const ws = [];
         for (let i = 0; i < n; i += 1) {
           if (i < k) {
-            ws.push(S);
-            xs.push(-(k - i) * (S + gap));
+            ws.push(M);
+            xs.push(-(k - i) * (M + gap));
           } else if (i < k + m) {
             const w = T[i - k];
             ws.push(w);
             xs.push(i === k ? 0 : xs[i - 1] + ws[i - 1] + gap);
           } else {
-            ws.push(S);
-            xs.push(W + gap + (i - (k + m)) * (S + gap));
+            ws.push(M);
+            xs.push(W + gap + (i - (k + m)) * (M + gap));
           }
         }
         statesX.push(xs);
@@ -23803,11 +23775,9 @@
       }
 
       const baseK = n - m;
-      const trailingTemplates = n === 2
+      const trailingTemplates = m === 2
         ? [[M, L]]
-        : (numLarge === 2
-          ? [[M, L, L, S], [S, L, L, M], [S, M, L, L]]
-          : [[M, L, S], [S, L, M], [S, M, L]]);
+        : [[M, L, T[2]], [T[2], M, L]];
 
       for (let s = 0; s < trailingTemplates.length; s += 1) {
         const activeT = trailingTemplates[s];
@@ -23815,8 +23785,8 @@
         const ws = [];
         for (let i = 0; i < n; i += 1) {
           if (i < baseK) {
-            ws.push(S);
-            xs.push(-(baseK - i) * (S + gap));
+            ws.push(M);
+            xs.push(-(baseK - i) * (M + gap));
           } else {
             const w = activeT[i - baseK];
             ws.push(w);
@@ -23827,8 +23797,8 @@
         statesW.push(ws);
       }
 
-      const stepPx = isDesktop ? Math.max(150, Math.round(W * 0.28)) : Math.max(115, Math.round(W * 0.44));
-      return { W, n, gap, L, S, stepPx, statesX, statesW };
+      const stepPx = isDesktop ? Math.max(150, Math.round(W * 0.28)) : Math.max(120, Math.round(W * 0.45));
+      return { W, n, gap, L, M, stepPx, statesX, statesW };
     }
 
     function updateGalleryCarouselMotion() {
@@ -23884,21 +23854,16 @@
       const xs1 = model.statesX[k1];
       const ws0 = model.statesW[k0];
       const ws1 = model.statesW[k1];
-      const metaFadeMin = model.S + 16;
-      const metaFadeMax = Math.max(metaFadeMin + 12, model.L * 0.72);
 
       for (let i = 0; i < n; i += 1) {
         const card = cards[i];
         const x = xs0[i] + (xs1[i] - xs0[i]) * t;
         const w = ws0[i] + (ws1[i] - ws0[i]) * t;
-        const metaOp = n === 1
-          ? 1
-          : Math.max(0, Math.min(1, (w - metaFadeMin) / (metaFadeMax - metaFadeMin)));
         const centerOffset = (x + w * 0.5) - (W * 0.5);
         const pxShift = n === 1 ? 0 : Math.max(-7, Math.min(7, -(centerOffset / W) * 14));
         card.style.transform = `translate3d(${x.toFixed(2)}px, 0, 0)`;
         card.style.width = `${w.toFixed(2)}px`;
-        card.style.setProperty('--m3-meta-op', metaOp.toFixed(3));
+        card.style.setProperty('--m3-meta-op', '1');
         card.style.setProperty('--m3-px', `${pxShift.toFixed(2)}px`);
       }
     }
@@ -35462,7 +35427,7 @@
           if (res.status === 401) return;
           if (!res.ok) throw new Error(`HTTP ${res.status}`);
           const data = await res.json();
-          const curVer = data.current_version || (dashboardSummary && dashboardSummary.version) || '3.0.14';
+          const curVer = data.current_version || (dashboardSummary && dashboardSummary.version) || '3.0.15';
           if (chip) chip.textContent = `v${curVer}`;
           if (data.status !== 'ok') {
             if (detail) detail.textContent = `v${curVer} · Offline / check failed`;
@@ -35477,7 +35442,7 @@
         } else {
           const res = await authFetch(`${backendOrigin}/api/v1/dashboard/summary`);
           const data = res.ok ? await res.json() : null;
-          const curVer = (data && data.version) || (dashboardSummary && dashboardSummary.version) || '3.0.14';
+          const curVer = (data && data.version) || (dashboardSummary && dashboardSummary.version) || '3.0.15';
           if (chip) chip.textContent = `v${curVer}`;
           if (detail) detail.textContent = `v${curVer} · Running live (admin required for OTA)`;
           if (updBtn) updBtn.style.display = 'none';
