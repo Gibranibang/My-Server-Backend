@@ -206,11 +206,19 @@
       padding: 0;
     }
 
+    *, *::before, *::after {
+      -webkit-tap-highlight-color: transparent !important;
+    }
+
     html, body {
       height: 100%;
       width: 100%;
       overflow-x: hidden;
       overscroll-behavior-x: none;
+      -webkit-tap-highlight-color: transparent !important;
+      -webkit-user-select: none;
+      user-select: none;
+      -webkit-touch-callout: none;
       font-family: var(--font-sans);
       font-size: 14px;
       font-weight: 400;
@@ -228,6 +236,27 @@
       font-family: inherit;
       font-size: 14px;
       color: inherit;
+    }
+
+    button, a, label, [role="button"], [tabindex] {
+      -webkit-tap-highlight-color: transparent !important;
+      -webkit-user-select: none;
+      user-select: none;
+      -webkit-touch-callout: none;
+    }
+
+    input, textarea, [contenteditable="true"], [contenteditable=""], .allow-text-select {
+      -webkit-user-select: text !important;
+      user-select: text !important;
+      -webkit-touch-callout: default !important;
+    }
+
+    button:focus:not(:focus-visible),
+    a:focus:not(:focus-visible),
+    [role="button"]:focus:not(:focus-visible),
+    [tabindex]:focus:not(:focus-visible),
+    summary:focus:not(:focus-visible) {
+      outline: none !important;
     }
 
     button, a[href] {
@@ -2194,20 +2223,17 @@
       max-height: 256px;
       overflow-y: auto;
       overflow-x: hidden;
-      padding-right: 6px;
+      padding-right: 0;
       display: flex;
       flex-direction: column;
       gap: 12px;
-      scrollbar-width: thin;
-      scrollbar-color: var(--line-strong) transparent;
+      scrollbar-width: none;
+      -ms-overflow-style: none;
     }
-    #dashDisksList::-webkit-scrollbar { width: 5px; height: 5px; }
+    #dashDisksList::-webkit-scrollbar { display: none; width: 0; height: 0; }
     #dashDisksList::-webkit-scrollbar-track { background: transparent; }
-    #dashDisksList::-webkit-scrollbar-thumb {
-      background: var(--line-strong);
-      border-radius: 999px;
-    }
-    #dashDisksList::-webkit-scrollbar-thumb:hover { background: var(--ink-subtle); }
+    #dashDisksList::-webkit-scrollbar-thumb { display: none; background: transparent; }
+    #dashDisksList::-webkit-scrollbar-thumb:hover { background: transparent; }
     .picker-chips-bar {
       display: flex;
       flex-wrap: wrap;
@@ -6962,6 +6988,9 @@
       overflow: visible !important;
       background: var(--canvas) !important;
     }
+    #app-frame.is-rubber-spring {
+      transition: transform 280ms var(--ease-standard) !important;
+    }
     .app-shell {
       display: block !important;
       min-height: 100dvh;
@@ -7361,6 +7390,11 @@
       .dock-cluster {
         display: block;
         height: 58px;
+        transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms var(--ease-in-out);
+      }
+      html.is-kb-animating .dock-cluster,
+      html.is-kb-animating .dock-search-results {
+        transition: none !important;
       }
       .floating-dock {
         position: absolute;
@@ -7370,7 +7404,7 @@
         height: 58px;
         transform-origin: left center;
         will-change: opacity, transform;
-        transition: opacity 160ms var(--ease-standard) 110ms, transform 220ms var(--ease-standard) 95ms;
+        transition: opacity 150ms var(--ease-standard) 40ms, transform 200ms var(--ease-standard) 30ms;
       }
       .dock-search-shell {
         position: absolute;
@@ -7391,6 +7425,13 @@
         --kb-lift: max(0px, calc(var(--kb-inset, 0px) - env(safe-area-inset-bottom) - 2px));
         transform: translate3d(0, calc(-1 * var(--kb-lift, 0px)), 0);
       }
+      .dock-cluster.is-search-kb-wait .floating-dock,
+      .dock-cluster.is-search-closing .floating-dock {
+        opacity: 0;
+        transform: scale(0.92) translate3d(-10px, 0, 0);
+        pointer-events: none;
+        transition: opacity 90ms var(--ease-in-out) 0ms, transform 140ms var(--ease-standard) 0ms;
+      }
       .dock-cluster.is-search-kb-wait .dock-search-accent {
         transform: scale(1);
         opacity: 1;
@@ -7398,14 +7439,17 @@
       .dock-cluster.is-search-kb-wait .dock-search-trigger {
         color: var(--dock-active-ink);
       }
-      .dock-cluster.is-search-kb-wait .dock-search-form {
-        position: absolute;
-        left: 6px;
-        top: 6px;
-        width: 44px;
-        height: 44px;
+      .dock-search-form {
+        flex: 1 1 auto;
+        width: auto;
+        min-width: 1px;
+        gap: 8px;
+        padding-left: 8px;
+        padding-right: 4px;
         opacity: 0.001;
-        pointer-events: auto;
+        pointer-events: none;
+        overflow: hidden;
+        transition: opacity 70ms linear;
       }
       .dock-cluster.is-search-open .floating-dock {
         opacity: 0;
@@ -7418,10 +7462,7 @@
         width: 100%;
         padding: 6px;
         gap: 0;
-        transition: right 250ms var(--ease-standard), width 250ms var(--ease-standard), box-shadow 180ms var(--ease-in-out);
-      }
-      .dock-search-form {
-        transition: opacity 50ms linear;
+        transition: right 240ms var(--ease-standard), width 240ms var(--ease-standard), box-shadow 180ms var(--ease-in-out);
       }
       .dock-cluster.is-search-open .dock-search-form {
         flex: 1 1 auto;
@@ -7432,7 +7473,7 @@
         opacity: 1;
         pointer-events: auto;
         overflow: hidden;
-        transition: opacity 150ms var(--ease-standard) 105ms;
+        transition: opacity 150ms var(--ease-standard) 95ms;
       }
       .dock-cluster.is-search-closing .dock-search-form {
         opacity: 0;
@@ -8191,8 +8232,11 @@
       display: flex;
       flex-direction: column;
       gap: 0 !important;
-      padding-right: 4px !important;
+      padding-right: 0 !important;
+      scrollbar-width: none !important;
+      -ms-overflow-style: none;
     }
+    #dashDisksList::-webkit-scrollbar { display: none !important; width: 0 !important; height: 0 !important; }
     #dash-wrap.is-edit-mode #dashDisksList {
       touch-action: none !important;
       overflow-y: hidden !important;
@@ -8469,21 +8513,47 @@
       display: block;
       position: relative;
       height: 204px;
-      overflow-x: auto !important;
-      overflow-y: hidden !important;
-      scroll-snap-type: x mandatory;
-      -webkit-overflow-scrolling: touch;
-      overscroll-behavior-x: contain;
-      touch-action: pan-x pan-y;
+      overflow: hidden !important;
       padding: 4px 0 14px !important;
       margin-top: 0 !important;
       margin-bottom: 6px !important;
-      scrollbar-width: none;
+      touch-action: pan-x pan-y;
     }
-    #galleryMemoriesStrip::-webkit-scrollbar { display: none; }
+    .m3-carousel-wrap {
+      position: relative;
+      width: 100%;
+      height: 186px;
+      overflow: hidden;
+    }
+    .m3-carousel-stage {
+      position: relative;
+      width: 100%;
+      height: 186px;
+      overflow: hidden;
+      contain: layout style size;
+      z-index: 1;
+    }
+    .m3-carousel-scroller {
+      position: absolute;
+      inset: 0;
+      z-index: 3;
+      overflow-x: auto !important;
+      overflow-y: hidden !important;
+      scroll-snap-type: x proximity;
+      -webkit-overflow-scrolling: touch;
+      overscroll-behavior-x: contain;
+      touch-action: pan-x pan-y;
+      scrollbar-width: none !important;
+      -ms-overflow-style: none;
+      background: transparent;
+      cursor: grab;
+    }
+    .m3-carousel-scroller:active { cursor: grabbing; }
+    .m3-carousel-scroller::-webkit-scrollbar { display: none !important; width: 0 !important; height: 0 !important; }
     .m3-carousel-runway {
       position: relative;
       height: 186px;
+      pointer-events: none;
     }
     .m3-snap-track {
       position: absolute;
@@ -8496,15 +8566,7 @@
       height: 1px;
       pointer-events: none;
       scroll-snap-align: start;
-    }
-    .m3-carousel-stage {
-      position: sticky;
-      left: 0;
-      top: 0;
-      width: 100%;
-      height: 186px;
-      overflow: hidden;
-      contain: layout style size;
+      scroll-snap-stop: normal;
     }
     .memory-card {
       position: absolute;
@@ -8522,7 +8584,7 @@
       appearance: none;
       -webkit-appearance: none;
       contain: layout style paint;
-      will-change: transform, width;
+      will-change: transform;
       transition: box-shadow 180ms var(--ease-standard);
     }
     .memory-card-inner {
@@ -8531,6 +8593,10 @@
       height: 100%;
       border-radius: inherit;
       overflow: hidden;
+      transition: transform 140ms var(--ease-standard);
+    }
+    .memory-card.is-pressed .memory-card-inner {
+      transform: scale(0.985) !important;
     }
     @media (hover: hover) {
       .memory-card:hover {
@@ -8573,10 +8639,8 @@
       color: #FFFFFF;
     }
     @media (prefers-reduced-motion: reduce) {
-      .m3-carousel-runway {
-        width: auto !important;
-        display: flex;
-      }
+      .m3-carousel-wrap { height: auto; overflow-x: auto; overflow-y: hidden; }
+      .m3-carousel-scroller { display: none !important; }
       .m3-snap-track { display: none !important; }
       .m3-carousel-stage {
         position: relative !important;
@@ -11621,7 +11685,7 @@
         transform: translateY(-1px);
       }
     }
-    .widget:active, .tool-card:active, .file-card:active, .gallery-album-card:active, .gallery-tile:active, .memory-card:active {
+    .widget:active, .tool-card:active, .file-card:active, .gallery-album-card:active, .gallery-tile:active {
       transform: scale(0.985) !important;
     }
     .btn:active, .btn-sm:active, .chip-btn:active, .icon-sm-btn:active, .file-more-btn:active, .v3-circle-btn:active, .hero-pill:active, .upload-quick-btn:active {
@@ -13314,11 +13378,11 @@
                   <h2 id="hdrSetUpdates" class="t-heading" style="margin:0; font-size:15px;">Updates &amp; Diagnostics</h2>
                 </div>
               </div>
-              <span class="status-pill neutral mono" id="settingsBackendVersionChip">v3.0.12</span>
+              <span class="status-pill neutral mono" id="settingsBackendVersionChip">v3.0.13</span>
             </div>
             <div class="sheet-field-group">
               <div class="sheet-field-head">
-                <div class="switch-info"><strong>MyServer Backend</strong><span id="v3SettingsVerText">v3.0.12 · Running live</span></div>
+                <div class="switch-info"><strong>MyServer Backend</strong><span id="v3SettingsVerText">v3.0.13 · Running live</span></div>
               </div>
               <div id="settingsBackendUpdateBtns" class="settings-btn-flex-row">
                 <button type="button" class="btn-sm primary" id="btnSettingsCheckBackendUpdate" onclick="settingsCheckBackendUpdate()">Check Update</button>
@@ -23543,9 +23607,8 @@
       }
       const m = T.length;
       const L = T[0];
+      const M = T[numLarge];
       const S = T[m - 1];
-      const tail = T.slice(numLarge);
-      const numTail = tail.length;
       const statesX = [];
       const statesW = [];
 
@@ -23570,10 +23633,14 @@
       }
 
       const baseK = n - m;
-      for (let s = 1; s <= numTail; s += 1) {
-        const leftPart = tail.slice(numTail - s).slice().reverse();
-        const rightPart = tail.slice(0, numTail - s);
-        const activeT = [...leftPart, ...Array(numLarge).fill(L), ...rightPart];
+      const trailingTemplates = n === 2
+        ? [[M, L]]
+        : (numLarge === 2
+          ? [[M, L, L, S], [S, L, L, M], [S, M, L, L]]
+          : [[M, L, S], [S, L, M], [S, M, L]]);
+
+      for (let s = 0; s < trailingTemplates.length; s += 1) {
+        const activeT = trailingTemplates[s];
         const xs = [];
         const ws = [];
         for (let i = 0; i < n; i += 1) {
@@ -23590,7 +23657,7 @@
         statesW.push(ws);
       }
 
-      const stepPx = isDesktop ? Math.max(160, Math.round(W * 0.30)) : Math.max(120, Math.round(W * 0.50));
+      const stepPx = isDesktop ? Math.max(150, Math.round(W * 0.28)) : Math.max(115, Math.round(W * 0.44));
       return { W, n, gap, L, S, stepPx, statesX, statesW };
     }
 
@@ -23598,13 +23665,15 @@
       _galleryCarouselRaf = 0;
       const strip = document.getElementById('galleryMemoriesStrip');
       if (!strip || strip.style.display === 'none') return;
+      const wrap = strip.querySelector('.m3-carousel-wrap');
+      const scroller = strip.querySelector('.m3-carousel-scroller');
       const runway = strip.querySelector('.m3-carousel-runway');
       const stage = strip.querySelector('.m3-carousel-stage');
       const snapTrack = strip.querySelector('.m3-snap-track');
-      if (!runway || !stage || !stage.children.length) return;
+      if (!wrap || !scroller || !runway || !stage || !stage.children.length) return;
       if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
 
-      const W = Math.round(strip.clientWidth || 0);
+      const W = Math.round(strip.clientWidth || wrap.clientWidth || 0);
       if (W <= 0) return;
       const cards = stage.children;
       const n = cards.length;
@@ -23632,7 +23701,7 @@
         }
       }
 
-      const scrollL = strip.scrollLeft || 0;
+      const scrollL = scroller.scrollLeft || 0;
       const statesCount = model.statesX.length;
       const p = (statesCount <= 1 || model.stepPx <= 0)
         ? 0
@@ -23673,7 +23742,6 @@
       if (!strip) return;
       if (!_galleryCarouselBound) {
         _galleryCarouselBound = true;
-        strip.addEventListener('scroll', scheduleGalleryCarouselMotion, { passive: true });
         window.addEventListener('resize', () => {
           strip._m3Model = null;
           scheduleGalleryCarouselMotion();
@@ -23705,19 +23773,35 @@
       if (visitToken) window._v3GalleryMemoriesStaggerToken = visitToken;
       const animInners = [];
       strip.innerHTML = '';
+      const wrap = document.createElement('div');
+      wrap.className = 'm3-carousel-wrap';
+      const stage = document.createElement('div');
+      stage.className = 'm3-carousel-stage';
+      const scroller = document.createElement('div');
+      scroller.className = 'm3-carousel-scroller';
       const runway = document.createElement('div');
       runway.className = 'm3-carousel-runway';
       const snapTrack = document.createElement('div');
       snapTrack.className = 'm3-snap-track';
       snapTrack.setAttribute('aria-hidden', 'true');
-      const stage = document.createElement('div');
-      stage.className = 'm3-carousel-stage';
+
+      const findCardAtClientPoint = (cx, cy) => {
+        const cards = stage.children;
+        for (let i = 0; i < cards.length; i += 1) {
+          const r = cards[i].getBoundingClientRect();
+          if (r.width > 1 && cx >= r.left && cx <= r.right && cy >= r.top && cy <= r.bottom) {
+            return cards[i];
+          }
+        }
+        return null;
+      };
 
       activeList.forEach((mem, idx) => {
         const origIdx = galleryMemories.indexOf(mem);
         const card = document.createElement('button');
         card.type = 'button';
         card.className = 'memory-card';
+        card.dataset.memIdx = String(origIdx >= 0 ? origIdx : idx);
         const inner = document.createElement('div');
         inner.className = shouldStagger ? 'memory-card-inner stagger-item' : 'memory-card-inner';
         if (shouldStagger) {
@@ -23732,19 +23816,113 @@
         img.alt = titleTxt;
         img.loading = 'lazy';
         img.decoding = 'async';
+        img.draggable = false;
         const scrim = document.createElement('div');
         scrim.className = 'memory-card-scrim';
         scrim.innerHTML = `<div class="memory-card-title truncate">${escapeHtml(titleTxt)}</div><div class="memory-card-sub truncate">${escapeHtml(subTxt)}</div>`;
         inner.appendChild(img);
         inner.appendChild(scrim);
         card.appendChild(inner);
-        card.onclick = () => openMemoriesStory(origIdx >= 0 ? origIdx : mem);
+        card._openMem = () => openMemoriesStory(origIdx >= 0 ? origIdx : mem);
+        card.onclick = (ev) => {
+          if (strip._suppressClickUntil && Date.now() < strip._suppressClickUntil) {
+            if (ev) ev.preventDefault();
+            return;
+          }
+          card._openMem();
+        };
         stage.appendChild(card);
       });
+
+      let pDown = false;
+      let pStartX = 0;
+      let pStartY = 0;
+      let pStartScrollL = 0;
+      let pDragged = false;
+      let pPressCard = null;
+      let pPressTimer = null;
+      let pDownAt = 0;
+
+      const clearCardPress = () => {
+        if (pPressTimer) {
+          clearTimeout(pPressTimer);
+          pPressTimer = null;
+        }
+        if (pPressCard) {
+          pPressCard.classList.remove('is-pressed');
+          pPressCard = null;
+        }
+      };
+
+      scroller.addEventListener('scroll', () => {
+        strip._lastCarouselScrollAt = Date.now();
+        if (pDown && Math.abs((scroller.scrollLeft || 0) - pStartScrollL) > 3) {
+          pDragged = true;
+          strip._suppressClickUntil = Date.now() + 260;
+          clearCardPress();
+        }
+        scheduleGalleryCarouselMotion();
+      }, { passive: true });
+
+      scroller.addEventListener('pointerdown', (ev) => {
+        if (ev.pointerType === 'mouse' && ev.button !== 0) return;
+        pDown = true;
+        pStartX = ev.clientX;
+        pStartY = ev.clientY;
+        pStartScrollL = scroller.scrollLeft || 0;
+        pDragged = Math.abs(Date.now() - (strip._lastCarouselScrollAt || 0)) < 140;
+        pDownAt = Date.now();
+        clearCardPress();
+        const hit = findCardAtClientPoint(ev.clientX, ev.clientY);
+        if (hit && !pDragged) {
+          pPressTimer = setTimeout(() => {
+            pPressTimer = null;
+            if (pDown && !pDragged) {
+              pPressCard = hit;
+              hit.classList.add('is-pressed');
+            }
+          }, 70);
+        }
+      }, { passive: true });
+
+      scroller.addEventListener('pointermove', (ev) => {
+        if (!pDown) return;
+        const dx = ev.clientX - pStartX;
+        const dy = ev.clientY - pStartY;
+        if (Math.hypot(dx, dy) > 8 || Math.abs((scroller.scrollLeft || 0) - pStartScrollL) > 4) {
+          pDragged = true;
+          strip._suppressClickUntil = Date.now() + 280;
+          clearCardPress();
+        }
+      }, { passive: true });
+
+      const finishPointer = (isCancel) => {
+        if (pDragged || isCancel) {
+          strip._suppressClickUntil = Date.now() + 260;
+        }
+        pDown = false;
+        clearCardPress();
+      };
+      scroller.addEventListener('pointerup', () => finishPointer(false), { passive: true });
+      scroller.addEventListener('pointercancel', () => finishPointer(true), { passive: true });
+
+      scroller.addEventListener('click', (ev) => {
+        const now = Date.now();
+        if (pDragged || (strip._suppressClickUntil && now < strip._suppressClickUntil)) return;
+        if (now - (strip._lastCarouselScrollAt || 0) < 160) return;
+        if (now - pDownAt > 520) return;
+        const hit = findCardAtClientPoint(ev.clientX, ev.clientY);
+        if (hit && typeof hit._openMem === 'function') {
+          hit._openMem();
+        }
+      });
+
       runway.appendChild(snapTrack);
-      runway.appendChild(stage);
-      strip.appendChild(runway);
-      strip.scrollLeft = 0;
+      scroller.appendChild(runway);
+      wrap.appendChild(stage);
+      wrap.appendChild(scroller);
+      strip.appendChild(wrap);
+      scroller.scrollLeft = 0;
       strip.style.display = (stage.children.length > 0 && galleryMainTab === 'photos' && !galleryActiveAlbum) ? 'block' : 'none';
       updateGalleryCarouselMotion();
       scheduleGalleryCarouselMotion();
@@ -34447,67 +34625,73 @@
       const cluster = document.getElementById('v3DockCluster');
       if (!cluster || cluster.classList.contains('is-search-open')) return;
       cluster.classList.remove('is-search-kb-wait');
-      void cluster.offsetWidth;
       cluster.classList.add('is-search-open');
     }
 
-    function applyDockKeyboardInset(px) {
+    function applyDockKeyboardInset(px, isAnimating = false) {
       const val = Math.max(0, Math.round(Number(px) || 0));
       dockSearchKbPx = val;
       let effectiveLift = val;
-      const vv = window.visualViewport;
       if (window.innerWidth >= 880) {
         effectiveLift = 0;
-      } else if (vv && window.innerHeight > 0) {
-        const vvKbSpace = Math.round(window.innerHeight - vv.height);
-        if (vvKbSpace > 100) {
-          effectiveLift = Math.max(0, Math.round(window.innerHeight - (vv.height + (vv.offsetTop || 0))));
-        } else if (val > 0 && (vv.offsetTop || 0) > 0) {
-          effectiveLift = Math.max(0, val - Math.round(vv.offsetTop));
-        }
-      }
-      document.documentElement.style.setProperty('--kb-inset', `${effectiveLift}px`);
-      document.documentElement.classList.toggle('has-kb-open', effectiveLift > 0);
-      if (dockSearchOpen) {
-        if (val > 0 && window.innerWidth < 880) {
-          const cluster = document.getElementById('v3DockCluster');
-          if (cluster && !cluster.classList.contains('is-search-open')) {
-            if (dockSearchExpandTimer) clearTimeout(dockSearchExpandTimer);
-            dockSearchExpandTimer = setTimeout(commitMobileDockSearchExpand, 75);
+      } else if (!window._nativeKbActive) {
+        const vv = window.visualViewport;
+        if (vv && window.innerHeight > 0) {
+          const vvKbSpace = Math.round(window.innerHeight - vv.height);
+          if (vvKbSpace > 100) {
+            effectiveLift = Math.max(0, Math.round(window.innerHeight - (vv.height + (vv.offsetTop || 0))));
+          } else if (val > 0 && (vv.offsetTop || 0) > 0) {
+            effectiveLift = Math.max(0, val - Math.round(vv.offsetTop));
           }
         }
-        positionDockSearchResults();
       }
+      const root = document.documentElement;
+      root.classList.toggle('is-kb-animating', Boolean(isAnimating));
+      root.style.setProperty('--kb-inset', `${effectiveLift}px`);
+      if (isAnimating) return;
+
+      root.classList.toggle('has-kb-open', effectiveLift > 0);
+      const cluster = document.getElementById('v3DockCluster');
+      if (dockSearchOpen && effectiveLift > 0 && window.innerWidth < 880) {
+        if (cluster && !cluster.classList.contains('is-search-open')) {
+          if (dockSearchExpandTimer) clearTimeout(dockSearchExpandTimer);
+          dockSearchExpandTimer = setTimeout(commitMobileDockSearchExpand, 36);
+        }
+      } else if (!dockSearchOpen && effectiveLift === 0 && cluster && cluster.classList.contains('is-search-closing')) {
+        if (dockSearchClosingTimer) {
+          clearTimeout(dockSearchClosingTimer);
+          dockSearchClosingTimer = null;
+        }
+        cluster.classList.remove('is-search-closing');
+      }
+      if (dockSearchOpen) positionDockSearchResults();
     }
 
-    window.__setNativeKeyboardRawPx = function(rawPhysicalPx) {
+    window.__setNativeKeyboardRawPx = function(rawPhysicalPx, isAnimating = false) {
       window._nativeKbActive = true;
       const dpr = window.devicePixelRatio || 1;
       const cssPx = Math.max(0, Math.round((Number(rawPhysicalPx) || 0) / dpr));
-      applyDockKeyboardInset(cssPx);
+      applyDockKeyboardInset(cssPx, Boolean(isAnimating));
     };
 
-    window.__setNativeKeyboardInset = function(cssPx) {
+    window.__setNativeKeyboardInset = function(cssPx, isAnimating = false) {
       window._nativeKbActive = true;
-      applyDockKeyboardInset(cssPx);
+      applyDockKeyboardInset(cssPx, Boolean(isAnimating));
     };
 
     function syncDockKeyboardInsetFromViewport() {
       if (window.innerWidth >= 880) {
-        applyDockKeyboardInset(0);
+        applyDockKeyboardInset(0, false);
         return;
       }
-      if (window._nativeKbActive) {
-        applyDockKeyboardInset(dockSearchKbPx);
-        return;
-      }
+      if (window._nativeKbActive) return;
       const vv = window.visualViewport;
       if (!vv) {
-        applyDockKeyboardInset(0);
+        applyDockKeyboardInset(0, false);
         return;
       }
       const kb = Math.max(0, Math.round(window.innerHeight - (vv.height + vv.offsetTop)));
-      applyDockKeyboardInset(kb > 120 ? kb : 0);
+      applyDockKeyboardInset(kb > 120 ? kb : 0, false);
     }
 
     if (window.visualViewport) {
@@ -34591,7 +34775,7 @@
       } else {
         cluster.classList.remove('is-search-open', 'is-search-closing');
         cluster.classList.add('is-search-kb-wait');
-        dockSearchExpandTimer = setTimeout(commitMobileDockSearchExpand, 320);
+        dockSearchExpandTimer = setTimeout(commitMobileDockSearchExpand, 420);
       }
       if (deskBar) {
         deskBar.classList.add('is-open');
@@ -34670,8 +34854,9 @@
           cluster.classList.add('is-search-closing');
           dockSearchClosingTimer = setTimeout(() => {
             dockSearchClosingTimer = null;
+            document.documentElement.classList.remove('is-kb-animating');
             cluster.classList.remove('is-search-closing');
-          }, 240);
+          }, 360);
         } else {
           cluster.classList.remove('is-search-closing');
         }
@@ -35038,7 +35223,7 @@
           if (res.status === 401) return;
           if (!res.ok) throw new Error(`HTTP ${res.status}`);
           const data = await res.json();
-          const curVer = data.current_version || (dashboardSummary && dashboardSummary.version) || '3.0.12';
+          const curVer = data.current_version || (dashboardSummary && dashboardSummary.version) || '3.0.13';
           if (chip) chip.textContent = `v${curVer}`;
           if (data.status !== 'ok') {
             if (detail) detail.textContent = `v${curVer} · Offline / check failed`;
@@ -35053,7 +35238,7 @@
         } else {
           const res = await authFetch(`${backendOrigin}/api/v1/dashboard/summary`);
           const data = res.ok ? await res.json() : null;
-          const curVer = (data && data.version) || (dashboardSummary && dashboardSummary.version) || '3.0.12';
+          const curVer = (data && data.version) || (dashboardSummary && dashboardSummary.version) || '3.0.13';
           if (chip) chip.textContent = `v${curVer}`;
           if (detail) detail.textContent = `v${curVer} · Running live (admin required for OTA)`;
           if (updBtn) updBtn.style.display = 'none';
@@ -35101,6 +35286,154 @@
       if (typeof closeMobileDrawer === 'function') closeMobileDrawer();
       setActiveView('settings', isBack);
     }
+
+    document.addEventListener('selectstart', (ev) => {
+      const target = ev && ev.target;
+      if (target && target.closest && target.closest('input, textarea, [contenteditable="true"], [contenteditable=""], .allow-text-select')) {
+        return;
+      }
+      ev.preventDefault();
+    });
+
+    (function initAppContentRubberOverscroll() {
+      const frame = document.getElementById('app-frame');
+      if (!frame) return;
+      let active = false;
+      let dirLock = '';
+      let startX = 0;
+      let startY = 0;
+      let edgeAnchorY = null;
+      let edgeDir = 0;
+      let pullPx = 0;
+      let rafId = 0;
+      let springTimer = null;
+
+      const isBlockedContext = (target) => {
+        if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return true;
+        if (typeof _overlayScrollLocked !== 'undefined' && _overlayScrollLocked) return true;
+        if (document.body.classList.contains('has-viewer-open')) return true;
+        if (document.querySelector('.modal-backdrop.active, #dash-wrap.is-edit-mode')) return true;
+        if (!target || !target.closest) return false;
+        const diskList = target.closest('#dashDisksList');
+        if (diskList && diskList.scrollHeight > diskList.clientHeight + 2) return true;
+        return Boolean(target.closest(
+          'input, textarea, select, [contenteditable="true"], .m3-carousel-scroller, #galleryMemoriesStrip, .xb-canvas, .touchpad-surface, .dock-cluster, .dock-search-results, .account-switcher-popover, .modal-backdrop'
+        ));
+      };
+
+      const renderPull = () => {
+        rafId = 0;
+        if (!active || Math.abs(pullPx) < 0.5) return;
+        const absP = Math.abs(pullPx);
+        const damped = Math.min(26, (90 * absP) / (90 + absP));
+        const sign = pullPx > 0 ? 1 : -1;
+        const sy = 1 + Math.min(0.032, damped / 720);
+        const ty = sign * damped * 0.35;
+        frame.classList.remove('is-rubber-spring');
+        frame.style.transformOrigin = sign > 0 ? '50% 0%' : '50% 100%';
+        frame.style.transform = `translate3d(0, ${ty.toFixed(2)}px, 0) scaleY(${sy.toFixed(4)})`;
+      };
+
+      const releasePull = () => {
+        if (!active && Math.abs(pullPx) < 0.5) return;
+        active = false;
+        edgeAnchorY = null;
+        edgeDir = 0;
+        const hadPull = Math.abs(pullPx) >= 0.5;
+        pullPx = 0;
+        if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
+        if (!hadPull) {
+          frame.style.transform = '';
+          frame.style.transformOrigin = '';
+          return;
+        }
+        frame.classList.add('is-rubber-spring');
+        frame.style.transform = 'translate3d(0, 0, 0) scaleY(1)';
+        if (springTimer) clearTimeout(springTimer);
+        springTimer = setTimeout(() => {
+          springTimer = null;
+          frame.classList.remove('is-rubber-spring');
+          frame.style.transform = '';
+          frame.style.transformOrigin = '';
+        }, 290);
+      };
+
+      document.addEventListener('touchstart', (ev) => {
+        if (ev.touches.length !== 1) {
+          releasePull();
+          return;
+        }
+        if (isBlockedContext(ev.target)) {
+          active = false;
+          return;
+        }
+        if (springTimer) {
+          clearTimeout(springTimer);
+          springTimer = null;
+          frame.classList.remove('is-rubber-spring');
+          frame.style.transform = '';
+          frame.style.transformOrigin = '';
+        }
+        const t = ev.touches[0];
+        active = true;
+        dirLock = '';
+        startX = t.clientX;
+        startY = t.clientY;
+        edgeAnchorY = null;
+        edgeDir = 0;
+        pullPx = 0;
+      }, { passive: true });
+
+      document.addEventListener('touchmove', (ev) => {
+        if (!active) return;
+        if (ev.touches.length !== 1) {
+          releasePull();
+          return;
+        }
+        const t = ev.touches[0];
+        const dx = t.clientX - startX;
+        const dy = t.clientY - startY;
+        if (!dirLock) {
+          if (Math.abs(dx) < 6 && Math.abs(dy) < 6) return;
+          if (Math.abs(dx) > Math.abs(dy) * 1.12) {
+            active = false;
+            return;
+          }
+          dirLock = 'y';
+        }
+        const scrollTop = window.scrollY || document.documentElement.scrollTop || 0;
+        const docH = Math.max(document.documentElement.scrollHeight || 0, document.body.scrollHeight || 0);
+        const vpH = window.innerHeight || document.documentElement.clientHeight || 0;
+        const maxScroll = Math.max(0, docH - vpH);
+        const atTop = scrollTop <= 1;
+        const atBottom = scrollTop >= maxScroll - 2;
+
+        if (atTop && dy > 0 && (edgeDir === 0 || edgeDir === 1)) {
+          if (edgeAnchorY === null) {
+            edgeAnchorY = t.clientY;
+            edgeDir = 1;
+          }
+          pullPx = Math.max(0, t.clientY - edgeAnchorY);
+          if (!rafId) rafId = requestAnimationFrame(renderPull);
+        } else if (atBottom && dy < 0 && (edgeDir === 0 || edgeDir === -1)) {
+          if (edgeAnchorY === null) {
+            edgeAnchorY = t.clientY;
+            edgeDir = -1;
+          }
+          pullPx = Math.min(0, t.clientY - edgeAnchorY);
+          if (!rafId) rafId = requestAnimationFrame(renderPull);
+        } else if (Math.abs(pullPx) > 0.5) {
+          pullPx = 0;
+          edgeAnchorY = null;
+          edgeDir = 0;
+          frame.style.transform = '';
+          frame.style.transformOrigin = '';
+        }
+      }, { passive: true });
+
+      document.addEventListener('touchend', releasePull, { passive: true });
+      document.addEventListener('touchcancel', releasePull, { passive: true });
+    })();
 
     window.addEventListener('scroll', v3UpdateTopScrim, { passive: true });
     window.addEventListener('resize', () => { v3UpdateDockState(activeView || 'home'); v3UpdateTopScrim(); });
