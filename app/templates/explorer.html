@@ -6946,6 +6946,9 @@
       overflow: hidden !important;
       overscroll-behavior: none !important;
     }
+    html.is-dock-search-scroll-locked #app-frame {
+      touch-action: none !important;
+    }
 
     h1, h2, h3,
     .hero-title,
@@ -6988,7 +6991,8 @@
       overflow: visible !important;
       background: var(--canvas) !important;
     }
-    #app-frame.is-rubber-spring {
+    #app-frame.is-rubber-spring,
+    .workspace-view.is-rubber-spring {
       transition: transform 280ms var(--ease-standard) !important;
     }
     .app-shell {
@@ -7038,13 +7042,18 @@
     .v3-topbar {
       position: sticky;
       top: 0;
-      z-index: 35;
+      z-index: 58;
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 10px;
       padding: calc(10px + env(safe-area-inset-top)) 2px 10px;
-      background: linear-gradient(to bottom, var(--canvas) 72%, transparent);
+      background: transparent;
+    }
+    @media (min-width: 880px) {
+      .v3-topbar {
+        background: linear-gradient(to bottom, var(--canvas) 72%, transparent);
+      }
     }
     .v3-topbar-right {
       display: flex;
@@ -7096,16 +7105,22 @@
       left: 0;
       right: 0;
       top: 0;
-      height: calc(max(34px, env(safe-area-inset-top)) + 26px);
+      height: calc(114px + env(safe-area-inset-top));
       pointer-events: none;
-      z-index: 65;
+      z-index: 55;
       opacity: 0;
+      transform: translateZ(0);
       transition: opacity 180ms var(--ease-in-out);
-      -webkit-backdrop-filter: blur(22px) saturate(1.2);
-      backdrop-filter: blur(22px) saturate(1.2);
-      -webkit-mask-image: linear-gradient(to top, transparent 0%, rgba(0, 0, 0, 0.55) 45%, #000 100%);
-      mask-image: linear-gradient(to top, transparent 0%, rgba(0, 0, 0, 0.55) 45%, #000 100%);
-      background: linear-gradient(to top, transparent 0%, color-mix(in srgb, var(--canvas) 78%, transparent) 52%, var(--canvas) 100%);
+      -webkit-backdrop-filter: blur(24px) saturate(1.25);
+      backdrop-filter: blur(24px) saturate(1.25);
+      -webkit-mask-image: linear-gradient(to top, transparent 0%, rgba(0, 0, 0, 0.16) 20%, rgba(0, 0, 0, 0.54) 44%, rgba(0, 0, 0, 0.88) 70%, #000 100%);
+      mask-image: linear-gradient(to top, transparent 0%, rgba(0, 0, 0, 0.16) 20%, rgba(0, 0, 0, 0.54) 44%, rgba(0, 0, 0, 0.88) 70%, #000 100%);
+      background: linear-gradient(to top, transparent 0%, color-mix(in srgb, var(--canvas) 30%, transparent) 24%, color-mix(in srgb, var(--canvas) 74%, transparent) 54%, var(--canvas) 92%);
+    }
+    html[data-theme="dark"] .top-scrim {
+      -webkit-backdrop-filter: blur(28px) saturate(1.3);
+      backdrop-filter: blur(28px) saturate(1.3);
+      background: linear-gradient(to top, transparent 0%, color-mix(in srgb, var(--canvas) 44%, transparent) 24%, color-mix(in srgb, var(--canvas) 86%, transparent) 54%, var(--canvas) 90%);
     }
     .top-scrim.is-scrolled { opacity: 1; }
     .dock-scrim {
@@ -7116,11 +7131,16 @@
       height: calc(152px + env(safe-area-inset-bottom));
       pointer-events: none;
       z-index: 55;
+      transform: translateZ(0);
+      transition: opacity 140ms var(--ease-in-out);
       -webkit-backdrop-filter: blur(24px) saturate(1.25);
       backdrop-filter: blur(24px) saturate(1.25);
       -webkit-mask-image: linear-gradient(to bottom, transparent 0%, rgba(0, 0, 0, 0.16) 20%, rgba(0, 0, 0, 0.54) 44%, rgba(0, 0, 0, 0.88) 70%, #000 100%);
       mask-image: linear-gradient(to bottom, transparent 0%, rgba(0, 0, 0, 0.16) 20%, rgba(0, 0, 0, 0.54) 44%, rgba(0, 0, 0, 0.88) 70%, #000 100%);
       background: linear-gradient(to bottom, transparent 0%, color-mix(in srgb, var(--canvas) 30%, transparent) 24%, color-mix(in srgb, var(--canvas) 74%, transparent) 54%, var(--canvas) 92%);
+    }
+    html.is-dock-search-active .dock-scrim {
+      opacity: 0;
     }
     html[data-theme="dark"] .dock-scrim {
       -webkit-backdrop-filter: blur(28px) saturate(1.3);
@@ -7201,9 +7221,46 @@
     }
     html[data-theme="dark"] .floating-dock,
     html[data-theme="dark"] .dock-search-shell,
-    html[data-theme="dark"] .dock-profile-shell {
+    html[data-theme="dark"] .dock-profile-shell,
+    html[data-theme="dark"] .dock-search-orb-shadow,
+    html[data-theme="dark"] .dock-search-bar-shadow {
       border: none;
       box-shadow: 0 18px 42px rgba(0, 0, 0, 0.68);
+    }
+    .dock-search-orb-shadow {
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: 58px;
+      height: 58px;
+      border-radius: 50%;
+      box-shadow: var(--shadow-float);
+      pointer-events: none;
+      opacity: 1;
+      transition: opacity 120ms ease;
+    }
+    .dock-search-bar-shadow {
+      position: absolute;
+      inset: 0;
+      border-radius: var(--radius-pill);
+      box-shadow: var(--shadow-float);
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 180ms var(--ease-standard);
+    }
+    .dock-search-orb-bg {
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: 58px;
+      height: 58px;
+      border-radius: 50%;
+      background: var(--dock-bg);
+      pointer-events: none;
+    }
+    .dock-search-bridge,
+    .dock-search-cap-right-wrap {
+      display: none;
     }
     .dock-sliding-pill {
       position: absolute;
@@ -7392,8 +7449,8 @@
         height: 58px;
         transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms var(--ease-in-out);
       }
-      html.is-kb-animating .dock-cluster,
-      html.is-kb-animating .dock-search-results {
+      .dock-cluster.is-kb-animating,
+      .dock-search-results.is-kb-animating {
         transition: none !important;
       }
       .floating-dock {
@@ -7404,20 +7461,73 @@
         height: 58px;
         transform-origin: left center;
         will-change: opacity, transform;
-        transition: opacity 150ms var(--ease-standard) 40ms, transform 200ms var(--ease-standard) 30ms;
+        transition: opacity 150ms var(--ease-standard) 30ms, transform 200ms var(--ease-standard) 20ms;
       }
-      .dock-search-shell {
+      .dock-search-shell,
+      html[data-theme="dark"] .dock-search-shell {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 58px;
+        padding: 0;
+        gap: 0;
+        background: transparent !important;
+        box-shadow: none !important;
+        border: none !important;
+        overflow: visible;
+        z-index: 2;
+        pointer-events: none;
+      }
+      .dock-search-bridge {
+        display: block;
         position: absolute;
         top: 0;
-        right: calc(50% - 141px);
+        bottom: 0;
+        left: 28.5px;
+        right: 28.5px;
+        z-index: 1;
+        background: var(--dock-bg);
+        transform-origin: calc(50% + 112px) center;
+        transform: scaleX(0);
+        opacity: 0;
+        pointer-events: none;
+        will-change: transform, opacity;
+        transition: transform 230ms var(--ease-standard), opacity 40ms linear 190ms;
+      }
+      .dock-search-cap-right-wrap {
+        display: block;
+        position: absolute;
+        inset: 0;
+        z-index: 1;
+        pointer-events: none;
+        transform: translate3d(calc(-50% + 141px), 0, 0);
+        will-change: transform;
+        transition: transform 230ms var(--ease-standard);
+      }
+      .dock-search-cap-right {
+        position: absolute;
+        right: 0;
+        top: 0;
         width: 58px;
         height: 58px;
-        padding: 6px;
-        gap: 0;
-        overflow: hidden;
+        border-radius: 50%;
+        background: var(--dock-bg);
+      }
+      .dock-search-cap-left-wrap {
+        position: absolute;
+        inset: 0;
         z-index: 2;
-        will-change: width, right;
-        transition: right 220ms var(--ease-standard), width 220ms var(--ease-standard), box-shadow 180ms var(--ease-in-out);
+        pointer-events: none;
+        transform: translate3d(calc(50% + 83px), 0, 0);
+        will-change: transform;
+        transition: transform 230ms var(--ease-standard);
+      }
+      .dock-search-trigger {
+        position: absolute;
+        left: 6px;
+        top: 6px;
+        z-index: 2;
+        pointer-events: auto;
       }
       .dock-cluster.is-search-kb-wait,
       .dock-cluster.is-search-open,
@@ -7440,16 +7550,24 @@
         color: var(--dock-active-ink);
       }
       .dock-search-form {
-        flex: 1 1 auto;
-        width: auto;
-        min-width: 1px;
+        position: absolute;
+        left: 58px;
+        right: 6px;
+        top: 0;
+        height: 58px;
+        z-index: 3;
+        display: flex;
+        align-items: center;
         gap: 8px;
-        padding-left: 8px;
-        padding-right: 4px;
-        opacity: 0.001;
+        padding: 0 4px;
+        width: auto;
+        min-width: 0;
+        opacity: 0;
+        transform: translate3d(12px, 0, 0);
         pointer-events: none;
         overflow: hidden;
-        transition: opacity 70ms linear;
+        will-change: opacity, transform;
+        transition: opacity 80ms linear, transform 180ms var(--ease-standard);
       }
       .dock-cluster.is-search-open .floating-dock {
         opacity: 0;
@@ -7458,27 +7576,36 @@
         transition: opacity 100ms var(--ease-in-out) 0ms, transform 160ms var(--ease-standard) 0ms;
       }
       .dock-cluster.is-search-open .dock-search-shell {
-        right: 0;
-        width: 100%;
-        padding: 6px;
-        gap: 0;
-        transition: right 240ms var(--ease-standard), width 240ms var(--ease-standard), box-shadow 180ms var(--ease-in-out);
+        pointer-events: auto;
+      }
+      .dock-cluster.is-search-open .dock-search-orb-shadow {
+        opacity: 0;
+      }
+      .dock-cluster.is-search-open .dock-search-bar-shadow {
+        opacity: 1;
+        transition: opacity 180ms var(--ease-standard) 40ms;
+      }
+      .dock-cluster.is-search-open .dock-search-bridge {
+        transform: scaleX(1);
+        opacity: 1;
+        transition: transform 240ms var(--ease-standard), opacity 20ms linear 0ms;
+      }
+      .dock-cluster.is-search-open .dock-search-cap-right-wrap,
+      .dock-cluster.is-search-open .dock-search-cap-left-wrap {
+        transform: translate3d(0, 0, 0);
+        transition: transform 240ms var(--ease-standard);
       }
       .dock-cluster.is-search-open .dock-search-form {
-        flex: 1 1 auto;
-        width: auto;
-        gap: 8px;
-        padding-left: 8px;
-        padding-right: 4px;
         opacity: 1;
+        transform: translate3d(0, 0, 0);
         pointer-events: auto;
-        overflow: hidden;
-        transition: opacity 150ms var(--ease-standard) 95ms;
+        transition: opacity 160ms var(--ease-standard) 80ms, transform 200ms var(--ease-standard) 70ms;
       }
       .dock-cluster.is-search-closing .dock-search-form {
         opacity: 0;
+        transform: translate3d(10px, 0, 0);
         pointer-events: none;
-        transition: opacity 45ms linear;
+        transition: opacity 55ms linear, transform 120ms var(--ease-standard);
       }
       html.has-kb-open.is-inline-dock-search .main-area {
         padding-bottom: calc(168px + max(env(safe-area-inset-bottom), var(--kb-inset, 0px))) !important;
@@ -7488,7 +7615,7 @@
     .dock-search-backdrop {
       position: fixed;
       inset: 0;
-      z-index: 58;
+      z-index: 59;
       background: var(--scrim);
       touch-action: none;
       overscroll-behavior: contain;
@@ -7720,7 +7847,22 @@
         height: 60px;
         padding: 7px;
       }
+      .dock-search-bar-shadow,
+      .dock-search-bridge,
+      .dock-search-cap-right-wrap,
+      .dock-search-orb-bg,
+      .dock-search-orb-shadow,
       .dock-search-form { display: none !important; }
+      .dock-search-cap-left-wrap {
+        position: static;
+        width: auto;
+        height: auto;
+        transform: none !important;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        pointer-events: auto;
+      }
       .dock-cluster.is-search-open .dock-search-shell {
         width: 60px;
         height: 60px;
@@ -8095,6 +8237,11 @@
       font-weight: 500;
       color: var(--ink-muted);
       margin-left: 3px;
+    }
+    .kpi-temp-unit {
+      display: inline-block;
+      margin-left: 1px;
+      letter-spacing: -0.04em;
     }
     .file-sub,
     .kpi-sub {
@@ -8512,7 +8659,7 @@
     #galleryMemoriesStrip {
       display: block;
       position: relative;
-      height: 204px;
+      height: 174px;
       overflow: hidden !important;
       padding: 4px 0 14px !important;
       margin-top: 0 !important;
@@ -8522,13 +8669,13 @@
     .m3-carousel-wrap {
       position: relative;
       width: 100%;
-      height: 186px;
+      height: 156px;
       overflow: hidden;
     }
     .m3-carousel-stage {
       position: relative;
       width: 100%;
-      height: 186px;
+      height: 156px;
       overflow: hidden;
       contain: layout style size;
       z-index: 1;
@@ -8552,7 +8699,7 @@
     .m3-carousel-scroller::-webkit-scrollbar { display: none !important; width: 0 !important; height: 0 !important; }
     .m3-carousel-runway {
       position: relative;
-      height: 186px;
+      height: 156px;
       pointer-events: none;
     }
     .m3-snap-track {
@@ -8572,9 +8719,9 @@
       position: absolute;
       top: 0;
       left: 0;
-      width: 190px;
-      height: 186px !important;
-      border-radius: 24px !important;
+      width: 156px;
+      height: 156px !important;
+      border-radius: 22px !important;
       overflow: hidden !important;
       border: none !important;
       box-shadow: var(--shadow-card) !important;
@@ -8586,6 +8733,17 @@
       contain: layout style paint;
       will-change: transform;
       transition: box-shadow 180ms var(--ease-standard);
+    }
+    @media (min-width: 640px) {
+      #galleryMemoriesStrip { height: 202px; }
+      .m3-carousel-wrap,
+      .m3-carousel-stage,
+      .m3-carousel-runway { height: 184px; }
+      .memory-card {
+        width: 190px;
+        height: 184px !important;
+        border-radius: 24px !important;
+      }
     }
     .memory-card-inner {
       position: relative;
@@ -11899,7 +12057,7 @@
       .widget.is-just-snapped {
         animation: none !important;
       }
-      .dock-cluster, .floating-dock, .dock-search-shell, .desktop-top-search, .dock-search-accent, .dock-search-form, .dock-search-results, .dock-search-backdrop, .dock-sliding-pill, .accordion-panel, .expand-card-body, .seg-btn, .dash-edit-shell, .dash-edit-bar, .widget-edit-bar, .account-switcher-backdrop, .account-switcher-popover, .account-switcher-popover .account-switcher-options-card { transition: none !important; }
+      .dock-cluster, .floating-dock, .dock-search-shell, .dock-search-bar-shadow, .dock-search-bridge, .dock-search-cap-right-wrap, .dock-search-cap-left-wrap, .dock-search-orb-shadow, .desktop-top-search, .dock-search-accent, .dock-search-form, .dock-search-results, .dock-search-backdrop, .dock-sliding-pill, .accordion-panel, .expand-card-body, .seg-btn, .dash-edit-shell, .dash-edit-bar, .widget-edit-bar, .account-switcher-backdrop, .account-switcher-popover, .account-switcher-popover .account-switcher-options-card { transition: none !important; }
     }
   </style>
 </head>
@@ -12269,7 +12427,7 @@
                   </div>
                   <div class="kpi-bottom">
                     <div class="kpi-label" id="dashCpuTitle">CPU</div>
-                    <div class="kpi-value doto-kpi" id="dashCpuTemp">-- °C</div>
+                    <div class="kpi-value doto-kpi" id="dashCpuTemp"><span id="dashCpuTempVal">--</span><span class="kpi-temp-unit">°C</span></div>
                     <div class="file-sub" id="dashCpuMetaLine"><span id="dashCpuCores">--</span><span id="dashCpuPct" style="display:none;">0%</span></div>
                   </div>
                 </div>
@@ -13378,11 +13536,11 @@
                   <h2 id="hdrSetUpdates" class="t-heading" style="margin:0; font-size:15px;">Updates &amp; Diagnostics</h2>
                 </div>
               </div>
-              <span class="status-pill neutral mono" id="settingsBackendVersionChip">v3.0.13</span>
+              <span class="status-pill neutral mono" id="settingsBackendVersionChip">v3.0.14</span>
             </div>
             <div class="sheet-field-group">
               <div class="sheet-field-head">
-                <div class="switch-info"><strong>MyServer Backend</strong><span id="v3SettingsVerText">v3.0.13 · Running live</span></div>
+                <div class="switch-info"><strong>MyServer Backend</strong><span id="v3SettingsVerText">v3.0.14 · Running live</span></div>
               </div>
               <div id="settingsBackendUpdateBtns" class="settings-btn-flex-row">
                 <button type="button" class="btn-sm primary" id="btnSettingsCheckBackendUpdate" onclick="settingsCheckBackendUpdate()">Check Update</button>
@@ -13499,10 +13657,19 @@
     </nav>
 
     <div class="dock-search-shell" id="v3DockSearchShell">
-      <button type="button" class="dock-search-trigger" id="v3NavSearch" aria-label="Search files, folders, media" title="Search" aria-expanded="false" onclick="toggleDockSearch()">
-        <span class="dock-search-accent" id="dockSearchAccent" aria-hidden="true"></span>
-        <svg class="dock-search-ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.35-4.35"/></svg>
-      </button>
+      <span class="dock-search-bar-shadow" aria-hidden="true"></span>
+      <span class="dock-search-bridge" aria-hidden="true"></span>
+      <span class="dock-search-cap-right-wrap" aria-hidden="true">
+        <span class="dock-search-cap-right"></span>
+      </span>
+      <div class="dock-search-cap-left-wrap">
+        <span class="dock-search-orb-shadow" aria-hidden="true"></span>
+        <span class="dock-search-orb-bg" aria-hidden="true"></span>
+        <button type="button" class="dock-search-trigger" id="v3NavSearch" aria-label="Search files, folders, media" title="Search" aria-expanded="false" onclick="toggleDockSearch()">
+          <span class="dock-search-accent" id="dockSearchAccent" aria-hidden="true"></span>
+          <svg class="dock-search-ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.35-4.35"/></svg>
+        </button>
+      </div>
       <div class="dock-search-form" id="dockSearchForm">
         <input type="search" class="dock-search-input" id="dockSearchInput" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" placeholder="Search files, folders, media..." aria-label="Search files, folders, and media" oninput="handleDockSearchInput(this.value)" onkeydown="handleDockSearchKeydown(event)">
         <button type="button" class="dock-search-close" id="btnCloseDockSearch" aria-label="Close search" title="Close" onclick="closeDockSearch()">
@@ -17451,10 +17618,13 @@
       }
 
       const tempEl = document.getElementById('dashCpuTemp');
+      const tempValEl = document.getElementById('dashCpuTempVal');
       const cpuPctEl = document.getElementById('dashCpuPct');
       const cpuCoresEl = document.getElementById('dashCpuCores');
       const cpuDotsEl = document.getElementById('dashCpuDots');
-      if (tempEl) tempEl.textContent = (cpu.temperature_c !== null && cpu.temperature_c !== undefined) ? `${cpu.temperature_c} °C` : '-- °C';
+      const tempNumStr = (cpu.temperature_c !== null && cpu.temperature_c !== undefined) ? `${cpu.temperature_c}` : '--';
+      if (tempValEl) tempValEl.textContent = tempNumStr;
+      else if (tempEl) tempEl.textContent = `${tempNumStr} °C`;
       const cpuPct = Math.round(Number(cpu.percent || 0));
       if (cpuPctEl) cpuPctEl.textContent = `${cpuPct}%`;
       const cores = Number(cpu.cores || 1);
@@ -23567,7 +23737,7 @@
     function buildGalleryCarouselKeylines(W, n) {
       const gap = 8;
       if (n <= 1) {
-        const loneW = Math.min(W, Math.max(220, Math.round(W * 0.62)));
+        const loneW = Math.min(W, Math.max(196, Math.round(W * 0.56)));
         return { W, n, gap, L: loneW, S: loneW, stepPx: 0, statesX: [[0]], statesW: [[loneW]] };
       }
       const isDesktop = W >= 640;
@@ -23575,13 +23745,13 @@
       let numLarge = 1;
       if (!isDesktop) {
         if (n === 2) {
-          const L = Math.round((W - gap) * 0.65);
+          const L = Math.round((W - gap) * 0.58);
           const M = (W - gap) - L;
           T = [L, M];
         } else {
           const avail = W - 2 * gap;
-          const L = Math.round(avail * 0.55);
-          const M = Math.round(avail * 0.28);
+          const L = Math.round(avail * 0.45);
+          const M = Math.round(avail * 0.31);
           const S = avail - L - M;
           T = [L, M, S];
         }
@@ -23673,7 +23843,8 @@
       if (!wrap || !scroller || !runway || !stage || !stage.children.length) return;
       if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
 
-      const W = Math.round(strip.clientWidth || wrap.clientWidth || 0);
+      const rectW = wrap.getBoundingClientRect ? wrap.getBoundingClientRect().width : 0;
+      const W = Math.round(rectW || strip.clientWidth || wrap.clientWidth || 0);
       if (W <= 0) return;
       const cards = stage.children;
       const n = cards.length;
@@ -23926,6 +24097,10 @@
       strip.style.display = (stage.children.length > 0 && galleryMainTab === 'photos' && !galleryActiveAlbum) ? 'block' : 'none';
       updateGalleryCarouselMotion();
       scheduleGalleryCarouselMotion();
+      requestAnimationFrame(() => {
+        strip._m3Model = null;
+        updateGalleryCarouselMotion();
+      });
       if (animInners.length) {
         window._v3MemStaggerTimer = setTimeout(() => {
           window._v3MemStaggerTimer = null;
@@ -25016,13 +25191,14 @@
       const switcherOpen = Boolean(document.getElementById('accountSwitcherPopover')?.classList.contains('active'));
       const nonInlineSearchOpen = Boolean(typeof dockSearchOpen !== 'undefined' && dockSearchOpen && !(typeof isInlineDockSearchView === 'function' && isInlineDockSearchView(activeView)));
       const shouldLock = viewerOpen || switcherOpen || nonInlineSearchOpen;
+      const hardOverflowLock = viewerOpen || switcherOpen;
+      document.documentElement.classList.toggle('is-overlay-scroll-locked', hardOverflowLock);
+      document.documentElement.classList.toggle('is-dock-search-scroll-locked', nonInlineSearchOpen && !hardOverflowLock);
       if (shouldLock && !_overlayScrollLocked) {
         _lockedPageScrollY = window.scrollY || document.documentElement.scrollTop || 0;
         _overlayScrollLocked = true;
-        document.documentElement.classList.add('is-overlay-scroll-locked');
       } else if (!shouldLock && _overlayScrollLocked) {
         _overlayScrollLocked = false;
-        document.documentElement.classList.remove('is-overlay-scroll-locked');
         try {
           if (Math.abs((window.scrollY || 0) - _lockedPageScrollY) > 1) {
             window.scrollTo(0, _lockedPageScrollY);
@@ -34628,6 +34804,29 @@
       cluster.classList.add('is-search-open');
     }
 
+    let _cachedSafeBottomPx = null;
+    function getSafeBottomInsetPx() {
+      if (_cachedSafeBottomPx !== null) return _cachedSafeBottomPx;
+      try {
+        const probe = document.createElement('div');
+        probe.style.cssText = 'position:fixed;bottom:0;height:env(safe-area-inset-bottom,0px);width:0;pointer-events:none;visibility:hidden;';
+        document.body.appendChild(probe);
+        _cachedSafeBottomPx = Math.round(probe.getBoundingClientRect().height || 0);
+        probe.remove();
+      } catch (_) {
+        _cachedSafeBottomPx = 0;
+      }
+      return _cachedSafeBottomPx;
+    }
+    window.addEventListener('resize', () => { _cachedSafeBottomPx = null; }, { passive: true });
+
+    window.__setNativeKeyboardAnimating = function(anim) {
+      window._nativeKbAnimating = Boolean(anim);
+      if (window.innerWidth >= 880) return;
+      document.getElementById('v3DockCluster')?.classList.toggle('is-kb-animating', window._nativeKbAnimating);
+      document.getElementById('dockSearchResults')?.classList.toggle('is-kb-animating', window._nativeKbAnimating);
+    };
+
     function applyDockKeyboardInset(px, isAnimating = false) {
       const val = Math.max(0, Math.round(Number(px) || 0));
       dockSearchKbPx = val;
@@ -34645,17 +34844,42 @@
           }
         }
       }
-      const root = document.documentElement;
-      root.classList.toggle('is-kb-animating', Boolean(isAnimating));
-      root.style.setProperty('--kb-inset', `${effectiveLift}px`);
-      if (isAnimating) return;
-
-      root.classList.toggle('has-kb-open', effectiveLift > 0);
       const cluster = document.getElementById('v3DockCluster');
+      const panel = document.getElementById('dockSearchResults');
+      const safeBot = getSafeBottomInsetPx();
+      const liftPx = effectiveLift > 0 ? Math.max(0, effectiveLift - safeBot - 2) : 0;
+      window._nativeKbAnimating = Boolean(isAnimating);
+
+      if (isAnimating) {
+        if (cluster) {
+          cluster.classList.add('is-kb-animating');
+          cluster.style.transform = liftPx > 0 ? `translate3d(0, ${-liftPx}px, 0)` : 'translate3d(0, 0, 0)';
+        }
+        if (panel && panel.classList.contains('is-open')) {
+          panel.classList.add('is-kb-animating');
+          panel.style.transform = liftPx > 0 ? `translate3d(0, ${-liftPx}px, 0) scale(1)` : 'translate3d(0, 0, 0) scale(1)';
+        }
+        return;
+      }
+
+      const root = document.documentElement;
+      root.style.setProperty('--kb-inset', `${effectiveLift}px`);
+      root.classList.toggle('has-kb-open', effectiveLift > 0);
+      if (cluster) cluster.style.transform = '';
+      if (panel) panel.style.transform = '';
+      requestAnimationFrame(() => {
+        if (!window._nativeKbAnimating) {
+          cluster?.classList.remove('is-kb-animating');
+          panel?.classList.remove('is-kb-animating');
+        }
+      });
       if (dockSearchOpen && effectiveLift > 0 && window.innerWidth < 880) {
         if (cluster && !cluster.classList.contains('is-search-open')) {
           if (dockSearchExpandTimer) clearTimeout(dockSearchExpandTimer);
-          dockSearchExpandTimer = setTimeout(commitMobileDockSearchExpand, 36);
+          dockSearchExpandTimer = requestAnimationFrame(() => {
+            dockSearchExpandTimer = null;
+            commitMobileDockSearchExpand();
+          });
         }
       } else if (!dockSearchOpen && effectiveLift === 0 && cluster && cluster.classList.contains('is-search-closing')) {
         if (dockSearchClosingTimer) {
@@ -34663,6 +34887,9 @@
           dockSearchClosingTimer = null;
         }
         cluster.classList.remove('is-search-closing');
+        root.classList.remove('is-dock-search-active');
+      } else if (!dockSearchOpen && effectiveLift === 0) {
+        root.classList.remove('is-dock-search-active');
       }
       if (dockSearchOpen) positionDockSearchResults();
     }
@@ -34767,8 +34994,10 @@
       dockSearchOpen = true;
       if (dockSearchExpandTimer) {
         clearTimeout(dockSearchExpandTimer);
+        cancelAnimationFrame(dockSearchExpandTimer);
         dockSearchExpandTimer = null;
       }
+      document.documentElement.classList.add('is-dock-search-active');
       if (isDesktop || dockSearchKbPx > 0) {
         cluster.classList.remove('is-search-kb-wait', 'is-search-closing');
         cluster.classList.add('is-search-open');
@@ -34837,7 +35066,11 @@
       dockSearchOpen = false;
       dockSearchReqSeq++;
       if (dockSearchTimer) { clearTimeout(dockSearchTimer); dockSearchTimer = null; }
-      if (dockSearchExpandTimer) { clearTimeout(dockSearchExpandTimer); dockSearchExpandTimer = null; }
+      if (dockSearchExpandTimer) {
+        clearTimeout(dockSearchExpandTimer);
+        cancelAnimationFrame(dockSearchExpandTimer);
+        dockSearchExpandTimer = null;
+      }
       if (dockSearchClosingTimer) { clearTimeout(dockSearchClosingTimer); dockSearchClosingTimer = null; }
       const cluster = document.getElementById('v3DockCluster');
       const deskBar = document.getElementById('v3DesktopTopSearch');
@@ -34854,12 +35087,18 @@
           cluster.classList.add('is-search-closing');
           dockSearchClosingTimer = setTimeout(() => {
             dockSearchClosingTimer = null;
-            document.documentElement.classList.remove('is-kb-animating');
-            cluster.classList.remove('is-search-closing');
+            cluster.classList.remove('is-kb-animating', 'is-search-closing');
+            cluster.style.transform = '';
+            panel?.classList.remove('is-kb-animating');
+            if (panel) panel.style.transform = '';
+            document.documentElement.classList.remove('is-dock-search-active');
           }, 360);
         } else {
           cluster.classList.remove('is-search-closing');
+          document.documentElement.classList.remove('is-dock-search-active');
         }
+      } else {
+        document.documentElement.classList.remove('is-dock-search-active');
       }
       if (deskBar) {
         deskBar.classList.remove('is-open');
@@ -35223,7 +35462,7 @@
           if (res.status === 401) return;
           if (!res.ok) throw new Error(`HTTP ${res.status}`);
           const data = await res.json();
-          const curVer = data.current_version || (dashboardSummary && dashboardSummary.version) || '3.0.13';
+          const curVer = data.current_version || (dashboardSummary && dashboardSummary.version) || '3.0.14';
           if (chip) chip.textContent = `v${curVer}`;
           if (data.status !== 'ok') {
             if (detail) detail.textContent = `v${curVer} · Offline / check failed`;
@@ -35238,7 +35477,7 @@
         } else {
           const res = await authFetch(`${backendOrigin}/api/v1/dashboard/summary`);
           const data = res.ok ? await res.json() : null;
-          const curVer = (data && data.version) || (dashboardSummary && dashboardSummary.version) || '3.0.13';
+          const curVer = (data && data.version) || (dashboardSummary && dashboardSummary.version) || '3.0.14';
           if (chip) chip.textContent = `v${curVer}`;
           if (detail) detail.textContent = `v${curVer} · Running live (admin required for OTA)`;
           if (updBtn) updBtn.style.display = 'none';
@@ -35299,6 +35538,7 @@
       const frame = document.getElementById('app-frame');
       if (!frame) return;
       let active = false;
+      let targetEl = null;
       let dirLock = '';
       let startX = 0;
       let startY = 0;
@@ -35307,6 +35547,14 @@
       let pullPx = 0;
       let rafId = 0;
       let springTimer = null;
+
+      const getRubberTarget = () => {
+        const views = frame.querySelectorAll('.main-area > .workspace-view');
+        for (let i = 0; i < views.length; i += 1) {
+          if (views[i].style.display !== 'none') return views[i];
+        }
+        return frame;
+      };
 
       const isBlockedContext = (target) => {
         if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return true;
@@ -35323,18 +35571,20 @@
 
       const renderPull = () => {
         rafId = 0;
-        if (!active || Math.abs(pullPx) < 0.5) return;
+        const el = targetEl;
+        if (!active || !el || Math.abs(pullPx) < 0.5) return;
         const absP = Math.abs(pullPx);
         const damped = Math.min(26, (90 * absP) / (90 + absP));
         const sign = pullPx > 0 ? 1 : -1;
         const sy = 1 + Math.min(0.032, damped / 720);
         const ty = sign * damped * 0.35;
-        frame.classList.remove('is-rubber-spring');
-        frame.style.transformOrigin = sign > 0 ? '50% 0%' : '50% 100%';
-        frame.style.transform = `translate3d(0, ${ty.toFixed(2)}px, 0) scaleY(${sy.toFixed(4)})`;
+        el.classList.remove('is-rubber-spring');
+        el.style.transformOrigin = sign > 0 ? '50% 0%' : '50% 100%';
+        el.style.transform = `translate3d(0, ${ty.toFixed(2)}px, 0) scaleY(${sy.toFixed(4)})`;
       };
 
       const releasePull = () => {
+        const el = targetEl;
         if (!active && Math.abs(pullPx) < 0.5) return;
         active = false;
         edgeAnchorY = null;
@@ -35342,19 +35592,22 @@
         const hadPull = Math.abs(pullPx) >= 0.5;
         pullPx = 0;
         if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
+        if (!el) return;
         if (!hadPull) {
-          frame.style.transform = '';
-          frame.style.transformOrigin = '';
+          el.style.transform = '';
+          el.style.transformOrigin = '';
+          targetEl = null;
           return;
         }
-        frame.classList.add('is-rubber-spring');
-        frame.style.transform = 'translate3d(0, 0, 0) scaleY(1)';
+        el.classList.add('is-rubber-spring');
+        el.style.transform = 'translate3d(0, 0, 0) scaleY(1)';
         if (springTimer) clearTimeout(springTimer);
         springTimer = setTimeout(() => {
           springTimer = null;
-          frame.classList.remove('is-rubber-spring');
-          frame.style.transform = '';
-          frame.style.transformOrigin = '';
+          el.classList.remove('is-rubber-spring');
+          el.style.transform = '';
+          el.style.transformOrigin = '';
+          if (targetEl === el) targetEl = null;
         }, 290);
       };
 
@@ -35370,10 +35623,13 @@
         if (springTimer) {
           clearTimeout(springTimer);
           springTimer = null;
-          frame.classList.remove('is-rubber-spring');
-          frame.style.transform = '';
-          frame.style.transformOrigin = '';
         }
+        if (targetEl) {
+          targetEl.classList.remove('is-rubber-spring');
+          targetEl.style.transform = '';
+          targetEl.style.transformOrigin = '';
+        }
+        targetEl = getRubberTarget();
         const t = ev.touches[0];
         active = true;
         dirLock = '';
@@ -35426,8 +35682,10 @@
           pullPx = 0;
           edgeAnchorY = null;
           edgeDir = 0;
-          frame.style.transform = '';
-          frame.style.transformOrigin = '';
+          if (targetEl) {
+            targetEl.style.transform = '';
+            targetEl.style.transformOrigin = '';
+          }
         }
       }, { passive: true });
 
