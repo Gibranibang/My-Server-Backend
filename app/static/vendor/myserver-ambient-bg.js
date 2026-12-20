@@ -276,12 +276,38 @@
       const heroBottom = Math.min(height * 0.44, isWide ? 340 : 260);
 
       if (mode === 'aurora') {
-        const wideScale = isWide ? 0.70 : 0.88;
-        const fadeEnd = Math.min(height * 0.62, isWide ? 520 : 380);
-        const a1 = Math.min(0.26, (isDark ? 0.14 : 0.10) * wideScale * activeScale);
-        const a2 = Math.min(0.22, (isDark ? 0.11 : 0.085) * wideScale * activeScale);
-        const r1 = Math.min(width * 0.36, height * 0.50, 440);
-        const r2 = Math.min(width * 0.34, height * 0.46, 400);
+        if (!isWide) {
+          // Mobile: restore original rich vivid glow with gentle bottom fade
+          const fadeEnd = Math.min(height, 440);
+          const a1 = Math.min(0.42, (isDark ? 0.22 : 0.16) * activeScale);
+          const a2 = Math.min(0.38, (isDark ? 0.18 : 0.14) * activeScale);
+
+          const gx = width * (0.28 + Math.sin(time * 0.28) * 0.12);
+          const gy = 88 + Math.cos(time * 0.22) * 18;
+          const g1 = ctx.createRadialGradient(gx, gy, 0, gx, gy, width * 0.62);
+          g1.addColorStop(0, 'rgba(' + pal.greenRgb + ',' + a1.toFixed(3) + ')');
+          g1.addColorStop(1, 'rgba(' + pal.greenRgb + ',0)');
+          ctx.fillStyle = g1;
+          ctx.fillRect(0, 0, width, fadeEnd);
+
+          const bx = width * (0.74 + Math.cos(time * 0.24) * 0.12);
+          const by = 112 + Math.sin(time * 0.26) * 20;
+          const g2 = ctx.createRadialGradient(bx, by, 0, bx, by, width * 0.58);
+          g2.addColorStop(0, 'rgba(' + pal.blueRgb + ',' + a2.toFixed(3) + ')');
+          g2.addColorStop(1, 'rgba(' + pal.blueRgb + ',0)');
+          ctx.fillStyle = g2;
+          ctx.fillRect(0, 0, width, fadeEnd);
+
+          applySmoothBottomFade(240, fadeEnd);
+          return;
+        }
+
+        // Desktop / Tablet: softer clamped glow with seamless vertical fade
+        const fadeEnd = Math.min(height * 0.64, 540);
+        const a1 = Math.min(0.24, (isDark ? 0.13 : 0.095) * activeScale);
+        const a2 = Math.min(0.20, (isDark ? 0.10 : 0.08) * activeScale);
+        const r1 = Math.min(width * 0.34, height * 0.48, 420);
+        const r2 = Math.min(width * 0.32, height * 0.44, 380);
 
         const gx = width * (0.28 + Math.sin(time * 0.28) * 0.10);
         const gy = Math.min(110, fadeEnd * 0.24) + Math.cos(time * 0.22) * 14;
@@ -303,7 +329,7 @@
         ctx.fillStyle = g2;
         ctx.fillRect(0, 0, width, fadeEnd);
 
-        applySmoothBottomFade(fadeEnd * 0.16, fadeEnd);
+        applySmoothBottomFade(fadeEnd * 0.14, fadeEnd);
         return;
       }
 
@@ -361,9 +387,37 @@
       }
 
       if (mode === 'matteGrain') {
+        if (!isWide) {
+          // Mobile: restore original rich matte grain with gentle bottom fade
+          const fadeEnd = Math.min(height, 360);
+          const peak = Math.min(0.24, (isDark ? 0.11 : 0.06) * activeScale);
+          const grad = ctx.createRadialGradient(width * 0.85, 24, 0, width * 0.85, 24, width * 0.85);
+          grad.addColorStop(0, 'rgba(' + pal.glyphRgb + ',' + peak.toFixed(3) + ')');
+          grad.addColorStop(1, 'rgba(' + pal.glyphRgb + ',0)');
+          ctx.fillStyle = grad;
+          ctx.fillRect(0, 0, width, fadeEnd);
+
+          const grainH = Math.min(height * 0.36, 260);
+          const count = 260;
+          const baseDotAlpha = Math.min(0.35, 0.16 * activeScale);
+          for (let i = 0; i < count; i++) {
+            const s1 = Math.sin(i * 12.9898) * 43758.5453;
+            const s2 = Math.sin(i * 78.233) * 24634.6345;
+            const rx = (s1 - Math.floor(s1)) * width;
+            const ry = (s2 - Math.floor(s2)) * grainH;
+            const tail = 1 - Math.max(0, (ry - grainH * 0.55) / Math.max(1, grainH * 0.45));
+            ctx.fillStyle = glyphColor(baseDotAlpha * tail);
+            ctx.fillRect(rx, ry, 1.2, 1.2);
+          }
+
+          applySmoothBottomFade(200, fadeEnd);
+          return;
+        }
+
+        // Desktop / Tablet: subtle clamped matte grain with seamless vertical fade
         const fadeEnd = Math.min(height * 0.54, 440);
-        const r = Math.min(width * 0.38, height * 0.48, 420);
-        const peak = Math.min(0.14, (isDark ? 0.065 : 0.036) * (isWide ? 0.78 : 1.0) * activeScale);
+        const r = Math.min(width * 0.36, height * 0.46, 400);
+        const peak = Math.min(0.12, (isDark ? 0.06 : 0.034) * activeScale);
         const grad = ctx.createRadialGradient(width * 0.82, 24, 0, width * 0.82, 24, r);
         grad.addColorStop(0.0, 'rgba(' + pal.glyphRgb + ',' + peak.toFixed(3) + ')');
         grad.addColorStop(0.36, 'rgba(' + pal.glyphRgb + ',' + (peak * 0.48).toFixed(3) + ')');
@@ -372,9 +426,9 @@
         ctx.fillStyle = grad;
         ctx.fillRect(0, 0, width, fadeEnd);
 
-        const grainH = Math.min(height * 0.46, 360);
+        const grainH = Math.min(height * 0.44, 340);
         const count = 260;
-        const baseDotAlpha = Math.min(0.24, (isDark ? 0.13 : 0.09) * (isWide ? 0.85 : 1.0) * activeScale);
+        const baseDotAlpha = Math.min(0.22, (isDark ? 0.12 : 0.085) * activeScale);
         for (let i = 0; i < count; i++) {
           const s1 = Math.sin(i * 12.9898) * 43758.5453;
           const s2 = Math.sin(i * 78.233) * 24634.6345;

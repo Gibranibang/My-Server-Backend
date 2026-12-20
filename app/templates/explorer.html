@@ -13627,11 +13627,11 @@
                   <h2 id="hdrSetUpdates" class="t-heading" style="margin:0; font-size:15px;">Updates &amp; Diagnostics</h2>
                 </div>
               </div>
-              <span class="status-pill neutral mono" id="settingsBackendVersionChip">v3.0.21</span>
+              <span class="status-pill neutral mono" id="settingsBackendVersionChip">v3.0.22</span>
             </div>
             <div class="sheet-field-group">
               <div class="sheet-field-head">
-                <div class="switch-info"><strong>My-Server Backend</strong><span id="v3SettingsVerText">v3.0.21 · Running live</span></div>
+                <div class="switch-info"><strong>My-Server Backend</strong><span id="v3SettingsVerText">v3.0.22 · Running live</span></div>
               </div>
               <div id="settingsBackendUpdateBtns" class="settings-btn-flex-row">
                 <button type="button" class="btn-sm primary" id="btnSettingsCheckBackendUpdate" onclick="settingsCheckBackendUpdate()">Check Update</button>
@@ -14695,7 +14695,7 @@
     </div>
   </div>
 
-  <script src="/static/vendor/myserver-ambient-bg.js"></script>
+  <script src="/static/vendor/myserver-ambient-bg.js?v=3.0.22"></script>
   <script>
     const TOKEN_STORAGE_KEY = 'myserver_auth_token';
     const ACCOUNT_VAULT_KEY = 'myserver_account_vault_v1';
@@ -35691,7 +35691,7 @@
       if (cur === 'gallery' && typeof galleryActiveAlbum !== 'undefined' && galleryActiveAlbum) { closeGalleryAlbumDetail(true); return true; }
       if (cur === 'shared-links' || cur === 'admin') { openToolsView(true); return true; }
       if (cur === 'settings') { openToolsView(true); return true; }
-      if (isOsBack && cur !== 'home') { openHomeView(); return true; }
+      if (cur !== 'home') { openHomeView(); return true; }
       return false;
     }
 
@@ -36017,24 +36017,26 @@
       let lastScrollTs = performance.now();
       let flingCooldownUntil = 0;
 
-      const MAX_STRETCH = 42;
-      const DRAG_TAU = 130;
-      const SPRING_K = 260;
-      const SPRING_C = 28;
+      const MAX_STRETCH = 56;
+      const DRAG_TAU = 140;
+      const SPRING_K = 240;
+      const SPRING_C = 26;
 
       const getActiveScroller = () => {
         const views = frame.querySelectorAll('.main-area > .workspace-view');
         for (let i = 0; i < views.length; i += 1) {
           if (views[i].style.display !== 'none') {
             const sc = views[i].querySelector('.content-scroll');
-            if (sc) return sc;
-            return views[i];
+            if (sc) {
+              const ov = window.getComputedStyle ? window.getComputedStyle(sc).overflowY : '';
+              if (ov !== 'visible' && sc.scrollHeight > sc.clientHeight + 2) return sc;
+            }
           }
         }
         return document.scrollingElement || document.documentElement;
       };
 
-      const getRubberTarget = () => getActiveScroller();
+      const getRubberTarget = () => frame;
 
       const isBlockedContext = (target) => {
         if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return true;
@@ -36074,8 +36076,8 @@
         }
         const sign = val > 0 ? 1 : -1;
         const mag = Math.min(MAX_STRETCH, Math.abs(val));
-        const sy = 1 + Math.min(0.042, mag / 640);
-        const ty = sign * mag * 0.42;
+        const sy = 1 + Math.min(0.055, mag / 480);
+        const ty = sign * mag * 0.56;
         el.style.willChange = 'transform';
         el.style.transformOrigin = sign > 0 ? '50% 0%' : '50% 100%';
         el.style.transform = `translate3d(0, ${ty.toFixed(2)}px, 0) scaleY(${sy.toFixed(4)})`;
@@ -36133,29 +36135,32 @@
         return stretchVal >= 0 ? raw : -raw;
       };
 
-      document.addEventListener('scroll', (ev) => {
+      const onScrollTick = (ev) => {
         const scroller = getActiveScroller();
-        if (ev.target !== scroller && ev.target !== document && ev.target !== window) return;
+        const isRootScroll = !scroller || scroller === document.scrollingElement || scroller === document.documentElement || scroller === document.body;
+        if (!isRootScroll && ev.target !== scroller && ev.target !== document && ev.target !== window) return;
         const now = performance.now();
         const { scTop, maxSc } = getScrollMetrics(scroller);
         const dtMs = Math.max(4, now - lastScrollTs);
         const instVel = (scTop - lastScrollY) / dtMs;
-        scrollVel = scrollVel * 0.45 + instVel * 0.55;
+        scrollVel = scrollVel * 0.42 + instVel * 0.58;
         lastScrollY = scTop;
         lastScrollTs = now;
 
         if (!dragging && now > flingCooldownUntil && !isBlockedContext(document.activeElement)) {
-          const hitTop = scTop <= 0.5 && scrollVel < -0.18;
-          const hitBot = maxSc > 4 && scTop >= maxSc - 1.5 && scrollVel > 0.18;
+          const hitTop = scTop <= 1.0 && scrollVel < -0.14;
+          const hitBot = maxSc > 4 && scTop >= maxSc - 2.0 && scrollVel > 0.14;
           if (hitTop || hitBot) {
-            targetEl = scroller;
-            const impulse = Math.min(520, Math.abs(scrollVel) * 210);
+            targetEl = frame;
+            const impulse = Math.min(620, Math.max(220, Math.abs(scrollVel) * 260));
             vel = hitTop ? impulse : -impulse;
             flingCooldownUntil = now + 220;
             ensureRaf();
           }
         }
-      }, { capture: true, passive: true });
+      };
+      window.addEventListener('scroll', onScrollTick, { passive: true });
+      document.addEventListener('scroll', onScrollTick, { capture: true, passive: true });
 
       document.addEventListener('touchstart', (ev) => {
         if (ev.touches.length !== 1) {
@@ -36216,8 +36221,8 @@
         }
 
         const { scTop, maxSc } = getScrollMetrics();
-        const atTop = scTop <= 0.8;
-        const atBottom = scTop >= maxSc - 1.5;
+        const atTop = scTop <= 1.5;
+        const atBottom = scTop >= maxSc - 2.0;
 
         if (edgeDir === 0) {
           if (atTop && dy > 0) {
