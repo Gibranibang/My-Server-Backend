@@ -9406,8 +9406,7 @@
       overflow: hidden;
       text-overflow: ellipsis;
     }
-    .delete-modal-actions-grid > .delete-keep-full,
-    .delete-modal-actions-grid.is-single-action > button {
+    .delete-modal-actions-grid > .delete-keep-full {
       grid-column: 1 / -1;
     }
 
@@ -10801,12 +10800,14 @@
     .icon-sm-btn.is-morphing {
       animation: topbarBtnMorph 240ms var(--ease-spring) both;
     }
-    .filter-chip-label {
+    .filter-chip-label,
+    .seg-tab-label {
       display: inline-block;
     }
-    .filter-chip-label.text-reveal {
+    .filter-chip-label.text-reveal,
+    .seg-tab-label.text-reveal {
       animation: textReveal 300ms var(--ease-standard) both;
-      animation-delay: calc(var(--fi, 0) * 30ms);
+      animation-delay: calc(var(--fi, 0) * 35ms);
     }
     @keyframes heroPillExpandFromNone {
       0% { opacity: 0; transform: scale(0.32); }
@@ -10897,7 +10898,50 @@
       pointer-events: none;
       margin: 0 !important;
       transform-origin: center;
-      animation: heroMorphShrinkOut 220ms var(--ease-standard) forwards;
+      animation: heroMorphShrinkOut 230ms var(--ease-standard) forwards;
+    }
+    .v3-hero-morph-bridge {
+      position: fixed;
+      z-index: 68;
+      pointer-events: none;
+      margin: 0 !important;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      white-space: nowrap;
+      font-size: 12.5px;
+      font-weight: 700;
+      box-shadow: var(--shadow-card);
+      transition:
+        left 320ms cubic-bezier(0.22, 1, 0.36, 1),
+        top 320ms cubic-bezier(0.22, 1, 0.36, 1),
+        width 320ms cubic-bezier(0.22, 1, 0.36, 1),
+        height 320ms cubic-bezier(0.22, 1, 0.36, 1),
+        border-radius 320ms cubic-bezier(0.22, 1, 0.36, 1),
+        background-color 280ms cubic-bezier(0.22, 1, 0.36, 1),
+        color 280ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .v3-hero-morph-bridge .v3-morph-from,
+    .v3-hero-morph-bridge .v3-morph-to {
+      position: absolute;
+      inset: 0;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      transition: opacity 200ms cubic-bezier(0.22, 1, 0.36, 1), transform 280ms cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+    .v3-hero-morph-bridge .v3-morph-to {
+      opacity: 0;
+      transform: scale(0.6) rotate(-18deg);
+    }
+    .v3-hero-morph-bridge.is-target .v3-morph-from {
+      opacity: 0;
+      transform: scale(0.65);
+    }
+    .v3-hero-morph-bridge.is-target .v3-morph-to {
+      opacity: 1;
+      transform: scale(1) rotate(0deg);
     }
     @keyframes errorShake {
       0%, 100% { transform: translateX(0); }
@@ -12214,7 +12258,7 @@
         border-bottom-left-radius: 0 !important;
         border-bottom-right-radius: 0 !important;
       }
-      .modal-footer {
+      .modal-footer:not(.delete-modal-actions-grid) {
         padding: 12px 16px max(32px, calc(16px + env(safe-area-inset-bottom, 0px))) !important;
         display: flex !important;
         align-items: center !important;
@@ -12222,8 +12266,8 @@
         gap: 10px !important;
         flex-wrap: nowrap !important;
       }
-      .modal-footer > button,
-      .modal-footer > .btn {
+      .modal-footer:not(.delete-modal-actions-grid) > button,
+      .modal-footer:not(.delete-modal-actions-grid) > .btn {
         flex: 1 1 0 !important;
         min-width: 0 !important;
         width: 100% !important;
@@ -12288,11 +12332,16 @@
       #v3TopbarLeftBtn.is-morphing,
       .icon-sm-btn.is-morphing,
       .filter-chip-label.text-reveal,
+      .seg-tab-label.text-reveal,
       #btnExpHeroNew.is-morph-expand,
       #btnExpHeroNew.is-morph-from-circle,
       #btnGalOptionsSheet.is-morph-grow,
       #btnGalOptionsSheet.is-morph-from-pill,
       .v3-hero-exit-ghost,
+      .v3-hero-morph-bridge,
+      #authOverlay.is-splash-checking .brand-head,
+      #authOverlay.is-splash-exiting,
+      #app-frame,
       #dash-wrap.is-edit-mode .widget,
       #dash-wrap.is-entering-edit .widget,
       #dash-wrap.is-exiting-edit .widget,
@@ -12366,6 +12415,8 @@
       background: var(--scrim);
       opacity: 0;
       pointer-events: none;
+      touch-action: none;
+      overscroll-behavior: none;
       transition: opacity 220ms var(--ease-standard);
     }
     .notif-backdrop.active {
@@ -12389,6 +12440,8 @@
       transform: translate3d(0, 102%, 0);
       opacity: 0;
       pointer-events: none;
+      overscroll-behavior: contain;
+      touch-action: none;
       transition: transform 280ms var(--ease-standard), opacity 220ms var(--ease-standard);
     }
     .notif-panel.active {
@@ -12426,6 +12479,9 @@
       flex: 1 1 auto;
       min-height: 0;
       overflow-y: auto;
+      overscroll-behavior: contain;
+      touch-action: pan-y;
+      -webkit-overflow-scrolling: touch;
       display: flex;
       flex-direction: column;
       gap: 10px;
@@ -12532,6 +12588,29 @@
       overflow-y: auto;
       overscroll-behavior-y: none;
       z-index: 900;
+      transition: opacity 320ms var(--ease-standard), transform 320ms var(--ease-standard);
+    }
+    html.is-auth-active #app-frame {
+      visibility: hidden !important;
+      opacity: 0 !important;
+      pointer-events: none !important;
+    }
+    #app-frame {
+      transition: opacity 320ms var(--ease-standard);
+    }
+    @keyframes splashWordmarkIn {
+      from { opacity: 0; transform: translate3d(0, 8px, 0) scale(0.98); }
+      to { opacity: 1; transform: translate3d(0, 0, 0) scale(1.06); }
+    }
+    #authOverlay.is-splash-checking .login-center { gap: 0 !important; }
+    #authOverlay.is-splash-checking #authCheckingState { display: none !important; }
+    #authOverlay.is-splash-checking .brand-head {
+      animation: splashWordmarkIn 480ms cubic-bezier(0.32, 0.72, 0, 1) both;
+    }
+    #authOverlay.is-splash-exiting {
+      opacity: 0 !important;
+      transform: scale(0.985) !important;
+      pointer-events: none !important;
     }
     .auth-edge-scrim-top,
     .auth-edge-scrim-bottom {
@@ -12779,6 +12858,99 @@
         animation: none !important;
       }
     }
+
+    /* Delete Confirmation Modal strict 50/50 + 100% grid */
+    #deleteConfirmModal .modal-footer.delete-modal-actions-grid {
+      display: grid !important;
+      grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+      gap: 10px !important;
+      width: 100% !important;
+      padding: 12px 16px max(24px, calc(16px + env(safe-area-inset-bottom, 0px))) !important;
+    }
+    #deleteConfirmModal .modal-footer.delete-modal-actions-grid > button,
+    #deleteConfirmModal .modal-footer.delete-modal-actions-grid > .btn {
+      width: 100% !important;
+      min-width: 0 !important;
+      min-height: 44px !important;
+      padding: 0 12px !important;
+      font-size: 13px !important;
+      white-space: nowrap !important;
+      overflow: hidden !important;
+      text-overflow: ellipsis !important;
+      justify-content: center !important;
+      text-align: center !important;
+    }
+    #deleteConfirmModal .modal-footer.delete-modal-actions-grid:not(.is-single-action) > #btnKeepFile,
+    #deleteConfirmModal .modal-footer.delete-modal-actions-grid:not(.is-single-action) > .delete-keep-full {
+      grid-column: 1 / -1 !important;
+    }
+    #deleteConfirmModal .modal-footer.delete-modal-actions-grid.is-single-action > button,
+    #deleteConfirmModal .modal-footer.delete-modal-actions-grid.is-single-action > .btn {
+      grid-column: auto !important;
+    }
+
+    @media (max-width: 639px) {
+      #accountSettingsModal .modal-footer {
+        display: grid !important;
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+        gap: 10px !important;
+      }
+      #accountSettingsModal .modal-footer > #btnAccountLogout {
+        grid-column: 1 / -1 !important;
+        order: 2 !important;
+      }
+      #accountSettingsModal .modal-footer > div {
+        grid-column: 1 / -1 !important;
+        order: 1 !important;
+        display: grid !important;
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+        gap: 10px !important;
+        width: 100% !important;
+      }
+    }
+
+    /* Circular top-left Back button & mode subtitle for Add Account on Login Screen */
+    .auth-back-btn {
+      position: fixed;
+      top: calc(16px + env(safe-area-inset-top, 0px));
+      left: 16px;
+      width: 44px;
+      height: 44px;
+      border-radius: 50%;
+      z-index: 30;
+      border: none;
+      background: var(--card);
+      color: var(--ink);
+      box-shadow: 0 2px 10px rgba(15, 23, 42, 0.08);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: transform 160ms var(--ease-standard), opacity 160ms ease;
+    }
+    .auth-back-btn:active { transform: scale(0.94); }
+    .auth-mode-notice {
+      margin: 0 0 14px;
+      text-align: center;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--ink-muted);
+    }
+
+    /* CPU Widget Subtle Thermal Glow Indicator */
+    #dashCpuCard { position: relative; overflow: hidden; }
+    #dashCpuCard .cpu-heat-glow {
+      position: absolute;
+      right: -56px;
+      bottom: -56px;
+      width: 196px;
+      height: 196px;
+      border-radius: 999px;
+      filter: blur(18px);
+      pointer-events: none;
+      z-index: 0;
+    }
+    #dashCpuCard .w-content { position: relative; z-index: 1; }
   </style>
 </head>
 <body>
@@ -12788,6 +12960,9 @@
   <div class="auth-overlay active" id="authOverlay">
     <div class="auth-edge-scrim-top" aria-hidden="true"></div>
     <div class="auth-edge-scrim-bottom" aria-hidden="true"></div>
+    <button type="button" class="wiz-back-btn auth-back-btn" id="btnAuthBackTop" aria-label="Back" onclick="closeAddAccountModal()" style="display: none;">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+    </button>
     <div class="login-shell">
       <div class="login-center">
         <div class="brand-head stagger-item" id="authBrandHead" style="--i:0;">
@@ -12839,6 +13014,7 @@
         </form>
 
         <form id="loginForm" style="display: none; flex-direction: column; width: 100%;" novalidate onsubmit="submitLogin(event)">
+          <p class="auth-mode-notice" id="loginModeNotice" style="display: none;"></p>
           <div class="alert-inline" id="loginError" role="alert" style="margin-bottom: 14px;"></div>
           <div class="auth-field stagger-item" style="--i:1;">
             <div class="auth-input-wrap">
@@ -13138,6 +13314,7 @@
 
             <div class="dash-grid" id="dash-grid">
               <article class="widget w-1x1 w-row1 w-size-1x1" id="dashCpuCard" data-widget-id="cpu">
+                <div class="cpu-heat-glow" id="dashCpuHeatGlow" aria-hidden="true"></div>
                 <div class="w-content">
                   <div class="kpi-top">
                     <span class="kpi-icon-badge" aria-hidden="true">
@@ -14268,11 +14445,11 @@
                   <h2 id="hdrSetUpdates" class="t-heading" style="margin:0; font-size:15px;">Updates &amp; Diagnostics</h2>
                 </div>
               </div>
-              <span class="status-pill neutral mono" id="settingsBackendVersionChip">v3.1.0</span>
+              <span class="status-pill neutral mono" id="settingsBackendVersionChip">v3.1.1</span>
             </div>
             <div class="sheet-field-group">
               <div class="sheet-field-head">
-                <div class="switch-info"><strong>My-Server Backend</strong><span id="v3SettingsVerText">v3.1.0 · Running live</span></div>
+                <div class="switch-info"><strong>My-Server Backend</strong><span id="v3SettingsVerText">v3.1.1 · Running live</span></div>
               </div>
               <div id="settingsBackendUpdateBtns" class="settings-btn-flex-row">
                 <button type="button" class="btn-sm primary" id="btnSettingsCheckBackendUpdate" onclick="settingsCheckBackendUpdate()">Check Update</button>
@@ -15364,7 +15541,7 @@
     </div>
   </div>
 
-  <script src="/static/vendor/myserver-ambient-bg.js?v=3.1.0"></script>
+  <script src="/static/vendor/myserver-ambient-bg.js?v=3.1.1"></script>
   <script>
     const TOKEN_STORAGE_KEY = 'myserver_auth_token';
     const ACCOUNT_VAULT_KEY = 'myserver_account_vault_v1';
@@ -15394,6 +15571,9 @@
     var _v3NotifRefreshTimer = null;
     var _v3AuthIntroPlayed = false;
     var _v3AuthIntroTimers = [];
+    var _v3BootStartTs = Date.now();
+    var _v3SplashExitTimer = null;
+    try { document.documentElement.classList.add('is-auth-active'); } catch (_) {}
     const LANG_STORAGE_KEY = 'myserver_lang';
     const SIDEBAR_COLLAPSE_KEY = 'myserver_sidebar_collapsed';
     const FILES_TREE_OPEN_KEY = 'myserver_files_tree_open';
@@ -15895,6 +16075,11 @@
       }
     };
 
+    var _authOverlayAddAccountMode = false;
+    var _authOverlayReauthMode = false;
+    var _cpuThermalCurrent = null;
+    var _cpuThermalTarget = null;
+    var _cpuThermalRafId = 0;
     let currentLang = detectInitialLang();
     let currentTheme = (function () {
       try {
@@ -16082,6 +16267,84 @@
       }
       if (typeof v3SyncThemeBtn === 'function') v3SyncThemeBtn(Boolean(animateBtn));
       if (typeof syncAmbientBgColorMode === 'function') syncAmbientBgColorMode();
+      try { if (typeof applyCpuThermalGlow === 'function' && _cpuThermalCurrent !== null) applyCpuThermalGlow(_cpuThermalCurrent); } catch (_) {}
+    }
+
+    function applyCpuThermalGlow(tempC) {
+      const glowEl = document.getElementById('dashCpuHeatGlow');
+      if (!glowEl) return;
+      if (tempC === null || tempC === undefined || !Number.isFinite(Number(tempC))) {
+        glowEl.style.background = '';
+        return;
+      }
+      const t = Number(tempC);
+      const isDark = (document.documentElement.getAttribute('data-theme') || currentTheme) !== 'light';
+      const cool = isDark ? [166, 217, 87] : [78, 122, 18];
+      const warm = isDark ? [245, 165, 36] : [199, 119, 0];
+      const hot  = isDark ? [242, 95, 92]  : [201, 59, 59];
+      const aCool = isDark ? 0.14 : 0.22;
+      const aWarm = isDark ? 0.21 : 0.30;
+      const aHot  = isDark ? 0.28 : 0.38;
+      let rgb;
+      let alpha;
+      if (t <= 60) {
+        const k = Math.max(0, Math.min(1, (t - 30) / 30));
+        rgb = [
+          Math.round(cool[0] + (warm[0] - cool[0]) * k),
+          Math.round(cool[1] + (warm[1] - cool[1]) * k),
+          Math.round(cool[2] + (warm[2] - cool[2]) * k)
+        ];
+        alpha = aCool + (aWarm - aCool) * k;
+      } else {
+        const k = Math.max(0, Math.min(1, (t - 60) / 32));
+        rgb = [
+          Math.round(warm[0] + (hot[0] - warm[0]) * k),
+          Math.round(warm[1] + (hot[1] - warm[1]) * k),
+          Math.round(warm[2] + (hot[2] - warm[2]) * k)
+        ];
+        alpha = aWarm + (aHot - aWarm) * k;
+      }
+      const rgbStr = rgb.join(',');
+      glowEl.style.background = 'radial-gradient(circle, rgba(' + rgbStr + ',' + alpha.toFixed(3) + ') 0%, rgba(' + rgbStr + ',0) 70%)';
+    }
+
+    function _stepCpuThermalGlow() {
+      if (_cpuThermalTarget === null || _cpuThermalCurrent === null) {
+        _cpuThermalRafId = 0;
+        return;
+      }
+      const diff = _cpuThermalTarget - _cpuThermalCurrent;
+      if (Math.abs(diff) <= 0.05) {
+        _cpuThermalCurrent = _cpuThermalTarget;
+        applyCpuThermalGlow(_cpuThermalCurrent);
+        _cpuThermalRafId = 0;
+        return;
+      }
+      _cpuThermalCurrent += diff * 0.1;
+      applyCpuThermalGlow(_cpuThermalCurrent);
+      _cpuThermalRafId = requestAnimationFrame(_stepCpuThermalGlow);
+    }
+
+    function updateCpuThermalGlow(tempC, immediate) {
+      if (tempC === null || tempC === undefined || !Number.isFinite(Number(tempC))) {
+        if (_cpuThermalRafId) { cancelAnimationFrame(_cpuThermalRafId); _cpuThermalRafId = 0; }
+        _cpuThermalCurrent = null;
+        _cpuThermalTarget = null;
+        applyCpuThermalGlow(null);
+        return;
+      }
+      const target = Number(tempC);
+      _cpuThermalTarget = target;
+      const reduced = Boolean(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+      if (immediate || reduced || _cpuThermalCurrent === null) {
+        if (_cpuThermalRafId) { cancelAnimationFrame(_cpuThermalRafId); _cpuThermalRafId = 0; }
+        _cpuThermalCurrent = target;
+        applyCpuThermalGlow(_cpuThermalCurrent);
+        return;
+      }
+      if (!_cpuThermalRafId) {
+        _cpuThermalRafId = requestAnimationFrame(_stepCpuThermalGlow);
+      }
     }
 
     function clampBgNumber(val, min, max, fallback) {
@@ -16883,7 +17146,7 @@
     }
     window.v3ReplayLoginStagger = v3ReplayLoginStagger;
 
-    function playAuthOpeningIntro() {
+    function playAuthOpeningIntro(fromChecking = false) {
       _clearAuthIntroTimers();
       const overlay = document.getElementById('authOverlay');
       const brandHead = document.getElementById('authBrandHead');
@@ -16914,13 +17177,18 @@
         el.style.transitionDelay = '';
         el.style.animation = 'none';
       });
-      brandHead.classList.add('is-intro-pre');
-      void brandHead.offsetWidth;
-      requestAnimationFrame(() => {
-        brandHead.classList.remove('is-intro-pre');
+      if (fromChecking) {
         brandHead.classList.add('is-intro-hold');
-      });
+      } else {
+        brandHead.classList.add('is-intro-pre');
+        void brandHead.offsetWidth;
+        requestAnimationFrame(() => {
+          brandHead.classList.remove('is-intro-pre');
+          brandHead.classList.add('is-intro-hold');
+        });
+      }
 
+      const holdMs = fromChecking ? Math.max(220, 1250 - (Date.now() - _v3BootStartTs)) : 1250;
       _v3AuthIntroTimers.push(setTimeout(() => {
         brandHead.classList.remove('is-intro-hold');
         brandHead.classList.add('is-intro-glide');
@@ -16945,7 +17213,32 @@
             el.style.transform = 'none';
           });
         }, 1450));
-      }, 1250));
+      }, holdMs));
+    }
+
+    function dismissAuthOverlaySmooth(immediate = false) {
+      if (_v3SplashExitTimer) { clearTimeout(_v3SplashExitTimer); _v3SplashExitTimer = null; }
+      const overlay = document.getElementById('authOverlay');
+      if (!overlay || !overlay.classList.contains('active')) {
+        document.documentElement.classList.remove('is-auth-active');
+        return;
+      }
+      const reduced = Boolean(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+      if (immediate || reduced) {
+        overlay.classList.remove('active', 'is-splash-checking', 'is-splash-exiting');
+        document.documentElement.classList.remove('is-auth-active');
+        return;
+      }
+      const wasChecking = overlay.classList.contains('is-splash-checking');
+      const waitMs = wasChecking ? Math.max(0, 750 - (Date.now() - _v3BootStartTs)) : 0;
+      _v3SplashExitTimer = setTimeout(() => {
+        document.documentElement.classList.remove('is-auth-active');
+        overlay.classList.add('is-splash-exiting');
+        _v3SplashExitTimer = setTimeout(() => {
+          _v3SplashExitTimer = null;
+          overlay.classList.remove('active', 'is-splash-checking', 'is-splash-exiting');
+        }, 330);
+      }, waitMs);
     }
 
     ['loginUsername', 'loginPassword', 'bootstrapUsername', 'bootstrapPassword', 'bootstrapConfirmPassword'].forEach((fid) => {
@@ -16958,15 +17251,31 @@
     });
 
     function showAuthScreen(mode) {
-      document.getElementById('authOverlay').classList.add('active');
+      if (_v3SplashExitTimer) { clearTimeout(_v3SplashExitTimer); _v3SplashExitTimer = null; }
+      const overlay = document.getElementById('authOverlay');
+      const wasChecking = Boolean(overlay && overlay.classList.contains('is-splash-checking'));
+      document.documentElement.classList.add('is-auth-active');
+      if (overlay) {
+        overlay.classList.remove('is-splash-exiting');
+        overlay.classList.add('active');
+        overlay.classList.toggle('is-splash-checking', mode === 'checking');
+      }
       document.getElementById('authCheckingState').style.display = mode === 'checking' ? 'flex' : 'none';
       document.getElementById('bootstrapForm').style.display = mode === 'bootstrap' ? 'flex' : 'none';
       document.getElementById('loginForm').style.display = mode === 'login' ? 'flex' : 'none';
+      const backBtn = document.getElementById('btnAuthBackTop');
+      const modeNotice = document.getElementById('loginModeNotice');
+      const userEl = document.getElementById('loginUsername');
+      if (mode !== 'login' || !_authOverlayAddAccountMode) {
+        if (backBtn) backBtn.style.display = 'none';
+        if (modeNotice) { modeNotice.textContent = ''; modeNotice.style.display = 'none'; }
+        if (userEl) userEl.readOnly = false;
+      }
       showAuthError('bootstrapError', '');
       showAuthError('loginError', '');
       if (mode === 'login' && !_v3AuthIntroPlayed) {
         _v3AuthIntroPlayed = true;
-        playAuthOpeningIntro();
+        playAuthOpeningIntro(wasChecking);
       } else if (mode !== 'login') {
         _clearAuthIntroTimers();
       }
@@ -17492,7 +17801,7 @@
       allowedDisks = Array.isArray(data && data.allowed_disks) ? data.allowed_disks : [];
       upsertAccountInVault({ ...(data || {}), user_id: currentUserId, access_token: authToken }, true);
       syncServiceWorkerActiveUser(currentUserId);
-      document.getElementById('authOverlay').classList.remove('active');
+      dismissAuthOverlaySmooth(false);
       document.getElementById('currentUserBadge').textContent = currentDisplayName || (currentUser ? `@${currentUser}` : '-');
       syncAvatarButtons(currentDisplayName || currentUser, currentAvatarUrl);
       syncAdminDomElements();
@@ -17732,6 +18041,59 @@
         showAuthError('loginError', t('loginFailed'));
         return;
       }
+      if (_authOverlayAddAccountMode) {
+        const vault = readAccountVault();
+        const existsInVault = vault.accounts.some((a) => a.username === username);
+        if (!existsInVault && vault.accounts.length >= MAX_SAVED_ACCOUNTS) {
+          shakeLogin();
+          showAuthError('loginError', t('maxAccountsReached'));
+          return;
+        }
+        btn.disabled = true;
+        let switched = false;
+        try {
+          const res = await fetch(`${backendOrigin}/api/v1/auth/login-app`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ username, password })
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok || !data.access_token) {
+            if (userEl) userEl.classList.add('is-error');
+            if (passEl) passEl.classList.add('is-error');
+            shakeLogin();
+            showAuthError('loginError', res.status === 401 ? t('loginFailed') : (data.detail || t('loginFailed')));
+            return;
+          }
+          if (passEl) passEl.value = '';
+          if (userEl) userEl.classList.remove('is-error');
+          if (passEl) passEl.classList.remove('is-error');
+          closeAddAccountModal();
+          showAccountSwitchSkeleton({ username, display_name: data.display_name || username });
+          const wasAdminView = activeView === 'admin';
+          resetWorkspaceStateForSwitch();
+          applyAuthSession(data);
+          if (wasAdminView && !currentUserIsAdmin) {
+            activeView = 'home';
+            currentPath = '';
+            replaceSpaViewState('home', '');
+          } else {
+            currentPath = '';
+          }
+          await initAuthenticatedWorkspace();
+          if (typeof updateSidebarActiveIndicator === 'function') updateSidebarActiveIndicator();
+          switched = true;
+        } catch (err) {
+          shakeLogin();
+          showAuthError('loginError', t('connFailed'));
+        } finally {
+          btn.disabled = false;
+          if (switched || document.getElementById('accountSwitchSkeleton')?.classList.contains('active')) {
+            hideAccountSwitchSkeleton();
+          }
+        }
+        return;
+      }
       btn.disabled = true;
       try {
         const res = await fetch(`${backendOrigin}/api/v1/auth/verify`, {
@@ -17915,37 +18277,53 @@
     function openAddAccountModal(prefillUsername = '', isReauth = false) {
       closeMobileDrawer();
       closeAccountSwitcherPopover();
-      const modal = document.getElementById('addAccountModal');
-      const titleEl = document.getElementById('addAccountModalTitle');
-      const noticeEl = document.getElementById('addAccountNotice');
-      const errEl = document.getElementById('addAccountError');
-      const uEl = document.getElementById('addAccountUsername');
-      const pEl = document.getElementById('addAccountPassword');
-      if (titleEl) titleEl.textContent = isReauth ? t('reauthAccountTitle') : t('addAccountTitle');
+      _authOverlayAddAccountMode = true;
+      _authOverlayReauthMode = Boolean(isReauth);
+      _v3AuthIntroPlayed = true;
+      const backBtn = document.getElementById('btnAuthBackTop');
+      const noticeEl = document.getElementById('loginModeNotice');
+      const uEl = document.getElementById('loginUsername');
+      const pEl = document.getElementById('loginPassword');
+      if (backBtn) backBtn.style.display = 'inline-flex';
       if (noticeEl) {
-        noticeEl.textContent = isReauth ? t('sessionExpiredReauth') : '';
-        noticeEl.style.display = isReauth ? 'block' : 'none';
-      }
-      if (errEl) {
-        errEl.textContent = '';
-        errEl.classList.remove('visible');
+        noticeEl.textContent = isReauth ? t('sessionExpiredReauth') : t('addAccountTitle');
+        noticeEl.style.display = 'block';
       }
       if (uEl) {
         uEl.value = prefillUsername || '';
         uEl.readOnly = Boolean(isReauth && prefillUsername);
+        uEl.classList.remove('is-error');
       }
-      if (pEl) pEl.value = '';
-      if (modal) modal.classList.add('active');
-      syncViewerBodyLock();
+      if (pEl) {
+        pEl.value = '';
+        pEl.classList.remove('is-error');
+      }
+      showAuthError('loginError', '');
+      showAuthScreen('login');
+      if (typeof v3ReplayLoginStagger === 'function') v3ReplayLoginStagger();
       setTimeout(() => {
         if (isReauth && prefillUsername && pEl) pEl.focus();
         else if (uEl) uEl.focus();
-      }, 40);
+      }, 60);
     }
 
     function closeAddAccountModal() {
       const modal = document.getElementById('addAccountModal');
       if (modal) modal.classList.remove('active');
+      if (_authOverlayAddAccountMode) {
+        _authOverlayAddAccountMode = false;
+        _authOverlayReauthMode = false;
+        const backBtn = document.getElementById('btnAuthBackTop');
+        const noticeEl = document.getElementById('loginModeNotice');
+        const uEl = document.getElementById('loginUsername');
+        const overlay = document.getElementById('authOverlay');
+        if (backBtn) backBtn.style.display = 'none';
+        if (noticeEl) { noticeEl.textContent = ''; noticeEl.style.display = 'none'; }
+        if (uEl) uEl.readOnly = false;
+        showAuthError('loginError', '');
+        if (overlay) overlay.classList.remove('active', 'is-splash-checking', 'is-splash-exiting');
+        document.documentElement.classList.remove('is-auth-active');
+      }
       syncViewerBodyLock();
     }
 
@@ -18490,6 +18868,9 @@
         window.v3RouteHistory.push(activeView);
         if (window.v3RouteHistory.length > 20) window.v3RouteHistory.shift();
       }
+      window._v3PendingHeroFromSnap = (typeof v3SnapshotHeroActionRect === 'function')
+        ? v3SnapshotHeroActionRect(activeView)
+        : null;
       activeView = viewName;
       const nextLogical = `${viewName}:${currentPath === '.trash' ? 'trash' : ''}`;
       const viewEls = {
@@ -18513,6 +18894,9 @@
       document.getElementById('adminView').style.display = (viewName === 'admin' && currentUserIsAdmin) ? 'flex' : 'none';
       if (viewName === 'tools' && typeof fetchDashboardSummary === 'function') {
         fetchDashboardSummary(false);
+      }
+      if (viewName === 'explorer' && typeof updateWritableControls === 'function') {
+        updateWritableControls();
       }
       if (typeof v3SyncShell === 'function') v3SyncShell(viewName);
       if (viewName !== 'home' && typeof stopDashGallerySlideshow === 'function') {
@@ -18927,6 +19311,7 @@
       const tempNumStr = (cpu.temperature_c !== null && cpu.temperature_c !== undefined) ? `${cpu.temperature_c}` : '--';
       if (tempValEl) tempValEl.textContent = tempNumStr;
       else if (tempEl) tempEl.textContent = `${tempNumStr} °C`;
+      try { if (typeof updateCpuThermalGlow === 'function') updateCpuThermalGlow(cpu.temperature_c, false); } catch (_) {}
       const cpuPct = Math.round(Number(cpu.percent || 0));
       if (cpuPctEl) cpuPctEl.textContent = `${cpuPct}%`;
       const cores = Number(cpu.cores || 1);
@@ -21613,7 +21998,8 @@
       if (activeView !== 'explorer') return false;
       if (!currentPath && currentDisks.length === 0) return false;
       if (currentPath === '.trash') return false;
-      return currentEffectiveRole === 'system_admin' ||
+      return currentUserIsAdmin === true ||
+        currentEffectiveRole === 'system_admin' ||
         currentEffectiveRole === 'owner' ||
         currentEffectiveRole === 'administrator' ||
         currentEffectiveRole === 'editor';
@@ -26337,9 +26723,10 @@
     function syncOverlayScrollLock() {
       const viewerOpen = document.body.classList.contains('has-viewer-open');
       const switcherOpen = Boolean(document.getElementById('accountSwitcherPopover')?.classList.contains('active'));
+      const notifOpen = Boolean(document.getElementById('notifCenterPanel')?.classList.contains('active'));
       const nonInlineSearchOpen = Boolean(typeof dockSearchOpen !== 'undefined' && dockSearchOpen && !(typeof isInlineDockSearchView === 'function' && isInlineDockSearchView(activeView)));
-      const shouldLock = viewerOpen || switcherOpen || nonInlineSearchOpen;
-      const hardOverflowLock = viewerOpen || switcherOpen;
+      const shouldLock = viewerOpen || switcherOpen || notifOpen || nonInlineSearchOpen;
+      const hardOverflowLock = viewerOpen || switcherOpen || notifOpen;
       document.documentElement.classList.toggle('is-overlay-scroll-locked', hardOverflowLock);
       document.documentElement.classList.toggle('is-dock-search-scroll-locked', nonInlineSearchOpen && !hardOverflowLock);
       if (shouldLock && !_overlayScrollLocked) {
@@ -26356,20 +26743,37 @@
     }
 
     (function attachOverlayScrollGuards() {
-      const canScrollInternally = (target) => {
+      let _lockTouchStartY = 0;
+      const canScrollInternally = (target, deltaY) => {
+        const notifOpen = Boolean(document.getElementById('notifCenterPanel')?.classList.contains('active'));
+        if (notifOpen) {
+          const notifScroller = target && target.closest ? target.closest('#notifScrollBody') : null;
+          if (!notifScroller || notifScroller.scrollHeight <= notifScroller.clientHeight + 2) return false;
+          if (deltaY > 0 && notifScroller.scrollTop <= 0) return false;
+          if (deltaY < 0 && notifScroller.scrollTop + notifScroller.clientHeight >= notifScroller.scrollHeight - 1) return false;
+          return true;
+        }
         const scroller = target && target.closest ? target.closest('.dock-search-res-scroll, .account-switcher-popover, .modal-dialog, .bottom-sheet') : null;
-        if (!scroller) return false;
-        return scroller.scrollHeight > scroller.clientHeight + 2;
+        if (!scroller || scroller.scrollHeight <= scroller.clientHeight + 2) return false;
+        if (deltaY > 0 && scroller.scrollTop <= 0) return false;
+        if (deltaY < 0 && scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 1) return false;
+        return true;
       };
+      document.addEventListener('touchstart', (ev) => {
+        if (ev.touches && ev.touches[0]) _lockTouchStartY = ev.touches[0].clientY;
+      }, { passive: true });
       document.addEventListener('touchmove', (ev) => {
         if (!_overlayScrollLocked) return;
-        if (!canScrollInternally(ev.target)) {
+        const curY = ev.touches && ev.touches[0] ? ev.touches[0].clientY : _lockTouchStartY;
+        const deltaY = curY - _lockTouchStartY;
+        _lockTouchStartY = curY;
+        if (!canScrollInternally(ev.target, deltaY)) {
           if (ev.cancelable) ev.preventDefault();
         }
       }, { passive: false });
       document.addEventListener('wheel', (ev) => {
         if (!_overlayScrollLocked) return;
-        if (!canScrollInternally(ev.target)) {
+        if (!canScrollInternally(ev.target, -ev.deltaY)) {
           if (ev.cancelable) ev.preventDefault();
         }
       }, { passive: false });
@@ -31261,13 +31665,30 @@
       const cnt = explorerClipboard.paths.length;
       const verb = wasCut ? (currentLang === 'id' ? 'Memindahkan' : 'Moving') : (currentLang === 'id' ? 'Menyalin' : 'Copying');
       syncExplorerClipboardUi();
-      let curPct = 14;
-      setExplorerClipboardProgress(curPct, `${curPct}%`, true, `${verb} ${cnt} ${t(cnt === 1 ? 'itemSingular' : 'itemsPlural')}...`);
-      _explorerClipRampTimer = setInterval(() => {
-        if (!explorerClipboardBusy) return;
-        curPct = Math.min(88, curPct + Math.max(2, Math.round((90 - curPct) * 0.22)));
-        setExplorerClipboardProgress(curPct, `${curPct}%`, true);
-      }, 180);
+      const jobId = 'clip_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8);
+      setExplorerClipboardProgress(0, '0%', true, `${verb} ${cnt} ${t(cnt === 1 ? 'itemSingular' : 'itemsPlural')}...`);
+      let pollInFlight = false;
+      _explorerClipRampTimer = setInterval(async () => {
+        if (!explorerClipboardBusy || pollInFlight) return;
+        pollInFlight = true;
+        try {
+          const pRes = await authFetch(`${backendOrigin}/api/v1/storage/clipboard-progress/${encodeURIComponent(jobId)}`);
+          if (pRes && pRes.ok) {
+            const pData = await pRes.json().catch(() => ({}));
+            if (pData && pData.found && explorerClipboardBusy) {
+              const pct = Math.max(0, Math.min(99, Number(pData.percent || 0)));
+              const totalB = Number(pData.total_bytes || 0);
+              const copiedB = Number(pData.copied_bytes || 0);
+              const label = totalB > 0
+                ? `${verb} ${formatBytes(copiedB)} / ${formatBytes(totalB)}`
+                : `${verb} ${pData.done_items || 0}/${pData.total_items || cnt}`;
+              setExplorerClipboardProgress(pct, `${pct}%`, true, label);
+            }
+          }
+        } catch (_) {} finally {
+          pollInFlight = false;
+        }
+      }, 220);
       const endpoint = wasCut ? '/api/v1/storage/move' : '/api/v1/storage/copy';
       try {
         const res = await authFetch(`${backendOrigin}${endpoint}`, {
@@ -31277,6 +31698,7 @@
             src_paths: explorerClipboard.paths,
             dest_dir: currentPath || '',
             conflict_mode: 'rename',
+            job_id: jobId,
           }),
         });
         const data = await res.json().catch(() => ({}));
@@ -36079,6 +36501,28 @@
           });
         }
       }
+      const segBarIds = viewName === 'explorer'
+        ? ['expSourceSegBar']
+        : (viewName === 'gallery' ? ['galSegmentedBar'] : (viewName === 'shared-with-me' ? ['sharedSubTabExplorerWrap'] : []));
+      segBarIds.forEach((sbId) => {
+        const sb = document.getElementById(sbId);
+        if (!sb || sb.style.display === 'none') return;
+        Array.from(sb.querySelectorAll('.segmented-btn')).forEach((btn, idx) => {
+          let lbl = btn.querySelector('.seg-tab-label');
+          if (!lbl) {
+            lbl = document.createElement('span');
+            lbl.className = 'seg-tab-label';
+            lbl.textContent = btn.textContent;
+            btn.textContent = '';
+            btn.appendChild(lbl);
+          }
+          lbl.style.setProperty('--fi', String(idx));
+          lbl.classList.remove('text-reveal');
+          void lbl.offsetWidth;
+          lbl.classList.add('text-reveal');
+          filterLabels.push(lbl);
+        });
+      });
       if (viewName === 'explorer' && typeof v3MorphIconSmBtn === 'function') {
         ['btnExpToggleView', 'btnExpToggleSelect', 'btnExpMoreOptions'].forEach((id, idx) => {
           const btn = document.getElementById(id);
@@ -36711,9 +37155,10 @@
       return snap;
     }
 
-    function v3SpawnHeroExitGhost(prevView) {
+    function v3SpawnHeroExitGhost(prevView, snapOverride = null) {
       if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-      const rect = v3SnapshotHeroActionRect(prevView)
+      const rect = snapOverride
+        || v3SnapshotHeroActionRect(prevView)
         || (window._v3LastHeroActionView === prevView ? window._v3LastHeroActionRect : null);
       if (!rect || rect.width <= 0 || rect.height <= 0) return;
       const ghost = document.createElement('div');
@@ -36734,13 +37179,56 @@
         if (svg) ghost.innerHTML = svg.outerHTML;
       }
       document.body.appendChild(ghost);
-      setTimeout(() => ghost.remove(), 240);
+      setTimeout(() => ghost.remove(), 250);
+    }
+
+    function v3RunHeroMorphBridge(fromSnap, targetBtn, toIsPill, fromMarkup, toMarkup) {
+      if (!fromSnap || !targetBtn || targetBtn.style.display === 'none') return false;
+      const toR = targetBtn.getBoundingClientRect();
+      if (!toR || toR.width <= 0 || toR.height <= 0) return false;
+      document.querySelectorAll('.v3-hero-morph-bridge').forEach((el) => el.remove());
+      const bridge = document.createElement('div');
+      bridge.className = 'v3-hero-morph-bridge';
+      bridge.style.left = `${fromSnap.left}px`;
+      bridge.style.top = `${fromSnap.top}px`;
+      bridge.style.width = `${fromSnap.width}px`;
+      bridge.style.height = `${fromSnap.height}px`;
+      bridge.style.borderRadius = '999px';
+      bridge.style.backgroundColor = fromSnap.isPill ? 'var(--brand-green)' : 'var(--card)';
+      bridge.style.color = fromSnap.isPill ? 'var(--on-primary)' : 'var(--ink)';
+      bridge.innerHTML = `<span class="v3-morph-from">${fromMarkup}</span><span class="v3-morph-to">${toMarkup}</span>`;
+      targetBtn.style.visibility = 'hidden';
+      document.body.appendChild(bridge);
+      void bridge.offsetWidth;
+      requestAnimationFrame(() => {
+        bridge.style.left = `${toR.left}px`;
+        bridge.style.top = `${toR.top}px`;
+        bridge.style.width = `${toR.width}px`;
+        bridge.style.height = `${toR.height}px`;
+        bridge.style.borderRadius = '999px';
+        bridge.style.backgroundColor = toIsPill ? 'var(--brand-green)' : 'var(--card)';
+        bridge.style.color = toIsPill ? 'var(--on-primary)' : 'var(--ink)';
+        bridge.classList.add('is-target');
+      });
+      if (targetBtn._heroBridgeTimer) clearTimeout(targetBtn._heroBridgeTimer);
+      targetBtn._heroBridgeTimer = setTimeout(() => {
+        targetBtn._heroBridgeTimer = null;
+        bridge.remove();
+        targetBtn.style.visibility = '';
+      }, 340);
+      return true;
     }
 
     function v3TriggerHeroActionMorph(prevView, curView) {
+      const fromSnap = window._v3PendingHeroFromSnap || (window._v3LastHeroActionView === prevView ? window._v3LastHeroActionRect : null);
+      window._v3PendingHeroFromSnap = null;
       if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
       const expBtn = document.getElementById('btnExpHeroNew');
       const galBtn = document.getElementById('btnGalOptionsSheet');
+      document.querySelectorAll('.v3-hero-morph-bridge').forEach((el) => el.remove());
+      if (expBtn) expBtn.style.visibility = '';
+      if (galBtn) galBtn.style.visibility = '';
+
       const clearHeroBtn = (btn) => {
         if (!btn) return;
         btn.classList.remove('is-morph-expand', 'is-morph-from-circle', 'is-morph-grow', 'is-morph-from-pill');
@@ -36761,18 +37249,23 @@
         }, ms);
       };
 
+      const dotsSvg = (galBtn && galBtn.querySelector('svg'))
+        ? galBtn.querySelector('svg').outerHTML
+        : '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><circle cx="12" cy="12" r="1"></circle><circle cx="19" cy="12" r="1"></circle><circle cx="5" cy="12" r="1"></circle></svg>';
+      const newLabel = escapeHtml((expBtn && expBtn.textContent) ? expBtn.textContent.trim() : '+ New');
+
       if (curView === 'gallery') {
-        if (prevView === 'explorer') playHeroBtn(galBtn, 'is-morph-from-pill', 350, true);
-        else playHeroBtn(galBtn, 'is-morph-grow', 340, true);
+        if (prevView === 'explorer' && fromSnap && v3RunHeroMorphBridge(fromSnap, galBtn, false, newLabel, dotsSvg)) return;
+        playHeroBtn(galBtn, 'is-morph-grow', 320, true);
         return;
       }
       if (curView === 'explorer') {
-        if (prevView === 'gallery') playHeroBtn(expBtn, 'is-morph-from-circle', 350, false);
-        else playHeroBtn(expBtn, 'is-morph-expand', 340, false);
+        if (prevView === 'gallery' && fromSnap && v3RunHeroMorphBridge(fromSnap, expBtn, true, dotsSvg, newLabel)) return;
+        playHeroBtn(expBtn, 'is-morph-expand', 320, false);
         return;
       }
       if (prevView === 'gallery' || prevView === 'explorer') {
-        v3SpawnHeroExitGhost(prevView);
+        v3SpawnHeroExitGhost(prevView, fromSnap);
       }
     }
 
@@ -36841,6 +37334,10 @@
     }
 
     function v3HandleHierarchicalBack(isOsBack = false) {
+      if (document.getElementById('authOverlay')?.classList.contains('active') && _authOverlayAddAccountMode) {
+        closeAddAccountModal();
+        return true;
+      }
       if (document.getElementById('notifCenterPanel')?.classList.contains('active')) { v3CloseNotifCenter(); return true; }
       if (document.getElementById('mediaViewerModal')?.classList.contains('active')) { closeMediaViewer(); return true; }
       if (document.getElementById('actionSheetBackdrop')?.classList.contains('active')) { closeActionSheet(); return true; }
@@ -37517,12 +38014,13 @@
         if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return true;
         if (typeof _overlayScrollLocked !== 'undefined' && _overlayScrollLocked) return true;
         if (document.body.classList.contains('has-viewer-open')) return true;
+        if (document.getElementById('notifCenterPanel')?.classList.contains('active')) return true;
         if (document.querySelector('.modal-backdrop.active, #dash-wrap.is-edit-mode')) return true;
         if (!target || !target.closest) return false;
         const diskList = target.closest('#dashDisksList');
         if (diskList && diskList.scrollHeight > diskList.clientHeight + 2) return true;
         return Boolean(target.closest(
-          'input, textarea, select, [contenteditable="true"], .m3-carousel-scroller, #galleryMemoriesStrip, .xb-canvas, .touchpad-surface, .dock-cluster, .dock-search-results, .account-switcher-popover, .modal-backdrop'
+          'input, textarea, select, [contenteditable="true"], .m3-carousel-scroller, #galleryMemoriesStrip, .xb-canvas, .touchpad-surface, .dock-cluster, .dock-search-results, .account-switcher-popover, .modal-backdrop, #notifCenterPanel, #notifCenterBackdrop'
         ));
       };
 

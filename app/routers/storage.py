@@ -2987,6 +2987,173 @@ class CopyMoveRequest(BaseModel):
     dest_dir: str
     username: Optional[str] = None
     conflict_mode: Optional[str] = "rename"
+    job_id: Optional[str] = None
+
+
+_CLIPBOARD_JOBS: Dict[str, Dict[str, Any]] = {}
+_CLIPBOARD_JOBS_LOCK = threading.Lock()
+_CLIPBOARD_JOB_TTL_SEC = 300.0
+
+
+def _clipboard_job_prune() -> None:
+    now = time.monotonic()
+    stale = [
+        jid for jid, rec in _CLIPBOARD_JOBS.items()
+        if rec.get("status") in ("done", "error") and (now - float(rec.get("updated_at") or now)) > _CLIPBOARD_JOB_TTL_SEC
+    ]
+    for jid in stale:
+        _CLIPBOARD_JOBS.pop(jid, None)
+
+
+def _clipboard_job_init(job_id: str, owner_key: str, op: str, total_bytes: int, total_items: int) -> None:
+    clean_id = str(job_id or "").strip()
+    if not clean_id:
+        return
+    now = time.monotonic()
+    with _CLIPBOARD_JOBS_LOCK:
+        _clipboard_job_prune()
+        _CLIPBOARD_JOBS[clean_id] = {
+            "job_id": clean_id,
+            "owner_key": str(owner_key or ""),
+            "op": str(op or "copy"),
+            "status": "running",
+            "total_bytes": max(0, int(total_bytes)),
+            "copied_bytes": 0,
+            "total_items": max(0, int(total_items)),
+            "done_items": 0,
+            "current_item": "",
+            "error": None,
+            "updated_at": now,
+        }
+
+
+def _clipboard_job_add_bytes(job_id: Optional[str], delta_bytes: int, current_item: Optional[str] = None, done_items: Optional[int] = None) -> None:
+    clean_id = str(job_id or "").strip()
+    if not clean_id:
+        return
+    now = time.monotonic()
+    with _CLIPBOARD_JOBS_LOCK:
+        rec = _CLIPBOARD_JOBS.get(clean_id)
+        if not rec:
+            return
+        if delta_bytes > 0:
+            rec["copied_bytes"] = int(rec.get("copied_bytes") or 0) + int(delta_bytes)
+        if current_item is not None:
+            rec["current_item"] = str(current_item)
+        if done_items is not None:
+            rec["done_items"] = max(0, int(done_items))
+        rec["updated_at"] = now
+
+
+def _clipboard_job_finish(job_id: Optional[str], status: str = "done", error: Optional[str] = None) -> None:
+    clean_id = str(job_id or "").strip()
+    if not clean_id:
+        return
+    now = time.monotonic()
+    with _CLIPBOARD_JOBS_LOCK:
+        rec = _CLIPBOARD_JOBS.get(clean_id)
+        if not rec:
+            return
+        rec["status"] = status
+        if status == "done" and int(rec.get("total_bytes") or 0) > 0:
+            rec["copied_bytes"] = max(int(rec.get("copied_bytes") or 0), int(rec.get("total_bytes") or 0))
+        if status == "done":
+            rec["done_items"] = int(rec.get("total_items") or rec.get("done_items") or 0)
+        rec["error"] = error
+        rec["updated_at"] = now
+
+
+def _calc_path_bytes(path: str) -> int:
+    try:
+        if not os.path.exists(path):
+            return 0
+        if os.path.isfile(path) or os.path.islink(path):
+            return max(0, int(os.path.getsize(path)))
+        total = 0
+        for root, _, files in os.walk(path):
+            for fname in files:
+                fpath = os.path.join(root, fname)
+                if os.path.islink(fpath):
+                    continue
+                try:
+                    total += max(0, int(os.path.getsize(fpath)))
+                except OSError:
+                    pass
+        return total
+    except OSError:
+        return 0
+
+
+def _copy_file_chunked(src: str, dst: str, on_bytes=None, chunk_size: int = 1024 * 1024) -> None:
+    os.makedirs(os.path.dirname(dst) or ".", exist_ok=True)
+    with open(src, "rb") as fsrc, open(dst, "wb") as fdst:
+        while True:
+            buf = fsrc.read(chunk_size)
+            if not buf:
+                break
+            fdst.write(buf)
+            if on_bytes is not None:
+                on_bytes(len(buf))
+    try:
+        shutil.copystat(src, dst)
+    except OSError:
+        pass
+
+
+def _copy_tree_chunked(src_dir: str, dst_dir: str, on_bytes=None) -> None:
+    os.makedirs(dst_dir, exist_ok=True)
+    for entry in os.scandir(src_dir):
+        src_entry = entry.path
+        dst_entry = os.path.join(dst_dir, entry.name)
+        if entry.is_dir(follow_symlinks=False):
+            _copy_tree_chunked(src_entry, dst_entry, on_bytes=on_bytes)
+        elif entry.is_file(follow_symlinks=False):
+            _copy_file_chunked(src_entry, dst_entry, on_bytes=on_bytes)
+    try:
+        shutil.copystat(src_dir, dst_dir)
+    except OSError:
+        pass
+
+
+@router.get("/clipboard-progress/{job_id}")
+def get_clipboard_progress(
+    job_id: str,
+    current_user: Dict[str, Any] = Depends(get_current_user),
+):
+    clean_id = str(job_id or "").strip()
+    if not clean_id:
+        return {"found": False}
+    caller_key = str(current_user.get("username") or current_user.get("id") or "")
+    is_admin = bool(current_user.get("is_admin") or str(current_user.get("role") or "").lower() == "admin")
+    with _CLIPBOARD_JOBS_LOCK:
+        _clipboard_job_prune()
+        rec = _CLIPBOARD_JOBS.get(clean_id)
+        if not rec:
+            return {"found": False}
+        if rec.get("owner_key") and rec.get("owner_key") != caller_key and not is_admin:
+            return {"found": False}
+        total_b = int(rec.get("total_bytes") or 0)
+        copied_b = int(rec.get("copied_bytes") or 0)
+        status = str(rec.get("status") or "running")
+        if total_b > 0:
+            pct = 100 if status == "done" else min(99, int((copied_b * 100) / total_b))
+        else:
+            total_i = int(rec.get("total_items") or 0)
+            done_i = int(rec.get("done_items") or 0)
+            pct = 100 if status == "done" else (min(99, int((done_i * 100) / total_i)) if total_i > 0 else 0)
+        return {
+            "found": True,
+            "job_id": clean_id,
+            "op": rec.get("op"),
+            "status": status,
+            "total_bytes": total_b,
+            "copied_bytes": min(total_b, copied_b) if total_b > 0 else copied_b,
+            "percent": pct,
+            "total_items": int(rec.get("total_items") or 0),
+            "done_items": int(rec.get("done_items") or 0),
+            "current_item": rec.get("current_item") or "",
+            "error": rec.get("error"),
+        }
 
 
 class DesktopClipboardCopyRequest(BaseModel):
@@ -3102,62 +3269,85 @@ def copy_files_or_folders(
 
     os.makedirs(dest_full, exist_ok=True)
 
+    job_id = str(req.job_id or "").strip() or None
+    owner_key = str(current_user.get("username") or current_user.get("id") or "")
+    if job_id:
+        existing_srcs = [sf for _, sf in validated_srcs if os.path.exists(sf)]
+        total_bytes = sum(_calc_path_bytes(sf) for sf in existing_srcs)
+        _clipboard_job_init(job_id, owner_key, "copy", total_bytes, len(existing_srcs))
+
     caller_uid = user_rec.get("id") if user_rec else None
     copied_items = []
     skipped_items = []
-    for src_rel, src_full in validated_srcs:
-        if not os.path.exists(src_full):
-            continue
-
-        base_name = os.path.basename(src_full)
-        target_rel = f"{dest_rel}/{base_name}" if dest_rel else base_name
-        target_rel_checked, target_item = _resolve_storage_or_400(storage_root, target_rel)
-        target_perm = resolve_effective_path_permission(target_rel_checked, user_rec, allowed_list, is_admin, db_path=db_path)
-        if target_perm["level"] not in ("system_admin", "owner", "administrator", "editor"):
-            raise HTTPException(status_code=403, detail="Tidak diizinkan menyalin ke target terlarang.")
-
-        if os.path.exists(target_item):
-            if eff_mode == "skip":
-                skipped_items.append(base_name)
+    failed_err = None
+    try:
+        for src_rel, src_full in validated_srcs:
+            if not os.path.exists(src_full):
                 continue
-            elif eff_mode == "overwrite":
-                src_abs = os.path.abspath(src_full)
-                tgt_abs = os.path.abspath(target_item)
-                if src_abs == tgt_abs:
-                    skipped_items.append(base_name)
-                    continue
-                if os.path.isdir(src_abs) and os.path.commonpath([src_abs, tgt_abs]) == src_abs:
-                    skipped_items.append(base_name)
-                    continue
-                if os.path.isdir(tgt_abs) and not os.path.isdir(src_abs):
-                    skipped_items.append(base_name)
-                    continue
-                if os.path.isdir(tgt_abs):
-                    shutil.rmtree(tgt_abs)
-                else:
-                    os.remove(tgt_abs)
-            else:
-                name_no_ext, ext = os.path.splitext(base_name)
-                counter = 1
-                if os.path.dirname(src_full) == dest_full:
-                    cand = f"{name_no_ext} - Copy{ext}"
-                    target_rel_checked, target_item = _resolve_storage_or_400(storage_root, f"{dest_rel}/{cand}" if dest_rel else cand)
-                while os.path.exists(target_item):
-                    cand = f"{name_no_ext} - Copy ({counter}){ext}"
-                    target_rel_checked, target_item = _resolve_storage_or_400(storage_root, f"{dest_rel}/{cand}" if dest_rel else cand)
-                    counter += 1
 
-        try:
-            is_dir_src = os.path.isdir(src_full)
-            if is_dir_src:
-                shutil.copytree(src_full, target_item)
-            else:
-                shutil.copy2(src_full, target_item)
-            copied_items.append(os.path.basename(target_item))
-            if dest_perm["level"] == "editor" and caller_uid is not None:
-                record_internal_share_upload(target_rel_checked, int(caller_uid), eff_user, is_dir=is_dir_src, db_path=db_path)
-        except Exception as e:
-            logger.error(f"Gagal menyalin {src_full} -> {target_item}: {e}")
+            base_name = os.path.basename(src_full)
+            target_rel = f"{dest_rel}/{base_name}" if dest_rel else base_name
+            target_rel_checked, target_item = _resolve_storage_or_400(storage_root, target_rel)
+            target_perm = resolve_effective_path_permission(target_rel_checked, user_rec, allowed_list, is_admin, db_path=db_path)
+            if target_perm["level"] not in ("system_admin", "owner", "administrator", "editor"):
+                raise HTTPException(status_code=403, detail="Tidak diizinkan menyalin ke target terlarang.")
+
+            if os.path.exists(target_item):
+                if eff_mode == "skip":
+                    skipped_items.append(base_name)
+                    if job_id:
+                        _clipboard_job_add_bytes(job_id, _calc_path_bytes(src_full), current_item=base_name, done_items=len(copied_items) + len(skipped_items))
+                    continue
+                elif eff_mode == "overwrite":
+                    src_abs = os.path.abspath(src_full)
+                    tgt_abs = os.path.abspath(target_item)
+                    if src_abs == tgt_abs:
+                        skipped_items.append(base_name)
+                        if job_id:
+                            _clipboard_job_add_bytes(job_id, _calc_path_bytes(src_full), current_item=base_name, done_items=len(copied_items) + len(skipped_items))
+                        continue
+                    if os.path.isdir(src_abs) and os.path.commonpath([src_abs, tgt_abs]) == src_abs:
+                        skipped_items.append(base_name)
+                        continue
+                    if os.path.isdir(tgt_abs) and not os.path.isdir(src_abs):
+                        skipped_items.append(base_name)
+                        continue
+                    if os.path.isdir(tgt_abs):
+                        shutil.rmtree(tgt_abs)
+                    else:
+                        os.remove(tgt_abs)
+                else:
+                    name_no_ext, ext = os.path.splitext(base_name)
+                    counter = 1
+                    if os.path.dirname(src_full) == dest_full:
+                        cand = f"{name_no_ext} - Copy{ext}"
+                        target_rel_checked, target_item = _resolve_storage_or_400(storage_root, f"{dest_rel}/{cand}" if dest_rel else cand)
+                    while os.path.exists(target_item):
+                        cand = f"{name_no_ext} - Copy ({counter}){ext}"
+                        target_rel_checked, target_item = _resolve_storage_or_400(storage_root, f"{dest_rel}/{cand}" if dest_rel else cand)
+                        counter += 1
+
+            try:
+                is_dir_src = os.path.isdir(src_full)
+                _on_b = (lambda n, _bn=base_name: _clipboard_job_add_bytes(job_id, n, current_item=_bn)) if job_id else None
+                if is_dir_src:
+                    _copy_tree_chunked(src_full, target_item, on_bytes=_on_b)
+                else:
+                    _copy_file_chunked(src_full, target_item, on_bytes=_on_b)
+                copied_items.append(os.path.basename(target_item))
+                if job_id:
+                    _clipboard_job_add_bytes(job_id, 0, current_item=base_name, done_items=len(copied_items) + len(skipped_items))
+                if dest_perm["level"] == "editor" and caller_uid is not None:
+                    record_internal_share_upload(target_rel_checked, int(caller_uid), eff_user, is_dir=is_dir_src, db_path=db_path)
+            except Exception as e:
+                failed_err = str(e)
+                logger.error(f"Gagal menyalin {src_full} -> {target_item}: {e}")
+    except HTTPException as he:
+        failed_err = str(he.detail)
+        raise
+    finally:
+        if job_id:
+            _clipboard_job_finish(job_id, status="error" if (failed_err and not copied_items and not skipped_items) else "done", error=failed_err)
 
     try:
         log_activity(None, None, "STORAGE_COPY", f"User '{eff_user or 'anonymous'}' menyalin {len(copied_items)} item ke '{dest_rel}'", {"count": len(copied_items), "dest": dest_rel, "conflict_mode": eff_mode})
@@ -4158,40 +4348,70 @@ def move_files_or_folders(
 
     os.makedirs(dest_full, exist_ok=True)
 
-    moved_items = []
-    for src_rel, src_full in validated_srcs:
-        if not os.path.exists(src_full):
-            continue
+    job_id = str(req.job_id or "").strip() or None
+    owner_key = str(current_user.get("username") or current_user.get("id") or "")
+    if job_id:
+        existing_srcs = [sf for _, sf in validated_srcs if os.path.exists(sf)]
+        total_bytes = sum(_calc_path_bytes(sf) for sf in existing_srcs)
+        _clipboard_job_init(job_id, owner_key, "move", total_bytes, len(existing_srcs))
 
-        if os.path.isdir(src_full):
-            if dest_full == src_full or dest_full.startswith(src_full + os.sep):
+    moved_items = []
+    failed_err = None
+    try:
+        for src_rel, src_full in validated_srcs:
+            if not os.path.exists(src_full):
                 continue
 
-        base_name = os.path.basename(src_full)
-        if os.path.dirname(src_full) == dest_full:
-            continue
+            if os.path.isdir(src_full):
+                if dest_full == src_full or dest_full.startswith(src_full + os.sep):
+                    continue
 
-        target_rel = f"{dest_rel}/{base_name}" if dest_rel else base_name
-        target_rel_checked, target_item = _resolve_storage_or_400(storage_root, target_rel)
-        target_perm = resolve_effective_path_permission(target_rel_checked, user_rec, allowed_list, is_admin, db_path=db_path)
-        if target_perm["level"] not in ("system_admin", "owner", "administrator"):
-            raise HTTPException(status_code=403, detail="Tidak diizinkan memindahkan ke target terlarang.")
+            base_name = os.path.basename(src_full)
+            if os.path.dirname(src_full) == dest_full:
+                continue
 
-        if os.path.exists(target_item):
-            name_no_ext, ext = os.path.splitext(base_name)
-            counter = 1
-            while os.path.exists(target_item):
-                cand = f"{name_no_ext} ({counter}){ext}"
-                target_rel_checked, target_item = _resolve_storage_or_400(storage_root, f"{dest_rel}/{cand}" if dest_rel else cand)
-                counter += 1
+            target_rel = f"{dest_rel}/{base_name}" if dest_rel else base_name
+            target_rel_checked, target_item = _resolve_storage_or_400(storage_root, target_rel)
+            target_perm = resolve_effective_path_permission(target_rel_checked, user_rec, allowed_list, is_admin, db_path=db_path)
+            if target_perm["level"] not in ("system_admin", "owner", "administrator"):
+                raise HTTPException(status_code=403, detail="Tidak diizinkan memindahkan ke target terlarang.")
 
-        try:
-            was_dir = os.path.isdir(src_full)
-            shutil.move(src_full, target_item)
-            moved_items.append(os.path.basename(target_item))
-            move_internal_upload_records(src_rel, target_rel_checked, is_dir=was_dir, db_path=db_path)
-        except Exception as e:
-            logger.error(f"Gagal memindahkan {src_full} -> {target_item}: {e}")
+            if os.path.exists(target_item):
+                name_no_ext, ext = os.path.splitext(base_name)
+                counter = 1
+                while os.path.exists(target_item):
+                    cand = f"{name_no_ext} ({counter}){ext}"
+                    target_rel_checked, target_item = _resolve_storage_or_400(storage_root, f"{dest_rel}/{cand}" if dest_rel else cand)
+                    counter += 1
+
+            try:
+                was_dir = os.path.isdir(src_full)
+                item_bytes = _calc_path_bytes(src_full) if job_id else 0
+                try:
+                    os.rename(src_full, target_item)
+                    if job_id:
+                        _clipboard_job_add_bytes(job_id, item_bytes, current_item=base_name, done_items=len(moved_items) + 1)
+                except OSError:
+                    _on_b = (lambda n, _bn=base_name: _clipboard_job_add_bytes(job_id, n, current_item=_bn)) if job_id else None
+                    if was_dir:
+                        _copy_tree_chunked(src_full, target_item, on_bytes=_on_b)
+                        shutil.rmtree(src_full)
+                    else:
+                        _copy_file_chunked(src_full, target_item, on_bytes=_on_b)
+                        os.remove(src_full)
+                    if job_id:
+                        _clipboard_job_add_bytes(job_id, 0, current_item=base_name, done_items=len(moved_items) + 1)
+                moved_items.append(os.path.basename(target_item))
+                move_internal_upload_records(src_rel, target_rel_checked, is_dir=was_dir, db_path=db_path)
+            except Exception as e:
+                failed_err = str(e)
+                logger.error(f"Gagal memindahkan {src_full} -> {target_item}: {e}")
+    except HTTPException as he:
+        failed_err = str(he.detail)
+        raise
+    finally:
+        if job_id:
+            _clipboard_job_finish(job_id, status="error" if (failed_err and not moved_items) else "done", error=failed_err)
 
     try:
         log_activity(None, None, "STORAGE_MOVE", f"User '{eff_user or 'anonymous'}' memindahkan {len(moved_items)} item ke '{dest_rel}'", {"count": len(moved_items), "dest": dest_rel})
