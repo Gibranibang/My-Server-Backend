@@ -8851,26 +8851,6 @@
       color: var(--ink) !important;
       letter-spacing: -0.015em;
     }
-    .gallery-date-group-hdr::before {
-      content: '';
-      position: absolute;
-      left: -24px;
-      right: -24px;
-      top: -18px;
-      bottom: -14px;
-      pointer-events: none;
-      z-index: -1;
-      opacity: 0;
-      transition: opacity 180ms var(--ease-in-out);
-      -webkit-backdrop-filter: blur(20px) saturate(1.22);
-      backdrop-filter: blur(20px) saturate(1.22);
-      -webkit-mask-image: linear-gradient(to bottom, transparent 0%, rgba(0, 0, 0, 0.55) 28%, rgba(0, 0, 0, 0.88) 52%, rgba(0, 0, 0, 0.35) 78%, transparent 100%);
-      mask-image: linear-gradient(to bottom, transparent 0%, rgba(0, 0, 0, 0.55) 28%, rgba(0, 0, 0, 0.88) 52%, rgba(0, 0, 0, 0.35) 78%, transparent 100%);
-      background: linear-gradient(to bottom, transparent 0%, color-mix(in srgb, var(--canvas) 54%, transparent) 38%, color-mix(in srgb, var(--canvas) 48%, transparent) 60%, transparent 100%);
-    }
-    #galleryView.is-gallery-scrolled .gallery-date-group-hdr::before {
-      opacity: 1;
-    }
     .gallery-date-pill,
     .gallery-timeline-pill {
       display: inline-flex;
@@ -8902,9 +8882,6 @@
       box-shadow: 0 2px 12px rgba(0, 0, 0, 0.3);
     }
     @media (min-width: 880px) {
-      .gallery-date-group-hdr::before {
-        display: none;
-      }
       .gallery-date-group-hdr {
         background: transparent !important;
         -webkit-backdrop-filter: none;
@@ -13650,11 +13627,11 @@
                   <h2 id="hdrSetUpdates" class="t-heading" style="margin:0; font-size:15px;">Updates &amp; Diagnostics</h2>
                 </div>
               </div>
-              <span class="status-pill neutral mono" id="settingsBackendVersionChip">v3.0.20</span>
+              <span class="status-pill neutral mono" id="settingsBackendVersionChip">v3.0.21</span>
             </div>
             <div class="sheet-field-group">
               <div class="sheet-field-head">
-                <div class="switch-info"><strong>My-Server Backend</strong><span id="v3SettingsVerText">v3.0.20 · Running live</span></div>
+                <div class="switch-info"><strong>My-Server Backend</strong><span id="v3SettingsVerText">v3.0.21 · Running live</span></div>
               </div>
               <div id="settingsBackendUpdateBtns" class="settings-btn-flex-row">
                 <button type="button" class="btn-sm primary" id="btnSettingsCheckBackendUpdate" onclick="settingsCheckBackendUpdate()">Check Update</button>
@@ -14741,6 +14718,8 @@
       edgeRain: 'Edge Rain (0/1)'
     };
     var myServerAmbientBgInstance = null;
+    var _bgScrollActive = false;
+    var _bgScrollResumeTimer = null;
     const LANG_STORAGE_KEY = 'myserver_lang';
     const SIDEBAR_COLLAPSE_KEY = 'myserver_sidebar_collapsed';
     const FILES_TREE_OPEN_KEY = 'myserver_files_tree_open';
@@ -15488,7 +15467,7 @@
     function syncAmbientBgRuntimePause(themeId) {
       if (!myServerAmbientBgInstance) return;
       const activeTheme = themeId !== undefined ? themeId : readAmbientBgPrefs().theme;
-      const shouldPause = document.visibilityState === 'hidden' || isReducedMotionPreferred() || activeTheme === 'off';
+      const shouldPause = document.visibilityState === 'hidden' || isReducedMotionPreferred() || activeTheme === 'off' || _bgScrollActive;
       if (shouldPause) myServerAmbientBgInstance.pause();
       else myServerAmbientBgInstance.resume();
     }
@@ -15563,6 +15542,18 @@
             paused: document.visibilityState === 'hidden' || isReducedMotionPreferred() || prefs.theme === 'off'
           });
           document.addEventListener('visibilitychange', () => syncAmbientBgRuntimePause());
+          document.addEventListener('scroll', () => {
+            if (!_bgScrollActive) {
+              _bgScrollActive = true;
+              syncAmbientBgRuntimePause();
+            }
+            if (_bgScrollResumeTimer) clearTimeout(_bgScrollResumeTimer);
+            _bgScrollResumeTimer = setTimeout(() => {
+              _bgScrollResumeTimer = null;
+              _bgScrollActive = false;
+              syncAmbientBgRuntimePause();
+            }, 180);
+          }, { capture: true, passive: true });
         } else {
           applyAmbientBgPrefs(prefs);
         }
@@ -35626,12 +35617,11 @@
         try { window.scrollTo({ top: 0, behavior: 'auto' }); } catch (e) { window.scrollTo(0, 0); }
       }
       const leftBtn = document.getElementById('v3TopbarLeftBtn');
-      const isRootSubTab = (cur === 'explorer' && !currentPath) || (cur === 'gallery' && !galleryActiveAlbum) || cur === 'tools';
       const mode = cur === 'home' ? 'home' : 'sub';
       const swapped = v3LastTopbarMode !== '' && v3LastTopbarMode !== mode;
       v3LastTopbarMode = mode;
       if (leftBtn) {
-        leftBtn.classList.toggle('is-root-hidden', isRootSubTab);
+        leftBtn.classList.remove('is-root-hidden');
         const prevBtnMode = leftBtn.dataset.mode || '';
         const editKey = mode === 'home' ? (Boolean(typeof dashEditMode !== 'undefined' && dashEditMode) ? 'home-edit' : 'home') : 'sub';
         const needsIconUpdate = prevBtnMode !== editKey || !leftBtn.firstElementChild;

@@ -2,28 +2,21 @@
  * MyServer Ambient Background Engine (zero-dependency HTML5 Canvas)
  *
  * Themes (9 + off):
- *   1. 'aurora'      - Soft Aurora Glow (Hero, brand green & blue)
- *   2. 'contour'     - Contour Lines (Hero, topographic curves)
- *   3. 'dotHorizon'  - Dot Horizon (Hero, 4-row undulating dot silhouette)
- *   4. 'matteGrain'  - Matte Grain + Radial (Hero, subtle radial + micro-grain)
+ *   1. 'aurora'      - Soft Aurora Glow (Hero, brand green & blue, seamless vertical fade)
+ *   2. 'contour'     - Contour Lines (Hero, topographic curves, seamless vertical fade)
+ *   3. 'dotHorizon'  - Dot Horizon (Hero, 4-row undulating dot silhouette, seamless vertical fade)
+ *   4. 'matteGrain'  - Matte Grain + Radial (Hero static, 0% idle CPU, seamless vertical fade)
  *   5. 'wavyDots'    - Nothing OS Wavy Dots (Hero, undulating dot grid w/ full overscan)
  *   6. 'heroDots'    - Nothing OS Hero Dots (Hero, radial breathing dot grid)
  *   7. 'rainRipple'  - Rain Ripple (Hero, dense 12px concentric ripples)
  *   8. 'ambient'     - Ambient Fade (Full-screen sparse binary 0/1; fontStyle + fontSize)
  *   9. 'edgeRain'    - Edge Rain (Full-screen slow binary 0/1; fontStyle + fontSize)
- *   0. 'off'         - Disabled (transparent canvas)
+ *   0. 'off'         - Disabled (transparent canvas, RAF stopped)
  *
- * Usage:
- *   const bg = MyServerAmbientBg.mount(document.getElementById('bgCanvas'), {
- *     theme: 'aurora',     // one of the IDs above
- *     colorMode: 'dark',   // 'dark' | 'light'
- *     opacity: 0.44,       // 0.10 .. 0.85
- *     fontStyle: 'doto',   // 'doto' | 'mono' (used by 'ambient' & 'edgeRain')
- *     fontSize: 13,        // 10 .. 20 px (used by 'ambient' & 'edgeRain')
- *     paused: false
- *   });
- *   bg.setOptions({ theme: 'edgeRain', fontStyle: 'mono', fontSize: 14 });
- *   bg.destroy();
+ * Performance:
+ *   - Stops requestAnimationFrame completely for static themes ('off', 'matteGrain') and when paused.
+ *   - Caps animated rendering to ~24 FPS (40ms frame interval) to prevent GPU & backdrop-filter contention.
+ *   - Uses DPR 1 for soft gradient/grain themes and max 1.5 DPR for crisp themes.
  */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) {
@@ -47,8 +40,6 @@
     { id: 'edgeRain', label: 'Edge Rain (0/1)', hasFontOptions: true }
   ];
 
-  // Crisp 5x7 dot-matrix glyphs matching Doto's circular dot aesthetic
-  // (works immediately without waiting for webfont load; also accepts real Doto woff2 in mono mode if desired)
   const DOTO_GLYPHS = {
     '0': [
       [1, 0], [2, 0], [3, 0],
@@ -83,8 +74,18 @@
     }
   };
 
+  const MIN_FRAME_MS = 40; // ~24 FPS cap for smooth, low-overhead ambient motion
+
   function clamp(v, min, max) {
     return Math.min(max, Math.max(min, v));
+  }
+
+  function isStaticTheme(mode) {
+    return mode === 'off' || mode === 'matteGrain';
+  }
+
+  function isSoftTheme(mode) {
+    return mode === 'aurora' || mode === 'matteGrain' || mode === 'off';
   }
 
   function mount(canvas, initialOptions) {
@@ -134,6 +135,28 @@
       const ny = (y - height * 0.5) / Math.max(1, height * 0.5);
       const dist = Math.hypot(nx * 0.92, ny * 0.95);
       return clamp((dist - 0.1) / 0.85, 0.16, 1);
+    }
+
+    function applySmoothBottomFade(fadeStartY, fadeEndY) {
+      const start = Math.max(0, Math.min(fadeStartY, height));
+      const end = Math.max(start + 1, Math.min(fadeEndY, height));
+      const prevComp = ctx.globalCompositeOperation;
+      ctx.globalCompositeOperation = 'destination-in';
+      const g = ctx.createLinearGradient(0, start, 0, end);
+      g.addColorStop(0.0, 'rgba(0,0,0,1)');
+      g.addColorStop(0.28, 'rgba(0,0,0,0.82)');
+      g.addColorStop(0.55, 'rgba(0,0,0,0.44)');
+      g.addColorStop(0.78, 'rgba(0,0,0,0.14)');
+      g.addColorStop(0.92, 'rgba(0,0,0,0.03)');
+      g.addColorStop(1.0, 'rgba(0,0,0,0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, width, height);
+      ctx.globalCompositeOperation = prevComp;
+    }
+
+    function smoothstep(v) {
+      const t = clamp(v, 0, 1);
+      return t * t * (3 - 2 * t);
     }
 
     function drawGlyph(bit, x, y, depthScale, color) {
@@ -191,10 +214,10 @@
     }
 
     function spawnRipple() {
-      const heroBottom = Math.min(height * 0.36, 256);
+      const heroBottom = Math.min(height * 0.44, width >= 880 ? 340 : 260);
       ripples.push({
         x: width * (0.14 + Math.random() * 0.72),
-        y: 28 + Math.random() * Math.max(40, heroBottom * 0.56),
+        y: 28 + Math.random() * Math.max(40, heroBottom * 0.52),
         age: 0,
         life: 3.4 + Math.random() * 1.4,
         speed: 52 + Math.random() * 18,
@@ -220,14 +243,18 @@
       }
     }
 
+    function desiredDpr() {
+      return isSoftTheme(state.theme) ? 1 : Math.min(window.devicePixelRatio || 1, 1.5);
+    }
+
     function resize() {
       if (destroyed) return;
       const rect = canvas.getBoundingClientRect();
       width = Math.max(1, Math.floor(rect.width || window.innerWidth));
       height = Math.max(1, Math.floor(rect.height || window.innerHeight));
-      dpr = Math.min(window.devicePixelRatio || 1, 2);
-      canvas.width = width * dpr;
-      canvas.height = height * dpr;
+      dpr = desiredDpr();
+      canvas.width = Math.max(1, Math.floor(width * dpr));
+      canvas.height = Math.max(1, Math.floor(height * dpr));
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       rebuildGrid();
       render(0);
@@ -245,50 +272,62 @@
       const activeScale = maxOpacity / 0.44;
       const pal = palette();
       const isDark = state.colorMode !== 'light';
+      const isWide = width >= 880;
+      const heroBottom = Math.min(height * 0.44, isWide ? 340 : 260);
 
       if (mode === 'aurora') {
-        const a1 = Math.min(0.42, (isDark ? 0.22 : 0.16) * activeScale);
-        const a2 = Math.min(0.38, (isDark ? 0.18 : 0.14) * activeScale);
-        const h = Math.min(height, 340);
+        const wideScale = isWide ? 0.70 : 0.88;
+        const fadeEnd = Math.min(height * 0.62, isWide ? 520 : 380);
+        const a1 = Math.min(0.26, (isDark ? 0.14 : 0.10) * wideScale * activeScale);
+        const a2 = Math.min(0.22, (isDark ? 0.11 : 0.085) * wideScale * activeScale);
+        const r1 = Math.min(width * 0.36, height * 0.50, 440);
+        const r2 = Math.min(width * 0.34, height * 0.46, 400);
 
-        const gx = width * (0.28 + Math.sin(time * 0.28) * 0.12);
-        const gy = 88 + Math.cos(time * 0.22) * 18;
-        const g1 = ctx.createRadialGradient(gx, gy, 0, gx, gy, width * 0.62);
-        g1.addColorStop(0, 'rgba(' + pal.greenRgb + ',' + a1.toFixed(3) + ')');
-        g1.addColorStop(1, 'rgba(' + pal.greenRgb + ',0)');
+        const gx = width * (0.28 + Math.sin(time * 0.28) * 0.10);
+        const gy = Math.min(110, fadeEnd * 0.24) + Math.cos(time * 0.22) * 14;
+        const g1 = ctx.createRadialGradient(gx, gy, 0, gx, gy, r1);
+        g1.addColorStop(0.0, 'rgba(' + pal.greenRgb + ',' + a1.toFixed(3) + ')');
+        g1.addColorStop(0.34, 'rgba(' + pal.greenRgb + ',' + (a1 * 0.52).toFixed(3) + ')');
+        g1.addColorStop(0.68, 'rgba(' + pal.greenRgb + ',' + (a1 * 0.14).toFixed(3) + ')');
+        g1.addColorStop(1.0, 'rgba(' + pal.greenRgb + ',0)');
         ctx.fillStyle = g1;
-        ctx.fillRect(0, 0, width, h);
+        ctx.fillRect(0, 0, width, fadeEnd);
 
-        const bx = width * (0.74 + Math.cos(time * 0.24) * 0.12);
-        const by = 112 + Math.sin(time * 0.26) * 20;
-        const g2 = ctx.createRadialGradient(bx, by, 0, bx, by, width * 0.58);
-        g2.addColorStop(0, 'rgba(' + pal.blueRgb + ',' + a2.toFixed(3) + ')');
-        g2.addColorStop(1, 'rgba(' + pal.blueRgb + ',0)');
+        const bx = width * (0.72 + Math.cos(time * 0.24) * 0.10);
+        const by = Math.min(126, fadeEnd * 0.28) + Math.sin(time * 0.26) * 16;
+        const g2 = ctx.createRadialGradient(bx, by, 0, bx, by, r2);
+        g2.addColorStop(0.0, 'rgba(' + pal.blueRgb + ',' + a2.toFixed(3) + ')');
+        g2.addColorStop(0.34, 'rgba(' + pal.blueRgb + ',' + (a2 * 0.52).toFixed(3) + ')');
+        g2.addColorStop(0.68, 'rgba(' + pal.blueRgb + ',' + (a2 * 0.14).toFixed(3) + ')');
+        g2.addColorStop(1.0, 'rgba(' + pal.blueRgb + ',0)');
         ctx.fillStyle = g2;
-        ctx.fillRect(0, 0, width, h);
+        ctx.fillRect(0, 0, width, fadeEnd);
+
+        applySmoothBottomFade(fadeEnd * 0.16, fadeEnd);
         return;
       }
 
       if (mode === 'contour') {
-        const heroBottom = Math.min(height * 0.36, 260);
         const lines = 6;
-        ctx.lineWidth = 1.1;
+        const spanY = heroBottom * 0.76;
+        ctx.lineWidth = 1.05;
         for (let l = 0; l < lines; l++) {
-          const baseY = 34 + l * 30;
-          const vFade = Math.max(0, 1 - baseY / heroBottom);
-          const alpha = Math.min(0.65, (0.12 + vFade * 0.26) * activeScale);
+          const baseY = 26 + (l / Math.max(1, lines - 1)) * spanY;
+          const vWeight = Math.pow(1 - l / lines, 1.45);
+          const alpha = Math.min(0.55, (0.09 + vWeight * 0.24) * activeScale);
           ctx.strokeStyle = glyphColor(alpha);
           ctx.beginPath();
-          for (let x = -8; x <= width + 8; x += 6) {
+          for (let x = -8; x <= width + 8; x += 8) {
             const nx = x / Math.max(1, width);
-            const wave = Math.sin(nx * 5.2 + time * 0.42 + l * 0.72) * 14
-                       + Math.cos(nx * 2.8 - time * 0.28 + l * 0.45) * 9;
+            const wave = Math.sin(nx * 5.2 + time * 0.42 + l * 0.72) * 13
+                       + Math.cos(nx * 2.8 - time * 0.28 + l * 0.45) * 8;
             const y = baseY + wave;
             if (x === -8) ctx.moveTo(x, y);
             else ctx.lineTo(x, y);
           }
           ctx.stroke();
         }
+        applySmoothBottomFade(heroBottom * 0.38, heroBottom + 16);
         return;
       }
 
@@ -296,71 +335,85 @@
         const step = 18;
         const nCols = Math.ceil(width / step) + 2;
         const startX = (width - (nCols - 1) * step) * 0.5;
+        const rowWeights = [1.0, 0.64, 0.34, 0.14];
+        const rowGap = Math.max(22, Math.min(30, heroBottom * 0.11));
+        const topBase = Math.max(58, heroBottom * 0.24);
         for (let r = 0; r < 4; r++) {
-          const baseY = 76 + r * 26;
-          const rowAlpha = (1 - r * 0.2) * 0.42 * activeScale;
+          const baseY = topBase + r * rowGap;
+          const rowAlpha = rowWeights[r] * 0.38 * activeScale;
           for (let c = -3; c <= nCols + 2; c++) {
             const x = startX + c * step;
-            const wave = Math.sin(c * 0.34 - time * 0.9 + r * 0.55) * 12
-                       + Math.cos(c * 0.16 + time * 0.45) * 6;
+            const wave = Math.sin(c * 0.34 - time * 0.9 + r * 0.55) * 11
+                       + Math.cos(c * 0.16 + time * 0.45) * 5.5;
             const y = baseY + wave;
-            const crest = (wave + 18) / 36;
-            const rad = 1.0 + crest * 1.1;
-            const alpha = Math.min(0.85, rowAlpha * (0.45 + 0.55 * crest));
-            if (alpha < 0.02) continue;
+            const crest = (wave + 16.5) / 33;
+            const rad = 0.95 + crest * 1.05;
+            const alpha = Math.min(0.75, rowAlpha * (0.45 + 0.55 * crest));
+            if (alpha < 0.018) continue;
             ctx.fillStyle = glyphColor(alpha);
             ctx.beginPath();
             ctx.arc(x, y, rad, 0, Math.PI * 2);
             ctx.fill();
           }
         }
+        applySmoothBottomFade(heroBottom * 0.32, heroBottom);
         return;
       }
 
       if (mode === 'matteGrain') {
-        const grad = ctx.createRadialGradient(width * 0.85, 24, 0, width * 0.85, 24, width * 0.85);
-        grad.addColorStop(0, 'rgba(' + pal.glyphRgb + ',' + Math.min(0.24, (isDark ? 0.11 : 0.06) * activeScale).toFixed(3) + ')');
-        grad.addColorStop(1, 'rgba(' + pal.glyphRgb + ',0)');
+        const fadeEnd = Math.min(height * 0.54, 440);
+        const r = Math.min(width * 0.38, height * 0.48, 420);
+        const peak = Math.min(0.14, (isDark ? 0.065 : 0.036) * (isWide ? 0.78 : 1.0) * activeScale);
+        const grad = ctx.createRadialGradient(width * 0.82, 24, 0, width * 0.82, 24, r);
+        grad.addColorStop(0.0, 'rgba(' + pal.glyphRgb + ',' + peak.toFixed(3) + ')');
+        grad.addColorStop(0.36, 'rgba(' + pal.glyphRgb + ',' + (peak * 0.48).toFixed(3) + ')');
+        grad.addColorStop(0.72, 'rgba(' + pal.glyphRgb + ',' + (peak * 0.12).toFixed(3) + ')');
+        grad.addColorStop(1.0, 'rgba(' + pal.glyphRgb + ',0)');
         ctx.fillStyle = grad;
-        ctx.fillRect(0, 0, width, Math.min(height, 300));
+        ctx.fillRect(0, 0, width, fadeEnd);
 
-        const heroBottom = Math.min(height * 0.34, 240);
+        const grainH = Math.min(height * 0.46, 360);
         const count = 260;
-        ctx.fillStyle = glyphColor(Math.min(0.35, 0.16 * activeScale));
+        const baseDotAlpha = Math.min(0.24, (isDark ? 0.13 : 0.09) * (isWide ? 0.85 : 1.0) * activeScale);
         for (let i = 0; i < count; i++) {
           const s1 = Math.sin(i * 12.9898) * 43758.5453;
           const s2 = Math.sin(i * 78.233) * 24634.6345;
           const rx = (s1 - Math.floor(s1)) * width;
-          const ry = (s2 - Math.floor(s2)) * heroBottom;
+          const ry = (s2 - Math.floor(s2)) * grainH;
+          const v = 1 - ry / Math.max(1, grainH);
+          const a = baseDotAlpha * v * v;
+          if (a < 0.01) continue;
+          ctx.fillStyle = glyphColor(a);
           ctx.fillRect(rx, ry, 1.2, 1.2);
         }
+
+        applySmoothBottomFade(fadeEnd * 0.14, fadeEnd);
         return;
       }
 
       if (mode === 'wavyDots') {
         const step = 22;
-        const heroBottom = Math.min(height * 0.36, 256);
         const nCols = Math.ceil(width / step) + 1;
         const nRows = Math.ceil(heroBottom / step) + 1;
         const startX = (width - (nCols - 1) * step) * 0.5;
         const startY = 4;
-        const baseAlpha = isDark ? 0.14 : 0.12;
+        const baseAlpha = isDark ? 0.13 : 0.11;
 
         for (let r = -4; r <= nRows + 1; r++) {
           const baseY = startY + r * step;
           if (baseY > heroBottom) continue;
-          const vFade = clamp(1 - Math.max(0, baseY) / heroBottom, 0, 1);
-          const vCurve = vFade * vFade;
+          const ss = smoothstep(1 - Math.max(0, baseY) / heroBottom);
+          const vCurve = Math.pow(ss, 1.35);
 
           for (let c = -4; c <= nCols + 3; c++) {
             const x = startX + c * step;
             const wave = Math.sin(c * 0.42 - time * 1.15 + r * 0.32);
             const crest = wave * 0.5 + 0.5;
-            const y = baseY + wave * 4.5 * vFade;
+            const y = baseY + wave * 4.5 * ss;
             if (y < -step || y > heroBottom) continue;
 
             const intensity = Math.pow(crest, 2.2);
-            const alpha = Math.min(0.85, (baseAlpha + intensity * 0.36) * vCurve * activeScale);
+            const alpha = Math.min(0.8, (baseAlpha + intensity * 0.34) * vCurve * activeScale);
             if (alpha < 0.015) continue;
             const rad = 1.0 + intensity * 0.9;
 
@@ -370,23 +423,23 @@
             ctx.fill();
           }
         }
+        applySmoothBottomFade(heroBottom * 0.38, heroBottom + 16);
         return;
       }
 
       if (mode === 'heroDots') {
         const step = 22;
-        const heroBottom = Math.min(height * 0.36, 256);
         const nCols = Math.ceil(width / step) + 1;
         const nRows = Math.ceil(heroBottom / step) + 1;
         const startX = (width - (nCols - 1) * step) * 0.5;
         const startY = 8;
-        const baseAlpha = isDark ? 0.14 : 0.12;
+        const baseAlpha = isDark ? 0.13 : 0.11;
 
         for (let r = -2; r <= nRows; r++) {
           const y = startY + r * step;
           if (y > heroBottom) continue;
-          const vFade = clamp(1 - Math.max(0, y) / heroBottom, 0, 1);
-          const vCurve = vFade * vFade;
+          const ss = smoothstep(1 - Math.max(0, y) / heroBottom);
+          const vCurve = Math.pow(ss, 1.35);
 
           for (let c = -2; c <= nCols + 1; c++) {
             const x = startX + c * step;
@@ -397,7 +450,7 @@
             const breath = Math.sin(c * 0.32 + r * 0.24 + time * 0.42) * 0.5 + 0.5;
             const intensity = Math.pow(wave * 0.65 + breath * 0.35, 2.8);
 
-            const alpha = Math.min(0.85, (baseAlpha + intensity * 0.38) * vCurve * activeScale);
+            const alpha = Math.min(0.8, (baseAlpha + intensity * 0.36) * vCurve * activeScale);
             if (alpha < 0.015) continue;
             const rad = 1.0 + intensity * 0.95;
 
@@ -407,12 +460,12 @@
             ctx.fill();
           }
         }
+        applySmoothBottomFade(heroBottom * 0.38, heroBottom + 16);
         return;
       }
 
       if (mode === 'rainRipple') {
         const step = 12;
-        const heroBottom = Math.min(height * 0.36, 256);
         const nCols = Math.ceil(width / step) + 1;
         const nRows = Math.ceil(heroBottom / step) + 1;
         const startX = (width - (nCols - 1) * step) * 0.5;
@@ -437,8 +490,8 @@
         for (let r = 0; r < nRows; r++) {
           const y = startY + r * step;
           if (y > heroBottom) continue;
-          const vFade = clamp(1 - y / heroBottom, 0, 1);
-          const vCurve = Math.pow(vFade, 1.35);
+          const ss = smoothstep(1 - y / heroBottom);
+          const vCurve = Math.pow(ss, 1.35);
 
           for (let c = 0; c < nCols; c++) {
             const x = startX + c * step;
@@ -463,7 +516,7 @@
             const shade = heightVal >= 0
               ? baseAlpha + heightVal * 0.56
               : baseAlpha * Math.max(0.25, 1 + heightVal * 0.7);
-            const alpha = clamp(shade * vCurve * activeScale, 0.012, 0.88);
+            const alpha = clamp(shade * vCurve * activeScale, 0.012, 0.85);
             if (alpha < 0.018) continue;
 
             ctx.fillStyle = glyphColor(alpha);
@@ -472,6 +525,7 @@
             ctx.fill();
           }
         }
+        applySmoothBottomFade(heroBottom * 0.38, heroBottom + 16);
         return;
       }
 
@@ -553,9 +607,29 @@
       }
     }
 
+    function stopLoop() {
+      if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+    }
+
+    function startLoop() {
+      if (destroyed || state.paused || isStaticTheme(state.theme)) return;
+      if (rafId) return;
+      lastFrame = performance.now();
+      rafId = requestAnimationFrame(loop);
+    }
+
     function loop(now) {
-      if (destroyed) return;
-      const dt = Math.min(0.05, (now - lastFrame) / 1000);
+      rafId = 0;
+      if (destroyed || state.paused || isStaticTheme(state.theme)) return;
+      const elapsed = now - lastFrame;
+      if (elapsed < MIN_FRAME_MS) {
+        rafId = requestAnimationFrame(loop);
+        return;
+      }
+      const dt = Math.min(0.08, elapsed / 1000);
       lastFrame = now;
       render(dt);
       rafId = requestAnimationFrame(loop);
@@ -566,28 +640,46 @@
     window.addEventListener('resize', resize);
 
     resize();
-    rafId = requestAnimationFrame(loop);
+    startLoop();
 
     return {
       THEMES,
       setOptions(next) {
         const prevFontSize = state.fontSize;
+        const prevTheme = state.theme;
+        const prevSoft = isSoftTheme(prevTheme);
         Object.assign(state, next || {});
+        const nextSoft = isSoftTheme(state.theme);
         if (next && next.fontSize !== undefined && next.fontSize !== prevFontSize) {
           rebuildGrid();
         }
-        render(0);
+        if (prevSoft !== nextSoft) {
+          resize();
+        } else {
+          render(0);
+        }
+        if (state.paused || isStaticTheme(state.theme)) {
+          stopLoop();
+        } else {
+          startLoop();
+        }
       },
       pause() {
         state.paused = true;
+        stopLoop();
       },
       resume() {
         state.paused = false;
-        lastFrame = performance.now();
+        if (isStaticTheme(state.theme)) {
+          render(0);
+          stopLoop();
+        } else {
+          startLoop();
+        }
       },
       destroy() {
         destroyed = true;
-        cancelAnimationFrame(rafId);
+        stopLoop();
         if (ro) ro.disconnect();
         window.removeEventListener('resize', resize);
       }
