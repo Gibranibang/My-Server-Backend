@@ -6990,11 +6990,12 @@
     .app-frame,
     .app-frame.is-collapsed {
       display: block !important;
+      position: relative;
       width: 100% !important;
       height: auto !important;
       min-height: 100dvh !important;
       overflow: visible !important;
-      background: var(--canvas) !important;
+      background: transparent !important;
     }
     #app-frame.is-rubber-spring,
     .workspace-view.is-rubber-spring {
@@ -7003,7 +7004,7 @@
     .app-shell {
       display: block !important;
       min-height: 100dvh;
-      background: var(--canvas);
+      background: transparent;
     }
     .main-area {
       display: flex !important;
@@ -7057,7 +7058,7 @@
     }
     @media (min-width: 880px) {
       .v3-topbar {
-        background: linear-gradient(to bottom, var(--canvas) 72%, transparent);
+        background: transparent;
       }
     }
     .v3-topbar-right {
@@ -7128,17 +7129,21 @@
       background: linear-gradient(to top, transparent 0%, color-mix(in srgb, var(--canvas) 10%, transparent) 12%, color-mix(in srgb, var(--canvas) 30%, transparent) 28%, color-mix(in srgb, var(--canvas) 58%, transparent) 46%, color-mix(in srgb, var(--canvas) 84%, transparent) 66%, color-mix(in srgb, var(--canvas) 96%, transparent) 84%, var(--canvas) 95%);
     }
     .top-scrim.is-gallery-scrim {
-      height: calc(184px + env(safe-area-inset-top));
-      -webkit-backdrop-filter: blur(34px) saturate(1.32);
-      backdrop-filter: blur(34px) saturate(1.32);
-      -webkit-mask-image: linear-gradient(to top, transparent 0%, rgba(0, 0, 0, 0.04) 8%, rgba(0, 0, 0, 0.14) 17%, rgba(0, 0, 0, 0.32) 27%, rgba(0, 0, 0, 0.56) 38%, rgba(0, 0, 0, 0.78) 49%, rgba(0, 0, 0, 0.93) 60%, #000 72%, #000 100%);
-      mask-image: linear-gradient(to top, transparent 0%, rgba(0, 0, 0, 0.04) 8%, rgba(0, 0, 0, 0.14) 17%, rgba(0, 0, 0, 0.32) 27%, rgba(0, 0, 0, 0.56) 38%, rgba(0, 0, 0, 0.78) 49%, rgba(0, 0, 0, 0.93) 60%, #000 72%, #000 100%);
-      background: linear-gradient(to top, transparent 0%, color-mix(in srgb, var(--canvas) 5%, transparent) 9%, color-mix(in srgb, var(--canvas) 18%, transparent) 19%, color-mix(in srgb, var(--canvas) 42%, transparent) 30%, color-mix(in srgb, var(--canvas) 68%, transparent) 42%, color-mix(in srgb, var(--canvas) 88%, transparent) 54%, color-mix(in srgb, var(--canvas) 97%, transparent) 66%, var(--canvas) 76%);
+      height: calc(104px + env(safe-area-inset-top));
+      -webkit-backdrop-filter: blur(28px) saturate(1.26);
+      backdrop-filter: blur(28px) saturate(1.26);
+      -webkit-mask-image: linear-gradient(to top, transparent 0%, rgba(0, 0, 0, 0.08) 18%, rgba(0, 0, 0, 0.34) 38%, rgba(0, 0, 0, 0.72) 58%, #000 76%, #000 100%);
+      mask-image: linear-gradient(to top, transparent 0%, rgba(0, 0, 0, 0.08) 18%, rgba(0, 0, 0, 0.34) 38%, rgba(0, 0, 0, 0.72) 58%, #000 76%, #000 100%);
+      background: linear-gradient(to top, transparent 0%, color-mix(in srgb, var(--canvas) 10%, transparent) 22%, color-mix(in srgb, var(--canvas) 44%, transparent) 46%, color-mix(in srgb, var(--canvas) 82%, transparent) 72%, var(--canvas) 88%);
     }
     html[data-theme="dark"] .top-scrim.is-gallery-scrim {
-      -webkit-backdrop-filter: blur(38px) saturate(1.38);
-      backdrop-filter: blur(38px) saturate(1.38);
-      background: linear-gradient(to top, transparent 0%, color-mix(in srgb, var(--canvas) 8%, transparent) 9%, color-mix(in srgb, var(--canvas) 24%, transparent) 19%, color-mix(in srgb, var(--canvas) 50%, transparent) 30%, color-mix(in srgb, var(--canvas) 76%, transparent) 42%, color-mix(in srgb, var(--canvas) 92%, transparent) 54%, color-mix(in srgb, var(--canvas) 98%, transparent) 66%, var(--canvas) 74%);
+      -webkit-backdrop-filter: blur(32px) saturate(1.3);
+      backdrop-filter: blur(32px) saturate(1.3);
+      background: linear-gradient(to top, transparent 0%, color-mix(in srgb, var(--canvas) 14%, transparent) 22%, color-mix(in srgb, var(--canvas) 52%, transparent) 46%, color-mix(in srgb, var(--canvas) 86%, transparent) 72%, var(--canvas) 86%);
+    }
+    .v3-circle-btn.is-root-hidden {
+      opacity: 0;
+      pointer-events: none;
     }
     .top-scrim.is-scrolled { opacity: 1; }
     .dock-scrim {
@@ -8832,25 +8837,78 @@
     .gallery-date-group-hdr {
       position: sticky !important;
       top: calc(64px + env(safe-area-inset-top)) !important;
-      z-index: 56 !important;
+      z-index: 20 !important;
       display: flex !important;
       align-items: center !important;
       justify-content: space-between !important;
       margin: 4px 0 8px !important;
-      padding: 6px 2px 8px !important;
+      padding: 8px 0 !important;
       background: transparent !important;
       box-shadow: none !important;
       font-family: var(--font-display);
-      font-size: 16px !important;
+      font-size: 14px !important;
       font-weight: 800 !important;
       color: var(--ink) !important;
       letter-spacing: -0.015em;
     }
+    .gallery-date-group-hdr::before {
+      content: '';
+      position: absolute;
+      left: -24px;
+      right: -24px;
+      top: -18px;
+      bottom: -14px;
+      pointer-events: none;
+      z-index: -1;
+      opacity: 0;
+      transition: opacity 180ms var(--ease-in-out);
+      -webkit-backdrop-filter: blur(20px) saturate(1.22);
+      backdrop-filter: blur(20px) saturate(1.22);
+      -webkit-mask-image: linear-gradient(to bottom, transparent 0%, rgba(0, 0, 0, 0.55) 28%, rgba(0, 0, 0, 0.88) 52%, rgba(0, 0, 0, 0.35) 78%, transparent 100%);
+      mask-image: linear-gradient(to bottom, transparent 0%, rgba(0, 0, 0, 0.55) 28%, rgba(0, 0, 0, 0.88) 52%, rgba(0, 0, 0, 0.35) 78%, transparent 100%);
+      background: linear-gradient(to bottom, transparent 0%, color-mix(in srgb, var(--canvas) 54%, transparent) 38%, color-mix(in srgb, var(--canvas) 48%, transparent) 60%, transparent 100%);
+    }
+    #galleryView.is-gallery-scrolled .gallery-date-group-hdr::before {
+      opacity: 1;
+    }
+    .gallery-date-pill,
+    .gallery-timeline-pill {
+      display: inline-flex;
+      align-items: center;
+      border-radius: 999px;
+      background: color-mix(in srgb, var(--card) 88%, transparent) !important;
+      color: var(--ink) !important;
+      border: none !important;
+      box-shadow: 0 2px 10px rgba(15, 23, 42, 0.06);
+      -webkit-backdrop-filter: blur(16px) saturate(1.18);
+      backdrop-filter: blur(16px) saturate(1.18);
+    }
+    .gallery-date-pill {
+      padding: 6px 13px;
+      font-size: 14px;
+      font-weight: 800;
+      line-height: 1.2;
+    }
+    .gallery-timeline-pill {
+      padding: 6px 12px !important;
+      font-size: 12px !important;
+      font-weight: 700 !important;
+      color: var(--ink-muted) !important;
+    }
+    html[data-theme="dark"] .gallery-date-pill,
+    html[data-theme="dark"] .gallery-timeline-pill {
+      background: color-mix(in srgb, var(--card) 86%, transparent) !important;
+      border: 1px solid var(--line) !important;
+      box-shadow: 0 2px 12px rgba(0, 0, 0, 0.3);
+    }
     @media (min-width: 880px) {
+      .gallery-date-group-hdr::before {
+        display: none;
+      }
       .gallery-date-group-hdr {
-        background: linear-gradient(to bottom, color-mix(in srgb, var(--canvas) 94%, transparent) 72%, transparent) !important;
-        -webkit-backdrop-filter: blur(12px);
-        backdrop-filter: blur(12px);
+        background: transparent !important;
+        -webkit-backdrop-filter: none;
+        backdrop-filter: none;
       }
     }
 
@@ -12078,9 +12136,40 @@
       }
       .dock-cluster, .floating-dock, .dock-search-shell, .dock-search-bar-shadow, .dock-search-bridge, .dock-search-cap-right-wrap, .dock-search-cap-left-wrap, .dock-search-orb-shadow, .desktop-top-search, .dock-search-accent, .dock-search-form, .dock-search-results, .dock-search-backdrop, .dock-sliding-pill, .accordion-panel, .expand-card-body, .seg-btn, .dash-edit-shell, .dash-edit-bar, .widget-edit-bar, .account-switcher-backdrop, .account-switcher-popover, .account-switcher-popover .account-switcher-options-card { transition: none !important; }
     }
+    /* Ambient Background Engine Canvas & Appearance Controls */
+    #myserverAmbientBgCanvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      z-index: 0;
+      pointer-events: none;
+    }
+    .bg-range-slider {
+      width: 100%;
+      min-height: 28px;
+      margin: 2px 0 0;
+      accent-color: var(--brand-green);
+      cursor: pointer;
+    }
+    .bg-subcontrols-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      padding-top: 12px;
+    }
+    .bg-subcontrol-item {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      padding-top: 10px;
+      border-top: 1px solid var(--line);
+    }
   </style>
 </head>
 <body>
+  <canvas id="myserverAmbientBgCanvas" aria-hidden="true"></canvas>
 
   <!-- Auth / First-Run Bootstrap Overlay -->
   <div class="auth-overlay active" id="authOverlay">
@@ -12778,6 +12867,7 @@
               <p class="hero-sub" id="expHeroSub">My-Server · 0 items</p>
             </div>
             <button type="button" class="hero-pill" id="btnExpHeroRefresh" style="display: none;" onclick="refreshCurrentFolder()">Refresh</button>
+            <button type="button" class="hero-pill danger" id="btnExpEmptyTrash" style="display: none;" onclick="confirmEmptyTrash()">Empty Trash</button>
             <button type="button" class="hero-pill primary" id="btnExpHeroNew" onclick="openExplorerNewSheet()">+ New</button>
           </div>
 
@@ -13560,11 +13650,11 @@
                   <h2 id="hdrSetUpdates" class="t-heading" style="margin:0; font-size:15px;">Updates &amp; Diagnostics</h2>
                 </div>
               </div>
-              <span class="status-pill neutral mono" id="settingsBackendVersionChip">v3.0.16</span>
+              <span class="status-pill neutral mono" id="settingsBackendVersionChip">v3.0.19</span>
             </div>
             <div class="sheet-field-group">
               <div class="sheet-field-head">
-                <div class="switch-info"><strong>My-Server Backend</strong><span id="v3SettingsVerText">v3.0.16 · Running live</span></div>
+                <div class="switch-info"><strong>My-Server Backend</strong><span id="v3SettingsVerText">v3.0.19 · Running live</span></div>
               </div>
               <div id="settingsBackendUpdateBtns" class="settings-btn-flex-row">
                 <button type="button" class="btn-sm primary" id="btnSettingsCheckBackendUpdate" onclick="settingsCheckBackendUpdate()">Check Update</button>
@@ -13591,6 +13681,72 @@
             <div class="switch-row">
               <div class="switch-info"><strong>Language</strong><span>Interface &amp; navigation labels</span></div>
               <button type="button" class="btn-sm" id="v3SettingsLangVal" onclick="toggleLanguage()">English</button>
+            </div>
+            <div class="sheet-field-group" id="settingsBgThemeGroup">
+              <div class="sheet-field-head">
+                <div class="switch-info">
+                  <strong id="lblBgThemeTitle">Background Theme</strong>
+                  <span id="lblBgThemeSub">Ambient canvas rendered behind pages</span>
+                </div>
+                <span class="status-pill" id="lblBgThemeBadge">Soft Aurora Glow</span>
+              </div>
+              <span class="select-pill-wrap settings-select-full">
+                <select id="selBgTheme" class="settings-select" aria-label="Background Theme" onchange="onBgThemeChange(this.value)">
+                  <option value="off">Off</option>
+                  <option value="aurora" selected>Soft Aurora Glow</option>
+                  <option value="contour">Contour Lines</option>
+                  <option value="dotHorizon">Dot Horizon</option>
+                  <option value="matteGrain">Matte Grain + Radial</option>
+                  <option value="wavyDots">Nothing OS Wavy</option>
+                  <option value="heroDots">Nothing OS Hero Dots</option>
+                  <option value="rainRipple">Rain Ripple</option>
+                  <option value="ambient">Ambient Fade (0/1)</option>
+                  <option value="edgeRain">Edge Rain (0/1)</option>
+                </select>
+                <span class="select-pill-chevron" aria-hidden="true">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+                </span>
+              </span>
+              <div id="bgThemeDetailPanel" class="accordion-panel open">
+                <div class="accordion-inner">
+                  <div class="bg-subcontrols-stack">
+                    <div class="bg-subcontrol-item">
+                      <div class="sheet-field-head">
+                        <div class="switch-info"><strong>Background Opacity</strong><span>Intensity of the ambient layer</span></div>
+                        <span class="status-pill neutral mono tabular-nums" id="lblBgOpacityVal">44%</span>
+                      </div>
+                      <input type="range" id="rngBgOpacity" class="bg-range-slider" min="10" max="85" step="1" value="44" aria-label="Background Opacity" oninput="onBgOpacityInput(this.value)">
+                    </div>
+                    <div id="bgBinaryFontPanel" class="accordion-panel">
+                      <div class="accordion-inner">
+                        <div class="bg-subcontrols-stack" style="padding-top: 0;">
+                          <div class="bg-subcontrol-item">
+                            <div class="sheet-field-head">
+                              <div class="switch-info"><strong>Binary Font Style</strong><span>Glyph style for Ambient Fade &amp; Edge Rain</span></div>
+                            </div>
+                            <span class="select-pill-wrap settings-select-full">
+                              <select id="selBgFontStyle" class="settings-select" aria-label="Binary Font Style" onchange="onBgFontStyleChange(this.value)">
+                                <option value="doto" selected>Doto (Dot-Matrix)</option>
+                                <option value="mono">Mono</option>
+                              </select>
+                              <span class="select-pill-chevron" aria-hidden="true">
+                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+                              </span>
+                            </span>
+                          </div>
+                          <div class="bg-subcontrol-item">
+                            <div class="sheet-field-head">
+                              <div class="switch-info"><strong>Binary Font Size</strong><span>Character scale for binary themes</span></div>
+                              <span class="status-pill neutral mono tabular-nums" id="lblBgFontSizeVal">13px</span>
+                            </div>
+                            <input type="range" id="rngBgFontSize" class="bg-range-slider" min="10" max="20" step="1" value="13" aria-label="Binary Font Size" oninput="onBgFontSizeInput(this.value)">
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
             </div>
             <div class="switch-row">
               <div class="switch-info"><strong>Connected Devices</strong><span>Same-account PCs &amp; phones</span></div>
@@ -13847,9 +14003,10 @@
       <div class="modal-body">
         <p class="t-body" id="deleteConfirmMessage"></p>
       </div>
-      <div class="modal-footer">
-        <button type="button" class="btn btn-sec" id="btnKeepFile" onclick="closeDeleteConfirmModal()">Keep File</button>
-        <button type="button" class="btn btn-danger" id="btnConfirmDeleteItem" onclick="submitDelete()">Delete Item</button>
+      <div class="modal-footer settings-btn-flex-row">
+        <button type="button" class="btn btn-sec" id="btnKeepFile" onclick="closeDeleteConfirmModal()">Cancel</button>
+        <button type="button" class="btn btn-primary" id="btnConfirmTrashItem" onclick="submitDelete(false)">Move to Trash</button>
+        <button type="button" class="btn btn-danger" id="btnConfirmDeleteItem" onclick="submitDelete(true)">Delete Permanently</button>
       </div>
     </div>
   </div>
@@ -14561,6 +14718,7 @@
     </div>
   </div>
 
+  <script src="/static/vendor/myserver-ambient-bg.js"></script>
   <script>
     const TOKEN_STORAGE_KEY = 'myserver_auth_token';
     const ACCOUNT_VAULT_KEY = 'myserver_account_vault_v1';
@@ -14632,7 +14790,7 @@
         createAndCopy: 'Create & Copy Link', creating: 'Creating...', linkCopied: 'Link Copied',
         copyLink: 'Copy Link', openInNewTab: 'Open in New Tab', downloadFile: 'Download File',
         share: 'Share', rename: 'Rename', newName: 'New Name', openOnLaptop: 'Open on Desktop',
-        copyDesktop: 'Copy to Desktop', copiedDesktopToast: 'Copied to MyServer Desktop clipboard',
+        copyDesktop: 'Share to Desktop', copiedDesktopToast: 'Sent to My-Server Desktop',
         deleteItem: 'Delete Item', keepFile: 'Keep File',
         keepLink: 'Keep Link', revokeLink: 'Revoke Link', keepAccess: 'Keep Access',
         removeAccess: 'Remove Access', keepUser: 'Keep User', deleteUser: 'Delete User',
@@ -14892,7 +15050,7 @@
         createAndCopy: 'Buat & Salin Tautan', creating: 'Membuat...', linkCopied: 'Tautan Disalin',
         copyLink: 'Salin Tautan', openInNewTab: 'Buka di Tab Baru', downloadFile: 'Unduh Berkas',
         share: 'Bagikan', rename: 'Ganti Nama', newName: 'Nama Baru', openOnLaptop: 'Buka di Desktop',
-        copyDesktop: 'Salin ke Desktop', copiedDesktopToast: 'Disalin ke clipboard MyServer Desktop',
+        copyDesktop: 'Bagikan ke Desktop', copiedDesktopToast: 'Dikirim ke My-Server Desktop',
         deleteItem: 'Hapus Item', keepFile: 'Pertahankan Berkas',
         keepLink: 'Pertahankan Tautan', revokeLink: 'Cabut Tautan', keepAccess: 'Pertahankan Akses',
         removeAccess: 'Hapus Akses', keepUser: 'Pertahankan Akun', deleteUser: 'Hapus Akun',
@@ -15253,6 +15411,163 @@
           : '<path d="M13.2 9.6A5.6 5.6 0 0 1 6.4 2.8a5.8 5.8 0 1 0 6.8 6.8z"/>';
       }
       if (typeof v3SyncThemeBtn === 'function') v3SyncThemeBtn(Boolean(animateBtn));
+      if (typeof syncAmbientBgColorMode === 'function') syncAmbientBgColorMode();
+    }
+
+    const BG_THEME_STORAGE_KEY = 'myserver_bg_theme';
+    const BG_OPACITY_STORAGE_KEY = 'myserver_bg_opacity';
+    const BG_FONT_STYLE_STORAGE_KEY = 'myserver_bg_font_style';
+    const BG_FONT_SIZE_STORAGE_KEY = 'myserver_bg_font_size';
+    const BG_THEME_LABELS = {
+      off: 'Off',
+      aurora: 'Soft Aurora Glow',
+      contour: 'Contour Lines',
+      dotHorizon: 'Dot Horizon',
+      matteGrain: 'Matte Grain + Radial',
+      wavyDots: 'Nothing OS Wavy',
+      heroDots: 'Nothing OS Hero Dots',
+      rainRipple: 'Rain Ripple',
+      ambient: 'Ambient Fade (0/1)',
+      edgeRain: 'Edge Rain (0/1)'
+    };
+    let myServerAmbientBgInstance = null;
+
+    function clampBgNumber(val, min, max, fallback) {
+      const n = Number(val);
+      if (!Number.isFinite(n)) return fallback;
+      return Math.min(max, Math.max(min, Math.round(n)));
+    }
+
+    function readAmbientBgPrefs() {
+      let theme = 'aurora';
+      let opacity = 44;
+      let fontStyle = 'doto';
+      let fontSize = 13;
+      try {
+        const storedTheme = localStorage.getItem(BG_THEME_STORAGE_KEY);
+        if (storedTheme && Object.prototype.hasOwnProperty.call(BG_THEME_LABELS, storedTheme)) {
+          theme = storedTheme;
+        }
+        opacity = clampBgNumber(localStorage.getItem(BG_OPACITY_STORAGE_KEY) ?? 44, 10, 85, 44);
+        const storedFont = localStorage.getItem(BG_FONT_STYLE_STORAGE_KEY);
+        if (storedFont === 'mono' || storedFont === 'doto') fontStyle = storedFont;
+        fontSize = clampBgNumber(localStorage.getItem(BG_FONT_SIZE_STORAGE_KEY) ?? 13, 10, 20, 13);
+      } catch (e) {}
+      return { theme, opacity, fontStyle, fontSize };
+    }
+
+    function isReducedMotionPreferred() {
+      return Boolean(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    }
+
+    function syncAmbientBgControlsUI(prefs) {
+      const p = prefs || readAmbientBgPrefs();
+      const selTheme = document.getElementById('selBgTheme');
+      if (selTheme && selTheme.value !== p.theme) selTheme.value = p.theme;
+      const badge = document.getElementById('lblBgThemeBadge');
+      if (badge) {
+        badge.textContent = BG_THEME_LABELS[p.theme] || 'Off';
+        badge.classList.toggle('neutral', p.theme === 'off');
+      }
+      const detailPanel = document.getElementById('bgThemeDetailPanel');
+      if (detailPanel) detailPanel.classList.toggle('open', p.theme !== 'off');
+      const rngOpacity = document.getElementById('rngBgOpacity');
+      if (rngOpacity && Number(rngOpacity.value) !== p.opacity) rngOpacity.value = String(p.opacity);
+      const lblOpacity = document.getElementById('lblBgOpacityVal');
+      if (lblOpacity) lblOpacity.textContent = p.opacity + '%';
+      const showBinary = p.theme === 'ambient' || p.theme === 'edgeRain';
+      const fontPanel = document.getElementById('bgBinaryFontPanel');
+      if (fontPanel) fontPanel.classList.toggle('open', showBinary);
+      const selFont = document.getElementById('selBgFontStyle');
+      if (selFont && selFont.value !== p.fontStyle) selFont.value = p.fontStyle;
+      const rngSize = document.getElementById('rngBgFontSize');
+      if (rngSize && Number(rngSize.value) !== p.fontSize) rngSize.value = String(p.fontSize);
+      const lblSize = document.getElementById('lblBgFontSizeVal');
+      if (lblSize) lblSize.textContent = p.fontSize + 'px';
+    }
+
+    function syncAmbientBgRuntimePause(themeId) {
+      if (!myServerAmbientBgInstance) return;
+      const activeTheme = themeId !== undefined ? themeId : readAmbientBgPrefs().theme;
+      const shouldPause = document.visibilityState === 'hidden' || isReducedMotionPreferred() || activeTheme === 'off';
+      if (shouldPause) myServerAmbientBgInstance.pause();
+      else myServerAmbientBgInstance.resume();
+    }
+
+    function syncAmbientBgColorMode() {
+      if (!myServerAmbientBgInstance) return;
+      const mode = document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
+      myServerAmbientBgInstance.setOptions({ colorMode: mode });
+    }
+
+    function applyAmbientBgPrefs(prefs) {
+      syncAmbientBgControlsUI(prefs);
+      if (myServerAmbientBgInstance) {
+        const mode = document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
+        myServerAmbientBgInstance.setOptions({
+          theme: prefs.theme,
+          colorMode: mode,
+          opacity: prefs.opacity / 100,
+          fontStyle: prefs.fontStyle,
+          fontSize: prefs.fontSize
+        });
+        syncAmbientBgRuntimePause(prefs.theme);
+      }
+    }
+
+    function onBgThemeChange(val) {
+      const prefs = readAmbientBgPrefs();
+      prefs.theme = Object.prototype.hasOwnProperty.call(BG_THEME_LABELS, val) ? val : 'aurora';
+      try { localStorage.setItem(BG_THEME_STORAGE_KEY, prefs.theme); } catch (e) {}
+      applyAmbientBgPrefs(prefs);
+    }
+
+    function onBgOpacityInput(val) {
+      const prefs = readAmbientBgPrefs();
+      prefs.opacity = clampBgNumber(val, 10, 85, 44);
+      try { localStorage.setItem(BG_OPACITY_STORAGE_KEY, String(prefs.opacity)); } catch (e) {}
+      applyAmbientBgPrefs(prefs);
+    }
+
+    function onBgFontStyleChange(val) {
+      const prefs = readAmbientBgPrefs();
+      prefs.fontStyle = val === 'mono' ? 'mono' : 'doto';
+      try { localStorage.setItem(BG_FONT_STYLE_STORAGE_KEY, prefs.fontStyle); } catch (e) {}
+      applyAmbientBgPrefs(prefs);
+    }
+
+    function onBgFontSizeInput(val) {
+      const prefs = readAmbientBgPrefs();
+      prefs.fontSize = clampBgNumber(val, 10, 20, 13);
+      try { localStorage.setItem(BG_FONT_SIZE_STORAGE_KEY, String(prefs.fontSize)); } catch (e) {}
+      applyAmbientBgPrefs(prefs);
+    }
+
+    function initMyServerAmbientBg() {
+      const prefs = readAmbientBgPrefs();
+      syncAmbientBgControlsUI(prefs);
+      const canvas = document.getElementById('myserverAmbientBgCanvas');
+      if (!canvas || !window.MyServerAmbientBg || typeof window.MyServerAmbientBg.mount !== 'function') return;
+      if (!myServerAmbientBgInstance) {
+        const mode = document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
+        myServerAmbientBgInstance = window.MyServerAmbientBg.mount(canvas, {
+          theme: prefs.theme,
+          colorMode: mode,
+          opacity: prefs.opacity / 100,
+          fontStyle: prefs.fontStyle,
+          fontSize: prefs.fontSize,
+          paused: document.visibilityState === 'hidden' || isReducedMotionPreferred() || prefs.theme === 'off'
+        });
+        document.addEventListener('visibilitychange', () => syncAmbientBgRuntimePause());
+      } else {
+        applyAmbientBgPrefs(prefs);
+      }
+    }
+
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', initMyServerAmbientBg);
+    } else {
+      initMyServerAmbientBg();
     }
 
     function t(key, vars) {
@@ -17267,11 +17582,17 @@
       const isGal = (typeof activeView !== 'undefined' && activeView === 'gallery');
       scrim.classList.toggle('is-gallery-scrim', isGal);
       let scTop = window.scrollY || document.documentElement.scrollTop || 0;
-      if (isGal) {
-        const galScroll = document.querySelector('#galleryView .content-scroll');
-        if (galScroll && galScroll.scrollTop > scTop) scTop = galScroll.scrollTop;
+      const views = document.querySelectorAll('.main-area > .workspace-view');
+      for (let i = 0; i < views.length; i += 1) {
+        if (views[i].style.display !== 'none') {
+          const sc = views[i].querySelector('.content-scroll');
+          if (sc && sc.scrollTop > scTop) scTop = sc.scrollTop;
+          break;
+        }
       }
       scrim.classList.toggle('is-scrolled', scTop > 12);
+      const galViewEl = document.getElementById('galleryView');
+      if (galViewEl) galViewEl.classList.toggle('is-gallery-scrolled', isGal && scTop > 12);
     }
 
     function setActiveView(viewName, isV3Back = false) {
@@ -17322,6 +17643,8 @@
       if (expEl) expEl.classList.toggle('has-subtab', viewName === 'shared-with-me');
       const expRefreshBtn = document.getElementById('btnExpHeroRefresh');
       if (expRefreshBtn) expRefreshBtn.style.display = viewName === 'shared-with-me' ? 'inline-flex' : 'none';
+      const expEmptyTrashBtn = document.getElementById('btnExpEmptyTrash');
+      if (expEmptyTrashBtn) expEmptyTrashBtn.style.display = (viewName === 'explorer' && currentPath === '.trash') ? 'inline-flex' : 'none';
       const expSelBtn = document.getElementById('btnExpToggleSelect');
       if (expSelBtn) expSelBtn.style.display = viewName === 'shared-with-me' ? 'none' : '';
       if (typeof refreshFastListScrubbers === 'function') {
@@ -19565,6 +19888,7 @@
     let dashSlideshowFallbackItems = [];
     let dashSlideshowFallbackLoaded = false;
     let dashSlideshowPaintSeq = 0;
+    let dashSlideshowVisibleSlide = null;
     let dashSlideshowRenderedKey = '';
     let dashSlideshowMixCache = null;
     let dashWidgetMixSlides = [];
@@ -20002,6 +20326,7 @@
       const applyFrame = () => {
         if (applied || seq !== dashSlideshowPaintSeq) return;
         applied = true;
+        dashSlideshowVisibleSlide = slide;
         if (!animateSwap) {
           dashSlideshowActiveLayer = 0;
           imgA.src = thumbUrl;
@@ -20059,8 +20384,10 @@
         return;
       }
 
-      dashSlideshowSlides = buildDashSlideshowSlides();
-      if (!dashSlideshowSlides.length) {
+      const candidateSlides = buildDashSlideshowSlides();
+      if (!candidateSlides.length) {
+        dashSlideshowSlides = [];
+        dashSlideshowVisibleSlide = null;
         dashSlideshowRenderedKey = '';
         if (emptyEl) emptyEl.classList.add('visible');
         if (captionEl) captionEl.style.display = 'none';
@@ -20072,12 +20399,13 @@
 
       if (emptyEl) emptyEl.classList.remove('visible');
       if (captionEl) captionEl.style.display = 'flex';
-      const firstPath = dashSlideshowSlides[0]?.item?.relative_path || '';
-      const nextKey = `${getDashSlideshowSource()}|${dashSlideshowSlides.length}|${firstPath}`;
-      if (!forceRepaint && dashSlideshowRenderedKey === nextKey) {
+      const firstPath = candidateSlides[0]?.item?.relative_path || '';
+      const nextKey = `${getDashSlideshowSource()}|${candidateSlides.length}|${firstPath}`;
+      if (!forceRepaint && dashSlideshowRenderedKey === nextKey && dashSlideshowSlides.length) {
         syncDashGallerySlideshowLifecycle();
         return;
       }
+      dashSlideshowSlides = candidateSlides;
       dashSlideshowRenderedKey = nextKey;
       if (dashSlideshowIndex >= dashSlideshowSlides.length) dashSlideshowIndex = 0;
       paintDashSlideshowFrame(dashSlideshowSlides[dashSlideshowIndex], false);
@@ -20086,14 +20414,16 @@
 
     function handleDashGallerySlideshowClick() {
       if (dashEditMode === true) return;
-      if (dashSlideshowSlides.length > 0) {
-        const cur = dashSlideshowSlides[dashSlideshowIndex] || dashSlideshowSlides[0];
-        if (cur && cur.item) {
-          viewerMediaList = dashSlideshowSlides.map((s) => s.item).filter(Boolean);
-          galleryImages = viewerMediaList;
-          handleItemOpen(cur.item);
-          return;
-        }
+      const cur = (dashSlideshowVisibleSlide && dashSlideshowVisibleSlide.item)
+        ? dashSlideshowVisibleSlide
+        : (dashSlideshowSlides[dashSlideshowIndex] || dashSlideshowSlides[0]);
+      if (cur && cur.item) {
+        const list = dashSlideshowSlides.map((s) => s.item).filter(Boolean);
+        if (!list.some((x) => x.relative_path === cur.item.relative_path)) list.unshift(cur.item);
+        viewerMediaList = list;
+        galleryImages = viewerMediaList;
+        handleItemOpen(cur.item);
+        return;
       }
       openGalleryView();
     }
@@ -21407,6 +21737,12 @@
 
     // Role-filtered Actions (Desktop Popover / Mobile Bottom Sheet)
     function buildActionsForItem(item) {
+      if (activeView === 'explorer' && currentPath === '.trash') {
+        return [
+          { id: 'restore', label: currentLang === 'id' ? 'Pulihkan' : 'Restore', fn: () => restoreTrashItems([item.relative_path]) },
+          { id: 'delete', label: currentLang === 'id' ? 'Hapus Permanen' : 'Delete Permanently', danger: true, fn: () => openDeleteConfirm(item) },
+        ];
+      }
       const actions = [];
       if (!item.is_dir) {
         actions.push({ id: 'download', label: t('downloadFile'), fn: () => downloadItem(item) });
@@ -21478,6 +21814,7 @@
         compress_zip: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/><path d="M10 12h4v4h-4Z"/></svg>',
         extract_zip: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/><path d="M12 18v-6m0 0-2 2m2-2 2 2"/></svg>',
         details: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4m0-4h.01"/></svg>',
+        restore: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>',
         delete: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M6 6l1 14a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-14"/></svg>'
       };
       return map[id] || map.details;
@@ -21962,7 +22299,7 @@
       function renderPickerList() {
         if (titleEl) {
           titleEl.textContent = isShareMode
-            ? (currentLang === 'id' ? 'Salin ke Desktop' : 'Copy to Desktop')
+            ? (currentLang === 'id' ? 'Bagikan ke Desktop' : 'Share to Desktop')
             : (currentLang === 'id' ? 'Buka di Desktop' : 'Open on Desktop');
         }
         if (!listEl) return;
@@ -22128,7 +22465,7 @@
       if (pickerMode === 'share_save' && item.is_dir) {
         showToast(
           currentLang === 'id' ? 'Folder Tidak Didukung' : 'Folders Not Supported',
-          currentLang === 'id' ? 'Salin ke Desktop hanya mendukung berkas satuan.' : 'Copy to Desktop only supports individual files.',
+          currentLang === 'id' ? 'Bagikan ke Desktop hanya mendukung berkas satuan.' : 'Share to Desktop only supports individual files.',
           'warn'
         );
         return;
@@ -23052,7 +23389,7 @@
               galleryAlbumDayGridMap.set(dayLabel, entry);
             }
             entry.count += groupEntries.length;
-            entry.hdr.innerHTML = `<span>${escapeHtml(dayLabel)}</span><span class="status-pill neutral">Timeline · ${entry.count}</span>`;
+            entry.hdr.innerHTML = `<span class="gallery-date-pill">${escapeHtml(dayLabel)}</span><span class="status-pill neutral gallery-timeline-pill">Timeline · ${entry.count}</span>`;
             const frag = document.createDocumentFragment();
             const hasExistingTiles = entry.grid.children.length > 0;
             groupEntries.forEach(({ item }, gi) => {
@@ -24627,7 +24964,7 @@
             galleryDayGridMap.set(dayLabel, entry);
           }
           entry.count += groupItems.length;
-          entry.hdr.innerHTML = `<span>${escapeHtml(dayLabel)}</span><span class="status-pill neutral">Timeline · ${entry.count}</span>`;
+          entry.hdr.innerHTML = `<span class="gallery-date-pill">${escapeHtml(dayLabel)}</span><span class="status-pill neutral gallery-timeline-pill">Timeline · ${entry.count}</span>`;
           const frag = document.createDocumentFragment();
           const hasExistingTiles = entry.grid.children.length > 0;
           const hasFeaturedGroup = !hasExistingTiles && groupItems.length >= 5;
@@ -25414,7 +25751,7 @@
           },
         }] : []),
         { id: 'open_desktop', label: t('openOnLaptop') || 'Open on Desktop', fn: () => openItemOnDesktop(item) },
-        { id: 'copy_desktop', label: t('copyDesktop') || 'Copy to Desktop', fn: () => copyItemToDesktopFolder(item) },
+        { id: 'copy_desktop', label: t('copyDesktop') || 'Share to Desktop', fn: () => copyItemToDesktopFolder(item) },
         { id: 'share', label: t('share'), fn: () => { pushSpaOverlayState('share-modal'); openShareModal(item); } },
         { id: 'download', label: t('downloadFile'), fn: () => downloadItem(item) },
         { id: 'info', label: t('mediaInfo'), fn: () => { pushSpaOverlayState('media-info'); openMediaInfoModal(item); } },
@@ -26660,7 +26997,16 @@
     function openDeleteConfirm(item) {
       pendingBatchDeletePaths = null;
       itemToDelete = item;
-      document.getElementById('deleteConfirmMessage').textContent = t('deleteConfirmFmt', { name: item.name });
+      const inTrash = currentPath === '.trash';
+      const titleEl = document.getElementById('lblDeleteModalTitle');
+      const trashBtn = document.getElementById('btnConfirmTrashItem');
+      const permBtn = document.getElementById('btnConfirmDeleteItem');
+      if (titleEl) titleEl.textContent = inTrash ? (currentLang === 'id' ? 'Hapus Permanen?' : 'Delete Permanently?') : (currentLang === 'id' ? 'Hapus Item' : 'Delete Item');
+      if (trashBtn) trashBtn.style.display = inTrash ? 'none' : '';
+      if (permBtn) permBtn.textContent = currentLang === 'id' ? 'Hapus Permanen' : 'Delete Permanently';
+      document.getElementById('deleteConfirmMessage').textContent = inTrash
+        ? (currentLang === 'id' ? `Hapus permanen "${item.name}"? Tindakan ini tidak dapat dibatalkan.` : `Permanently delete "${item.name}"? This cannot be undone.`)
+        : (currentLang === 'id' ? `Pindahkan "${item.name}" ke Trash Bin, atau hapus permanen?` : `Move "${item.name}" to Trash Bin, or delete permanently?`);
       document.getElementById('deleteConfirmModal').classList.add('active');
     }
     function closeDeleteConfirmModal() {
@@ -26669,17 +27015,59 @@
       pendingBatchDeletePaths = null;
     }
 
-    async function submitDelete() {
+    async function restoreTrashItems(paths) {
+      if (!Array.isArray(paths) || !paths.length) return;
+      try {
+        const res = await authFetch(`${backendOrigin}/api/v1/storage/trash/restore`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ paths }),
+        });
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          showToast('Restore failed', err.detail || t('permDenied'), 'err');
+          return;
+        }
+        showToast(currentLang === 'id' ? 'Dipulihkan' : 'Restored', currentLang === 'id' ? `${paths.length} item dikembalikan.` : `${paths.length} item(s) restored.`, 'ok');
+        refreshCurrentFolder();
+      } catch (e) {
+        showToast('Restore failed', t('connFailed'), 'err');
+      }
+    }
+
+    async function confirmEmptyTrash() {
+      try {
+        const res = await authFetch(`${backendOrigin}/api/v1/storage/trash/empty`, { method: 'POST' });
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          showToast('Empty Trash', err.detail || t('permDenied'), 'err');
+          return;
+        }
+        showToast(currentLang === 'id' ? 'Trash Dikosongkan' : 'Trash Emptied', currentLang === 'id' ? 'Semua item di Trash telah dihapus permanen.' : 'All Trash items permanently removed.', 'ok');
+        refreshCurrentFolder();
+      } catch (e) {
+        showToast('Empty Trash', t('connFailed'), 'err');
+      }
+    }
+
+    async function submitDelete(forcePermanent = false) {
       if (!itemToDelete && (!pendingBatchDeletePaths || !pendingBatchDeletePaths.length)) return;
       const batchPaths = pendingBatchDeletePaths ? pendingBatchDeletePaths.slice() : null;
       const item = itemToDelete;
+      const inTrash = currentPath === '.trash';
+      const isPermanent = Boolean(forcePermanent || inTrash);
       const btn = document.getElementById('btnConfirmDeleteItem');
-      btn.disabled = true;
+      const trashBtn = document.getElementById('btnConfirmTrashItem');
+      if (btn) btn.disabled = true;
+      if (trashBtn) trashBtn.disabled = true;
       try {
+        const payload = batchPaths
+          ? { paths: batchPaths, permanent: isPermanent }
+          : { path: item.relative_path, permanent: isPermanent };
         const res = await authFetch(`${backendOrigin}/api/v1/storage/delete`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(batchPaths ? { paths: batchPaths } : { path: item.relative_path })
+          body: JSON.stringify(payload)
         });
         if (!res.ok) {
           const err = await res.json().catch(() => ({}));
@@ -26687,13 +27075,18 @@
           return;
         }
         closeDeleteConfirmModal();
+        showToast(
+          isPermanent ? (currentLang === 'id' ? 'Dihapus Permanen' : 'Deleted Permanently') : (currentLang === 'id' ? 'Dipindahkan ke Trash' : 'Moved to Trash'),
+          isPermanent ? (currentLang === 'id' ? 'Item dihapus permanen.' : 'Item permanently removed.') : (currentLang === 'id' ? 'Item dipindahkan ke Trash Bin.' : 'Item moved to Trash Bin.'),
+          'ok'
+        );
         const removedSet = new Set(batchPaths || [item.relative_path]);
         const viewerOpen = document.getElementById('mediaViewerModal')?.classList.contains('active');
         if (activeView === 'gallery' || viewerOpen) {
           galleryItems = galleryItems.filter((it) => it && !removedSet.has(it.relative_path));
           viewerMediaList = viewerMediaList.filter((it) => it && !removedSet.has(it.relative_path));
           galleryImages = viewerMediaList;
-          if (batchPaths) {
+          if (batchPaths && typeof exitGallerySelectMode === 'function') {
             exitGallerySelectMode();
           }
           if (viewerOpen) {
@@ -26714,10 +27107,11 @@
         if (activeView !== 'gallery') {
           refreshCurrentFolder();
         }
-      } catch (e) {
+      } catch (err) {
         showToast(t('deleteItem'), t('connFailed'), 'err');
       } finally {
-        btn.disabled = false;
+        if (btn) btn.disabled = false;
+        if (trashBtn) trashBtn.disabled = false;
       }
     }
 
@@ -35225,10 +35619,12 @@
         try { window.scrollTo({ top: 0, behavior: 'auto' }); } catch (e) { window.scrollTo(0, 0); }
       }
       const leftBtn = document.getElementById('v3TopbarLeftBtn');
+      const isRootSubTab = (cur === 'explorer' && !currentPath) || (cur === 'gallery' && !galleryActiveAlbum) || cur === 'tools';
       const mode = cur === 'home' ? 'home' : 'sub';
       const swapped = v3LastTopbarMode !== '' && v3LastTopbarMode !== mode;
       v3LastTopbarMode = mode;
       if (leftBtn) {
+        leftBtn.classList.toggle('is-root-hidden', isRootSubTab);
         const prevBtnMode = leftBtn.dataset.mode || '';
         const editKey = mode === 'home' ? (Boolean(typeof dashEditMode !== 'undefined' && dashEditMode) ? 'home-edit' : 'home') : 'sub';
         const needsIconUpdate = prevBtnMode !== editKey || !leftBtn.firstElementChild;
@@ -35271,29 +35667,44 @@
       if (!skipAnimate) v3AnimateViewEntrance(cur);
     }
 
+    function v3HandleHierarchicalBack(isOsBack = false) {
+      if (document.getElementById('mediaViewerModal')?.classList.contains('active')) { closeMediaViewer(); return true; }
+      if (document.getElementById('actionSheetBackdrop')?.classList.contains('active')) { closeActionSheet(); return true; }
+      const activeModal = document.querySelector('.modal-backdrop.active');
+      if (activeModal) {
+        activeModal.classList.remove('active');
+        if (typeof syncViewerBodyLock === 'function') syncViewerBodyLock();
+        return true;
+      }
+      if (document.getElementById('accountSwitcherPopover')?.classList.contains('active')) {
+        if (typeof closeAccountSwitcherPopover === 'function') closeAccountSwitcherPopover();
+        return true;
+      }
+      if (document.getElementById('v3DockSearchShell')?.classList.contains('is-expanded')) {
+        if (typeof closeDockSearch === 'function') closeDockSearch();
+        return true;
+      }
+      if (typeof explorerSelectMode !== 'undefined' && explorerSelectMode) { exitExplorerSelectMode(); return true; }
+      if (typeof dashEditMode !== 'undefined' && dashEditMode) { toggleDashboardEditMode(); return true; }
+
+      const cur = activeView || 'home';
+      if (cur === 'explorer' && currentPath === '.trash') { openToolsView(true); return true; }
+      if (cur === 'explorer' && currentPath) { goParentFolder(); return true; }
+      if (cur === 'shared-with-me') { openToolsView(true); return true; }
+      if (cur === 'gallery' && typeof galleryActiveAlbum !== 'undefined' && galleryActiveAlbum) { closeGalleryAlbumDetail(true); return true; }
+      if (cur === 'shared-links' || cur === 'admin') { openToolsView(true); return true; }
+      if (cur === 'settings') { openToolsView(true); return true; }
+      if (isOsBack && cur !== 'home') { openHomeView(); return true; }
+      return false;
+    }
+
     function v3HandleTopbarLeft() {
       const cur = activeView || 'home';
       if (cur === 'home') {
         toggleDashboardEditMode();
         return;
       }
-      const toolSubViews = new Set(['shared-links', 'admin']);
-      const fallback = (cur === 'explorer' && currentPath === '.trash') || toolSubViews.has(cur) ? 'tools' : 'home';
-      let prev = fallback;
-      while (window.v3RouteHistory.length) {
-        const cand = window.v3RouteHistory.pop();
-        if (cand && cand !== cur) {
-          prev = cand;
-          break;
-        }
-      }
-      if (prev === 'explorer') openDefaultStorage();
-      else if (prev === 'gallery') openGalleryView();
-      else if (prev === 'tools') openToolsView(true);
-      else if (prev === 'settings') openBackendSettingsView(true);
-      else if (prev === 'shared-links') openSharedLinksView();
-      else if (prev === 'admin' && currentUserIsAdmin) openAdminView();
-      else openHomeView();
+      v3HandleHierarchicalBack(false);
     }
 
     function v3SyncLiveViews() {
@@ -35609,18 +36020,24 @@
       let lastScrollTs = performance.now();
       let flingCooldownUntil = 0;
 
-      const MAX_STRETCH = 36;
-      const DRAG_TAU = 140;
-      const SPRING_K = 240;
+      const MAX_STRETCH = 42;
+      const DRAG_TAU = 130;
+      const SPRING_K = 260;
       const SPRING_C = 28;
 
-      const getRubberTarget = () => {
+      const getActiveScroller = () => {
         const views = frame.querySelectorAll('.main-area > .workspace-view');
         for (let i = 0; i < views.length; i += 1) {
-          if (views[i].style.display !== 'none') return views[i];
+          if (views[i].style.display !== 'none') {
+            const sc = views[i].querySelector('.content-scroll');
+            if (sc) return sc;
+            return views[i];
+          }
         }
-        return frame;
+        return document.scrollingElement || document.documentElement;
       };
+
+      const getRubberTarget = () => getActiveScroller();
 
       const isBlockedContext = (target) => {
         if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return true;
@@ -35635,12 +36052,18 @@
         ));
       };
 
-      const getScrollMetrics = () => {
-        const scTop = window.scrollY || document.documentElement.scrollTop || 0;
-        const docH = Math.max(document.documentElement.scrollHeight || 0, document.body.scrollHeight || 0);
-        const vpH = window.innerHeight || document.documentElement.clientHeight || 0;
-        const maxSc = Math.max(0, docH - vpH);
-        return { scTop, maxSc };
+      const getScrollMetrics = (scroller) => {
+        const el = scroller || getActiveScroller();
+        if (!el || el === document.documentElement || el === document.body) {
+          const scTop = window.scrollY || document.documentElement.scrollTop || 0;
+          const docH = Math.max(document.documentElement.scrollHeight || 0, document.body.scrollHeight || 0);
+          const vpH = window.innerHeight || document.documentElement.clientHeight || 0;
+          return { scTop, maxSc: Math.max(0, docH - vpH) };
+        }
+        return {
+          scTop: el.scrollTop || 0,
+          maxSc: Math.max(0, (el.scrollHeight || 0) - (el.clientHeight || 0)),
+        };
       };
 
       const applyTransform = (val) => {
@@ -35713,9 +36136,11 @@
         return stretchVal >= 0 ? raw : -raw;
       };
 
-      window.addEventListener('scroll', () => {
+      document.addEventListener('scroll', (ev) => {
+        const scroller = getActiveScroller();
+        if (ev.target !== scroller && ev.target !== document && ev.target !== window) return;
         const now = performance.now();
-        const { scTop, maxSc } = getScrollMetrics();
+        const { scTop, maxSc } = getScrollMetrics(scroller);
         const dtMs = Math.max(4, now - lastScrollTs);
         const instVel = (scTop - lastScrollY) / dtMs;
         scrollVel = scrollVel * 0.45 + instVel * 0.55;
@@ -35723,17 +36148,17 @@
         lastScrollTs = now;
 
         if (!dragging && now > flingCooldownUntil && !isBlockedContext(document.activeElement)) {
-          const hitTop = scTop <= 0.5 && scrollVel < -0.22;
-          const hitBot = maxSc > 4 && scTop >= maxSc - 1.5 && scrollVel > 0.22;
+          const hitTop = scTop <= 0.5 && scrollVel < -0.18;
+          const hitBot = maxSc > 4 && scTop >= maxSc - 1.5 && scrollVel > 0.18;
           if (hitTop || hitBot) {
-            targetEl = getRubberTarget();
-            const impulse = Math.min(460, Math.abs(scrollVel) * 190);
+            targetEl = scroller;
+            const impulse = Math.min(520, Math.abs(scrollVel) * 210);
             vel = hitTop ? impulse : -impulse;
             flingCooldownUntil = now + 220;
             ensureRaf();
           }
         }
-      }, { passive: true });
+      }, { capture: true, passive: true });
 
       document.addEventListener('touchstart', (ev) => {
         if (ev.touches.length !== 1) {
@@ -35864,8 +36289,7 @@
       document.addEventListener('touchcancel', finishTouch, { passive: true });
     })();
 
-    const _galScrimScroll = document.querySelector('#galleryView .content-scroll');
-    if (_galScrimScroll) _galScrimScroll.addEventListener('scroll', v3UpdateTopScrim, { passive: true });
+    document.addEventListener('scroll', v3UpdateTopScrim, { capture: true, passive: true });
     window.addEventListener('scroll', v3UpdateTopScrim, { passive: true });
     window.addEventListener('resize', () => { v3UpdateDockState(activeView || 'home'); v3UpdateTopScrim(); });
     v3UpdateTopScrim();

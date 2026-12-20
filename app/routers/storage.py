@@ -976,10 +976,14 @@ def browse_files_and_folders(
     if perm["level"] == "editor" and caller_uid is not None:
         owned_children = list_internal_owned_paths_in_dir(canonical_rel, int(caller_uid), db_path=db_path)
 
+    trash_meta = {}
+    if canonical_rel == ".trash":
+        trash_meta = _load_trash_meta(storage_root)
+
     items = []
     try:
         for entry in _scandir_bounded(target_dir, include_stat=True):
-            if entry["name"] in (".myserver-backup", ".myserver_thumbs"):
+            if entry["name"] in (".myserver-backup", ".myserver_thumbs", ".trash_meta.json"):
                 continue
             raw_sub = f"{canonical_rel}/{entry['name']}" if canonical_rel else entry["name"]
             try:
@@ -1002,7 +1006,7 @@ def browse_files_and_folders(
             else:
                 can_delete = False
 
-            items.append({
+            row_obj = {
                 "name": entry["name"],
                 "relative_path": sub_rel,
                 "is_dir": is_dir,
@@ -1011,7 +1015,16 @@ def browse_files_and_folders(
                 "extension": ext,
                 "mime_type": mime_type,
                 "can_delete": can_delete,
-            })
+            }
+            if canonical_rel == ".trash":
+                tmeta = trash_meta.get(entry["name"]) or {}
+                if tmeta:
+                    row_obj["original_path"] = tmeta.get("original_path", "")
+                    row_obj["original_name"] = tmeta.get("original_name", entry["name"])
+                    row_obj["deleted_at"] = tmeta.get("deleted_at", mtime)
+                    row_obj["deleted_by"] = tmeta.get("deleted_by", "")
+                    row_obj["is_trash_item"] = True
+            items.append(row_obj)
     except TimeoutError as e:
         raise HTTPException(status_code=504, detail=str(e))
     except Exception as e:
@@ -2953,6 +2966,13 @@ class DeleteRequest(BaseModel):
     path: Optional[str] = None
     paths: Optional[List[str]] = None
     username: Optional[str] = None
+    permanent: Optional[bool] = False
+
+
+class TrashRestoreRequest(BaseModel):
+    path: Optional[str] = None
+    paths: Optional[List[str]] = None
+    username: Optional[str] = None
 
 
 class CopyMoveRequest(BaseModel):
@@ -3200,7 +3220,8 @@ def copy_to_desktop_clipboard(
 
 
 class OpenOnDesktopRequest(BaseModel):
-    path: str
+    path: Optional[str] = ""
+    relay_id: Optional[str] = None
     device_id: Optional[str] = ""
     username: Optional[str] = None
     target_username: Optional[str] = None
@@ -3221,6 +3242,7 @@ class ShareToDesktopRequest(BaseModel):
     relay_id: Optional[str] = None
     device_id: Optional[str] = ""
     target_username: Optional[str] = None
+    is_folder_archive: Optional[bool] = False
 
 
 _CROSS_OPEN_LOCK = threading.Lock()
@@ -3343,10 +3365,6 @@ def open_item_on_desktop(
     current_user: Dict[str, Any] = Depends(get_current_user),
 ):
     """Menyiarkan perintah buka berkas/folder di Desktop milik pengguna atau mengirim permintaan approval lintas akun."""
-    raw_p = str(req.path or "").strip()
-    if not raw_p:
-        raise HTTPException(status_code=400, detail="Path tidak boleh kosong.")
-
     storage_root = _storage_dir()
     eff_user, allowed_list, is_admin = _resolve_authenticated_acl(
         current_user, None, None
@@ -3354,6 +3372,62 @@ def open_item_on_desktop(
     caller_user = str(eff_user or current_user.get("username") or current_user.get("sub") or "").strip().lower()
     user_rec = _resolve_caller_user_record(current_user, eff_user)
     db_path = _db_path()
+
+    raw_relay_id = str(getattr(req, "relay_id", None) or "").strip()
+    if raw_relay_id:
+        clean_dev_id = str(req.device_id or "").strip()[:80]
+        now_r = time.time()
+        _prune_share_relay_state(now_r)
+        with _SHARE_RELAY_LOCK:
+            rmeta = _SHARE_RELAY_FILES.get(raw_relay_id)
+            if not rmeta:
+                raise HTTPException(status_code=404, detail="Staged relay file expired or not found.")
+            if str(rmeta.get("owner_username") or "") != caller_user:
+                raise HTTPException(status_code=403, detail="Access denied to staged relay file.")
+            relay_path = str(rmeta.get("file_path") or "")
+            file_name = str(rmeta.get("file_name") or "shared_file")
+            file_size = int(rmeta.get("file_size") or 0)
+            _SHARE_RELAY_FILES.pop(raw_relay_id, None)
+        if not os.path.isfile(relay_path):
+            raise HTTPException(status_code=404, detail="Staged relay file is unavailable.")
+        dl_tok = secrets.token_urlsafe(28)
+        with _SHARE_RELAY_LOCK:
+            _SHARE_RELAY_TOKENS[dl_tok] = {
+                "file_path": relay_path,
+                "file_name": file_name,
+                "target_username": caller_user,
+                "expires_at": now_r + 300.0,
+                "consumed": False,
+            }
+        sse_relay_payload: Dict[str, Any] = {
+            "username": caller_user,
+            "device_id": clean_dev_id,
+            "relative_path": "",
+            "file_name": file_name,
+            "file_size": file_size,
+            "is_dir": False,
+            "is_relay": True,
+            "download_token": dl_tok,
+        }
+        delivered = publish_realtime_event(
+            "desktop_open_explorer",
+            sse_relay_payload,
+            target_username=caller_user,
+            target_device_id=(clean_dev_id or None),
+            target_channel="desktop_agent",
+        )
+        if delivered <= 0:
+            _delete_relay_staging_file(relay_path)
+        return {
+            "success": True,
+            "is_relay": True,
+            "file_name": file_name,
+            "delivered": delivered,
+        }
+
+    raw_p = str(req.path or "").strip()
+    if not raw_p:
+        raise HTTPException(status_code=400, detail="Path tidak boleh kosong.")
 
     rel_p, abs_p = _resolve_storage_or_400(storage_root, raw_p)
     if not rel_p:
@@ -3998,6 +4072,7 @@ def share_file_to_desktop_folder(
         "file_name": file_name,
         "file_size": file_size,
         "is_relay": bool(relay_path),
+        "is_folder_archive": bool(getattr(req, "is_folder_archive", False)),
     }
     if relay_path:
         dl_tok = secrets.token_urlsafe(28)
@@ -4191,6 +4266,49 @@ def rename_file_or_folder(
     return {"success": True, "old_path": canonical_rel, "new_path": new_rel, "new_name": raw_new_name}
 
 
+_TRASH_META_LOCK = threading.Lock()
+
+
+def _trash_dir_and_meta(storage_root: str) -> Tuple[str, str]:
+    trash_dir = os.path.join(storage_root, ".trash")
+    meta_path = os.path.join(trash_dir, ".trash_meta.json")
+    return trash_dir, meta_path
+
+
+def _load_trash_meta(storage_root: str) -> Dict[str, Dict[str, Any]]:
+    _, meta_path = _trash_dir_and_meta(storage_root)
+    try:
+        if os.path.isfile(meta_path):
+            with open(meta_path, "r", encoding="utf-8") as fh:
+                data = json.load(fh)
+            if isinstance(data, dict):
+                return data
+    except Exception:
+        pass
+    return {}
+
+
+def _save_trash_meta(storage_root: str, meta: Dict[str, Dict[str, Any]]) -> None:
+    trash_dir, meta_path = _trash_dir_and_meta(storage_root)
+    os.makedirs(trash_dir, exist_ok=True)
+    tmp_path = f"{meta_path}.tmp.{uuid.uuid4().hex[:6]}"
+    with open(tmp_path, "w", encoding="utf-8") as fh:
+        json.dump(meta, fh, indent=2)
+    os.replace(tmp_path, meta_path)
+
+
+def _unique_dest_path(parent_dir: str, basename: str) -> str:
+    candidate = os.path.join(parent_dir, basename)
+    if not os.path.exists(candidate):
+        return candidate
+    stem, ext = os.path.splitext(basename)
+    for idx in range(1, 1000):
+        c = os.path.join(parent_dir, f"{stem} ({idx}){ext}")
+        if not os.path.exists(c):
+            return c
+    return os.path.join(parent_dir, f"{stem}_{uuid.uuid4().hex[:6]}{ext}")
+
+
 @router.post("/delete")
 def delete_file_or_folder(
     req: DeleteRequest,
@@ -4198,7 +4316,7 @@ def delete_file_or_folder(
     allowed_disks: Optional[str] = Query(default=None),
     current_user: Dict[str, Any] = Depends(get_current_user),
 ):
-    """Menghapus berkas atau direktori (single maupun batch) secara aman dari server storage."""
+    """Memindahkan berkas/direktori ke Trash (.trash) atau menghapus permanen jika permanent=True / sudah di dalam .trash."""
     raw_paths = []
     if req.paths:
         raw_paths = [p for p in req.paths if p and str(p).strip()]
@@ -4217,9 +4335,14 @@ def delete_file_or_folder(
 
     storage_root = _storage_dir()
     root_real = os.path.realpath(storage_root)
+    trash_dir, _ = _trash_dir_and_meta(storage_root)
+    force_permanent = bool(getattr(req, "permanent", False))
+
     resolved_targets = []
     for raw_p in raw_paths:
         canonical_rel, target_path = _resolve_storage_or_400(storage_root, raw_p)
+        if canonical_rel == ".trash":
+            raise HTTPException(status_code=400, detail="Gunakan Empty Trash untuk mengosongkan Trash Bin.")
         perm = resolve_effective_path_permission(canonical_rel, user_rec, allowed_list, is_admin, db_path=db_path)
         if (not is_admin and not canonical_rel) or perm["level"] in ("none", "viewer"):
             raise HTTPException(status_code=403, detail="Tidak diizinkan menghapus berkas atau direktori terlarang.")
@@ -4239,32 +4362,178 @@ def delete_file_or_folder(
         resolved_targets.append((canonical_rel, target_path))
 
     deleted_paths = []
-    for canonical_rel, target_path in resolved_targets:
-        if not canonical_rel or not os.path.exists(target_path) or target_path == root_real:
-            continue
+    trashed_paths = []
+    os.makedirs(trash_dir, exist_ok=True)
+    with _TRASH_META_LOCK:
+        meta = _load_trash_meta(storage_root)
+        meta_dirty = False
+        for canonical_rel, target_path in resolved_targets:
+            if not canonical_rel or not os.path.exists(target_path) or target_path == root_real:
+                continue
 
-        is_dir = os.path.isdir(target_path)
-        try:
-            if is_dir:
-                shutil.rmtree(target_path)
-            else:
-                os.remove(target_path)
-            deleted_paths.append(canonical_rel)
-            remove_internal_upload_records(canonical_rel, is_dir=is_dir, db_path=db_path)
-            delete_internal_shares_under_path(canonical_rel, is_dir=is_dir, db_path=db_path)
-            remove_media_metadata_and_favorites(canonical_rel, is_dir=is_dir, db_path=db_path)
-        except Exception as e:
-            logger.error(f"Gagal menghapus target: {str(e)}")
+            is_dir = os.path.isdir(target_path)
+            in_trash = canonical_rel.startswith(".trash/")
+            do_permanent = force_permanent or in_trash
+            try:
+                if do_permanent:
+                    if is_dir:
+                        shutil.rmtree(target_path)
+                    else:
+                        os.remove(target_path)
+                    if in_trash:
+                        t_key = os.path.basename(target_path)
+                        if t_key in meta:
+                            meta.pop(t_key, None)
+                            meta_dirty = True
+                    deleted_paths.append(canonical_rel)
+                else:
+                    orig_name = os.path.basename(target_path)
+                    trash_key = f"{uuid.uuid4().hex[:8]}__{orig_name}"
+                    dest_path = _unique_dest_path(trash_dir, trash_key)
+                    final_key = os.path.basename(dest_path)
+                    try:
+                        size_val = 0 if is_dir else int(os.path.getsize(target_path))
+                    except OSError:
+                        size_val = 0
+                    shutil.move(target_path, dest_path)
+                    meta[final_key] = {
+                        "original_path": canonical_rel,
+                        "original_name": orig_name,
+                        "deleted_at": int(time.time()),
+                        "deleted_by": eff_user or "",
+                        "is_dir": is_dir,
+                        "size": size_val,
+                    }
+                    meta_dirty = True
+                    trashed_paths.append(canonical_rel)
+                    deleted_paths.append(canonical_rel)
+
+                remove_internal_upload_records(canonical_rel, is_dir=is_dir, db_path=db_path)
+                delete_internal_shares_under_path(canonical_rel, is_dir=is_dir, db_path=db_path)
+                remove_media_metadata_and_favorites(canonical_rel, is_dir=is_dir, db_path=db_path)
+            except Exception as e:
+                logger.error(f"Gagal menghapus target: {str(e)}")
+        if meta_dirty:
+            _save_trash_meta(storage_root, meta)
 
     try:
-        log_activity(None, None, "STORAGE_DELETE", f"User '{eff_user or 'anonymous'}' menghapus {len(deleted_paths)} target", {"deleted_paths": deleted_paths})
+        action_label = "STORAGE_DELETE_PERMANENT" if force_permanent else "STORAGE_DELETE"
+        log_activity(None, None, action_label, f"User '{eff_user or 'anonymous'}' menghapus {len(deleted_paths)} target", {"deleted_paths": deleted_paths, "trashed": len(trashed_paths), "permanent": force_permanent})
     except Exception:
         pass
 
     if deleted_paths:
         invalidate_gallery_scan_cache()
     invalidate_disk_usage_cache()
-    return {"success": True, "deleted_count": len(deleted_paths), "deleted_paths": deleted_paths}
+    return {
+        "success": True,
+        "deleted_count": len(deleted_paths),
+        "deleted_paths": deleted_paths,
+        "trashed_count": len(trashed_paths),
+        "permanent": force_permanent,
+    }
+
+
+@router.post("/trash/restore")
+def restore_from_trash(
+    req: TrashRestoreRequest,
+    username: Optional[str] = Query(default=None),
+    allowed_disks: Optional[str] = Query(default=None),
+    current_user: Dict[str, Any] = Depends(get_current_user),
+):
+    """Mengembalikan berkas/folder dari Trash Bin ke lokasi aslinya."""
+    raw_paths = []
+    if req.paths:
+        raw_paths = [p for p in req.paths if p and str(p).strip()]
+    elif req.path and str(req.path).strip():
+        raw_paths = [req.path]
+    if not raw_paths:
+        raise HTTPException(status_code=400, detail="Path tidak boleh kosong.")
+
+    eff_user, allowed_list, is_admin = _resolve_authenticated_acl(
+        current_user, username or req.username, allowed_disks
+    )
+    user_rec = _resolve_caller_user_record(current_user, eff_user)
+    db_path = _db_path()
+    storage_root = _storage_dir()
+
+    restored = []
+    with _TRASH_META_LOCK:
+        meta = _load_trash_meta(storage_root)
+        meta_dirty = False
+        for raw_p in raw_paths:
+            canonical_rel, target_path = _resolve_storage_or_400(storage_root, raw_p)
+            if not canonical_rel.startswith(".trash/"):
+                continue
+            perm = resolve_effective_path_permission(canonical_rel, user_rec, allowed_list, is_admin, db_path=db_path)
+            if perm["level"] in ("none", "viewer"):
+                raise HTTPException(status_code=403, detail="Tidak diizinkan memulihkan item dari Trash.")
+            if not os.path.exists(target_path):
+                continue
+            tkey = os.path.basename(target_path)
+            rec = meta.get(tkey) or {}
+            orig_rel = str(rec.get("original_path") or "").strip().strip("/")
+            orig_name = str(rec.get("original_name") or tkey.split("__", 1)[-1]).strip() or tkey
+            if orig_rel:
+                try:
+                    dest_rel, dest_abs = resolve_safe_storage_target(storage_root, orig_rel)
+                except ValueError:
+                    dest_rel, dest_abs = resolve_safe_storage_target(storage_root, orig_name)
+            else:
+                dest_rel, dest_abs = resolve_safe_storage_target(storage_root, orig_name)
+            dest_parent = os.path.dirname(dest_abs)
+            os.makedirs(dest_parent, exist_ok=True)
+            final_dest = _unique_dest_path(dest_parent, os.path.basename(dest_abs))
+            shutil.move(target_path, final_dest)
+            final_rel = os.path.relpath(final_dest, storage_root).replace("\\", "/")
+            restored.append({"from": canonical_rel, "to": final_rel})
+            if tkey in meta:
+                meta.pop(tkey, None)
+                meta_dirty = True
+        if meta_dirty:
+            _save_trash_meta(storage_root, meta)
+
+    if restored:
+        invalidate_gallery_scan_cache()
+        invalidate_disk_usage_cache()
+    return {"success": True, "restored_count": len(restored), "restored": restored}
+
+
+@router.post("/trash/empty")
+def empty_trash_bin(
+    username: Optional[str] = Query(default=None),
+    allowed_disks: Optional[str] = Query(default=None),
+    current_user: Dict[str, Any] = Depends(get_current_user),
+):
+    """Mengosongkan seluruh isi Trash Bin secara permanen."""
+    eff_user, allowed_list, is_admin = _resolve_authenticated_acl(current_user, username, allowed_disks)
+    user_rec = _resolve_caller_user_record(current_user, eff_user)
+    db_path = _db_path()
+    perm = resolve_effective_path_permission(".trash", user_rec, allowed_list, is_admin, db_path=db_path)
+    if perm["level"] in ("none", "viewer"):
+        raise HTTPException(status_code=403, detail="Tidak diizinkan mengosongkan Trash Bin.")
+
+    storage_root = _storage_dir()
+    trash_dir, _ = _trash_dir_and_meta(storage_root)
+    removed = 0
+    with _TRASH_META_LOCK:
+        if os.path.isdir(trash_dir):
+            for entry in os.listdir(trash_dir):
+                if entry == ".trash_meta.json":
+                    continue
+                fp = os.path.join(trash_dir, entry)
+                try:
+                    if os.path.isdir(fp) and not os.path.islink(fp):
+                        shutil.rmtree(fp)
+                    else:
+                        os.remove(fp)
+                    removed += 1
+                except Exception as exc:
+                    logger.warning(f"Gagal menghapus item trash {entry}: {exc}")
+        _save_trash_meta(storage_root, {})
+
+    invalidate_disk_usage_cache()
+    return {"success": True, "removed_count": removed}
 
 
 def _launch_storage_job(op_name: str, worker_fn) -> Dict[str, Any]:
