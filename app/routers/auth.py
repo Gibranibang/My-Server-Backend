@@ -402,6 +402,7 @@ def verify_auth(req: AuthVerifyRequest, request: Request = None):
             pass
 
     has_avatar, avatar_url = _avatar_meta(latest_rec)
+    disp_name = str((latest_rec or {}).get("display_name") or "").strip() or username
     return AuthResponse(
         success=True,
         access_token=token,
@@ -409,6 +410,7 @@ def verify_auth(req: AuthVerifyRequest, request: Request = None):
         token_type="bearer",
         user_id=user_id,
         username=username,
+        display_name=disp_name,
         expires_in_hours=JWT_EXPIRE_HOURS,
         role=role,
         allowed_disks=allowed_disks,
@@ -451,6 +453,7 @@ def refresh_auth_session(req: RefreshTokenRequest):
     allowed_disks = _parse_user_allowed_disks(user_rec.get("allowed_disks", "[]"))
     tv = int(user_rec.get("token_version") or 1)
     has_avatar, avatar_url = _avatar_meta(user_rec)
+    disp_name = str((user_rec or {}).get("display_name") or "").strip() or sub
     return AuthResponse(
         success=True,
         access_token=create_access_token(sub, int(user_rec["id"]), role=role, token_version=tv),
@@ -458,6 +461,7 @@ def refresh_auth_session(req: RefreshTokenRequest):
         token_type="bearer",
         user_id=int(user_rec["id"]),
         username=sub,
+        display_name=disp_name,
         expires_in_hours=JWT_EXPIRE_HOURS,
         role=role,
         allowed_disks=allowed_disks,
@@ -557,6 +561,7 @@ def get_my_profile(
     return {
         "status": "ok",
         "username": username,
+        "display_name": str((user_rec or {}).get("display_name") or "").strip() or username,
         "user_id": user_rec["id"],
         "role": role,
         "is_admin": role in ("admin", "root") or is_admin_username(username),
@@ -597,10 +602,13 @@ def update_my_profile(
     else:
         new_password = None
 
-    if new_username is None and new_password is None:
+    raw_dn = getattr(req, "display_name", None)
+    new_display_name: Optional[str] = str(raw_dn).strip()[:64] if raw_dn is not None else None
+
+    if new_username is None and new_password is None and new_display_name is None:
         raise HTTPException(status_code=400, detail="Tidak ada perubahan profil yang dikirim.")
 
-    if user_rec.get("password_hash"):
+    if (new_username is not None or new_password is not None) and user_rec.get("password_hash"):
         cur_pw = getattr(req, "current_password", None) or ""
         if not cur_pw or not verify_password(cur_pw, user_rec["password_hash"]):
             raise HTTPException(status_code=401, detail="Kata sandi saat ini tidak valid.")
@@ -610,11 +618,13 @@ def update_my_profile(
             user_id=uid,
             new_username=new_username,
             new_password=new_password,
+            new_display_name=new_display_name,
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
 
     eff_username = str(updated.get("username") or old_username).strip().lower()
+    eff_display_name = str(updated.get("display_name") or "").strip() or eff_username
     if new_username or new_password:
         try:
             if new_username and new_username != old_username:
@@ -644,6 +654,7 @@ def update_my_profile(
         "status": "ok",
         "user_id": uid,
         "username": eff_username,
+        "display_name": eff_display_name,
         "role": role,
         "is_admin": role in ("admin", "root") or is_admin_username(eff_username),
         "allowed_disks": updated.get("allowed_disks", []),

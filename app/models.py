@@ -169,6 +169,7 @@ class AuthResponse(BaseModel):
     token_type: str = "bearer"
     user_id: int
     username: str
+    display_name: Optional[str] = None
     expires_in_hours: int
     role: Optional[str] = "user"
     allowed_disks: Optional[List[str]] = []
@@ -230,6 +231,7 @@ class DeviceResponse(BaseModel):
     device_type: str
     app_version: str
     username: Optional[str] = "admin"
+    display_name: Optional[str] = ""
     ip_address: Optional[str] = ""
     mac_address: Optional[str] = ""
     known_ips: List[str] = Field(default_factory=list)
@@ -809,6 +811,7 @@ class RenameRequest(BaseModel):
 
 class SelfProfileUpdateRequest(BaseModel):
     username: Optional[str] = None
+    display_name: Optional[str] = None
     current_password: Optional[str] = None
     new_password: Optional[str] = None
 

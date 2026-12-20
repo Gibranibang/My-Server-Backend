@@ -379,6 +379,8 @@ def init_db(db_path: str = DB_PATH):
             conn.execute("ALTER TABLE users ADD COLUMN token_version INTEGER DEFAULT 1")
         if "avatar_path" not in user_cols:
             conn.execute("ALTER TABLE users ADD COLUMN avatar_path TEXT DEFAULT ''")
+        if "display_name" not in user_cols:
+            conn.execute("ALTER TABLE users ADD COLUMN display_name TEXT DEFAULT ''")
         conn.execute(
             "UPDATE users SET role = 'user' WHERE role IS NULL OR LOWER(TRIM(role)) IN ('', 'staff')"
         )
@@ -1086,24 +1088,16 @@ def _device_richness_rank(device_id: str, device_type: str, app_version: str) ->
 
 def deduplicate_devices_by_ip(db_path: str = DB_PATH) -> int:
     """
-    Membersihkan entri perangkat duplikat atau usang yang memiliki IP address sama
-    (lintas akun untuk IP LAN/publik non-loopback agar 1 perangkat fisik = 1 entri).
-    Mempertahankan entri terbaru/aktif, menggabungkan known_ips, channels, dan MAC terbaik,
-    dan tidak menghapus baris yang masih direferensikan `backup_tasks`.
+    Membersihkan entri perangkat duplikat atau usang secara dua tahap:
+    1. Tahap Identitas Perangkat/IP: Union-Find berdasarkan MAC sama (non-kosong) atau
+       irisan IP non-loopback pada ip_address / known_ips (serta IP loopback untuk user sama).
+    2. Tahap Drift IP per-Pemilik: menggabungkan baris milik user_id yang sama dengan
+       (user_id, device_type, LOWER(TRIM(device_name))) identik lintas IP berbeda.
+    Mempertahankan entri terkaya/terbaru, menggabungkan known_ips, channels, dan MAC terbaik,
+    tanpa menghapus baris yang masih direferensikan `backup_tasks`.
     """
     removed = 0
     with get_db(db_path) as conn:
-        rows = conn.execute(
-            """
-            SELECT device_id, user_id, device_name, device_type, app_version, ip_address, mac_address, known_ips, channels, last_seen, created_at
-            FROM devices
-            WHERE COALESCE(TRIM(ip_address), '') != ''
-            ORDER BY last_seen DESC, created_at DESC
-            """
-        ).fetchall()
-        if not rows:
-            return 0
-
         linked_rows = conn.execute("SELECT DISTINCT device_id FROM backup_tasks").fetchall()
         protected_ids = {str(r["device_id"]) for r in linked_rows if r["device_id"]}
 
@@ -1112,53 +1106,125 @@ def deduplicate_devices_by_ip(db_path: str = DB_PATH) -> int:
             has_mac = 1 if str(r["mac_address"] or "").strip() else 0
             return (richness, has_mac, str(r["last_seen"] or ""), str(r["created_at"] or ""))
 
-        groups: Dict[Tuple[str, Optional[int]], List[sqlite3.Row]] = {}
-        for r in rows:
-            ip_norm = _normalize_device_ip(r["ip_address"])
-            if not ip_norm:
+        def _merge_groups(groups: Dict[Any, List[sqlite3.Row]]) -> int:
+            local_removed = 0
+            for grp in groups.values():
+                if len(grp) <= 1:
+                    continue
+                best = max(
+                    grp,
+                    key=lambda r: (
+                        1 if r["device_id"] in protected_ids else 0,
+                        str(r["last_seen"] or "")[:16],
+                        _client_rank(r),
+                    ),
+                )
+                best_id = str(best["device_id"])
+                best_mac = str(best["mac_address"] or "").strip()
+                best_seen = str(best["last_seen"] or "")
+                merged_ips_json = _merge_known_ips(best["known_ips"], best["ip_address"])
+                merged_ch_json = best["channels"] or "{}"
+
+                for cand in grp:
+                    cand_mac = str(cand["mac_address"] or "").strip()
+                    if not best_mac and cand_mac:
+                        best_mac = cand_mac
+                    cs = str(cand["last_seen"] or "")
+                    if cs > best_seen:
+                        best_seen = cs
+                    merged_ips_json = _merge_known_ips(merged_ips_json, cand["ip_address"], _parse_known_ips(cand["known_ips"]))
+                    merged_ch_json = _merge_channels_dicts(merged_ch_json, cand["channels"])
+
+                conn.execute(
+                    "UPDATE devices SET mac_address = ?, known_ips = ?, channels = ?, last_seen = ? WHERE device_id = ?",
+                    (best_mac, merged_ips_json, merged_ch_json, best_seen or best["last_seen"], best_id),
+                )
+
+                for cand in grp:
+                    cid = str(cand["device_id"])
+                    if cid == best_id or cid in protected_ids:
+                        continue
+                    cur = conn.execute("DELETE FROM devices WHERE device_id = ?", (cid,))
+                    local_removed += int(cur.rowcount or 0)
+            return local_removed
+
+        # Pass 1: Hardware/IP identity (prevents cross-user IP collision from chaining via name)
+        rows = conn.execute(
+            """
+            SELECT device_id, user_id, device_name, device_type, app_version, ip_address, mac_address, known_ips, channels, last_seen, created_at
+            FROM devices
+            ORDER BY last_seen DESC, created_at DESC
+            """
+        ).fetchall()
+        if len(rows) <= 1:
+            return 0
+
+        n = len(rows)
+        parent = list(range(n))
+
+        def _find(x: int) -> int:
+            while parent[x] != x:
+                parent[x] = parent[parent[x]]
+                x = parent[x]
+            return x
+
+        def _union(a: int, b: int) -> None:
+            ra, rb = _find(a), _find(b)
+            if ra != rb:
+                parent[rb] = ra
+
+        mac_owner: Dict[str, int] = {}
+        ip_owner: Dict[str, int] = {}
+        loop_owner: Dict[Tuple[int, str], int] = {}
+
+        for i, r in enumerate(rows):
+            uid = int(r["user_id"] or 0)
+            mac_norm = str(r["mac_address"] or "").strip().upper()
+            if mac_norm and mac_norm != "00:00:00:00:00:00":
+                if mac_norm in mac_owner:
+                    _union(mac_owner[mac_norm], i)
+                else:
+                    mac_owner[mac_norm] = i
+
+            row_ips = _parse_known_ips([r["ip_address"], *_parse_known_ips(r["known_ips"])])
+            for ip in row_ips:
+                ip_norm = _normalize_device_ip(ip)
+                if not ip_norm:
+                    continue
+                if _is_loopback_or_empty_ip(ip_norm):
+                    lk = (uid, ip_norm)
+                    if lk in loop_owner:
+                        _union(loop_owner[lk], i)
+                    else:
+                        loop_owner[lk] = i
+                else:
+                    if ip_norm in ip_owner:
+                        _union(ip_owner[ip_norm], i)
+                    else:
+                        ip_owner[ip_norm] = i
+
+        pass1_groups: Dict[int, List[sqlite3.Row]] = {}
+        for i, r in enumerate(rows):
+            pass1_groups.setdefault(_find(i), []).append(r)
+        removed += _merge_groups(pass1_groups)
+
+        # Pass 2: Same-owner IP-drift cleanup grouped strictly by (user_id, device_type, device_name)
+        rows2 = conn.execute(
+            """
+            SELECT device_id, user_id, device_name, device_type, app_version, ip_address, mac_address, known_ips, channels, last_seen, created_at
+            FROM devices
+            ORDER BY last_seen DESC, created_at DESC
+            """
+        ).fetchall()
+        pass2_groups: Dict[Tuple[int, str, str], List[sqlite3.Row]] = {}
+        for r in rows2:
+            dname = str(r["device_name"] or "").strip().lower()
+            dtype = str(r["device_type"] or "").strip().lower()
+            if not dname or not dtype or dname == "device":
                 continue
             uid = int(r["user_id"] or 0)
-            grp_key: Tuple[str, Optional[int]] = (ip_norm, uid) if _is_loopback_or_empty_ip(ip_norm) else (ip_norm, None)
-            groups.setdefault(grp_key, []).append(r)
-
-        for _grp_key, grp in groups.items():
-            if len(grp) <= 1:
-                continue
-            best = max(
-                grp,
-                key=lambda r: (
-                    1 if r["device_id"] in protected_ids else 0,
-                    str(r["last_seen"] or "")[:16],
-                    _client_rank(r),
-                ),
-            )
-            best_id = str(best["device_id"])
-            best_mac = str(best["mac_address"] or "").strip()
-            best_seen = str(best["last_seen"] or "")
-            merged_ips_json = _merge_known_ips(best["known_ips"], best["ip_address"])
-            merged_ch_json = best["channels"] or "{}"
-
-            for cand in grp:
-                cand_mac = str(cand["mac_address"] or "").strip()
-                if not best_mac and cand_mac:
-                    best_mac = cand_mac
-                cs = str(cand["last_seen"] or "")
-                if cs > best_seen:
-                    best_seen = cs
-                merged_ips_json = _merge_known_ips(merged_ips_json, cand["ip_address"], _parse_known_ips(cand["known_ips"]))
-                merged_ch_json = _merge_channels_dicts(merged_ch_json, cand["channels"])
-
-            conn.execute(
-                "UPDATE devices SET mac_address = ?, known_ips = ?, channels = ?, last_seen = ? WHERE device_id = ?",
-                (best_mac, merged_ips_json, merged_ch_json, best_seen or best["last_seen"], best_id),
-            )
-
-            for cand in grp:
-                cid = str(cand["device_id"])
-                if cid == best_id or cid in protected_ids:
-                    continue
-                cur = conn.execute("DELETE FROM devices WHERE device_id = ?", (cid,))
-                removed += int(cur.rowcount or 0)
+            pass2_groups.setdefault((uid, dtype, dname), []).append(r)
+        removed += _merge_groups(pass2_groups)
 
     return removed
 
@@ -1224,6 +1290,26 @@ def upsert_device(
                     existing_row = cand
                     break
 
+        if existing_row is None and device_name and device_type:
+            dname_lc = str(device_name).strip().lower()
+            dtype_lc = str(device_type).strip().lower()
+            if dname_lc and dtype_lc and dname_lc != "device":
+                name_cand = conn.execute(
+                    """
+                    SELECT * FROM devices
+                    WHERE user_id = ?
+                      AND LOWER(TRIM(device_type)) = ?
+                      AND LOWER(TRIM(device_name)) = ?
+                    ORDER BY last_seen DESC
+                    LIMIT 1
+                    """,
+                    (int(user_id), dtype_lc, dname_lc),
+                ).fetchone()
+                if name_cand is not None:
+                    nc_ch = _parse_channels(name_cand["channels"])
+                    if str(device_id).startswith("sess-") or eff_channel in nc_ch or "web_session" in nc_ch or str(name_cand["device_id"]).startswith("sess-"):
+                        existing_row = name_cand
+
         target_id = device_id
         eff_name = device_name
         eff_type = device_type
@@ -1241,7 +1327,13 @@ def upsert_device(
             preserve_existing_meta = (ex_rank > incoming_rank) or (
                 "desktop_agent" in ex_channels and eff_channel != "desktop_agent"
             )
-            if matched_by_identity or preserve_existing_meta:
+            if (
+                matched_by_identity
+                or preserve_existing_meta
+                or str(device_id).startswith("sess-")
+                or str(ex_id).startswith("sess-")
+                or (eff_channel == "web_session" and "web_session" in ex_channels)
+            ):
                 target_id = ex_id
             if preserve_existing_meta:
                 eff_name = existing_row["device_name"] or device_name
@@ -3140,9 +3232,10 @@ def update_user_self_profile(
     user_id: int,
     new_username: Optional[str] = None,
     new_password: Optional[str] = None,
+    new_display_name: Optional[str] = None,
     db_path: str = DB_PATH,
 ) -> Dict[str, Any]:
-    """Memperbarui username dan/atau password milik pengguna sendiri secara atomik."""
+    """Memperbarui nama tampilan, username, dan/atau password milik pengguna sendiri secara atomik."""
     resolved = _resolve_db_path(db_path)
     with get_db(resolved) as conn:
         existing = conn.execute("SELECT * FROM users WHERE id = ?", (int(user_id),)).fetchone()
@@ -3153,6 +3246,11 @@ def update_user_self_profile(
 
         updates: List[str] = []
         params: List[Any] = []
+
+        if new_display_name is not None:
+            clean_dn = str(new_display_name or "").strip()[:64]
+            updates.append("display_name = ?")
+            params.append(clean_dn)
 
         if new_username is not None:
             cand_u = str(new_username or "").strip().lower()

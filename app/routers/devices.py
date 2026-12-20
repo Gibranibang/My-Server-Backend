@@ -187,9 +187,42 @@ def record_authenticated_client_device(
             dev_id = header_dev_id
             ch_name = "desktop_agent" if (header_dev_id.startswith("desktop-") and "myserver" in ua.lower()) else "web_session"
         else:
-            fp_basis = f"{int(user_id)}|{client_ip.lower()}" if client_ip else f"{int(user_id)}|{dev_type}"
-            fp = hashlib.sha256(fp_basis.encode("utf-8", "ignore")).hexdigest()[:12]
-            dev_id = f"sess-{int(user_id)}-{fp}"
+            matched_existing_id = ""
+            try:
+                with get_db(db_path or _current_db_path()) as conn:
+                    if mac_addr:
+                        r_mac = conn.execute(
+                            "SELECT device_id FROM devices WHERE user_id = ? AND UPPER(TRIM(mac_address)) = ? ORDER BY last_seen DESC LIMIT 1",
+                            (int(user_id), mac_addr.upper()),
+                        ).fetchone()
+                        if r_mac:
+                            matched_existing_id = str(r_mac["device_id"])
+                    if not matched_existing_id and client_ip and client_ip not in ("127.0.0.1", "::1", "localhost"):
+                        cand_rows = conn.execute(
+                            "SELECT device_id, ip_address, known_ips FROM devices WHERE user_id = ? ORDER BY last_seen DESC",
+                            (int(user_id),),
+                        ).fetchall()
+                        ip_norm = client_ip.lower()
+                        for cr in cand_rows:
+                            cips = {x.lower() for x in _parse_known_ips([cr["ip_address"], *_parse_known_ips(cr["known_ips"])])}
+                            if ip_norm in cips:
+                                matched_existing_id = str(cr["device_id"])
+                                break
+                    if not matched_existing_id:
+                        r_name = conn.execute(
+                            "SELECT device_id FROM devices WHERE user_id = ? AND LOWER(TRIM(device_type)) = ? AND LOWER(TRIM(device_name)) = ? ORDER BY last_seen DESC LIMIT 1",
+                            (int(user_id), str(dev_type).strip().lower(), str(dev_name).strip().lower()),
+                        ).fetchone()
+                        if r_name:
+                            matched_existing_id = str(r_name["device_id"])
+            except Exception:
+                pass
+            if matched_existing_id:
+                dev_id = matched_existing_id
+            else:
+                fp_basis = f"{int(user_id)}|{dev_type}|{dev_name}"
+                fp = hashlib.sha256(fp_basis.encode("utf-8", "ignore")).hexdigest()[:12]
+                dev_id = f"sess-{int(user_id)}-{fp}"
             ch_name = "web_session"
         upsert_device(
             device_id=dev_id,
@@ -456,7 +489,7 @@ def list_devices(
         if not is_admin:
             rows = conn.execute(
                 """
-                SELECT d.*, u.username
+                SELECT d.*, u.username, COALESCE(NULLIF(TRIM(u.display_name), ''), u.username) AS display_name
                 FROM devices d
                 LEFT JOIN users u ON d.user_id = u.id
                 WHERE d.user_id = ?
@@ -467,7 +500,7 @@ def list_devices(
         elif isinstance(username, str) and username.strip():
             rows = conn.execute(
                 """
-                SELECT d.*, u.username
+                SELECT d.*, u.username, COALESCE(NULLIF(TRIM(u.display_name), ''), u.username) AS display_name
                 FROM devices d
                 LEFT JOIN users u ON d.user_id = u.id
                 WHERE LOWER(u.username) = LOWER(?)
@@ -478,7 +511,7 @@ def list_devices(
         else:
             rows = conn.execute(
                 """
-                SELECT d.*, u.username
+                SELECT d.*, u.username, COALESCE(NULLIF(TRIM(u.display_name), ''), u.username) AS display_name
                 FROM devices d
                 LEFT JOIN users u ON d.user_id = u.id
                 ORDER BY d.last_seen DESC
@@ -487,17 +520,32 @@ def list_devices(
 
         deduped: List[DeviceResponse] = []
         seen_ip_keys = set()
+        seen_macs = set()
+        seen_name_keys = set()
         for r in rows:
             item = dict(r)
+            uid_val = int(item.get("user_id") or 0)
+            mac_norm = str(item.get("mac_address") or "").strip().upper()
+            if mac_norm and mac_norm != "00:00:00:00:00:00":
+                if mac_norm in seen_macs:
+                    continue
+                seen_macs.add(mac_norm)
             ip_norm = str(item.get("ip_address") or "").strip().lower()
             if ip_norm.startswith("::ffff:"):
                 ip_norm = ip_norm[7:]
             if ip_norm:
                 is_loop = ip_norm in ("127.0.0.1", "::1", "localhost")
-                key = (ip_norm, int(item.get("user_id") or 0)) if is_loop else (ip_norm, None)
+                key = (ip_norm, uid_val) if is_loop else (ip_norm, None)
                 if key in seen_ip_keys:
                     continue
                 seen_ip_keys.add(key)
+            dname_norm = str(item.get("device_name") or "").strip().lower()
+            dtype_norm = str(item.get("device_type") or "").strip().lower()
+            if dname_norm and dtype_norm and dname_norm != "device":
+                nkey = (uid_val, dtype_norm, dname_norm)
+                if nkey in seen_name_keys:
+                    continue
+                seen_name_keys.add(nkey)
             deduped.append(_hydrate_device_response(item))
         return deduped
 
