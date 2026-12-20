@@ -13650,11 +13650,11 @@
                   <h2 id="hdrSetUpdates" class="t-heading" style="margin:0; font-size:15px;">Updates &amp; Diagnostics</h2>
                 </div>
               </div>
-              <span class="status-pill neutral mono" id="settingsBackendVersionChip">v3.0.19</span>
+              <span class="status-pill neutral mono" id="settingsBackendVersionChip">v3.0.20</span>
             </div>
             <div class="sheet-field-group">
               <div class="sheet-field-head">
-                <div class="switch-info"><strong>My-Server Backend</strong><span id="v3SettingsVerText">v3.0.19 · Running live</span></div>
+                <div class="switch-info"><strong>My-Server Backend</strong><span id="v3SettingsVerText">v3.0.20 · Running live</span></div>
               </div>
               <div id="settingsBackendUpdateBtns" class="settings-btn-flex-row">
                 <button type="button" class="btn-sm primary" id="btnSettingsCheckBackendUpdate" onclick="settingsCheckBackendUpdate()">Check Update</button>
@@ -14724,6 +14724,23 @@
     const ACCOUNT_VAULT_KEY = 'myserver_account_vault_v1';
     const MAX_SAVED_ACCOUNTS = 5;
     const THEME_STORAGE_KEY = 'myserver_theme';
+    const BG_THEME_STORAGE_KEY = 'myserver_bg_theme';
+    const BG_OPACITY_STORAGE_KEY = 'myserver_bg_opacity';
+    const BG_FONT_STYLE_STORAGE_KEY = 'myserver_bg_font_style';
+    const BG_FONT_SIZE_STORAGE_KEY = 'myserver_bg_font_size';
+    const BG_THEME_LABELS = {
+      off: 'Off',
+      aurora: 'Soft Aurora Glow',
+      contour: 'Contour Lines',
+      dotHorizon: 'Dot Horizon',
+      matteGrain: 'Matte Grain + Radial',
+      wavyDots: 'Nothing OS Wavy',
+      heroDots: 'Nothing OS Hero Dots',
+      rainRipple: 'Rain Ripple',
+      ambient: 'Ambient Fade (0/1)',
+      edgeRain: 'Edge Rain (0/1)'
+    };
+    var myServerAmbientBgInstance = null;
     const LANG_STORAGE_KEY = 'myserver_lang';
     const SIDEBAR_COLLAPSE_KEY = 'myserver_sidebar_collapsed';
     const FILES_TREE_OPEN_KEY = 'myserver_files_tree_open';
@@ -15414,24 +15431,6 @@
       if (typeof syncAmbientBgColorMode === 'function') syncAmbientBgColorMode();
     }
 
-    const BG_THEME_STORAGE_KEY = 'myserver_bg_theme';
-    const BG_OPACITY_STORAGE_KEY = 'myserver_bg_opacity';
-    const BG_FONT_STYLE_STORAGE_KEY = 'myserver_bg_font_style';
-    const BG_FONT_SIZE_STORAGE_KEY = 'myserver_bg_font_size';
-    const BG_THEME_LABELS = {
-      off: 'Off',
-      aurora: 'Soft Aurora Glow',
-      contour: 'Contour Lines',
-      dotHorizon: 'Dot Horizon',
-      matteGrain: 'Matte Grain + Radial',
-      wavyDots: 'Nothing OS Wavy',
-      heroDots: 'Nothing OS Hero Dots',
-      rainRipple: 'Rain Ripple',
-      ambient: 'Ambient Fade (0/1)',
-      edgeRain: 'Edge Rain (0/1)'
-    };
-    let myServerAmbientBgInstance = null;
-
     function clampBgNumber(val, min, max, fallback) {
       const n = Number(val);
       if (!Number.isFinite(n)) return fallback;
@@ -15495,9 +15494,13 @@
     }
 
     function syncAmbientBgColorMode() {
-      if (!myServerAmbientBgInstance) return;
-      const mode = document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
-      myServerAmbientBgInstance.setOptions({ colorMode: mode });
+      try {
+        if (!myServerAmbientBgInstance) return;
+        const mode = document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
+        myServerAmbientBgInstance.setOptions({ colorMode: mode });
+      } catch (e) {
+        console.warn('[AmbientBg]', e);
+      }
     }
 
     function applyAmbientBgPrefs(prefs) {
@@ -15544,23 +15547,27 @@
     }
 
     function initMyServerAmbientBg() {
-      const prefs = readAmbientBgPrefs();
-      syncAmbientBgControlsUI(prefs);
-      const canvas = document.getElementById('myserverAmbientBgCanvas');
-      if (!canvas || !window.MyServerAmbientBg || typeof window.MyServerAmbientBg.mount !== 'function') return;
-      if (!myServerAmbientBgInstance) {
-        const mode = document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
-        myServerAmbientBgInstance = window.MyServerAmbientBg.mount(canvas, {
-          theme: prefs.theme,
-          colorMode: mode,
-          opacity: prefs.opacity / 100,
-          fontStyle: prefs.fontStyle,
-          fontSize: prefs.fontSize,
-          paused: document.visibilityState === 'hidden' || isReducedMotionPreferred() || prefs.theme === 'off'
-        });
-        document.addEventListener('visibilitychange', () => syncAmbientBgRuntimePause());
-      } else {
-        applyAmbientBgPrefs(prefs);
+      try {
+        const prefs = readAmbientBgPrefs();
+        syncAmbientBgControlsUI(prefs);
+        const canvas = document.getElementById('myserverAmbientBgCanvas');
+        if (!canvas || !window.MyServerAmbientBg || typeof window.MyServerAmbientBg.mount !== 'function') return;
+        if (!myServerAmbientBgInstance) {
+          const mode = document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
+          myServerAmbientBgInstance = window.MyServerAmbientBg.mount(canvas, {
+            theme: prefs.theme,
+            colorMode: mode,
+            opacity: prefs.opacity / 100,
+            fontStyle: prefs.fontStyle,
+            fontSize: prefs.fontSize,
+            paused: document.visibilityState === 'hidden' || isReducedMotionPreferred() || prefs.theme === 'off'
+          });
+          document.addEventListener('visibilitychange', () => syncAmbientBgRuntimePause());
+        } else {
+          applyAmbientBgPrefs(prefs);
+        }
+      } catch (e) {
+        console.warn('[AmbientBg]', e);
       }
     }
 
