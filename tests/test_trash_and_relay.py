@@ -142,6 +142,17 @@ class TestTrashAndRelaySourceInvariants(unittest.TestCase):
         cand = ns["_unique_dest_path"](trash_dir, "doc.txt")
         self.assertTrue(cand.endswith("doc (1).txt"))
 
+    def test_trash_acl_allows_admin_and_user_trash_access(self):
+        from app.services.smb_manager import is_storage_path_forbidden
+        # Admin with restricted allowed_disks MUST still see .trash
+        self.assertFalse(is_storage_path_forbidden(".trash", "admin1", ["DiskA"], is_admin=True))
+        self.assertFalse(is_storage_path_forbidden(".trash/abc__doc.txt", "admin1", ["DiskA"], is_admin=True))
+        # Standard user MUST be allowed to enter .trash (per-item ownership filtered in browse_files_and_folders)
+        self.assertFalse(is_storage_path_forbidden(".trash", "alice", ["DiskA"], is_admin=False))
+        self.assertFalse(is_storage_path_forbidden(".trash/abc__doc.txt", "alice", ["DiskA"], is_admin=False))
+        # Private paths remain blocked
+        self.assertTrue(is_storage_path_forbidden("DiskB/secret.txt", "alice", ["DiskA"], is_admin=False))
+
 
 if __name__ == "__main__":
     unittest.main()

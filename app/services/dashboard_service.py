@@ -614,6 +614,7 @@ def build_service_worker_js(version: Optional[str] = None) -> str:
         "  '/static/icons/icon-512.png',\n"
         "  '/static/icons/icon-maskable-512.png',\n"
         "  '/static/icons/logo-dark-mark.svg',\n"
+        "  '/static/icons/logo-light-mark.svg',\n"
         "  '/static/pdfjs/pdf.min.mjs',\n"
         "  '/static/pdfjs/pdf.worker.min.mjs',\n"
         "  '/static/vendor/uqr.mjs',\n"

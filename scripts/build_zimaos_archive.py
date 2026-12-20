@@ -51,6 +51,7 @@ REQUIRED_PHASE14_FILES = (
     "app/static/icons/icon-512.png",
     "app/static/icons/icon-maskable-512.png",
     "app/static/icons/logo-dark-mark.svg",
+    "app/static/icons/logo-light-mark.svg",
     "app/static/vendor/myserver-ambient-bg.js",
 )
 
@@ -115,7 +116,7 @@ def _sha256_file(path: Path) -> str:
 def build_archives(
     backend_dir: Path,
     desktop_resources_dir: Path | None = None,
-    expected_count: int = 43,
+    expected_count: int = 44,
 ) -> Dict[str, object]:
     entries = collect_runtime_files(backend_dir)
     if expected_count > 0 and len(entries) != expected_count:

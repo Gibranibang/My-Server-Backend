@@ -1018,12 +1018,19 @@ def browse_files_and_folders(
             }
             if canonical_rel == ".trash":
                 tmeta = trash_meta.get(entry["name"]) or {}
+                deleted_by = str(tmeta.get("deleted_by") or "").strip().lower()
+                orig_path = str(tmeta.get("original_path") or "").strip()
+                if not is_admin:
+                    owner_ok = bool(deleted_by and eff_user and deleted_by == eff_user.strip().lower())
+                    path_ok = bool(orig_path and not is_forbidden_for_user(orig_path, eff_user, allowed_list, is_admin=False))
+                    if not (owner_ok or path_ok):
+                        continue
+                row_obj["is_trash_item"] = True
                 if tmeta:
-                    row_obj["original_path"] = tmeta.get("original_path", "")
+                    row_obj["original_path"] = orig_path
                     row_obj["original_name"] = tmeta.get("original_name", entry["name"])
                     row_obj["deleted_at"] = tmeta.get("deleted_at", mtime)
                     row_obj["deleted_by"] = tmeta.get("deleted_by", "")
-                    row_obj["is_trash_item"] = True
             items.append(row_obj)
     except TimeoutError as e:
         raise HTTPException(status_code=504, detail=str(e))

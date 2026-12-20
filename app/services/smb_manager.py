@@ -380,7 +380,7 @@ def is_storage_path_forbidden(
         if not allowed_norms:
             return False
         root_part = raw_parts[0].lower().replace(" ", "_")
-        if root_part == "pc_backups":
+        if root_part in ("pc_backups", ".trash"):
             return False
         return root_part not in allowed_norms
     clean_u = (username or "").strip()
@@ -395,6 +395,9 @@ def is_storage_path_forbidden(
 
     allowed_norms = _normalize_allowed_disk_norms(allowed_disks)
     root_part = parts[0].replace(" ", "_")
+
+    if root_part == ".trash":
+        return False
 
     if root_part != "pc_backups":
         if allowed_disks is None or root_part not in allowed_norms:
@@ -519,7 +522,7 @@ def render_media_player_html(filename: str, rel_req: str, stream_url: str, downl
     safe_download_url = _safe_url_attr(download_url)
 
     is_video = ext in (".mp4", ".mkv", ".webm", ".mov", ".avi", ".ts")
-    is_audio = ext in (".mp3", ".wav", ".flac", ".m4a", ".aac", ".ogg", ".wma")
+    is_audio = ext in (".mp3", ".wav", ".flac", ".m4a", ".m4b", ".m4p", ".aac", ".ogg", ".oga", ".opus", ".wma", ".alac", ".aif", ".aiff", ".caf", ".mka")
     is_image = ext in (".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp", ".svg")
 
     if is_video:
