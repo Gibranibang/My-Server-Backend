@@ -244,7 +244,7 @@ def main() -> int:
     parser.add_argument("--backend-dir", type=Path, default=default_backend)
     parser.add_argument("--resources-dir", type=Path, default=default_desktop_res)
     parser.add_argument("--no-sync", action="store_true", help="Skip syncing to Desktop resources/")
-    parser.add_argument("--expected-count", type=int, default=43)
+    parser.add_argument("--expected-count", type=int, default=44)
     args = parser.parse_args()
 
     res_dir = None if args.no_sync else args.resources_dir
