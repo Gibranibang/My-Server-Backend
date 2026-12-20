@@ -128,6 +128,21 @@ def create_or_update_task(
             (eff_device_id, eff_username, norm_target_l),
         ).fetchall()
 
+    if not same_scope_rows and str(req.task_id or "").startswith("android_backup_"):
+        with get_db(DB_PATH) as conn:
+            same_scope_rows = conn.execute(
+                """
+                SELECT task_id, total_files, total_bytes, created_at
+                FROM backup_tasks
+                WHERE LOWER(username) = ?
+                  AND LOWER(REPLACE(TRIM(target_folder, '/'), '\\', '/')) = ?
+                  AND task_id LIKE 'android_backup_%'
+                ORDER BY COALESCE(total_files, 0) DESC, COALESCE(total_bytes, 0) DESC, created_at ASC, task_id ASC
+                """,
+                (eff_username, norm_target_l),
+            ).fetchall()
+
+    reused_across_device = False
     if same_scope_rows:
         canonical_task_id = str(same_scope_rows[0]["task_id"])
         dup_ids = [
@@ -135,6 +150,7 @@ def create_or_update_task(
             for r in same_scope_rows[1:]
             if str(r["task_id"]) and str(r["task_id"]) != canonical_task_id
         ]
+        reused_across_device = True
     else:
         canonical_task_id = req.task_id
         dup_ids = []
@@ -148,6 +164,19 @@ def create_or_update_task(
         username=eff_username,
         db_path=DB_PATH,
     )
+
+    if reused_across_device and str(task_data.get("device_id") or "") != eff_device_id:
+        with get_db(DB_PATH) as conn:
+            conn.execute(
+                "UPDATE backup_tasks SET device_id = ? WHERE task_id = ?",
+                (eff_device_id, canonical_task_id),
+            )
+            refreshed_dev = conn.execute(
+                "SELECT * FROM backup_tasks WHERE task_id = ?",
+                (canonical_task_id,),
+            ).fetchone()
+            if refreshed_dev:
+                task_data = dict(refreshed_dev)
 
     if dup_ids:
         with get_db(DB_PATH) as conn:

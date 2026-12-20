@@ -17,7 +17,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 import app.config as _app_config
 from app.config import DB_PATH, SERVER_VERSION, STORAGE_DIR, is_admin_username
-from app.database import get_db, normalize_user_role
+from app.database import get_db, get_system_setting, normalize_user_role
 from app.services.smb_manager import (
     get_smb_status,
     is_fuse_or_remote_mount,
@@ -461,17 +461,23 @@ def _query_trash_summary(storage_dir: str, max_entries: int = 500) -> Dict[str, 
     return {"count": count, "total_bytes": total_bytes}
 
 
-def _resolve_server_name() -> str:
+def _resolve_server_name(db_path: Optional[str] = None) -> str:
+    try:
+        saved = str(get_system_setting("server_name", "", db_path=db_path or DB_PATH) or "").strip()
+        if saved:
+            return saved[:64]
+    except Exception:
+        pass
     env_name = str(os.environ.get("MYSERVER_NAME") or os.environ.get("SERVER_NAME") or "").strip()
     if env_name:
-        return env_name
+        return env_name[:64]
     try:
         host = str(socket.gethostname() or "").strip()
     except Exception:
         host = ""
     if host and host.lower() not in ("myserver-backend", "localhost", "localhost.localdomain") and not re.fullmatch(r"[0-9a-f]{12,64}", host.lower()):
         return host
-    return "MyServer"
+    return "My-Server"
 
 
 def build_dashboard_summary(
@@ -504,7 +510,7 @@ def build_dashboard_summary(
     free_b = sum(int(d["free_bytes"]) for d in disks)
 
     payload: Dict[str, Any] = {
-        "server_name": _resolve_server_name(),
+        "server_name": _resolve_server_name(target_db),
         "username": username,
         "role": "admin" if is_admin else "user",
         "is_admin": is_admin,

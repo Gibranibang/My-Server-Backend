@@ -122,6 +122,7 @@ class StorageStats(BaseModel):
 class SystemInfoResponse(BaseModel):
     version: str
     hostname: str
+    server_name: str = ""
     storage: StorageStats
     total_devices: int
     total_tasks: int

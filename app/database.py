@@ -1079,6 +1079,8 @@ def _device_richness_rank(device_id: str, device_type: str, app_version: str) ->
     ver = str(app_version or "")
     if did.startswith("desktop-") or (dt == "windows" and ver.startswith("4.")):
         return 3
+    if did.startswith("and_") or (dt == "android" and "backup" in did.lower()):
+        return 2
     if did.startswith("sess-"):
         return 2
     if did.startswith("smb-") or dt == "smb":
@@ -1322,13 +1324,28 @@ def upsert_device(
         if existing_row is not None:
             ex_id = str(existing_row["device_id"])
             ex_rank = _device_richness_rank(ex_id, existing_row["device_type"], existing_row["app_version"])
+            # Never abandon a device_id referenced by backup_tasks unless existing_row itself owns backup_tasks
+            incoming_has_tasks = False
+            ex_has_tasks = False
+            if ex_id != device_id:
+                try:
+                    incoming_has_tasks = bool(
+                        conn.execute("SELECT 1 FROM backup_tasks WHERE device_id = ? LIMIT 1", (device_id,)).fetchone()
+                    )
+                    ex_has_tasks = bool(
+                        conn.execute("SELECT 1 FROM backup_tasks WHERE device_id = ? LIMIT 1", (ex_id,)).fetchone()
+                    )
+                except Exception:
+                    pass
             # Pertahankan canonical device_id jika existing lebih kaya (mis. desktop-* vs smb/web) atau match langsung
             ex_channels = _parse_channels(existing_row["channels"])
             preserve_existing_meta = (ex_rank > incoming_rank) or (
                 "desktop_agent" in ex_channels and eff_channel != "desktop_agent"
             )
-            if (
+            keep_incoming_for_tasks = incoming_has_tasks and not ex_has_tasks
+            if not keep_incoming_for_tasks and (
                 matched_by_identity
+                or ex_has_tasks
                 or preserve_existing_meta
                 or str(device_id).startswith("sess-")
                 or str(ex_id).startswith("sess-")
@@ -1467,11 +1484,15 @@ def check_hashes_bulk(
     db_path: str = DB_PATH,
     target_folder: Optional[str] = None,
     storage_dir: Optional[str] = None,
+    username: Optional[str] = None,
 ) -> Dict[str, Any]:
     """
-    Deduplikasi Cerdas: Membandingkan daftar hash berkas klien dengan yang ada di server.
-    Bila storage_dir & target_folder disediakan, memverifikasi berkas fisik masih ada di disk
-    dan masih berada di dalam target_folder tugas saat ini.
+    Deduplikasi Cerdas (3-Tier Anti-Reupload):
+    1. Cocokkan baris aktif pada `files` untuk `task_id` (memverifikasi keberadaan file fisik jika storage_dir ada).
+    2. Untuk entri yang belum cocok, cari baris aktif pada `backup_tasks` saudara milik (username, target_folder)
+       yang sama, verifikasi file fisik, lalu backfill ke `task_id` saat ini.
+    3. Rekonsiliasi Disk Fisik: bila file fisik masih ada di storage_dir/target_folder/relative_path dengan ukuran cocok,
+       hitung SHA-256 streaming; jika identik, auto-heal ke tabel `files` & tandai sebagai skipped (hemat upload ulang).
     """
     unique_paths: List[str] = []
     seen_paths = set()
@@ -1490,12 +1511,35 @@ def check_hashes_bulk(
         }
 
     norm_target = str(target_folder or "").replace("\\", "/").strip("/")
+    norm_target_lc = norm_target.lower()
+    uname_lc = str(username or "").strip().lower()
     verify_disk = bool(storage_dir)
     storage_root_abs = os.path.abspath(storage_dir) if verify_disk else ""
 
+    def _is_valid_disk_file(norm_sp: str) -> Tuple[bool, str]:
+        if not verify_disk:
+            return True, ""
+        clean_sp = str(norm_sp or "").replace("\\", "/").strip("/")
+        if not clean_sp:
+            return False, ""
+        if norm_target_lc and not (clean_sp.lower() == norm_target_lc or clean_sp.lower().startswith(norm_target_lc + "/")):
+            return False, ""
+        full_p = os.path.abspath(os.path.join(storage_root_abs, *clean_sp.split("/")))
+        try:
+            if os.path.commonpath([storage_root_abs, full_p]) != storage_root_abs:
+                return False, ""
+            if not (os.path.isfile(full_p) and os.path.getsize(full_p) >= 0):
+                return False, ""
+        except (ValueError, OSError):
+            return False, ""
+        return True, full_p
+
     server_files: Dict[str, str] = {}
+    healed_rows: List[Tuple[str, str, int, str, int, str]] = []
+
     with get_db(db_path) as conn:
         batch_size = 400
+        # Tier 1: Direct task_id lookup
         for i in range(0, len(unique_paths), batch_size):
             batch = unique_paths[i:i + batch_size]
             placeholders = ",".join("?" for _ in batch)
@@ -1504,30 +1548,138 @@ def check_hashes_bulk(
                 [task_id, *batch],
             ).fetchall()
             for row in rows:
-                if verify_disk:
-                    norm_sp = str(row["storage_path"] or "").replace("\\", "/").strip("/")
-                    if not norm_sp:
-                        continue
-                    if norm_target and not (norm_sp == norm_target or norm_sp.startswith(norm_target + "/")):
-                        continue
-                    full_p = os.path.abspath(os.path.join(storage_root_abs, *norm_sp.split("/")))
-                    try:
-                        if os.path.commonpath([storage_root_abs, full_p]) != storage_root_abs:
-                            continue
-                        if not (os.path.isfile(full_p) and os.path.getsize(full_p) >= 0):
-                            continue
-                    except (ValueError, OSError):
-                        continue
+                ok_disk, _ = _is_valid_disk_file(row["storage_path"])
+                if not ok_disk:
+                    continue
                 server_files[row["relative_path"]] = row["file_hash"]
+
+        # Tier 2: Sibling task lookup for same (username, target_folder)
+        unmatched_paths = [p for p in unique_paths if p not in server_files]
+        if unmatched_paths and uname_lc and norm_target_lc:
+            sib_rows = conn.execute(
+                """
+                SELECT task_id FROM backup_tasks
+                WHERE task_id != ?
+                  AND LOWER(username) = ?
+                  AND LOWER(REPLACE(TRIM(target_folder, '/'), '\\', '/')) = ?
+                """,
+                (task_id, uname_lc, norm_target_lc),
+            ).fetchall()
+            sib_ids = [str(r["task_id"]) for r in sib_rows if r["task_id"]]
+            if sib_ids:
+                sib_ph = ",".join("?" for _ in sib_ids)
+                for i in range(0, len(unmatched_paths), batch_size):
+                    batch = unmatched_paths[i:i + batch_size]
+                    p_ph = ",".join("?" for _ in batch)
+                    s_rows = conn.execute(
+                        f"""
+                        SELECT relative_path, file_size, file_hash, modified_time, storage_path
+                        FROM files
+                        WHERE task_id IN ({sib_ph}) AND status = 'active' AND relative_path IN ({p_ph})
+                        ORDER BY updated_at DESC
+                        """,
+                        [*sib_ids, *batch],
+                    ).fetchall()
+                    for srow in s_rows:
+                        rp = srow["relative_path"]
+                        if rp in server_files:
+                            continue
+                        ok_disk, _ = _is_valid_disk_file(srow["storage_path"])
+                        if not ok_disk:
+                            continue
+                        server_files[rp] = srow["file_hash"]
+                        healed_rows.append((
+                            task_id,
+                            rp,
+                            int(srow["file_size"] or 0),
+                            str(srow["file_hash"] or ""),
+                            int(srow["modified_time"] or 0),
+                            str(srow["storage_path"] or ""),
+                        ))
+
+    # Tier 3: Physical Disk Reconciliation for still-unmatched entries
+    if verify_disk and norm_target:
+        from app.services.smb_manager import resolve_safe_storage_target
+        for entry in file_entries:
+            rel_path = entry.get("relative_path")
+            client_hash = str(entry.get("file_hash") or "").strip().lower()
+            if not rel_path or not client_hash:
+                continue
+            if rel_path in server_files and str(server_files[rel_path]).lower() == client_hash:
+                continue
+            try:
+                clean_rel = os.path.normpath(str(rel_path).replace("\\", "/")).lstrip("/\\")
+                norm_rel_sp, full_p = resolve_safe_storage_target(
+                    storage_dir, f"{norm_target}/{clean_rel}"
+                )
+            except (ValueError, OSError):
+                continue
+            if not os.path.isfile(full_p):
+                continue
+            try:
+                disk_size = os.path.getsize(full_p)
+                client_size = int(entry.get("file_size") or 0)
+                if client_size > 0 and disk_size != client_size:
+                    continue
+                hasher = hashlib.sha256()
+                with open(full_p, "rb") as f_in:
+                    while True:
+                        chunk = f_in.read(65536)
+                        if not chunk:
+                            break
+                        hasher.update(chunk)
+                disk_hash = hasher.hexdigest().lower()
+                if disk_hash == client_hash:
+                    server_files[rel_path] = disk_hash
+                    mtime_val = int(entry.get("modified_time") or int(os.path.getmtime(full_p)))
+                    healed_rows.append((
+                        task_id,
+                        rel_path,
+                        disk_size,
+                        disk_hash,
+                        mtime_val,
+                        norm_rel_sp,
+                    ))
+            except OSError:
+                continue
+
+    if healed_rows:
+        try:
+            with get_db(db_path) as conn:
+                conn.executemany(
+                    """
+                    INSERT INTO files (task_id, relative_path, file_size, file_hash, modified_time, storage_path, status, version, updated_at)
+                    VALUES (?, ?, ?, ?, ?, ?, 'active', 1, CURRENT_TIMESTAMP)
+                    ON CONFLICT(task_id, relative_path) DO UPDATE SET
+                        file_size = excluded.file_size,
+                        file_hash = excluded.file_hash,
+                        modified_time = excluded.modified_time,
+                        storage_path = excluded.storage_path,
+                        status = 'active',
+                        updated_at = CURRENT_TIMESTAMP;
+                    """,
+                    healed_rows,
+                )
+                conn.execute(
+                    """
+                    UPDATE backup_tasks
+                    SET total_files = (SELECT COUNT(*) FROM files WHERE task_id = ? AND status = 'active'),
+                        total_bytes = (SELECT COALESCE(SUM(file_size), 0) FROM files WHERE task_id = ? AND status = 'active')
+                    WHERE task_id = ?;
+                    """,
+                    (task_id, task_id, task_id),
+                )
+        except Exception:
+            pass
 
     needed = []
     up_to_date = []
 
     for entry in file_entries:
         rel_path = entry.get("relative_path")
-        client_hash = entry.get("file_hash")
+        client_hash = str(entry.get("file_hash") or "").strip().lower()
 
-        if rel_path in server_files and server_files[rel_path] == client_hash:
+        if rel_path in server_files and str(server_files[rel_path]).strip().lower() == client_hash:
             up_to_date.append(rel_path)
         else:
             needed.append(entry)

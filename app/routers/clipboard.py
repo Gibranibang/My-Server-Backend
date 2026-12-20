@@ -12,7 +12,7 @@ import uuid
 from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
-from fastapi.responses import FileResponse, Response
+from fastapi.responses import Response
 
 from app.auth import get_current_user, publish_realtime_event, verify_active_jwt_user
 from app.config import DATA_DIR
@@ -22,9 +22,7 @@ router = APIRouter(prefix="/api/v1/clipboard", tags=["clipboard"])
 _CLIP_LOCK = threading.Lock()
 _CLIP_STORE: Dict[str, List[Dict[str, Any]]] = {}
 _MAX_ITEMS_PER_USER = 20
-_MAX_IMAGE_BYTES = 15 * 1024 * 1024
-_MAX_MOBILE_SHARE_BYTES = 512 * 1024 * 1024
-_STREAM_CHUNK_BYTES = 256 * 1024
+_MAX_IMAGE_BYTES = 25 * 1024 * 1024
 _CLIP_TTL_SECONDS = 86400  # 24 hours
 _ORPHAN_SWEEP_INTERVAL = 900  # 15 minutes
 _LAST_ORPHAN_SWEEP = 0.0
@@ -105,13 +103,6 @@ def _public_item(item: Dict[str, Any]) -> Dict[str, Any]:
     }
     if item["kind"] == "text":
         out["text"] = item.get("text", "")
-    elif item["kind"] == "file":
-        out["mime_type"] = item.get("mime_type", "application/octet-stream")
-        out["filename"] = item.get("filename", "shared_file")
-        out["original_name"] = item.get("original_name") or out["filename"]
-        out["is_folder_archive"] = bool(item.get("is_folder_archive", False))
-        out["size_bytes"] = item.get("size_bytes", 0)
-        out["download_url"] = f"/api/v1/clipboard/file/{item['id']}"
     else:
         out["mime_type"] = item.get("mime_type", "image/png")
         out["filename"] = item.get("filename", "screenshot.png")
@@ -144,67 +135,16 @@ async def push_clipboard(
     if "multipart/form-data" in ctype:
         form = await request.form()
         upload = form.get("file")
-        mode = str(form.get("mode") or "").strip().lower()
         device_name = str(form.get("device_name") or "Android").strip()[:64]
         device_id = str(form.get("device_id") or "").strip()[:64]
         if upload is None or not hasattr(upload, "read"):
             raise HTTPException(status_code=400, detail="Missing file.")
 
-        if mode == "mobile_share":
-            clip_id = uuid.uuid4().hex[:16]
-            mime = getattr(upload, "content_type", None) or "application/octet-stream"
-            fname = os.path.basename(getattr(upload, "filename", None) or f"shared_{clip_id}.bin")
-            orig_name = os.path.basename(str(form.get("original_name") or fname).strip()) or fname
-            is_folder_archive = str(form.get("is_folder_archive") or "").strip().lower() in ("1", "true", "yes")
-            file_path = os.path.join(_CLIP_MEDIA_DIR, f"{user_k}_mob_{clip_id}.bin")
-            hasher = hashlib.sha256()
-            written = 0
-            try:
-                with open(file_path, "wb") as f:
-                    while True:
-                        chunk = await upload.read(_STREAM_CHUNK_BYTES)
-                        if not chunk:
-                            break
-                        written += len(chunk)
-                        if written > _MAX_MOBILE_SHARE_BYTES:
-                            raise HTTPException(status_code=413, detail="File exceeds 512 MB limit.")
-                        hasher.update(chunk)
-                        f.write(chunk)
-            except HTTPException:
-                _remove_file_safe(file_path)
-                raise
-            except Exception as exc:
-                _remove_file_safe(file_path)
-                raise HTTPException(status_code=500, detail=str(exc))
-
-            if written <= 0:
-                _remove_file_safe(file_path)
-                raise HTTPException(status_code=400, detail="Shared file is empty.")
-
-            item = {
-                "id": clip_id,
-                "kind": "file",
-                "mime_type": mime,
-                "filename": fname,
-                "original_name": orig_name,
-                "is_folder_archive": is_folder_archive,
-                "size_bytes": written,
-                "file_path": file_path,
-                "device_name": device_name,
-                "device_id": device_id,
-                "content_hash": hasher.hexdigest(),
-                "created_at": int(time.time()),
-            }
-            _append_item(user_k, item)
-            pub = _public_item(item)
-            publish_realtime_event("mobile_file_shared", {"user": user_k, "item": pub}, target_username=user_k)
-            return {"status": "ok", "item": pub}
-
         raw = await upload.read()
         if not raw:
             raise HTTPException(status_code=400, detail="Image file is empty.")
         if len(raw) > _MAX_IMAGE_BYTES:
-            raise HTTPException(status_code=413, detail="Image exceeds 15 MB limit.")
+            raise HTTPException(status_code=413, detail="Image exceeds 25 MB limit.")
 
         clip_id = uuid.uuid4().hex[:16]
         mime = getattr(upload, "content_type", None) or "image/png"
@@ -278,39 +218,6 @@ async def get_clipboard_history(current_user: Dict[str, Any] = Depends(get_curre
         items = [_public_item(it) for it in bucket]
     _sweep_orphan_media(force=False)
     return {"status": "ok", "items": items}
-
-
-@router.get("/mobile-inbox")
-async def get_mobile_share_inbox(current_user: Dict[str, Any] = Depends(get_current_user)):
-    """Return pending files/folder archives shared to mobile for the authenticated user."""
-    verify_active_jwt_user(current_user, allow_stream_scope=False)
-    user_k = _user_key(current_user)
-    with _CLIP_LOCK:
-        _prune_expired_locked(user_k)
-        bucket = _CLIP_STORE.get(user_k) or []
-        items = [_public_item(it) for it in bucket if it.get("kind") == "file"]
-    return {"status": "ok", "items": items}
-
-
-@router.get("/file/{clip_id}")
-async def get_shared_mobile_file(
-    clip_id: str,
-    current_user: Dict[str, Any] = Depends(get_current_user),
-):
-    """Stream a file or zipped folder shared via Desktop 'Share to Mobile' with Content-Length."""
-    verify_active_jwt_user(current_user, allow_stream_scope=True)
-    user_k = _user_key(current_user)
-    with _CLIP_LOCK:
-        _prune_expired_locked(user_k)
-        bucket = _CLIP_STORE.get(user_k) or []
-        found = next((it for it in bucket if it["id"] == clip_id and it.get("kind") == "file"), None)
-    if not found or not os.path.isfile(found.get("file_path", "")):
-        raise HTTPException(status_code=404, detail="Shared file not found.")
-    return FileResponse(
-        path=found["file_path"],
-        media_type=found.get("mime_type") or "application/octet-stream",
-        filename=found.get("filename") or "shared_file",
-    )
 
 
 @router.get("/image/{clip_id}")

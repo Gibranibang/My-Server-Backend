@@ -168,6 +168,7 @@ def check_hashes(req: CheckHashesRequest, current_user: Dict[str, Any] = Depends
         db_path=DB_PATH,
         target_folder=task.get("target_folder"),
         storage_dir=STORAGE_DIR,
+        username=task.get("username"),
     )
     return CheckHashesResponse(**result)
 

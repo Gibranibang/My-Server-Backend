@@ -60,10 +60,10 @@ from app.models import (
     PowerControlRequest, PowerControlResponse
 )
 from app.auth import get_current_user, get_optional_current_user, verify_active_jwt_user
-from app.database import get_db, log_activity, normalize_user_role
+from app.database import get_db, log_activity, normalize_user_role, set_system_setting
 from app.routers.auth import authorize_system_update_request
 from app.routers.storage import _get_cached_disk_usage
-from app.services.dashboard_service import build_dashboard_summary
+from app.services.dashboard_service import build_dashboard_summary, _resolve_server_name
 from app.services.smb_manager import is_fuse_or_remote_mount
 from app.services.ota_utils import apply_ota_zip, get_process_boot_id
 
@@ -198,6 +198,7 @@ def get_system_info():
     return SystemInfoResponse(
         version=SERVER_VERSION,
         hostname=socket.gethostname(),
+        server_name=_resolve_server_name(str(getattr(_app_config, "DB_PATH", DB_PATH))),
         storage=StorageStats(
             total_bytes=total,
             used_bytes=used,
@@ -713,6 +714,42 @@ def get_system_vitals():
             "timestamp": datetime.utcnow().isoformat() + "Z"
         }
     }
+
+
+@router.get("/api/v1/system/server-name")
+def get_server_name():
+    """Return the persisted display name for this My-Server backend instance."""
+    db_path = str(getattr(_app_config, "DB_PATH", DB_PATH))
+    return {"server_name": _resolve_server_name(db_path)}
+
+
+@router.put("/api/v1/system/server-name")
+async def update_server_name(
+    request: Request,
+    current_user: Dict[str, Any] = Depends(get_current_user),
+):
+    """Persist the display name for this My-Server backend instance (admin only)."""
+    db_path = str(getattr(_app_config, "DB_PATH", DB_PATH))
+    user_rec = verify_active_jwt_user(current_user, allow_stream_scope=False, db_path=db_path)
+    uname = str(user_rec.get("username") or "").strip().lower()
+    role = normalize_user_role(user_rec.get("role"))
+    if role not in ("admin", "root") and not is_admin_username(uname):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only administrators can change the server name.",
+        )
+    try:
+        body = await request.json()
+    except Exception:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid JSON payload.")
+    clean_name = re.sub(r"\s+", " ", str((body or {}).get("server_name") or "").strip())
+    if not clean_name or len(clean_name) > 64:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Server name must be between 1 and 64 characters.",
+        )
+    set_system_setting("server_name", clean_name, db_path=db_path)
+    return {"status": "ok", "server_name": clean_name}
 
 
 @router.get("/api/v1/dashboard/summary")
