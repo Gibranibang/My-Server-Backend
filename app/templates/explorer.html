@@ -10772,8 +10772,8 @@
 
     /* Unified 11 Core Animation Primitives (Exact Prototype Match) */
     @keyframes staggerIn {
-      from { opacity: 0; transform: translateY(10px) scale(0.985); }
-      to { opacity: 1; transform: translateY(0) scale(1); }
+      from { opacity: 0; transform: translate3d(0, 18px, 0) scale(0.985); }
+      to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
     }
     @keyframes skeletonShimmer {
       0% { background-position: 200% 0; }
@@ -10894,11 +10894,27 @@
     }
     .v3-hero-exit-ghost {
       position: fixed;
-      z-index: 65;
+      z-index: 68;
       pointer-events: none;
       margin: 0 !important;
-      transform-origin: center;
-      animation: heroMorphShrinkOut 230ms var(--ease-standard) forwards;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      white-space: nowrap;
+      overflow: hidden;
+      box-shadow: var(--shadow-card);
+      -webkit-transform-origin: center center;
+      transform-origin: center center;
+      opacity: 1;
+      -webkit-transform: translate3d(0, 0, 0) scale(1);
+      transform: translate3d(0, 0, 0) scale(1);
+      will-change: transform, opacity;
+      transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1), opacity 230ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .v3-hero-exit-ghost.is-shrinking {
+      opacity: 0;
+      -webkit-transform: translate3d(0, 0, 0) scale(0.18);
+      transform: translate3d(0, 0, 0) scale(0.18);
     }
     .v3-hero-morph-bridge {
       position: fixed;
@@ -10913,6 +10929,9 @@
       font-size: 12.5px;
       font-weight: 700;
       box-shadow: var(--shadow-card);
+      will-change: left, top, width, height, transform, opacity;
+      -webkit-transform: translateZ(0);
+      transform: translateZ(0);
       transition:
         left 320ms cubic-bezier(0.22, 1, 0.36, 1),
         top 320ms cubic-bezier(0.22, 1, 0.36, 1),
@@ -12590,7 +12609,12 @@
       z-index: 900;
       transition: opacity 320ms var(--ease-standard), transform 320ms var(--ease-standard);
     }
-    html.is-auth-active #app-frame {
+    html.is-auth-active #app-frame,
+    html.is-auth-active .dock-cluster,
+    html.is-auth-active .dock-scrim,
+    html.is-auth-active .top-scrim,
+    html.is-auth-active .v3-desktop-top-search,
+    html.is-auth-active #dockSearchResults {
       visibility: hidden !important;
       opacity: 0 !important;
       pointer-events: none !important;
@@ -12602,15 +12626,41 @@
       from { opacity: 0; transform: translate3d(0, 8px, 0) scale(0.98); }
       to { opacity: 1; transform: translate3d(0, 0, 0) scale(1.06); }
     }
+    @keyframes splashLogoExitUp {
+      0% { opacity: 1; transform: translate3d(0, 0, 0) scale(1.06); }
+      100% { opacity: 0; transform: translate3d(0, -96px, 0) scale(0.94); }
+    }
+    @keyframes homeRevealUp {
+      0% { opacity: 0; transform: translate3d(0, 20px, 0); }
+      100% { opacity: 1; transform: translate3d(0, 0, 0); }
+    }
     #authOverlay.is-splash-checking .login-center { gap: 0 !important; }
     #authOverlay.is-splash-checking #authCheckingState { display: none !important; }
     #authOverlay.is-splash-checking .brand-head {
       animation: splashWordmarkIn 480ms cubic-bezier(0.32, 0.72, 0, 1) both;
     }
     #authOverlay.is-splash-exiting {
-      opacity: 0 !important;
-      transform: scale(0.985) !important;
       pointer-events: none !important;
+    }
+    #authOverlay.is-splash-exiting .brand-head {
+      animation: splashLogoExitUp 560ms cubic-bezier(0.32, 0.72, 0, 1) forwards !important;
+      will-change: transform, opacity;
+    }
+    #authOverlay.is-splash-exiting #loginForm,
+    #authOverlay.is-splash-exiting #bootstrapForm {
+      opacity: 0 !important;
+      transform: translate3d(0, -16px, 0) !important;
+      transition: opacity 280ms var(--ease-standard), transform 320ms var(--ease-standard) !important;
+    }
+    html.is-home-splash-enter .v3-topbar {
+      animation: homeRevealUp 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+    html.is-home-splash-enter .dock-cluster {
+      animation: homeRevealUp 460ms cubic-bezier(0.22, 1, 0.36, 1) 70ms both;
+    }
+    #authOverlay > .auth-edge-scrim-top,
+    #authOverlay > .auth-edge-scrim-bottom {
+      display: none !important;
     }
     .auth-edge-scrim-top,
     .auth-edge-scrim-bottom {
@@ -12618,30 +12668,35 @@
       left: 0;
       right: 0;
       pointer-events: none;
-      z-index: 15;
+      z-index: 25;
+      transform: translateZ(0);
+      transition: opacity 180ms var(--ease-in-out);
     }
     .auth-edge-scrim-top {
       top: 0;
-      height: calc(84px + env(safe-area-inset-top, 0px));
-      background: linear-gradient(to bottom, rgba(var(--scrim-rgb), 0.78) 0%, rgba(var(--scrim-rgb), 0.36) 45%, rgba(var(--scrim-rgb), 0) 100%);
-      -webkit-backdrop-filter: blur(22px) saturate(1.25);
-      backdrop-filter: blur(22px) saturate(1.25);
-      -webkit-mask-image: linear-gradient(to bottom, #000 38%, transparent 100%);
-      mask-image: linear-gradient(to bottom, #000 38%, transparent 100%);
+      height: calc(104px + env(safe-area-inset-top, 0px));
+      opacity: 0;
+      -webkit-backdrop-filter: blur(32px) saturate(1.3);
+      backdrop-filter: blur(32px) saturate(1.3);
+      -webkit-mask-image: linear-gradient(to top, transparent 0%, rgba(0, 0, 0, 0.03) 10%, rgba(0, 0, 0, 0.12) 22%, rgba(0, 0, 0, 0.28) 36%, rgba(0, 0, 0, 0.50) 50%, rgba(0, 0, 0, 0.74) 64%, rgba(0, 0, 0, 0.92) 78%, #000 92%, #000 100%);
+      mask-image: linear-gradient(to top, transparent 0%, rgba(0, 0, 0, 0.03) 10%, rgba(0, 0, 0, 0.12) 22%, rgba(0, 0, 0, 0.28) 36%, rgba(0, 0, 0, 0.50) 50%, rgba(0, 0, 0, 0.74) 64%, rgba(0, 0, 0, 0.92) 78%, #000 92%, #000 100%);
+      background: linear-gradient(to bottom, color-mix(in srgb, var(--canvas) 72%, transparent) 0%, color-mix(in srgb, var(--canvas) 32%, transparent) 48%, transparent 100%);
     }
+    .auth-edge-scrim-top.is-scrolled { opacity: 1; }
     .auth-edge-scrim-bottom {
       bottom: 0;
-      height: calc(72px + env(safe-area-inset-bottom, 0px));
-      background: linear-gradient(to top, rgba(var(--scrim-rgb), 0.84) 0%, rgba(var(--scrim-rgb), 0.42) 48%, rgba(var(--scrim-rgb), 0) 100%);
+      height: calc(108px + env(safe-area-inset-bottom, 0px));
       -webkit-backdrop-filter: blur(24px) saturate(1.25);
       backdrop-filter: blur(24px) saturate(1.25);
-      -webkit-mask-image: linear-gradient(to top, #000 40%, transparent 100%);
-      mask-image: linear-gradient(to top, #000 40%, transparent 100%);
+      -webkit-mask-image: linear-gradient(to bottom, transparent 0%, rgba(0, 0, 0, 0.16) 20%, rgba(0, 0, 0, 0.54) 44%, rgba(0, 0, 0, 0.88) 70%, #000 100%);
+      mask-image: linear-gradient(to bottom, transparent 0%, rgba(0, 0, 0, 0.16) 20%, rgba(0, 0, 0, 0.54) 44%, rgba(0, 0, 0, 0.88) 70%, #000 100%);
+      background: linear-gradient(to bottom, transparent 0%, color-mix(in srgb, var(--canvas) 30%, transparent) 24%, color-mix(in srgb, var(--canvas) 74%, transparent) 54%, var(--canvas) 92%);
     }
-    html[data-theme="dark"] .auth-edge-scrim-top,
+    .auth-edge-scrim-bottom.is-hidden { opacity: 0; }
     html[data-theme="dark"] .auth-edge-scrim-bottom {
       -webkit-backdrop-filter: blur(28px) saturate(1.3);
       backdrop-filter: blur(28px) saturate(1.3);
+      background: linear-gradient(to bottom, transparent 0%, color-mix(in srgb, var(--canvas) 44%, transparent) 24%, color-mix(in srgb, var(--canvas) 86%, transparent) 54%, var(--canvas) 90%);
     }
     .login-shell {
       position: relative;
@@ -12853,7 +12908,7 @@
     }
     .switch-server-link.is-accent { color: var(--brand-green); }
     @media (prefers-reduced-motion: reduce) {
-      .notif-backdrop, .notif-panel, .notif-progress-fill, .brand-head.is-intro-glide, .brand-head.is-intro-hold, #loginForm .apple-in, .auth-submit-btn {
+      .notif-backdrop, .notif-panel, .notif-progress-fill, .brand-head.is-intro-glide, .brand-head.is-intro-hold, .brand-head, #loginForm .apple-in, .auth-submit-btn, html.is-home-splash-enter .v3-topbar, html.is-home-splash-enter .dock-cluster {
         transition: none !important;
         animation: none !important;
       }
@@ -12937,8 +12992,21 @@
       color: var(--ink-muted);
     }
 
-    /* CPU Widget Subtle Thermal Glow Indicator */
+    /* CPU Widget Subtle Thermal Glow Indicator (WebKit rounded-corner safe) */
     #dashCpuCard { position: relative; overflow: hidden; }
+    #dashCpuCard .cpu-heat-glow-clip {
+      position: absolute;
+      inset: 0;
+      border-radius: var(--radius-card, 24px);
+      overflow: hidden;
+      pointer-events: none;
+      z-index: 0;
+      isolation: isolate;
+      -webkit-mask-image: -webkit-radial-gradient(white, black);
+      mask-image: radial-gradient(white, black);
+      -webkit-clip-path: inset(0 round var(--radius-card, 24px));
+      clip-path: inset(0 round var(--radius-card, 24px));
+    }
     #dashCpuCard .cpu-heat-glow {
       position: absolute;
       right: -56px;
@@ -13314,7 +13382,9 @@
 
             <div class="dash-grid" id="dash-grid">
               <article class="widget w-1x1 w-row1 w-size-1x1" id="dashCpuCard" data-widget-id="cpu">
-                <div class="cpu-heat-glow" id="dashCpuHeatGlow" aria-hidden="true"></div>
+                <div class="cpu-heat-glow-clip" aria-hidden="true">
+                  <div class="cpu-heat-glow" id="dashCpuHeatGlow"></div>
+                </div>
                 <div class="w-content">
                   <div class="kpi-top">
                     <span class="kpi-icon-badge" aria-hidden="true">
@@ -14445,11 +14515,11 @@
                   <h2 id="hdrSetUpdates" class="t-heading" style="margin:0; font-size:15px;">Updates &amp; Diagnostics</h2>
                 </div>
               </div>
-              <span class="status-pill neutral mono" id="settingsBackendVersionChip">v3.1.1</span>
+              <span class="status-pill neutral mono" id="settingsBackendVersionChip">v3.1.2</span>
             </div>
             <div class="sheet-field-group">
               <div class="sheet-field-head">
-                <div class="switch-info"><strong>My-Server Backend</strong><span id="v3SettingsVerText">v3.1.1 · Running live</span></div>
+                <div class="switch-info"><strong>My-Server Backend</strong><span id="v3SettingsVerText">v3.1.2 · Running live</span></div>
               </div>
               <div id="settingsBackendUpdateBtns" class="settings-btn-flex-row">
                 <button type="button" class="btn-sm primary" id="btnSettingsCheckBackendUpdate" onclick="settingsCheckBackendUpdate()">Check Update</button>
@@ -15541,7 +15611,7 @@
     </div>
   </div>
 
-  <script src="/static/vendor/myserver-ambient-bg.js?v=3.1.1"></script>
+  <script src="/static/vendor/myserver-ambient-bg.js?v=3.1.2"></script>
   <script>
     const TOKEN_STORAGE_KEY = 'myserver_auth_token';
     const ACCOUNT_VAULT_KEY = 'myserver_account_vault_v1';
@@ -16080,6 +16150,7 @@
     var _cpuThermalCurrent = null;
     var _cpuThermalTarget = null;
     var _cpuThermalRafId = 0;
+    var _v3HomeEnterTimer = null;
     let currentLang = detectInitialLang();
     let currentTheme = (function () {
       try {
@@ -17218,26 +17289,38 @@
 
     function dismissAuthOverlaySmooth(immediate = false) {
       if (_v3SplashExitTimer) { clearTimeout(_v3SplashExitTimer); _v3SplashExitTimer = null; }
+      if (_v3HomeEnterTimer) { clearTimeout(_v3HomeEnterTimer); _v3HomeEnterTimer = null; }
       const overlay = document.getElementById('authOverlay');
       if (!overlay || !overlay.classList.contains('active')) {
-        document.documentElement.classList.remove('is-auth-active');
+        document.documentElement.classList.remove('is-auth-active', 'is-home-splash-enter');
         return;
       }
       const reduced = Boolean(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
       if (immediate || reduced) {
         overlay.classList.remove('active', 'is-splash-checking', 'is-splash-exiting');
-        document.documentElement.classList.remove('is-auth-active');
+        document.documentElement.classList.remove('is-auth-active', 'is-home-splash-enter');
         return;
       }
       const wasChecking = overlay.classList.contains('is-splash-checking');
       const waitMs = wasChecking ? Math.max(0, 750 - (Date.now() - _v3BootStartTs)) : 0;
       _v3SplashExitTimer = setTimeout(() => {
-        document.documentElement.classList.remove('is-auth-active');
         overlay.classList.add('is-splash-exiting');
+        _v3HomeEnterTimer = setTimeout(() => {
+          document.documentElement.classList.remove('is-auth-active');
+          document.documentElement.classList.add('is-home-splash-enter');
+          if (typeof v3LastAnimatedView !== 'undefined') v3LastAnimatedView = '';
+          if (typeof v3AnimateViewEntrance === 'function') {
+            v3AnimateViewEntrance(activeView || 'home');
+          }
+          _v3HomeEnterTimer = setTimeout(() => {
+            _v3HomeEnterTimer = null;
+            document.documentElement.classList.remove('is-home-splash-enter');
+          }, 960);
+        }, 160);
         _v3SplashExitTimer = setTimeout(() => {
           _v3SplashExitTimer = null;
           overlay.classList.remove('active', 'is-splash-checking', 'is-splash-exiting');
-        }, 330);
+        }, 580);
       }, waitMs);
     }
 
@@ -37161,25 +37244,34 @@
         || v3SnapshotHeroActionRect(prevView)
         || (window._v3LastHeroActionView === prevView ? window._v3LastHeroActionRect : null);
       if (!rect || rect.width <= 0 || rect.height <= 0) return;
+      document.querySelectorAll('.v3-hero-exit-ghost').forEach((el) => el.remove());
       const ghost = document.createElement('div');
       ghost.className = rect.isPill ? 'hero-pill primary v3-hero-exit-ghost' : 'icon-sm-btn v3-hero-exit-ghost';
       ghost.style.left = `${rect.left}px`;
       ghost.style.top = `${rect.top}px`;
       ghost.style.width = `${rect.width}px`;
       ghost.style.height = `${rect.height}px`;
+      ghost.style.borderRadius = '999px';
+      ghost.style.backgroundColor = rect.isPill ? 'var(--brand-green)' : 'var(--card)';
+      ghost.style.color = rect.isPill ? 'var(--on-primary)' : 'var(--ink)';
+      ghost.style.fontSize = '12.5px';
+      ghost.style.fontWeight = '700';
       if (rect.isPill) {
         const src = document.getElementById('btnExpHeroNew');
         ghost.textContent = src ? src.textContent : '+ New';
-        ghost.style.display = 'inline-flex';
-        ghost.style.alignItems = 'center';
-        ghost.style.justifyContent = 'center';
       } else {
         const src = document.getElementById('btnGalOptionsSheet');
         const svg = src ? src.querySelector('svg') : null;
         if (svg) ghost.innerHTML = svg.outerHTML;
       }
       document.body.appendChild(ghost);
-      setTimeout(() => ghost.remove(), 250);
+      void ghost.getBoundingClientRect();
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          ghost.classList.add('is-shrinking');
+        });
+      });
+      setTimeout(() => ghost.remove(), 360);
     }
 
     function v3RunHeroMorphBridge(fromSnap, targetBtn, toIsPill, fromMarkup, toMarkup) {
@@ -37199,23 +37291,25 @@
       bridge.innerHTML = `<span class="v3-morph-from">${fromMarkup}</span><span class="v3-morph-to">${toMarkup}</span>`;
       targetBtn.style.visibility = 'hidden';
       document.body.appendChild(bridge);
-      void bridge.offsetWidth;
+      void bridge.getBoundingClientRect();
       requestAnimationFrame(() => {
-        bridge.style.left = `${toR.left}px`;
-        bridge.style.top = `${toR.top}px`;
-        bridge.style.width = `${toR.width}px`;
-        bridge.style.height = `${toR.height}px`;
-        bridge.style.borderRadius = '999px';
-        bridge.style.backgroundColor = toIsPill ? 'var(--brand-green)' : 'var(--card)';
-        bridge.style.color = toIsPill ? 'var(--on-primary)' : 'var(--ink)';
-        bridge.classList.add('is-target');
+        requestAnimationFrame(() => {
+          bridge.style.left = `${toR.left}px`;
+          bridge.style.top = `${toR.top}px`;
+          bridge.style.width = `${toR.width}px`;
+          bridge.style.height = `${toR.height}px`;
+          bridge.style.borderRadius = '999px';
+          bridge.style.backgroundColor = toIsPill ? 'var(--brand-green)' : 'var(--card)';
+          bridge.style.color = toIsPill ? 'var(--on-primary)' : 'var(--ink)';
+          bridge.classList.add('is-target');
+        });
       });
       if (targetBtn._heroBridgeTimer) clearTimeout(targetBtn._heroBridgeTimer);
       targetBtn._heroBridgeTimer = setTimeout(() => {
         targetBtn._heroBridgeTimer = null;
         bridge.remove();
         targetBtn.style.visibility = '';
-      }, 340);
+      }, 400);
       return true;
     }
 
@@ -37241,12 +37335,14 @@
           if (svg) btn.innerHTML = `<span class="v3-icon-swap">${svg.outerHTML}</span>`;
         }
         clearHeroBtn(btn);
-        void btn.offsetWidth;
-        btn.classList.add(cls);
+        void btn.getBoundingClientRect();
+        requestAnimationFrame(() => {
+          btn.classList.add(cls);
+        });
         btn._heroMorphTimer = setTimeout(() => {
           btn._heroMorphTimer = null;
           btn.classList.remove(cls);
-        }, ms);
+        }, ms + 60);
       };
 
       const dotsSvg = (galBtn && galBtn.querySelector('svg'))
