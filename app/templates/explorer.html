@@ -10003,7 +10003,7 @@
     .widget.is-editing {
       outline: 2px dashed var(--brand-green);
       outline-offset: -2px;
-      touch-action: none !important;
+      touch-action: pan-y !important;
       user-select: none;
       -webkit-user-select: none;
     }
@@ -21570,7 +21570,7 @@
 
       const onTouchScrollBlock = (ev) => {
         if (!dashEditMode) return;
-        if (dragging || manualPan || holdTimer) {
+        if (dragging) {
           if (ev.cancelable) ev.preventDefault();
         }
       };
@@ -28013,7 +28013,20 @@
     function syncViewerBodyLock() {
       const vOpen = Boolean(document.getElementById('mediaViewerModal')?.classList.contains('active'));
       const sOpen = Boolean(document.getElementById('memoriesStoryModal')?.classList.contains('active'));
-      document.body.classList.toggle('has-viewer-open', vOpen || sOpen);
+      const viewerOpen = vOpen || sOpen;
+      document.body.classList.toggle('has-viewer-open', viewerOpen);
+      const effectiveLight = viewerOpen ? false : (currentTheme === 'light');
+      try {
+        if (window.MyServerNativeAndroid && typeof window.MyServerNativeAndroid.setSystemBarTheme === 'function') {
+          window.MyServerNativeAndroid.setSystemBarTheme(effectiveLight);
+        } else if (typeof window.__syncNativeSystemBars === 'function') {
+          window.__syncNativeSystemBars();
+        }
+      } catch (_) {}
+      const metaColor = document.getElementById('metaThemeColor');
+      if (metaColor) metaColor.setAttribute('content', effectiveLight ? '#F3F4F6' : '#0D0F10');
+      const appleBar = document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]');
+      if (appleBar) appleBar.setAttribute('content', effectiveLight ? 'default' : 'black-translucent');
       syncOverlayScrollLock();
     }
 
@@ -28308,6 +28321,11 @@
 
     function openViewerFloatingMenu(e) {
       if (e) e.stopPropagation();
+      const pill = document.getElementById('floatingMediaPill');
+      if (pill && pill.classList.contains('active')) {
+        closeFloatingMediaPill();
+        return;
+      }
       if (!activeViewerItem) return;
       const btn = document.getElementById('viewerActionsBtn');
       const r = btn ? btn.getBoundingClientRect() : { right: window.innerWidth - 16, bottom: 56 };
