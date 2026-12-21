@@ -10188,7 +10188,7 @@
     .dash-grid {
       display: grid !important;
       grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-      grid-auto-rows: 168px !important;
+      grid-auto-rows: var(--dash-cell-size, 168px);
       grid-auto-flow: dense !important;
       gap: 14px !important;
       margin-bottom: 20px !important;
@@ -10196,7 +10196,7 @@
     @media (min-width: 920px) {
       .dash-grid {
         grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
-        grid-auto-rows: 184px !important;
+        grid-auto-rows: var(--dash-cell-size, 184px);
         gap: 14px !important;
       }
     }
@@ -13019,6 +13019,914 @@
       z-index: 0;
     }
     #dashCpuCard .w-content { position: relative; z-index: 1; }
+
+    /* Media Lightbox & All Previewers (Borderless Frosted Dark Tokens) */
+    #mediaViewerModal.viewer-overlay {
+      background: #0D0F10;
+      color: #F4F6F8 !important;
+    }
+    #mediaViewerModal .viewer-topbar {
+      position: absolute !important;
+      top: 0;
+      left: 0;
+      right: 0;
+      z-index: 15;
+      height: auto !important;
+      min-height: calc(64px + env(safe-area-inset-top, 0px)) !important;
+      padding: calc(12px + env(safe-area-inset-top, 0px)) 16px 20px !important;
+      background: linear-gradient(to bottom, rgba(13, 15, 16, 0.88) 0%, rgba(13, 15, 16, 0.42) 60%, transparent 100%) !important;
+      border-bottom: none !important;
+    }
+    #mediaViewerModal .viewer-topbar .viewer-btn-dark {
+      border: none !important;
+      border-radius: 999px !important;
+      background: rgba(22, 25, 27, 0.78) !important;
+      -webkit-backdrop-filter: blur(18px) saturate(1.2);
+      backdrop-filter: blur(18px) saturate(1.2);
+      color: #F4F6F8 !important;
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.30);
+    }
+    #mediaViewerModal .viewer-topbar .icon-btn.viewer-btn-dark {
+      width: 44px !important;
+      height: 44px !important;
+      min-width: 44px !important;
+      padding: 0 !important;
+    }
+    #mediaViewerModal .viewer-topbar .btn.viewer-btn-dark {
+      height: 40px !important;
+      padding: 0 14px !important;
+    }
+    #mediaViewerModal #viewerCounter,
+    #mediaViewerModal #pdfPageIndicator {
+      font-family: var(--font-doto), var(--font-mono) !important;
+      font-weight: 700 !important;
+      font-size: 12px !important;
+      font-variant-numeric: tabular-nums;
+      padding: 6px 11px !important;
+      border-radius: 999px;
+      background: rgba(22, 25, 27, 0.78);
+      -webkit-backdrop-filter: blur(18px) saturate(1.2);
+      backdrop-filter: blur(18px) saturate(1.2);
+      color: #F4F6F8 !important;
+      white-space: nowrap;
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.30);
+    }
+    #mediaViewerModal .viewer-stage {
+      padding: 0 12px !important;
+    }
+    #mediaViewerModal .viewer-stage.is-pdf {
+      display: block !important;
+      overflow-y: auto !important;
+      overflow-x: auto !important;
+      -webkit-overflow-scrolling: touch;
+      overscroll-behavior: contain;
+      touch-action: pan-x pan-y !important;
+      padding: calc(76px + env(safe-area-inset-top, 0px)) 12px calc(40px + env(safe-area-inset-bottom, 0px)) !important;
+    }
+    #mediaViewerModal .viewer-stage.is-pdf .viewer-carousel-track,
+    #mediaViewerModal .viewer-stage.is-pdf .viewer-slide-active,
+    #mediaViewerModal .viewer-stage.is-pdf .viewer-zoom-surface {
+      display: block !important;
+      width: max-content !important;
+      min-width: 100% !important;
+      height: auto !important;
+      min-height: 100%;
+      touch-action: pan-x pan-y !important;
+    }
+    #mediaViewerModal .pdf-pages-col {
+      width: max-content;
+      min-width: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 14px;
+      margin: 0 auto;
+    }
+    #mediaViewerModal .pdf-page-slot {
+      background: #16191B !important;
+      border: none !important;
+      border-radius: 12px !important;
+      box-shadow: 0 8px 28px rgba(0, 0, 0, 0.38);
+      overflow: hidden;
+      flex-shrink: 0;
+    }
+    #mediaViewerModal .viewer-stage.is-text {
+      align-items: stretch !important;
+      justify-content: center !important;
+      overflow: hidden !important;
+      padding: calc(76px + env(safe-area-inset-top, 0px)) 16px calc(24px + env(safe-area-inset-bottom, 0px)) !important;
+    }
+    #mediaViewerModal .viewer-text-pre {
+      width: 100%;
+      max-width: 960px;
+      height: 100%;
+      margin: 0 auto;
+      overflow: auto;
+      -webkit-overflow-scrolling: touch;
+      overscroll-behavior: contain;
+      touch-action: pan-x pan-y;
+      padding: 18px 20px;
+      background: #16191B;
+      color: #F4F6F8;
+      border: none;
+      border-radius: 20px;
+      box-shadow: 0 12px 34px rgba(0, 0, 0, 0.38);
+      white-space: pre-wrap;
+      word-break: break-word;
+      font-size: 13px;
+      line-height: 1.6;
+      user-select: text;
+      -webkit-user-select: text;
+    }
+    #mediaViewerModal .viewer-audio-card {
+      max-width: 420px;
+      width: 100%;
+      padding: 28px 24px;
+      border-radius: 24px;
+      background: #16191B;
+      border: none;
+      box-shadow: 0 14px 40px rgba(0, 0, 0, 0.42);
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      align-items: center;
+      color: #F4F6F8;
+    }
+    #mediaViewerModal .viewer-audio-icon {
+      width: 56px;
+      height: 56px;
+      border-radius: 18px;
+      background: #243310;
+      color: #A6D957;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    #mediaViewerModal .viewer-audio-card .t-meta {
+      color: #9BA3AB;
+    }
+    #mediaViewerModal .viewer-audio-card audio {
+      width: 100%;
+      margin-top: 4px;
+      color-scheme: dark;
+    }
+    #mediaViewerModal .viewer-primary-pill,
+    #mediaViewerModal .state-center .btn-primary {
+      background: #A6D957 !important;
+      color: #111D04 !important;
+      border: none !important;
+      border-radius: 999px !important;
+      min-height: 44px;
+      padding: 0 22px;
+      font-weight: 600;
+      box-shadow: 0 6px 18px rgba(166, 217, 87, 0.22);
+    }
+    #mediaViewerModal .state-center {
+      background: transparent !important;
+      border: none !important;
+      box-shadow: none !important;
+      color: #F4F6F8 !important;
+    }
+    #mediaViewerModal .state-center .t-body,
+    #mediaViewerModal .state-center .t-meta {
+      color: #9BA3AB;
+    }
+    #mediaViewerModal .viewer-nav-btn {
+      top: 50%;
+      width: 44px !important;
+      height: 44px !important;
+      padding: 0 !important;
+      line-height: 0;
+      align-items: center;
+      justify-content: center;
+      border: none !important;
+      border-radius: 999px !important;
+      background: rgba(22, 25, 27, 0.74) !important;
+      -webkit-backdrop-filter: blur(16px);
+      backdrop-filter: blur(16px);
+      color: #F4F6F8 !important;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.32);
+      transform: translate3d(0, -50%, 0) !important;
+      transition: opacity 200ms ease, background 160ms ease, color 160ms ease, transform 160ms cubic-bezier(0.22, 1, 0.36, 1) !important;
+    }
+    #mediaViewerModal .viewer-nav-btn svg {
+      display: block;
+      margin: 0;
+      flex-shrink: 0;
+    }
+    @media (hover: hover) {
+      #mediaViewerModal .viewer-nav-btn:hover:not(:disabled) {
+        background: rgba(31, 35, 38, 0.92) !important;
+        transform: translate3d(0, -50%, 0) scale(1.05) !important;
+      }
+    }
+    #mediaViewerModal .viewer-nav-btn:active:not(:disabled) {
+      background: rgba(36, 51, 16, 0.92) !important;
+      color: #A6D957 !important;
+      transform: translate3d(0, -50%, 0) scale(0.94) !important;
+    }
+    #mediaViewerModal.viewer-overlay.viewer-immersive .viewer-nav-btn {
+      opacity: 0 !important;
+      pointer-events: none !important;
+    }
+    #mediaViewerModal .viewer-filmstrip {
+      position: absolute !important;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 14;
+      height: auto !important;
+      min-height: calc(74px + env(safe-area-inset-bottom, 0px)) !important;
+      padding: 14px 16px calc(14px + env(safe-area-inset-bottom, 0px)) !important;
+      background: linear-gradient(to top, rgba(13, 15, 16, 0.92) 0%, rgba(13, 15, 16, 0.54) 65%, transparent 100%) !important;
+      border-top: none !important;
+      gap: 8px !important;
+    }
+    #mediaViewerModal .viewer-filmstrip-item {
+      border-radius: 10px !important;
+      border: 2px solid transparent !important;
+      background: rgba(22, 25, 27, 0.7) !important;
+    }
+    #mediaViewerModal .viewer-filmstrip-item.is-active {
+      border-color: #A6D957 !important;
+      box-shadow: 0 0 0 2px rgba(166, 217, 87, 0.28) !important;
+    }
+    #floatingMediaPill.viewer-floating-pill {
+      border-radius: 20px !important;
+      border: 1px solid rgba(255, 255, 255, 0.08) !important;
+      background: rgba(22, 25, 27, 0.94) !important;
+      -webkit-backdrop-filter: blur(20px);
+      backdrop-filter: blur(20px);
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.48) !important;
+      color: #F4F6F8 !important;
+    }
+    #memoriesStoryModal.story-overlay {
+      background: #0D0F10 !important;
+      color: #F4F6F8 !important;
+    }
+    #memoriesStoryModal .story-progress-bars {
+      position: relative;
+      background: linear-gradient(to bottom, rgba(13, 15, 16, 0.85) 0%, rgba(13, 15, 16, 0.4) 100%);
+    }
+    #memoriesStoryModal .story-header {
+      position: relative;
+      background: linear-gradient(to bottom, rgba(13, 15, 16, 0.4) 0%, transparent 100%);
+    }
+    #memoriesStoryModal .story-progress-track {
+      background: rgba(255, 255, 255, 0.22);
+    }
+    #memoriesStoryModal .story-progress-fill {
+      background: #A6D957;
+    }
+    #memoriesStoryModal #btnStoryClose {
+      width: 44px;
+      height: 44px;
+      min-width: 44px;
+      border: none !important;
+      border-radius: 999px !important;
+      background: rgba(22, 25, 27, 0.78) !important;
+      -webkit-backdrop-filter: blur(18px) saturate(1.2);
+      backdrop-filter: blur(18px) saturate(1.2);
+      color: #F4F6F8 !important;
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.30);
+    }
+    #mediaInfoModal .media-info-grid > div,
+    #mediaInfoModal .media-info-row {
+      border-bottom: 1px solid var(--line);
+      padding-bottom: 8px;
+    }
+    @keyframes viewerReturnFocusPulse {
+      0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--brand-green) 44%, transparent); }
+      65% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--brand-green) 16%, transparent); }
+      100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--brand-green) 0%, transparent); }
+    }
+    .is-viewer-return-focus {
+      outline: 2.5px solid var(--brand-green) !important;
+      outline-offset: 2px;
+      box-shadow: 0 0 0 5px color-mix(in srgb, var(--brand-green) 24%, transparent);
+      animation: viewerReturnFocusPulse 720ms var(--ease-standard) both;
+      z-index: 3;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .is-viewer-return-focus {
+        animation: none !important;
+      }
+    }
+
+    /* Final 7 Home Widgets Spec (ID-Scoped parity with My-Server Android) */
+    :root {
+      --ring-well-bg: #FFFFFF;
+      --ring-well-shadow: 0 2px 10px rgba(15, 23, 42, 0.06);
+      --storage-ring-well-shadow: 0 2px 12px rgba(15, 23, 42, 0.06);
+    }
+    html[data-theme="dark"] {
+      --ring-well-bg: #1B1F22;
+      --ring-well-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 6px 16px rgba(0, 0, 0, 0.42);
+      --storage-ring-well-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 6px 18px rgba(0, 0, 0, 0.42);
+    }
+    #dashCpuCard,
+    #dashRamCard,
+    #dashDisksCard,
+    #dashStorageCard,
+    #dashRoleWidgetSlot,
+    #dashPinnedFoldersCard,
+    #dashTransferCard {
+      border: none !important;
+      border-radius: 24px !important;
+      overflow: hidden !important;
+    }
+    #dashCpuCard.w-size-1x1,
+    #dashRamCard.w-size-1x1 {
+      padding: 16px !important;
+    }
+    #dashDisksCard.w-size-1x1,
+    #dashStorageCard.w-size-1x1,
+    #dashRoleWidgetSlot.w-size-1x1,
+    #dashPinnedFoldersCard.w-size-1x1,
+    #dashTransferCard.w-size-1x1 {
+      padding: 14px !important;
+    }
+    #dashDisksCard.w-size-2x1,
+    #dashRoleWidgetSlot.w-size-2x1 {
+      padding: 14px 18px !important;
+    }
+    #dashCpuCard.w-size-2x1,
+    #dashRamCard.w-size-2x1,
+    #dashStorageCard.w-size-2x1,
+    #dashPinnedFoldersCard.w-size-2x1,
+    #dashTransferCard.w-size-2x1 {
+      padding: 16px 18px !important;
+    }
+    #dashCpuCard .kpi-top,
+    #dashRamCard .kpi-top {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+    }
+    #dashCpuCard .kpi-icon-badge,
+    #dashRamCard .kpi-icon-badge {
+      width: 38px;
+      height: 38px;
+      border-radius: 12px;
+      background: var(--card-alt);
+      color: var(--ink);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex: 0 0 38px;
+    }
+    #dashCpuCard .kpi-ring-well,
+    #dashRamCard .kpi-ring-well {
+      width: 54px;
+      height: 54px;
+      border-radius: 999px;
+      background: var(--ring-well-bg);
+      box-shadow: var(--ring-well-shadow);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex: 0 0 54px;
+    }
+    #dashCpuCard .kpi-ring-dot-svg,
+    #dashRamCard .kpi-ring-dot-svg {
+      width: 46px !important;
+      height: 46px !important;
+      flex: 0 0 46px;
+      display: block;
+    }
+    #dashCpuCard .kpi-label,
+    #dashRamCard .kpi-label {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--ink-muted);
+      margin-bottom: 2px;
+    }
+    #dashCpuCard .kpi-value.doto-kpi,
+    #dashRamCard .kpi-value.doto-kpi {
+      font-family: var(--font-doto) !important;
+      font-size: 30px !important;
+      line-height: 1.05 !important;
+      font-weight: 700 !important;
+      display: flex;
+      align-items: baseline;
+      gap: 3px;
+      color: var(--ink);
+    }
+    #dashCpuCard .kpi-temp-unit {
+      font-size: 18px;
+      font-weight: 700;
+      color: var(--ink-muted);
+      margin-left: 1px;
+    }
+    #dashRamCard .kpi-unit {
+      font-size: 16px !important;
+      font-weight: 700 !important;
+      color: var(--ink-muted);
+      margin-left: 1px;
+    }
+    #dashCpuCard .file-sub,
+    #dashRamCard .file-sub {
+      font-size: 12px !important;
+      color: var(--ink-muted) !important;
+    }
+    #dashCpuCard.is-drag-placeholder .cpu-heat-glow-clip,
+    #dashCpuCard.is-drag-placeholder .cpu-heat-glow {
+      opacity: 0 !important;
+      visibility: hidden !important;
+      display: none !important;
+    }
+    #dashDisksCard .w-content {
+      justify-content: flex-start !important;
+      min-height: 0 !important;
+      overflow: hidden !important;
+    }
+    #dashDisksCard .card-header {
+      margin-bottom: 4px !important;
+      flex: 0 0 auto;
+    }
+    #dashDisksList {
+      flex: 1 1 0% !important;
+      min-height: 0 !important;
+      overflow-y: auto !important;
+      overflow-x: hidden !important;
+      overscroll-behavior-y: contain;
+      -webkit-overflow-scrolling: touch;
+      touch-action: pan-y;
+      padding-right: 0 !important;
+      scrollbar-width: none !important;
+      -ms-overflow-style: none;
+    }
+    #dashDisksList::-webkit-scrollbar {
+      display: none !important;
+      width: 0 !important;
+      height: 0 !important;
+    }
+    #dashDisksList .disk-row {
+      display: flex !important;
+      flex-direction: column !important;
+      gap: 5px !important;
+      padding: 6px 0 !important;
+      border-bottom: 1px solid var(--line) !important;
+      flex-shrink: 0;
+    }
+    #dashDisksList .disk-row:first-child { padding-top: 2px !important; }
+    #dashDisksList .disk-row:last-child { border-bottom: none !important; padding-bottom: 2px !important; }
+    #dashDisksCard .disk-name-wrap {
+      display: inline-flex;
+      align-items: baseline;
+      gap: 6px;
+      min-width: 0;
+      overflow: hidden;
+      flex: 1 1 auto;
+    }
+    #dashDisksCard .disk-name-wrap > strong {
+      font-size: 13px !important;
+      font-weight: 600 !important;
+      color: var(--ink) !important;
+    }
+    #dashDisksCard .disk-sub {
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--ink-muted);
+      white-space: nowrap;
+      flex: 0 0 auto;
+    }
+    #dashDisksCard .w-disk-pct {
+      font-family: var(--font-doto) !important;
+      font-size: 15px !important;
+      font-weight: 700 !important;
+      color: var(--ink) !important;
+      font-variant-numeric: tabular-nums !important;
+      flex: 0 0 auto;
+    }
+    #dashDisksCard .dot-bar-svg {
+      display: block;
+      width: 100%;
+      height: 22px;
+    }
+    #dashDisksCard.w-size-1x1 .disk-sub { display: none !important; }
+    #dashDisksCard.w-size-1x1 .disk-row { padding: 7px 0 !important; gap: 4px !important; }
+    #dashDisksCard.w-size-1x1 .dot-bar-svg { height: 18px; }
+    #dashDisksCard.w-size-1x1 .w-disk-pct { font-size: 13px !important; }
+    #dashStorageCard .w-content {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 4px;
+    }
+    #dashStorageCard .card-header {
+      margin-bottom: 4px !important;
+      flex: 0 0 auto;
+    }
+    #dashStorageCard .storage-pool-body {
+      display: flex !important;
+      align-items: center !important;
+      gap: 16px !important;
+      flex: 1 1 auto !important;
+      min-height: 0 !important;
+    }
+    #dashStorageCard .storage-ring-well {
+      width: 96px;
+      height: 96px;
+      flex: 0 0 96px;
+      border-radius: 999px;
+      background: var(--ring-well-bg);
+      box-shadow: var(--storage-ring-well-shadow);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    #dashStorageCard .storage-ring-svg {
+      width: 88px !important;
+      height: 88px !important;
+      flex: 0 0 88px;
+      display: block;
+    }
+    #dashStorageCard .storage-header-meta {
+      display: none;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--ink-muted);
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+    #dashStorageCard .storage-stats {
+      flex: 1 1 auto;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 0 !important;
+    }
+    #dashStorageCard .storage-stat-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 7px 0 !important;
+      border-bottom: 1px solid var(--line) !important;
+      font-size: 12px !important;
+    }
+    #dashStorageCard .storage-stat-row:last-child {
+      border-bottom: none !important;
+      padding-bottom: 0 !important;
+    }
+    #dashStorageCard .stat-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      color: var(--ink-muted);
+    }
+    #dashStorageCard .stat-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 999px;
+      flex: 0 0 6px;
+    }
+    #dashStorageCard.w-size-1x1 #dashStorageTotal,
+    #dashStorageCard.w-size-1x1 .storage-stats {
+      display: none !important;
+    }
+    #dashStorageCard.w-size-1x1 #dashStorageHeaderUsed {
+      display: inline !important;
+    }
+    #dashStorageCard.w-size-1x1 .storage-pool-body {
+      flex-direction: column !important;
+      justify-content: center !important;
+      align-items: center !important;
+      gap: 0 !important;
+    }
+    #dashStorageCard.w-size-1x1 .storage-ring-well {
+      width: 100px;
+      height: 100px;
+      flex: 0 0 100px;
+    }
+    #dashStorageCard.w-size-1x1 .storage-ring-svg {
+      width: 92px !important;
+      height: 92px !important;
+      flex: 0 0 92px;
+    }
+    #dashRoleWidgetSlot .w-content {
+      justify-content: flex-start !important;
+      gap: 2px !important;
+    }
+    #dashRoleWidgetSlot .card-header {
+      margin-bottom: 4px !important;
+      flex: 0 0 auto;
+    }
+    #dashRoleWidgetSlot .service-row-btn {
+      width: 100% !important;
+      background: transparent !important;
+      border: none !important;
+      border-bottom: 1px solid var(--line) !important;
+      border-radius: 0 !important;
+      box-shadow: none !important;
+      display: flex !important;
+      align-items: center !important;
+      justify-content: space-between !important;
+      gap: 8px !important;
+      padding: 5.5px 0 !important;
+      min-height: 0 !important;
+      font-size: 13px !important;
+      font-weight: 600 !important;
+      color: var(--ink) !important;
+      text-align: left !important;
+    }
+    #dashRoleWidgetSlot .service-row-btn:last-child {
+      border-bottom: none !important;
+      padding-bottom: 0 !important;
+    }
+    #dashRoleWidgetSlot .service-row-btn:active {
+      opacity: 0.72;
+    }
+    #dashRoleWidgetSlot .svc-right {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      flex: 0 0 auto;
+    }
+    #dashRoleWidgetSlot .svc-val-full {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--ink-muted);
+      font-variant-numeric: tabular-nums;
+      background: transparent !important;
+      padding: 0 !important;
+      white-space: nowrap;
+    }
+    #dashRoleWidgetSlot .svc-val-compact {
+      display: none;
+      font-size: 11.5px;
+      font-weight: 700;
+      color: var(--ink);
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+    #dashRoleWidgetSlot .status-val-dot {
+      display: inline-block;
+      width: 6px;
+      height: 6px;
+      border-radius: 999px;
+      flex: 0 0 6px;
+      background: var(--brand-green);
+    }
+    #dashRoleWidgetSlot .status-val-dot.is-off {
+      background: var(--ink-muted);
+      opacity: 0.45;
+    }
+    #dashRoleWidgetSlot .status-val-dot.is-warn {
+      background: var(--warn-ink, #F5A524);
+      opacity: 1;
+    }
+    #dashRoleWidgetSlot.w-size-1x1 .service-row-btn {
+      padding: 5.5px 0 !important;
+      font-size: 12px !important;
+    }
+    #dashRoleWidgetSlot.w-size-1x1 .svc-val-full {
+      display: none !important;
+    }
+    #dashRoleWidgetSlot.w-size-1x1 .svc-val-compact {
+      display: inline !important;
+    }
+    #dashPinnedFoldersCard .w-content {
+      justify-content: flex-start !important;
+      min-height: 0 !important;
+      overflow: hidden !important;
+    }
+    #dashPinnedFoldersCard .card-header {
+      margin-bottom: 6px !important;
+      flex: 0 0 auto;
+    }
+    #dashPinnedFoldersBody {
+      flex: 1 1 0% !important;
+      min-height: 0 !important;
+      overflow-y: auto !important;
+      overflow-x: hidden !important;
+      overscroll-behavior-y: contain;
+      -webkit-overflow-scrolling: touch;
+      touch-action: pan-y;
+      scrollbar-width: none !important;
+      -ms-overflow-style: none;
+      padding-right: 0 !important;
+      display: flex !important;
+      flex-direction: column !important;
+      gap: 0 !important;
+    }
+    #dashPinnedFoldersBody::-webkit-scrollbar {
+      display: none !important;
+      width: 0 !important;
+      height: 0 !important;
+    }
+    #dash-wrap.is-edit-mode #dashPinnedFoldersBody {
+      touch-action: none !important;
+      overflow-y: hidden !important;
+    }
+    #dashPinnedFoldersCard .pin-row {
+      width: 100%;
+      background: transparent !important;
+      border: none !important;
+      border-bottom: 1px solid var(--line) !important;
+      border-radius: 0 !important;
+      box-shadow: none !important;
+      display: flex !important;
+      align-items: center !important;
+      justify-content: space-between !important;
+      gap: 10px !important;
+      padding: 8px 0 !important;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--ink);
+      text-align: left;
+      flex-shrink: 0;
+      cursor: pointer;
+    }
+    #dashPinnedFoldersCard .pin-row:first-child { padding-top: 2px !important; }
+    #dashPinnedFoldersCard .pin-row:last-child { border-bottom: none !important; padding-bottom: 2px !important; }
+    #dashPinnedFoldersCard .pin-row:active { opacity: 0.72; }
+    #dashPinnedFoldersCard .pin-left {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+      flex: 1 1 auto;
+    }
+    #dashPinnedFoldersCard .pin-folder-badge {
+      width: 30px;
+      height: 30px;
+      border-radius: 10px;
+      background: var(--accent-card);
+      color: var(--accent-card-ink);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex: 0 0 30px;
+    }
+    #dashPinnedFoldersCard .pin-name {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      min-width: 0;
+    }
+    #dashPinnedFoldersCard .pin-meta {
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--ink-muted);
+      font-variant-numeric: tabular-nums;
+      flex: 0 0 auto;
+      max-width: 42%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    #dashPinnedFoldersCard.w-size-1x1 .meta-word,
+    #dashPinnedFoldersCard.w-size-1x1 .pin-meta {
+      display: none !important;
+    }
+    #dashPinnedFoldersCard.w-size-1x1 .pin-row {
+      padding: 6px 0 !important;
+      font-size: 12px;
+    }
+    #dashPinnedFoldersCard.w-size-1x1 .pin-folder-badge {
+      width: 26px;
+      height: 26px;
+      border-radius: 8px;
+      flex: 0 0 26px;
+    }
+    #dashTransferCard #xfer-speed {
+      font-family: var(--font-doto), var(--font-mono) !important;
+      font-size: 12px !important;
+      font-weight: 700 !important;
+      color: var(--ink-muted) !important;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+    #dashTransferCard .transfer-active {
+      display: flex !important;
+      flex-direction: column !important;
+      gap: 8px !important;
+      border-bottom: none !important;
+      padding: 0 !important;
+    }
+    #dashTransferCard .transfer-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    #dashTransferCard .dot-bar-svg {
+      display: block;
+      width: 100%;
+      height: 22px;
+    }
+    #dashTransferCard .transfer-actions {
+      display: flex !important;
+      align-items: center !important;
+      justify-content: space-between !important;
+      gap: 8px !important;
+      flex-wrap: nowrap !important;
+    }
+    #dashTransferCard .transfer-actions .btn-sm {
+      font-size: 11px !important;
+      font-weight: 600 !important;
+      min-height: 28px !important;
+      height: 28px !important;
+      padding: 0 11px !important;
+      border-radius: 999px !important;
+      border: none !important;
+      background: var(--card-alt) !important;
+      color: var(--ink) !important;
+      box-shadow: none !important;
+    }
+    #dashTransferCard.w-size-1x1 #xfer-speed,
+    #dashTransferCard.w-size-1x1 .transfer-actions {
+      display: none !important;
+    }
+    #dashTransferCard.w-size-1x1 .dot-bar-svg {
+      height: 18px;
+    }
+    #dashTransferCard .dash-empty-box {
+      padding: 12px 2px 6px !important;
+    }
+    @media (max-width: 380px) {
+      #dashCpuCard.w-size-1x1,
+      #dashRamCard.w-size-1x1,
+      #dashDisksCard.w-size-1x1,
+      #dashStorageCard.w-size-1x1,
+      #dashRoleWidgetSlot.w-size-1x1,
+      #dashPinnedFoldersCard.w-size-1x1,
+      #dashTransferCard.w-size-1x1 {
+        padding: 12px 13px !important;
+      }
+      #dashCpuCard.w-size-2x1,
+      #dashRamCard.w-size-2x1,
+      #dashDisksCard.w-size-2x1,
+      #dashStorageCard.w-size-2x1,
+      #dashRoleWidgetSlot.w-size-2x1,
+      #dashPinnedFoldersCard.w-size-2x1,
+      #dashTransferCard.w-size-2x1 {
+        padding: 12px 14px !important;
+      }
+      #dashCpuCard .kpi-value.doto-kpi,
+      #dashRamCard .kpi-value.doto-kpi {
+        font-size: 25px !important;
+      }
+      #dashCpuCard .kpi-ring-well,
+      #dashRamCard .kpi-ring-well {
+        width: 48px;
+        height: 48px;
+        flex: 0 0 48px;
+      }
+      #dashCpuCard .kpi-ring-dot-svg,
+      #dashRamCard .kpi-ring-dot-svg {
+        width: 42px !important;
+        height: 42px !important;
+        flex: 0 0 42px;
+      }
+      #dashRoleWidgetSlot .service-row-btn {
+        padding: 4.5px 0 !important;
+        font-size: 11.5px !important;
+      }
+      #dashStorageCard .storage-stat-row {
+        padding: 5px 0 !important;
+        font-size: 11.5px !important;
+      }
+      #dashStorageCard.w-size-1x1 .storage-ring-well {
+        width: 88px;
+        height: 88px;
+        flex: 0 0 88px;
+      }
+      #dashStorageCard.w-size-1x1 .storage-ring-svg {
+        width: 80px !important;
+        height: 80px !important;
+        flex: 0 0 80px;
+      }
+      #dashStorageCard.w-size-2x1 .storage-ring-well {
+        width: 86px;
+        height: 86px;
+        flex: 0 0 86px;
+      }
+      #dashStorageCard.w-size-2x1 .storage-ring-svg {
+        width: 78px !important;
+        height: 78px !important;
+        flex: 0 0 78px;
+      }
+      #dashTransferCard .transfer-active {
+        gap: 5px !important;
+      }
+      #dashTransferCard .transfer-actions .btn-sm {
+        min-height: 24px !important;
+        height: 24px !important;
+        padding: 0 9px !important;
+        font-size: 10.5px !important;
+      }
+      #dashDisksList .disk-row {
+        padding: 5px 0 !important;
+        gap: 4px !important;
+      }
+      #dashPinnedFoldersCard .pin-row {
+        padding: 4.5px 0 !important;
+        font-size: 11.5px !important;
+      }
+    }
   </style>
 </head>
 <body>
@@ -13390,7 +14298,9 @@
                     <span class="kpi-icon-badge" aria-hidden="true">
                       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 1v3m6-3v3M9 20v3m6-3v3M20 9h3m-3 6h3M1 9h3m-3 6h3"/></svg>
                     </span>
-                    <svg class="dot-bar-svg kpi-ring-dot-svg" id="dashCpuDots" data-dots="0" data-color="var(--brand-green)" aria-label="CPU usage"></svg>
+                    <span class="kpi-ring-well">
+                      <svg class="dot-bar-svg kpi-ring-dot-svg" id="dashCpuDots" data-dots="0" data-color="var(--brand-green)" aria-label="CPU usage"></svg>
+                    </span>
                   </div>
                   <div class="kpi-bottom">
                     <div class="kpi-label" id="dashCpuTitle">CPU</div>
@@ -13411,7 +14321,9 @@
                     <span class="kpi-icon-badge" aria-hidden="true">
                       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="7" width="18" height="10" rx="2"/><path d="M7 7V5m5 2V5m5 2V5M7 19v-2m5 2v-2m5 2v-2"/></svg>
                     </span>
-                    <svg class="dot-bar-svg kpi-ring-dot-svg" id="dashRamDots" data-dots="0" data-color="var(--brand-blue)" aria-label="RAM usage"></svg>
+                    <span class="kpi-ring-well">
+                      <svg class="dot-bar-svg kpi-ring-dot-svg" id="dashRamDots" data-dots="0" data-color="var(--brand-blue)" aria-label="RAM usage"></svg>
+                    </span>
                   </div>
                   <div class="kpi-bottom">
                     <div class="kpi-label" id="dashRamTitle">RAM</div>
@@ -13429,23 +14341,21 @@
               <article class="widget w-2x1 w-row1 w-size-2x1" id="dashStorageCard" data-widget-id="storage">
                 <div class="w-content">
                   <div class="w-head card-header">
-                    <span class="card-title-row" id="dashStorageTitle">Storage Pool</span>
+                    <span class="card-title-row" id="dashStorageTitle">Storage</span>
                     <span class="card-meta" id="dashStorageTotal">--</span>
+                    <span class="storage-header-meta" id="dashStorageHeaderUsed">--</span>
                   </div>
                   <div class="storage-pool-body">
-                    <div class="storage-ring-box">
-                      <svg class="storage-dot-svg" id="dashStorageRingSvg" width="102" height="102" viewBox="0 0 120 120" aria-label="Storage usage">
+                    <span class="storage-ring-well">
+                      <svg class="storage-dot-svg storage-ring-svg" id="dashStorageRingSvg" viewBox="0 0 102 102" aria-label="Storage usage">
                         <g id="dashStorageDotRing"></g>
                       </svg>
-                      <div class="storage-ring-center">
-                        <div class="storage-ring-pct" id="dashStorageRingPct">0%</div>
-                        <div class="storage-ring-sub">Used</div>
-                      </div>
-                    </div>
+                    </span>
+                    <span id="dashStorageRingPct" style="display:none;">0%</span>
                     <div class="storage-stats">
-                      <div class="storage-stat-row"><span>Used</span><strong id="dashStorageUsed">--</strong></div>
-                      <div class="storage-stat-row"><span>Free</span><strong id="dashStorageFree">--</strong></div>
-                      <div class="storage-stat-row"><span>Total</span><strong id="dashStorageTotalStat">--</strong></div>
+                      <div class="storage-stat-row"><span class="stat-label"><span class="stat-dot" style="background:var(--brand-green);"></span>Used</span><strong id="dashStorageUsed">--</strong></div>
+                      <div class="storage-stat-row"><span class="stat-label"><span class="stat-dot" style="background:var(--brand-blue);"></span>Free</span><strong id="dashStorageFree">--</strong></div>
+                      <div class="storage-stat-row"><span class="stat-label">Total</span><strong id="dashStorageTotalStat">--</strong></div>
                     </div>
                   </div>
                 </div>
@@ -13579,16 +14489,17 @@
               <article class="widget widget-hidden w-size-2x1" id="dashAdminStatusCard" data-widget-id="admin_status"></article>
 
               <article class="widget widget-hidden w-size-1x1" id="dashPinnedFoldersCard" data-widget-id="pinned_folders">
-                <div class="w-content align-top" style="gap: 10px;">
-                  <div class="w-head">
-                    <span class="w-title-wrap">
-                      <span class="w-ico" aria-hidden="true">
-                        <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2 4.5A1.5 1.5 0 0 1 3.5 3h3l1.2 1.5h4.8A1.5 1.5 0 0 1 14 6v6.5a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 12.5v-8z"/></svg>
-                      </span>
-                      <span class="w-title" id="dashPinnedFoldersTitle">Pinned Folders</span>
-                    </span>
+                <div class="w-content align-top">
+                  <div class="w-head card-header">
+                    <span class="card-title-row" id="dashPinnedFoldersTitle">Pinned Folders</span>
+                    <span class="card-meta" id="dashPinnedFoldersMeta">0<span class="meta-word"> pins</span></span>
                   </div>
                   <div id="dashPinnedFoldersBody" class="dash-opt-list"></div>
+                </div>
+                <div class="skel-layer" aria-hidden="true">
+                  <div class="skel-bar" style="height:14px;width:48%"></div>
+                  <div class="skel-bar" style="height:26px;width:100%"></div>
+                  <div class="skel-bar" style="height:26px;width:90%"></div>
                 </div>
               </article>
 
@@ -14515,11 +15426,11 @@
                   <h2 id="hdrSetUpdates" class="t-heading" style="margin:0; font-size:15px;">Updates &amp; Diagnostics</h2>
                 </div>
               </div>
-              <span class="status-pill neutral mono" id="settingsBackendVersionChip">v3.1.2</span>
+              <span class="status-pill neutral mono" id="settingsBackendVersionChip">v3.1.3</span>
             </div>
             <div class="sheet-field-group">
               <div class="sheet-field-head">
-                <div class="switch-info"><strong>My-Server Backend</strong><span id="v3SettingsVerText">v3.1.2 · Running live</span></div>
+                <div class="switch-info"><strong>My-Server Backend</strong><span id="v3SettingsVerText">v3.1.3 · Running live</span></div>
               </div>
               <div id="settingsBackendUpdateBtns" class="settings-btn-flex-row">
                 <button type="button" class="btn-sm primary" id="btnSettingsCheckBackendUpdate" onclick="settingsCheckBackendUpdate()">Check Update</button>
@@ -15400,14 +16311,8 @@
       </div>
 
       <div class="viewer-topbar-actions">
-        <div id="pdfToolbarControls" style="display: none; align-items: center; gap: 4px; flex-shrink: 0;">
-          <button type="button" class="icon-btn viewer-btn-dark" id="btnPdfPrev" aria-label="Previous page" onclick="pdfJumpPage(-1)">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
-          </button>
-          <span class="t-label mono" id="pdfPageIndicator" style="padding: 0 4px; white-space: nowrap;">1 / 1</span>
-          <button type="button" class="icon-btn viewer-btn-dark" id="btnPdfNext" aria-label="Next page" onclick="pdfJumpPage(1)">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
-          </button>
+        <div id="pdfToolbarControls" style="display: none; align-items: center; gap: 6px; flex-shrink: 0;">
+          <span class="t-label mono" id="pdfPageIndicator">1 / 1</span>
           <a href="#" target="_blank" rel="noopener noreferrer" class="btn btn-sm viewer-btn-dark" id="btnPdfOpenTab" aria-label="Open in New Tab">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg>
             <span class="pdf-hide-sm" id="lblPdfOpenTab">Open in New Tab</span>
@@ -15460,7 +16365,7 @@
         </button>
       </div>
       <div class="modal-body" id="mediaInfoBody"></div>
-      <div class="modal-footer">
+      <div class="modal-footer settings-btn-flex-row">
         <button type="button" class="btn btn-sec" id="btnMediaInfoDone" onclick="closeMediaInfoModal()">Close</button>
       </div>
     </div>
@@ -15611,7 +16516,7 @@
     </div>
   </div>
 
-  <script src="/static/vendor/myserver-ambient-bg.js?v=3.1.2"></script>
+  <script src="/static/vendor/myserver-ambient-bg.js?v=3.1.3"></script>
   <script>
     const TOKEN_STORAGE_KEY = 'myserver_auth_token';
     const ACCOUNT_VAULT_KEY = 'myserver_account_vault_v1';
@@ -18955,6 +19860,9 @@
         ? v3SnapshotHeroActionRect(activeView)
         : null;
       activeView = viewName;
+      if (typeof window.__v3ResetRubberband === 'function') {
+        window.__v3ResetRubberband();
+      }
       const nextLogical = `${viewName}:${currentPath === '.trash' ? 'trash' : ''}`;
       const viewEls = {
         home: document.getElementById('dashboardView'),
@@ -19218,6 +20126,35 @@
       prevNetSample = { rx: net.bytes_recv, tx: net.bytes_sent, ts };
     }
 
+    let _dashGridSqResizeBound = false;
+    function syncDashGridSquareLock() {
+      const grid = document.getElementById('dash-grid');
+      if (!grid) return;
+      const w = grid.clientWidth;
+      if (!w || w < 80) return;
+      const cs = window.getComputedStyle(grid);
+      const rawCols = (cs.gridTemplateColumns || '').trim();
+      const cols = rawCols && rawCols !== 'none' ? rawCols.split(/\s+/).length : (window.innerWidth >= 920 ? 4 : 2);
+      const gap = parseFloat(cs.columnGap || cs.gap) || 14;
+      const cell = Math.max(132, Math.floor((w - gap * (cols - 1)) / Math.max(1, cols)));
+      grid.style.setProperty('--dash-cell-size', cell + 'px');
+      grid.style.gridAutoRows = cell + 'px';
+      if (!_dashGridSqResizeBound) {
+        _dashGridSqResizeBound = true;
+        if (typeof ResizeObserver === 'function') {
+          const ro = new ResizeObserver(() => {
+            syncDashGridSquareLock();
+            if (activeView === 'home') renderDotBars();
+          });
+          ro.observe(grid);
+        }
+        window.addEventListener('resize', () => {
+          syncDashGridSquareLock();
+          if (activeView === 'home') renderDotBars();
+        }, { passive: true });
+      }
+    }
+
     function renderDotBars() {
       document.querySelectorAll('.dot-bar-svg').forEach((svg) => {
         const pct = Math.max(0, Math.min(100, Number(svg.dataset.dots || 0)));
@@ -19235,31 +20172,39 @@
             const cy = (23 + 19 * Math.sin(a)).toFixed(1);
             ringOut += `<circle cx="${cx}" cy="${cy}" r="2.1" fill="${i < lit ? colorVar : 'var(--dot-empty)'}"/>`;
           }
-          ringOut += `<text x="23" y="26.5" text-anchor="middle" fill="var(--ink)" font-family="var(--font-doto)" font-size="11" font-weight="700">${Math.round(pct)}%</text>`;
+          ringOut += `<text x="23" y="27" text-anchor="middle" fill="var(--ink)" font-family="var(--font-doto), ui-monospace, monospace" font-size="11" font-weight="700">${Math.round(pct)}%</text>`;
           svg.innerHTML = ringOut;
           return;
         }
         svg.classList.remove('kpi-ring-dot-svg');
-        const rectW = svg.getBoundingClientRect().width;
-        const cardW = svg.closest('.panel-card')?.getBoundingClientRect().width || 0;
-        const w = rectW > 20 ? rectW : (cardW > 40 ? cardW - 36 : (svg.closest('.w-2x1') ? 480 : 260));
-        const h = 16;
-        const cols = Math.max(14, Math.floor(w / 6.5));
-        const fill = svg.dataset.color || 'var(--accent)';
+        const inCompactWidget = Boolean(svg.closest('#dashDisksCard, #dashTransferCard'));
+        let cols;
+        if (inCompactWidget) {
+          const isCompact = Boolean(svg.closest('.w-size-1x1'));
+          cols = isCompact ? 18 : 34;
+        } else {
+          const rectW = svg.getBoundingClientRect().width;
+          const cardW = svg.closest('.panel-card')?.getBoundingClientRect().width || 0;
+          const w = rectW > 20 ? rectW : (cardW > 40 ? cardW - 36 : (svg.closest('.w-2x1') ? 480 : 260));
+          cols = Math.max(18, Math.floor(w / 8.2));
+        }
         const rows = 3;
-        const dotR = 2.0;
-        const lit = Math.round((pct / 100) * cols);
-        const xSpan = Math.max(1, w - dotR * 2);
-        const xStep = cols > 1 ? (xSpan / (cols - 1)) : 0;
-        svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
+        const totalDots = cols * rows;
+        const activeDots = Math.round((pct / 100) * totalDots);
+        const stepX = 8.2;
+        const stepY = 7;
+        const vw = Math.round((cols - 1) * stepX + 8);
+        const fill = svg.dataset.color || 'var(--brand-green)';
+        svg.setAttribute('viewBox', `0 0 ${vw} 22`);
         svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
         let out = '';
+        let dotIdx = 0;
         for (let c = 0; c < cols; c++) {
-          const cx = (dotR + c * xStep).toFixed(2);
-          for (let r = 0; r < rows; r++) {
-            const cy = (2.5 + r * 5.5).toFixed(2);
-            const on = c < lit;
-            out += `<circle cx="${cx}" cy="${cy}" r="${dotR}" fill="${on ? fill : 'var(--dot-empty)'}" opacity="${on ? 0.95 : 1}"/>`;
+          const cx = (4 + c * stepX).toFixed(1);
+          for (let r = rows - 1; r >= 0; r--) {
+            const cy = (4 + r * stepY).toFixed(1);
+            out += `<circle cx="${cx}" cy="${cy}" r="2.1" fill="${dotIdx < activeDots ? fill : 'var(--dot-empty)'}"/>`;
+            dotIdx++;
           }
         }
         svg.innerHTML = out;
@@ -19325,6 +20270,7 @@
 
     function renderDashboardCharts() {
       if (activeView !== 'home') return;
+      syncDashGridSquareLock();
       renderDotBars();
       renderStorageDotRing((dashboardSummary && dashboardSummary.storage && dashboardSummary.storage.percent) || 0);
       renderNetMatrix();
@@ -19353,24 +20299,27 @@
     function renderStorageDotRing(pctVal) {
       const group = document.getElementById('dashStorageDotRing');
       if (!group) return;
+      const svg = document.getElementById('dashStorageRingSvg');
+      if (svg) svg.setAttribute('viewBox', '0 0 102 102');
       const pct = Math.max(0, Math.min(100, Number(pctVal || 0)));
-      const cols = 28;
-      const litCols = pct > 0 ? Math.max(1, Math.round((pct / 100) * cols)) : 0;
-      const rings = [52, 42];
+      const outerN = 28;
+      const outerActive = pct > 0 ? Math.round((pct / 100) * outerN) : 0;
+      const innerN = 22;
+      const innerActive = pct < 100 ? Math.round(((100 - pct) / 100) * innerN) : 0;
       let out = '';
-      for (let i = 0; i < cols; i++) {
-        const angle = -Math.PI / 2 + (i / cols) * Math.PI * 2;
-        const cosA = Math.cos(angle);
-        const sinA = Math.sin(angle);
-        const isLit = i < litCols;
-        const fill = isLit ? 'var(--brand-green)' : 'var(--dot-empty)';
-        for (let rIdx = 0; rIdx < rings.length; rIdx++) {
-          const rad = rings[rIdx];
-          const cx = (60 + rad * cosA).toFixed(2);
-          const cy = (60 + rad * sinA).toFixed(2);
-          out += `<circle cx="${cx}" cy="${cy}" r="2.85" fill="${fill}" opacity="${isLit ? 0.95 : 1}"/>`;
-        }
+      for (let i = 0; i < outerN; i++) {
+        const angle = (-90 + (i * 360) / outerN) * (Math.PI / 180);
+        const cx = (51 + Math.cos(angle) * 44).toFixed(1);
+        const cy = (51 + Math.sin(angle) * 44).toFixed(1);
+        out += `<circle cx="${cx}" cy="${cy}" r="2.3" fill="${i < outerActive ? 'var(--brand-green)' : 'var(--dot-empty)'}"/>`;
       }
+      for (let i = 0; i < innerN; i++) {
+        const angle = (-90 + (i * 360) / innerN) * (Math.PI / 180);
+        const cx = (51 + Math.cos(angle) * 34).toFixed(1);
+        const cy = (51 + Math.sin(angle) * 34).toFixed(1);
+        out += `<circle cx="${cx}" cy="${cy}" r="2.1" fill="${i < innerActive ? 'var(--brand-blue)' : 'var(--dot-empty)'}"/>`;
+      }
+      out += `<text x="51" y="56" text-anchor="middle" font-size="17" font-weight="700" font-family="var(--font-doto), ui-monospace, monospace" fill="var(--ink)">${Math.round(pct)}%</text>`;
       group.innerHTML = out;
     }
 
@@ -19437,6 +20386,8 @@
       const stDisks = Number(st.disk_count || (summary && Array.isArray(summary.disks) ? summary.disks.length : currentDisks.length) || 0);
 
       if (stTotalEl) stTotalEl.textContent = `${stDisks} ${stDisks === 1 ? 'mount' : 'mounts'}`;
+      const stHdrUsedEl = document.getElementById('dashStorageHeaderUsed');
+      if (stHdrUsedEl) stHdrUsedEl.textContent = formatBytes(st.used_bytes || 0);
       if (stUsedEl) stUsedEl.textContent = formatBytes(st.used_bytes || 0);
       if (stFreeEl) stFreeEl.textContent = formatBytes(st.free_bytes || 0);
       if (stTotalStatEl) stTotalStatEl.textContent = formatBytes(st.total_bytes || 0);
@@ -19458,17 +20409,23 @@
         const bkp = svc.backups || { ok: 0, error: 0, total: 0 };
         const vms = svc.vms || { running: 0, total: 0 };
         const smbModeLabel = String(smb.mode || 'zimaos').toLowerCase() === 'backend' ? 'Backend' : 'ZimaOS';
-        const smbDot = smb.running ? '<span class="live-dot" aria-hidden="true"></span>' : '';
-        const devDot = dev.online > 0 ? '<span class="live-dot" aria-hidden="true"></span>' : '';
-        const bkpDot = bkp.ok > 0 && bkp.error === 0 ? '<span class="live-dot" aria-hidden="true"></span>' : '';
-        const vmDot = vms.running > 0 ? '<span class="live-dot" aria-hidden="true"></span>' : '';
+        const devOnline = Number(dev.online || 0);
+        const bkpOk = Number(bkp.ok || 0);
+        const bkpErr = Number(bkp.error || 0);
+        const vmsRun = Number(vms.running || 0);
 
-        const devText = dev.online > 0
-          ? `${Number(dev.online)} ${t('onlineSuffix')}`
+        const devText = devOnline > 0
+          ? `${devOnline} ${t('onlineSuffix')}`
           : (dev.total > 0 ? `${Number(dev.total)} ${t('totalSuffix')}` : `0 ${t('onlineSuffix')}`);
-        const bkpText = (bkp.ok === 0 && bkp.error === 0)
+        const devCompact = devOnline > 0 ? String(devOnline) : (dev.total > 0 ? String(dev.total) : '0');
+        const bkpText = (bkpOk === 0 && bkpErr === 0)
           ? t('noneLabel')
-          : `${Number(bkp.ok || 0)} ${t('okSuffix')}`;
+          : `${bkpOk} ${t('okSuffix')}`;
+        const bkpCompact = (bkpOk === 0 && bkpErr === 0) ? '-' : String(bkpOk);
+        const smbDotCls = smb.running ? '' : ' is-off';
+        const devDotCls = devOnline > 0 ? '' : ' is-off';
+        const bkpDotCls = bkpErr > 0 ? ' is-warn' : (bkpOk > 0 ? '' : ' is-off');
+        const vmDotCls = vmsRun > 0 ? '' : ' is-off';
 
         slot.innerHTML = `
           <div class="w-content align-top">
@@ -19477,10 +20434,10 @@
               <span class="card-meta">${escapeHtml(formatUptimeShort(svc.uptime_seconds))}</span>
             </div>
             <div style="display:flex;flex-direction:column;gap:0;min-width:0;width:100%;">
-              <button type="button" class="service-row-btn" onclick="openAdminView()"><span>${escapeHtml(t('smbSvc'))}</span><span class="status-pill">${smb.running ? escapeHtml(smbModeLabel) : 'Off'}</span></button>
-              <button type="button" class="service-row-btn" onclick="openConnectedDevicesModal()"><span>${escapeHtml(t('devicesSvc'))}</span><span class="status-pill">${escapeHtml(devText)}</span></button>
-              <button type="button" class="service-row-btn" onclick="openBackupsModal()"><span>${escapeHtml(t('backupsSvc'))}</span><span class="status-pill ${bkp.error > 0 ? 'warn' : ''}">${escapeHtml(bkpText)}</span></button>
-              <button type="button" class="service-row-btn" onclick="openVmsModal()"><span>${escapeHtml(t('vmsSvc'))}</span><span class="status-pill">${Number(vms.running || 0)} ${escapeHtml(t('runningSuffix'))}</span></button>
+              <button type="button" class="service-row-btn" onclick="openAdminView()"><span>${escapeHtml(t('smbSvc'))}</span><span class="svc-right"><span class="svc-val-full">${smb.running ? escapeHtml(smbModeLabel) : 'Off'}</span><span class="svc-val-compact">${smb.running ? 'ON' : 'OFF'}</span><span class="status-val-dot${smbDotCls}" aria-hidden="true"></span></span></button>
+              <button type="button" class="service-row-btn" onclick="openConnectedDevicesModal()"><span>${escapeHtml(t('devicesSvc'))}</span><span class="svc-right"><span class="svc-val-full">${escapeHtml(devText)}</span><span class="svc-val-compact">${escapeHtml(devCompact)}</span><span class="status-val-dot${devDotCls}" aria-hidden="true"></span></span></button>
+              <button type="button" class="service-row-btn" onclick="openBackupsModal()"><span>${escapeHtml(t('backupsSvc'))}</span><span class="svc-right"><span class="svc-val-full">${escapeHtml(bkpText)}</span><span class="svc-val-compact">${escapeHtml(bkpCompact)}</span><span class="status-val-dot${bkpDotCls}" aria-hidden="true"></span></span></button>
+              <button type="button" class="service-row-btn" onclick="openVmsModal()"><span>${escapeHtml(t('vmsSvc'))}</span><span class="svc-right"><span class="svc-val-full">${vmsRun} ${escapeHtml(t('runningSuffix'))}</span><span class="svc-val-compact">${vmsRun}</span><span class="status-val-dot${vmDotCls}" aria-hidden="true"></span></span></button>
             </div>
           </div>
           <div class="skel-layer" aria-hidden="true">
@@ -19580,13 +20537,14 @@
         row.className = 'disk-row';
         row.innerHTML = `
           <div class="disk-top">
-            <strong class="truncate" style="font-size:12px;color:var(--ink);">${escapeHtml(d.label || d.name)}</strong>
-            <span class="w-meta"><span class="w-disk-bytes">${escapeHtml(formatBytes(d.used_bytes))} / ${escapeHtml(formatBytes(d.total_bytes))} · </span><span class="w-disk-pct">${pct}%</span></span>
+            <span class="disk-name-wrap"><strong class="truncate">${escapeHtml(d.label || d.name)}</strong><span class="disk-sub">${escapeHtml(formatBytes(d.used_bytes))} / ${escapeHtml(formatBytes(d.total_bytes))}</span></span>
+            <span class="w-disk-pct">${pct}%</span>
           </div>
-          <svg class="dot-bar-svg" data-dots="${pct}" data-color="${color}" aria-label="${escapeHtml(d.label || d.name)} ${pct} percent"></svg>
+          <svg class="dot-bar-svg" data-dots="${pct}" data-color="${color}" preserveAspectRatio="xMidYMid meet" aria-label="${escapeHtml(d.label || d.name)} ${pct} percent"></svg>
         `;
         listEl.appendChild(row);
       });
+      if (activeView === 'home') renderDotBars();
     }
 
     // Persistent Cross-Tab Web Transfer & Account Backup Monitor
@@ -19667,8 +20625,9 @@
 
         const bar = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
         bar.setAttribute('class', 'dot-bar-svg');
+        bar.setAttribute('preserveAspectRatio', 'xMidYMid meet');
         bar.dataset.dots = String(pct);
-        bar.dataset.color = lead.state === 'error' ? 'var(--danger)' : (lead.state === 'paused' || lead.state === 'waiting_wifi' || lead.state === 'waiting_charging' ? 'var(--amber)' : 'var(--accent)');
+        bar.dataset.color = lead.state === 'error' ? 'var(--danger)' : (lead.state === 'paused' || lead.state === 'waiting_wifi' || lead.state === 'waiting_charging' ? 'var(--amber)' : 'var(--brand-green)');
         bar.setAttribute('aria-label', `Device backup progress ${pct} percent`);
         box.appendChild(bar);
 
@@ -19737,8 +20696,9 @@
 
       const bar = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
       bar.setAttribute('class', 'dot-bar-svg');
+      bar.setAttribute('preserveAspectRatio', 'xMidYMid meet');
       bar.dataset.dots = String(pct);
-      bar.dataset.color = active.status === 'error' ? 'var(--danger)' : 'var(--accent)';
+      bar.dataset.color = active.status === 'error' ? 'var(--danger)' : 'var(--brand-green)';
       bar.setAttribute('aria-label', `Transfer progress ${pct} percent`);
       if (active.paused) bar.style.opacity = '0.45';
       activeBox.appendChild(bar);
@@ -20914,7 +21874,7 @@
       if (typeof syncDashGallerySlideshowLifecycle === 'function') {
         syncDashGallerySlideshowLifecycle();
       }
-      requestAnimationFrame(() => renderDashboardCharts());
+      requestAnimationFrame(() => { syncDashGridSquareLock(); renderDashboardCharts(); });
     }
 
     function bindDashWidgetLongPress() {
@@ -21982,8 +22942,12 @@
 
     function renderDashPinnedFoldersWidget() {
       const body = document.getElementById('dashPinnedFoldersBody');
+      const metaEl = document.getElementById('dashPinnedFoldersMeta');
       if (!body) return;
-      const favs = loadStoredList(getFavStorageKey()).slice(0, 6);
+      const favs = loadStoredList(getFavStorageKey()).slice(0, 8);
+      if (metaEl) {
+        metaEl.innerHTML = `${favs.length}<span class="meta-word"> ${favs.length === 1 ? 'pin' : 'pins'}</span>`;
+      }
       body.innerHTML = '';
       if (!favs.length) {
         body.innerHTML = `<div class="t-meta" style="padding: 8px 0;">${escapeHtml(t('emptyFavDesc'))}</div>`;
@@ -21992,9 +22956,12 @@
       favs.forEach((pin) => {
         const btn = document.createElement('button');
         btn.type = 'button';
-        btn.className = 'dash-opt-row';
+        btn.className = 'pin-row';
         const nm = pin.name || String(pin.path || '').split('/').pop() || '/';
-        btn.innerHTML = `<span class="truncate">${escapeHtml(nm)}</span><span class="t-meta truncate">${escapeHtml(pin.path || '')}</span>`;
+        const metaTxt = (typeof pin.item_count === 'number')
+          ? `${pin.item_count} ${pin.item_count === 1 ? 'item' : 'items'}`
+          : String(pin.path || '');
+        btn.innerHTML = `<span class="pin-left"><span class="pin-folder-badge" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg></span><span class="pin-name">${escapeHtml(nm)}</span></span><span class="pin-meta">${escapeHtml(metaTxt)}</span>`;
         btn.addEventListener('click', () => {
           if (!dashEditMode && pin.path) navigatePath(pin.path);
         });
@@ -26661,15 +27628,38 @@
 
     // Lightbox, Video/Audio Player & Dynamic Self-Hosted PDF.js
     let pdfZoomMultiplier = 1.0;
+    let pdfBasePageWidth = 360;
+    let pdfBaseAspectRatio = 1.414;
+    let pdfRerenderTimer = null;
+    let pdfPinchFx = 0.5;
+    let pdfPinchFy = 0.5;
+    let _viewerZoomAnimTimer = null;
+    let _viewerReturnFocusEl = null;
+    let _viewerReturnFocusTimer = null;
 
-    function applyViewerTransform() {
+    function applyViewerTransform(animate = false) {
       const content = document.getElementById('viewerContent');
       const stage = document.getElementById('viewerStage');
       if (!content) return;
       if (pdfDocProxy) {
+        content.style.transition = '';
         content.style.transform = '';
         if (stage) stage.style.touchAction = 'pan-x pan-y';
         return;
+      }
+      const reduceMotion = Boolean(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+      if (_viewerZoomAnimTimer) {
+        clearTimeout(_viewerZoomAnimTimer);
+        _viewerZoomAnimTimer = null;
+      }
+      if (animate && !reduceMotion) {
+        content.style.transition = 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1)';
+        _viewerZoomAnimTimer = setTimeout(() => {
+          _viewerZoomAnimTimer = null;
+          if (content) content.style.transition = '';
+        }, 240);
+      } else {
+        content.style.transition = 'none';
       }
       if (viewerScale <= 1.01) {
         viewerScale = 1.0;
@@ -26683,19 +27673,25 @@
       }
     }
 
-    function setViewerZoom(newScale, panX = viewerPanX, panY = viewerPanY) {
+    function setViewerZoom(newScale, panX = viewerPanX, panY = viewerPanY, animate = false) {
       viewerScale = Math.max(1.0, Math.min(4.0, Number(newScale)));
       if (viewerScale <= 1.01) {
         viewerScale = 1.0;
         viewerPanX = 0;
         viewerPanY = 0;
       } else {
-        const limitX = Math.max(120, Math.floor((window.innerWidth || 800) * (viewerScale - 1) * 0.65));
-        const limitY = Math.max(120, Math.floor((window.innerHeight || 800) * (viewerScale - 1) * 0.65));
+        const stage = document.getElementById('viewerStage');
+        const mediaEl = document.querySelector('#viewerContent img, #viewerContent video');
+        const stageW = (stage && stage.clientWidth) ? stage.clientWidth : (window.innerWidth || 800);
+        const stageH = (stage && stage.clientHeight) ? stage.clientHeight : (window.innerHeight || 600);
+        const mediaW = (mediaEl && mediaEl.offsetWidth) ? mediaEl.offsetWidth : stageW;
+        const mediaH = (mediaEl && mediaEl.offsetHeight) ? mediaEl.offsetHeight : stageH;
+        const limitX = Math.max(0, (mediaW * viewerScale - stageW) / 2);
+        const limitY = Math.max(0, (mediaH * viewerScale - stageH) / 2);
         viewerPanX = Math.max(-limitX, Math.min(limitX, panX));
         viewerPanY = Math.max(-limitY, Math.min(limitY, panY));
       }
-      applyViewerTransform();
+      applyViewerTransform(animate);
     }
 
     function isProtectedVideoControlTap(target, clientY) {
@@ -26723,10 +27719,10 @@
       modal.classList.toggle('viewer-immersive');
     }
 
-    function zoomViewerAtClientPoint(targetScale, clientX, clientY) {
+    function zoomViewerAtClientPoint(targetScale, clientX, clientY, animate = true) {
       const clamped = Math.max(1.0, Math.min(4.0, Number(targetScale) || 1.0));
       if (clamped <= 1.01) {
-        setViewerZoom(1.0, 0, 0);
+        setViewerZoom(1.0, 0, 0, animate);
         return;
       }
       const stage = document.getElementById('viewerStage');
@@ -26736,9 +27732,9 @@
       const dx = (typeof clientX === 'number' && !Number.isNaN(clientX)) ? (clientX - cx) : 0;
       const dy = (typeof clientY === 'number' && !Number.isNaN(clientY)) ? (clientY - cy) : 0;
       const prevScale = viewerScale || 1.0;
-      const nextPanX = dx - (clamped * (dx - viewerPanX)) / prevScale;
-      const nextPanY = dy - (clamped * (dy - viewerPanY)) / prevScale;
-      setViewerZoom(clamped, nextPanX, nextPanY);
+      const nextPanX = dx - (clamped / prevScale) * (dx - viewerPanX);
+      const nextPanY = dy - (clamped / prevScale) * (dy - viewerPanY);
+      setViewerZoom(clamped, nextPanX, nextPanY, animate);
     }
 
     function pauseActiveViewerMedia() {
@@ -26766,6 +27762,14 @@
         clearTimeout(singleTapImmersiveTimer);
         singleTapImmersiveTimer = null;
       }
+      if (pdfRerenderTimer) {
+        clearTimeout(pdfRerenderTimer);
+        pdfRerenderTimer = null;
+      }
+      if (_viewerZoomAnimTimer) {
+        clearTimeout(_viewerZoomAnimTimer);
+        _viewerZoomAnimTimer = null;
+      }
       pdfZoomMultiplier = 1.0;
       pauseActiveViewerMedia();
       const content = document.getElementById('viewerContent');
@@ -26775,6 +27779,7 @@
       if (pdfDocProxy) { try { pdfDocProxy.destroy(); } catch (e) {} pdfDocProxy = null; }
       content.innerHTML = '';
       content.style.alignItems = 'center';
+      content.style.transition = '';
       content.style.transform = '';
       const prevSlide = document.getElementById('viewerSlidePrev');
       const nextSlide = document.getElementById('viewerSlideNext');
@@ -26788,7 +27793,9 @@
       }
       const stage = document.getElementById('viewerStage');
       if (stage) {
-        stage.classList.remove('is-pdf', 'viewer-stage-carousel');
+        stage.classList.remove('is-pdf', 'is-text', 'viewer-stage-carousel');
+        stage.scrollTop = 0;
+        stage.scrollLeft = 0;
         stage.style.touchAction = 'pan-y';
       }
       document.getElementById('pdfToolbarControls').style.display = 'none';
@@ -26827,7 +27834,8 @@
 
     (function attachOverlayScrollGuards() {
       let _lockTouchStartY = 0;
-      const canScrollInternally = (target, deltaY) => {
+      let _lockTouchStartX = 0;
+      const canScrollInternally = (target, deltaY, deltaX = 0) => {
         const notifOpen = Boolean(document.getElementById('notifCenterPanel')?.classList.contains('active'));
         if (notifOpen) {
           const notifScroller = target && target.closest ? target.closest('#notifScrollBody') : null;
@@ -26836,6 +27844,36 @@
           if (deltaY < 0 && notifScroller.scrollTop + notifScroller.clientHeight >= notifScroller.scrollHeight - 1) return false;
           return true;
         }
+        const pdfStage = target && target.closest ? target.closest('#viewerStage.is-pdf') : null;
+        if (pdfStage) {
+          if (Math.abs(deltaX) > Math.abs(deltaY)) {
+            if (pdfStage.scrollWidth <= pdfStage.clientWidth + 1) return false;
+            if (deltaX > 0 && pdfStage.scrollLeft <= 0) return false;
+            if (deltaX < 0 && pdfStage.scrollLeft + pdfStage.clientWidth >= pdfStage.scrollWidth - 2) return false;
+            return true;
+          }
+          if (pdfStage.scrollHeight <= pdfStage.clientHeight + 1) return false;
+          if (deltaY > 0 && pdfStage.scrollTop <= 0) return false;
+          if (deltaY < 0 && pdfStage.scrollTop + pdfStage.clientHeight >= pdfStage.scrollHeight - 2) return false;
+          return true;
+        }
+        const textPre = target && target.closest ? target.closest('.viewer-text-pre') : null;
+        if (textPre) {
+          if (Math.abs(deltaX) > Math.abs(deltaY)) {
+            if (textPre.scrollWidth <= textPre.clientWidth + 1) return false;
+            if (deltaX > 0 && textPre.scrollLeft <= 0) return false;
+            if (deltaX < 0 && textPre.scrollLeft + textPre.clientWidth >= textPre.scrollWidth - 2) return false;
+            return true;
+          }
+          if (textPre.scrollHeight <= textPre.clientHeight + 1) return false;
+          if (deltaY > 0 && textPre.scrollTop <= 0) return false;
+          if (deltaY < 0 && textPre.scrollTop + textPre.clientHeight >= textPre.scrollHeight - 2) return false;
+          return true;
+        }
+        const filmstrip = target && target.closest ? target.closest('.viewer-filmstrip') : null;
+        if (filmstrip) {
+          return filmstrip.scrollWidth > filmstrip.clientWidth + 1;
+        }
         const scroller = target && target.closest ? target.closest('.dock-search-res-scroll, .account-switcher-popover, .modal-dialog, .bottom-sheet') : null;
         if (!scroller || scroller.scrollHeight <= scroller.clientHeight + 2) return false;
         if (deltaY > 0 && scroller.scrollTop <= 0) return false;
@@ -26843,20 +27881,30 @@
         return true;
       };
       document.addEventListener('touchstart', (ev) => {
-        if (ev.touches && ev.touches[0]) _lockTouchStartY = ev.touches[0].clientY;
+        if (ev.touches && ev.touches[0]) {
+          _lockTouchStartY = ev.touches[0].clientY;
+          _lockTouchStartX = ev.touches[0].clientX;
+        }
       }, { passive: true });
       document.addEventListener('touchmove', (ev) => {
         if (!_overlayScrollLocked) return;
+        if (ev.touches && ev.touches.length >= 2 && ev.target && ev.target.closest && ev.target.closest('#viewerStage')) {
+          return;
+        }
         const curY = ev.touches && ev.touches[0] ? ev.touches[0].clientY : _lockTouchStartY;
+        const curX = ev.touches && ev.touches[0] ? ev.touches[0].clientX : _lockTouchStartX;
         const deltaY = curY - _lockTouchStartY;
+        const deltaX = curX - _lockTouchStartX;
         _lockTouchStartY = curY;
-        if (!canScrollInternally(ev.target, deltaY)) {
+        _lockTouchStartX = curX;
+        if (!canScrollInternally(ev.target, deltaY, deltaX)) {
           if (ev.cancelable) ev.preventDefault();
         }
       }, { passive: false });
       document.addEventListener('wheel', (ev) => {
         if (!_overlayScrollLocked) return;
-        if (!canScrollInternally(ev.target, -ev.deltaY)) {
+        if (ev.target && ev.target.closest && ev.target.closest('#viewerStage.is-pdf')) return;
+        if (!canScrollInternally(ev.target, -ev.deltaY, -ev.deltaX)) {
           if (ev.cancelable) ev.preventDefault();
         }
       }, { passive: false });
@@ -26868,6 +27916,77 @@
       }, { passive: true });
     })();
 
+    function findUnderlyingMediaElement(item) {
+      if (!item || !item.relative_path) return null;
+      const relPath = String(item.relative_path);
+      const safeEsc = (typeof CSS !== 'undefined' && typeof CSS.escape === 'function')
+        ? CSS.escape(relPath)
+        : relPath.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+      let rootEl = null;
+      let attrName = 'data-path';
+      if (activeView === 'gallery') {
+        const detailView = document.getElementById('galleryAlbumDetailView');
+        const detailVisible = Boolean(detailView && (detailView.classList.contains('is-active') || (detailView.style.display && detailView.style.display !== 'none')));
+        const detailGrid = document.getElementById('galleryAlbumDetailGrid');
+        if (detailVisible && detailGrid && detailGrid.children.length > 0) {
+          rootEl = detailGrid;
+        } else if (galleryViewMode === 'grid') {
+          rootEl = document.getElementById('galleryGridView');
+        } else {
+          rootEl = document.getElementById('galleryListRows');
+          attrName = 'data-rel-path';
+        }
+      } else if (activeView === 'explorer') {
+        rootEl = document.getElementById('explorerView');
+        attrName = 'data-rel-path';
+      }
+      if (!rootEl) return null;
+      try {
+        const exact = rootEl.querySelector(`[${attrName}="${safeEsc}"]`);
+        if (exact) return exact;
+      } catch (_) {}
+      const candidates = rootEl.querySelectorAll('[data-path], [data-rel-path]');
+      for (let i = 0; i < candidates.length; i++) {
+        const el = candidates[i];
+        if (el.getAttribute('data-path') === relPath || el.dataset.relPath === relPath) return el;
+      }
+      return null;
+    }
+
+    function scrollUnderlyingViewToMediaItem(item, highlight = true) {
+      if (!item || !item.relative_path) return false;
+      const targetEl = findUnderlyingMediaElement(item);
+      if (!targetEl) return false;
+      const rect = targetEl.getBoundingClientRect();
+      const targetY = Math.max(0, Math.round((window.scrollY || document.documentElement.scrollTop || 0) + rect.top - Math.max(96, (window.innerHeight - rect.height) * 0.42)));
+      _lockedPageScrollY = targetY;
+      try {
+        window.scrollTo(0, targetY);
+      } catch (_) {}
+      if (typeof v3UpdateTopScrim === 'function') v3UpdateTopScrim();
+      if (highlight) {
+        if (_viewerReturnFocusEl && _viewerReturnFocusEl !== targetEl) {
+          _viewerReturnFocusEl.classList.remove('is-viewer-return-focus');
+        }
+        if (_viewerReturnFocusTimer) {
+          clearTimeout(_viewerReturnFocusTimer);
+          _viewerReturnFocusTimer = null;
+        }
+        _viewerReturnFocusEl = targetEl;
+        targetEl.classList.remove('is-viewer-return-focus');
+        void targetEl.offsetWidth;
+        targetEl.classList.add('is-viewer-return-focus');
+        _viewerReturnFocusTimer = setTimeout(() => {
+          _viewerReturnFocusTimer = null;
+          if (_viewerReturnFocusEl) {
+            _viewerReturnFocusEl.classList.remove('is-viewer-return-focus');
+            _viewerReturnFocusEl = null;
+          }
+        }, 720);
+      }
+      return true;
+    }
+
     function syncViewerBodyLock() {
       const vOpen = Boolean(document.getElementById('mediaViewerModal')?.classList.contains('active'));
       const sOpen = Boolean(document.getElementById('memoriesStoryModal')?.classList.contains('active'));
@@ -26876,6 +27995,8 @@
     }
 
     function closeMediaViewer(skipSwipeReset = false) {
+      const lastViewedItem = activeViewerItem;
+      const shouldSyncScroll = Boolean(lastViewedItem && !pdfDocProxy && (isImageExtension(lastViewedItem.extension) || isVideoExtension(lastViewedItem.extension)));
       closeFloatingMediaPill();
       pauseActiveViewerMedia();
       if (!skipSwipeReset && typeof resetViewerVertSwipeStyles === 'function') resetViewerVertSwipeStyles();
@@ -26883,6 +28004,9 @@
       activeViewerItem = null;
       document.getElementById('mediaViewerModal').classList.remove('active');
       syncViewerBodyLock();
+      if (shouldSyncScroll) {
+        scrollUnderlyingViewToMediaItem(lastViewedItem, true);
+      }
     }
 
     function downloadActiveMedia() {
@@ -26975,6 +28099,12 @@
         videoEl.controls = true;
         videoEl.playsInline = true;
         videoEl.preload = 'metadata';
+        try { videoEl.loop = localStorage.getItem('myserver_web_video_loop') === '1'; } catch (_) {}
+        videoEl.addEventListener('play', () => {
+          if (videoEl.ended || (videoEl.duration > 0 && Math.abs(videoEl.currentTime - videoEl.duration) < 0.2)) {
+            try { videoEl.currentTime = 0; } catch (_) {}
+          }
+        });
         videoEl.poster = buildThumbUrl(mediaItem, 256);
         videoEl.src = streamUrl;
         videoEl.onerror = () => {
@@ -27186,7 +28316,19 @@
       hdr.textContent = item.name || item.relative_path;
       pill.appendChild(hdr);
 
+      const activeVid = document.querySelector('#viewerContent video');
       const actions = [
+        ...(activeVid ? [{
+          id: 'loop_play',
+          label: activeVid.loop
+            ? (currentLang === 'id' ? 'Putar Ulang (Loop): Aktif' : 'Loop Play: On')
+            : (currentLang === 'id' ? 'Putar Ulang (Loop): Mati' : 'Loop Play: Off'),
+          fn: () => {
+            activeVid.loop = !activeVid.loop;
+            try { localStorage.setItem('myserver_web_video_loop', activeVid.loop ? '1' : '0'); } catch (_) {}
+            showToast(activeVid.loop ? 'Loop Play: On' : 'Loop Play: Off', '');
+          },
+        }] : []),
         ...(isPdfExtension(item.extension) || pdfDocProxy ? [{
           id: 'open_ext',
           label: currentLang === 'id' ? 'Buka di Tab Baru' : (t('openInNewTab') || 'Open in New Tab'),
@@ -27531,8 +28673,20 @@
       } else {
         const lowerExt = String((item && item.extension) || '').toLowerCase();
         const box = document.createElement('div');
-        box.style.cssText = 'max-width:420px;width:100%;padding:24px;border-radius:14px;background:#11150D;border:1px solid rgba(255,255,255,0.15);display:flex;flex-direction:column;gap:16px;align-items:center;';
-        box.innerHTML = `<div class="t-heading truncate" style="width:100%;text-align:center;">${escapeHtml(item.name)}</div><div class="t-meta tabular-nums">${escapeHtml(formatBytes(item.size))}</div>`;
+        box.className = 'viewer-audio-card';
+        const iconTile = document.createElement('div');
+        iconTile.className = 'viewer-audio-icon';
+        iconTile.innerHTML = '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>';
+        box.appendChild(iconTile);
+        const titleEl = document.createElement('div');
+        titleEl.className = 't-heading truncate';
+        titleEl.style.cssText = 'width:100%;text-align:center;color:#F4F6F8;';
+        titleEl.textContent = item.name;
+        box.appendChild(titleEl);
+        const metaEl = document.createElement('div');
+        metaEl.className = 't-meta tabular-nums';
+        metaEl.textContent = formatBytes(item.size);
+        box.appendChild(metaEl);
         if (lowerExt === '.mid' || lowerExt === '.midi') {
           const msg = document.createElement('p');
           msg.className = 't-meta';
@@ -27540,7 +28694,7 @@
           msg.textContent = 'MIDI files cannot be played directly in the browser. Download or open with a MIDI app.';
           const dlBtn = document.createElement('button');
           dlBtn.type = 'button';
-          dlBtn.className = 'btn btn-primary';
+          dlBtn.className = 'btn viewer-primary-pill';
           dlBtn.setAttribute('onclick', 'downloadActiveMedia()');
           dlBtn.textContent = t('downloadFile') || 'Download';
           box.appendChild(msg);
@@ -27549,7 +28703,6 @@
           const audio = document.createElement('audio');
           audio.controls = true;
           audio.preload = 'metadata';
-          audio.style.width = '100%';
           audio.src = streamUrl;
           audio.onerror = () => {
             box.innerHTML += `<p class="t-meta">${escapeHtml(t('mediaUnsupported'))}</p>`;
@@ -27558,8 +28711,8 @@
         }
         content.appendChild(box);
       }
-      document.body.classList.add('has-viewer-open');
       document.getElementById('mediaViewerModal').classList.add('active');
+      syncViewerBodyLock();
       pushSpaOverlayState('viewer');
     }
 
@@ -27593,13 +28746,15 @@
 
     async function openTextPreview(item) {
       resetViewerState();
+      const stageText = document.getElementById('viewerStage');
+      if (stageText) stageText.classList.add('is-text');
       activeViewerItem = item;
       const seq = viewerOpenSeq;
       document.getElementById('viewerTitle').textContent = item.name;
       const content = document.getElementById('viewerContent');
-      content.innerHTML = '<div class="spinner"></div>';
-      document.body.classList.add('has-viewer-open');
+      content.innerHTML = '<div class="state-center active"><div class="spinner"></div></div>';
       document.getElementById('mediaViewerModal').classList.add('active');
+      syncViewerBodyLock();
       pushSpaOverlayState('viewer');
       try {
         const res = await authFetch(`${backendOrigin}/api/v1/storage/stream?path=${encodeURIComponent(item.relative_path)}`, {
@@ -27610,14 +28765,13 @@
         const txt = await res.text();
         if (seq !== viewerOpenSeq) return;
         const pre = document.createElement('pre');
-        pre.className = 'mono';
-        pre.style.cssText = 'width:100%;max-width:960px;height:100%;overflow:auto;padding:16px;background:#11150D;border:1px solid rgba(255,255,255,0.13);border-radius:10px;white-space:pre-wrap;word-break:break-word;font-size:12px;';
+        pre.className = 'viewer-text-pre mono allow-text-select';
         pre.textContent = txt.slice(0, 262144);
         content.innerHTML = '';
         content.appendChild(pre);
       } catch (e) {
         if (seq !== viewerOpenSeq) return;
-        content.innerHTML = `<div class="state-center active"><p class="t-body">${escapeHtml(t('mediaUnsupported'))}</p><button type="button" class="btn btn-primary" onclick="downloadActiveMedia()">${escapeHtml(t('downloadFile'))}</button></div>`;
+        content.innerHTML = `<div class="state-center active"><p class="t-body">${escapeHtml(t('mediaUnsupported'))}</p><button type="button" class="btn viewer-primary-pill" onclick="downloadActiveMedia()">${escapeHtml(t('downloadFile'))}</button></div>`;
       }
     }
 
@@ -27634,8 +28788,8 @@
 
       const content = document.getElementById('viewerContent');
       content.innerHTML = `<div class="state-center active"><div class="spinner"></div><span class="t-body">${escapeHtml(t('loadingPdf'))}</span></div>`;
-      document.body.classList.add('has-viewer-open');
       document.getElementById('mediaViewerModal').classList.add('active');
+      syncViewerBodyLock();
       pushSpaOverlayState('viewer');
 
       try {
@@ -27657,11 +28811,13 @@
         if (seq !== viewerOpenSeq) return;
 
         const stageEl = document.getElementById('viewerStage');
-        const stageWidth = Math.max(260, (stageEl ? stageEl.clientWidth : window.innerWidth) - 32);
+        const stageWidth = Math.max(260, (stageEl ? stageEl.clientWidth : window.innerWidth) - 24);
         const baseVp = firstPage.getViewport({ scale: 1 });
         pdfFitBaseScale = Math.min(2.2, Math.max(0.4, stageWidth / baseVp.width));
+        pdfBasePageWidth = Math.floor(baseVp.width * pdfFitBaseScale);
+        pdfBaseAspectRatio = baseVp.height / Math.max(1, baseVp.width);
         pdfZoomMultiplier = 1.0;
-        pdfScale = pdfFitBaseScale;
+        pdfScale = Number(pdfFitBaseScale.toFixed(2));
 
         buildPdfPageSlots(seq);
         updatePdfToolbarState();
@@ -27672,7 +28828,7 @@
             <p class="t-body" style="max-width:380px;">${escapeHtml(t('pdfFailed'))}</p>
             <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center;">
               <a href="${escapeHtml(inlineUrl)}" target="_blank" rel="noopener noreferrer" class="btn btn-sec">${escapeHtml(t('openInNewTab'))}</a>
-              <button type="button" class="btn btn-primary" onclick="downloadActiveMedia()">${escapeHtml(t('downloadFile'))}</button>
+              <button type="button" class="btn viewer-primary-pill" onclick="downloadActiveMedia()">${escapeHtml(t('downloadFile'))}</button>
             </div>
           </div>`;
       }
@@ -27682,6 +28838,7 @@
       const content = document.getElementById('viewerContent');
       content.style.alignItems = 'flex-start';
       content.style.transform = '';
+      content.style.transition = '';
       content.innerHTML = '';
       const col = document.createElement('div');
       col.className = 'pdf-pages-col';
@@ -27693,22 +28850,25 @@
           if (entry.isIntersecting) {
             const pageNum = Number(entry.target.dataset.page);
             renderPdfPageSlot(entry.target, pageNum, seq);
-            if (entry.intersectionRatio > 0.4) {
-              pdfCurrentPage = pageNum;
-              updatePdfToolbarState();
-            }
           }
         });
-      }, { root: document.getElementById('viewerStage'), threshold: [0.1, 0.5] });
+      }, { root: document.getElementById('viewerStage'), rootMargin: '400px 0px', threshold: [0.05, 0.25] });
 
+      const initW = Math.max(200, Math.floor(pdfBasePageWidth * pdfZoomMultiplier));
+      const initH = Math.max(160, Math.round(initW * pdfBaseAspectRatio));
       for (let p = 1; p <= pdfTotalPages; p++) {
         const slot = document.createElement('div');
         slot.className = 'pdf-page-slot';
         slot.dataset.page = String(p);
         slot.dataset.slotId = `pdfSlot_${p}`;
+        slot.dataset.aspectRatio = String(pdfBaseAspectRatio);
+        slot.style.width = `${initW}px`;
+        slot.style.maxWidth = 'none';
+        slot.style.minHeight = `${initH}px`;
         col.appendChild(slot);
         pdfObserver.observe(slot);
       }
+      updatePdfCurrentPageFromScroll();
     }
 
     async function renderPdfPageSlot(slot, pageNum, seq) {
@@ -27717,31 +28877,127 @@
       try {
         const page = await pdfDocProxy.getPage(pageNum);
         if (seq !== viewerOpenSeq) return;
-        const dpr = Math.min(2, window.devicePixelRatio || 1);
-        const vp = page.getViewport({ scale: pdfScale });
-        slot.style.maxWidth = `${Math.floor(vp.width)}px`;
+        const vp1 = page.getViewport({ scale: 1 });
+        const ratio = vp1.height / Math.max(1, vp1.width);
+        slot.dataset.aspectRatio = String(ratio);
+        const curSlotW = Math.max(200, Math.floor(pdfBasePageWidth * pdfZoomMultiplier));
+        slot.style.width = `${curSlotW}px`;
+        slot.style.maxWidth = 'none';
+        slot.style.minHeight = `${Math.max(120, Math.round(curSlotW * ratio))}px`;
+
+        const rawDpr = Math.min(2, window.devicePixelRatio || 1);
+        const baseVp = page.getViewport({ scale: pdfScale });
+        const maxSide = 4096;
+        const dimCapScale = Math.min(1, maxSide / Math.max(1, baseVp.width * rawDpr, baseVp.height * rawDpr));
+        const renderScale = pdfScale * rawDpr * dimCapScale;
+        const renderVp = page.getViewport({ scale: renderScale });
+
         const canvas = document.createElement('canvas');
-        canvas.width = Math.floor(vp.width * dpr);
-        canvas.height = Math.floor(vp.height * dpr);
+        canvas.width = Math.max(1, Math.floor(renderVp.width));
+        canvas.height = Math.max(1, Math.floor(renderVp.height));
         canvas.style.width = '100%';
         canvas.style.height = 'auto';
-        slot.innerHTML = '';
-        slot.appendChild(canvas);
 
         const prevTask = pdfRenderTasks.get(pageNum);
         if (prevTask) { try { prevTask.cancel(); } catch (e) {} }
         const ctx = canvas.getContext('2d');
-        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        const task = page.render({ canvasContext: ctx, viewport: vp });
+        const task = page.render({ canvasContext: ctx, viewport: renderVp });
         pdfRenderTasks.set(pageNum, task);
         await task.promise;
+        if (seq !== viewerOpenSeq || slot.dataset.renderedScale !== String(pdfScale)) return;
+        slot.innerHTML = '';
+        slot.appendChild(canvas);
       } catch (e) {}
     }
 
     function updatePdfToolbarState() {
-      document.getElementById('pdfPageIndicator').textContent = `${pdfCurrentPage} / ${pdfTotalPages}`;
-      document.getElementById('btnPdfPrev').disabled = pdfCurrentPage <= 1;
-      document.getElementById('btnPdfNext').disabled = pdfCurrentPage >= pdfTotalPages;
+      const ind = document.getElementById('pdfPageIndicator');
+      if (ind) ind.textContent = `${pdfCurrentPage} / ${pdfTotalPages}`;
+      const prevBtn = document.getElementById('btnPdfPrev');
+      if (prevBtn) prevBtn.disabled = pdfCurrentPage <= 1;
+      const nextBtn = document.getElementById('btnPdfNext');
+      if (nextBtn) nextBtn.disabled = pdfCurrentPage >= pdfTotalPages;
+    }
+
+    function updatePdfCurrentPageFromScroll() {
+      if (!pdfDocProxy) return;
+      const stage = document.getElementById('viewerStage');
+      if (!stage || !stage.classList.contains('is-pdf')) return;
+      const slots = stage.querySelectorAll('.pdf-page-slot');
+      if (!slots.length) return;
+      const stageRect = stage.getBoundingClientRect();
+      const midY = stageRect.top + stageRect.height * 0.45;
+      let bestPage = pdfCurrentPage;
+      let bestDist = Infinity;
+      const seq = viewerOpenSeq;
+      for (let i = 0; i < slots.length; i++) {
+        const sl = slots[i];
+        const r = sl.getBoundingClientRect();
+        if (r.bottom >= stageRect.top - stageRect.height && r.top <= stageRect.bottom + stageRect.height) {
+          const pNum = Number(sl.dataset.page);
+          if (sl.dataset.renderedScale !== String(pdfScale)) {
+            renderPdfPageSlot(sl, pNum, seq);
+          }
+        }
+        const dist = (midY >= r.top && midY <= r.bottom) ? 0 : Math.min(Math.abs(midY - r.top), Math.abs(midY - r.bottom));
+        if (dist < bestDist) {
+          bestDist = dist;
+          bestPage = Number(sl.dataset.page) || bestPage;
+        }
+      }
+      if (bestPage !== pdfCurrentPage) {
+        pdfCurrentPage = bestPage;
+        updatePdfToolbarState();
+      }
+    }
+
+    function schedulePdfHiResRerender() {
+      if (pdfRerenderTimer) clearTimeout(pdfRerenderTimer);
+      pdfRerenderTimer = setTimeout(() => {
+        pdfRerenderTimer = null;
+        if (!pdfDocProxy) return;
+        pdfScale = Math.max(0.4, Math.min(4.0, Number((pdfFitBaseScale * pdfZoomMultiplier).toFixed(2))));
+        const stage = document.getElementById('viewerStage');
+        if (!stage) return;
+        const stageRect = stage.getBoundingClientRect();
+        const marginY = stageRect.height * 1.2;
+        const seq = viewerOpenSeq;
+        stage.querySelectorAll('.pdf-page-slot').forEach((sl) => {
+          const r = sl.getBoundingClientRect();
+          if (r.bottom >= stageRect.top - marginY && r.top <= stageRect.bottom + marginY) {
+            renderPdfPageSlot(sl, Number(sl.dataset.page), seq);
+          }
+        });
+      }, 180);
+    }
+
+    function zoomPdfAtClientPoint(nextMult, clientX, clientY, anchorFrac = null) {
+      if (!pdfDocProxy) return;
+      const stage = document.getElementById('viewerStage');
+      const col = document.querySelector('#viewerContent .pdf-pages-col');
+      if (!stage || !col) return;
+      const clamped = Math.max(1.0, Math.min(3.5, Number(nextMult) || 1.0));
+      const stageRect = stage.getBoundingClientRect();
+      const colRect = col.getBoundingClientRect();
+      const viewX = (typeof clientX === 'number' && !Number.isNaN(clientX)) ? (clientX - stageRect.left) : (stageRect.width / 2);
+      const viewY = (typeof clientY === 'number' && !Number.isNaN(clientY)) ? (clientY - stageRect.top) : (stageRect.height / 2);
+      const fx = anchorFrac ? anchorFrac.fx : Math.max(0, Math.min(1, ((typeof clientX === 'number' ? clientX : (stageRect.left + stageRect.width / 2)) - colRect.left) / Math.max(1, colRect.width)));
+      const fy = anchorFrac ? anchorFrac.fy : Math.max(0, Math.min(1, ((typeof clientY === 'number' ? clientY : (stageRect.top + stageRect.height / 2)) - colRect.top) / Math.max(1, colRect.height)));
+      pdfZoomMultiplier = clamped <= 1.02 ? 1.0 : clamped;
+      const newSlotW = Math.max(200, Math.floor(pdfBasePageWidth * pdfZoomMultiplier));
+      col.style.transform = '';
+      col.querySelectorAll('.pdf-page-slot').forEach((sl) => {
+        const ratio = Number(sl.dataset.aspectRatio) || pdfBaseAspectRatio || 1.414;
+        sl.style.width = `${newSlotW}px`;
+        sl.style.maxWidth = 'none';
+        sl.style.minHeight = `${Math.max(120, Math.round(newSlotW * ratio))}px`;
+      });
+      const colRect2 = col.getBoundingClientRect();
+      const newColLeftInScroll = (colRect2.left - stageRect.left) + stage.scrollLeft;
+      const newColTopInScroll = (colRect2.top - stageRect.top) + stage.scrollTop;
+      stage.scrollLeft = Math.max(0, newColLeftInScroll + fx * colRect2.width - viewX);
+      stage.scrollTop = Math.max(0, newColTopInScroll + fy * colRect2.height - viewY);
+      schedulePdfHiResRerender();
     }
 
     function pdfJumpPage(delta) {
@@ -27753,12 +29009,7 @@
     }
 
     function applyPdfZoomMultiplier(nextMult) {
-      if (!pdfDocProxy) return;
-      pdfZoomMultiplier = Math.max(0.8, Math.min(3.5, Number(nextMult)));
-      pdfScale = Math.max(0.4, Math.min(4.0, Number((pdfFitBaseScale * pdfZoomMultiplier).toFixed(2))));
-      const col = document.querySelector('#viewerContent .pdf-pages-col');
-      if (col) col.style.transform = '';
-      buildPdfPageSlots(viewerOpenSeq);
+      zoomPdfAtClientPoint(nextMult);
     }
 
     // Dual-Tab Share Modal
@@ -30496,6 +31747,10 @@
     let pinchLastEndTs = 0;
     let pinchRafPending = false;
     let pinchPendingScale = 1.0;
+    let pinchPendingMid = { x: 0, y: 0 };
+    let pinchLocalX = 0;
+    let pinchLocalY = 0;
+    let pdfScrollRafPending = false;
     let panDragging = false;
     let panStartX = 0;
     let panStartY = 0;
@@ -30517,6 +31772,15 @@
     let viewerCanVertSwipe = false;
 
     viewerStageEl.addEventListener('contextmenu', (e) => e.preventDefault());
+    viewerStageEl.addEventListener('scroll', () => {
+      if (!pdfDocProxy || !viewerStageEl.classList.contains('is-pdf')) return;
+      if (pdfScrollRafPending) return;
+      pdfScrollRafPending = true;
+      requestAnimationFrame(() => {
+        pdfScrollRafPending = false;
+        updatePdfCurrentPageFromScroll();
+      });
+    }, { passive: true });
 
     function getTouchDistance(touches) {
       const dx = touches[0].clientX - touches[1].clientX;
@@ -30524,18 +31788,15 @@
       return Math.hypot(dx, dy);
     }
 
-    function applyLivePdfPinchTransform(scaleVal) {
-      const clamped = Math.max(1.0, Math.min(3.2, Number(scaleVal)));
-      pdfZoomMultiplier = clamped;
-      const col = document.querySelector('#viewerContent .pdf-pages-col');
-      if (!col) return;
-      if (clamped <= 1.02) {
-        pdfZoomMultiplier = 1.0;
-        col.style.transform = '';
-      } else {
-        col.style.transformOrigin = 'top center';
-        col.style.transform = `scale(${clamped})`;
-      }
+    function getTouchMidpoint(touches) {
+      return {
+        x: (touches[0].clientX + touches[1].clientX) / 2,
+        y: (touches[0].clientY + touches[1].clientY) / 2,
+      };
+    }
+
+    function applyLivePdfPinchTransform(scaleVal, clientX, clientY, anchorFrac = null) {
+      zoomPdfAtClientPoint(scaleVal, clientX, clientY, anchorFrac);
     }
 
     function getViewerSwipeChromeElements() {
@@ -30660,9 +31921,26 @@
       if (e.touches.length === 2) {
         const dist = getTouchDistance(e.touches);
         if (dist >= 16) {
+          const mid = getTouchMidpoint(e.touches);
           pinchActive = true;
           pinchStartDist = dist;
           pinchStartScale = pdfDocProxy ? pdfZoomMultiplier : viewerScale;
+          pinchPendingMid = mid;
+          if (pdfDocProxy) {
+            const col = document.querySelector('#viewerContent .pdf-pages-col');
+            if (col) {
+              const colRect = col.getBoundingClientRect();
+              pdfPinchFx = Math.max(0, Math.min(1, (mid.x - colRect.left) / Math.max(1, colRect.width)));
+              pdfPinchFy = Math.max(0, Math.min(1, (mid.y - colRect.top) / Math.max(1, colRect.height)));
+            }
+          } else {
+            const stageRect = viewerStageEl.getBoundingClientRect();
+            const cx = stageRect.left + stageRect.width / 2;
+            const cy = stageRect.top + stageRect.height / 2;
+            const safeScale = viewerScale || 1.0;
+            pinchLocalX = (mid.x - cx - viewerPanX) / safeScale;
+            pinchLocalY = (mid.y - cy - viewerPanY) / safeScale;
+          }
           panDragging = false;
           swipeTrackActive = false;
         }
@@ -30682,11 +31960,12 @@
         viewerVertLastMoveTs = viewerVertStartTs;
         viewerVertVelocityY = 0;
         swipeBlockedOnControls = isProtectedVideoControlTap(e.target, e.touches[0].clientY);
-        viewerCanVertSwipe = (!pdfDocProxy && viewerScale <= 1.05 && !swipeBlockedOnControls);
+        const isTextMode = viewerStageEl.classList.contains('is-text');
+        viewerCanVertSwipe = (!pdfDocProxy && !isTextMode && viewerScale <= 1.05 && !swipeBlockedOnControls);
         swipeTrackActive = (viewerCanVertSwipe && viewerMediaList.length > 1);
         viewerLongPressFired = false;
         if (viewerLongPressTimer) { clearTimeout(viewerLongPressTimer); viewerLongPressTimer = null; }
-        if (!pdfDocProxy && viewerScale > 1.05 && !swipeBlockedOnControls) {
+        if (!pdfDocProxy && !isTextMode && viewerScale > 1.05 && !swipeBlockedOnControls) {
           panDragging = true;
           panStartX = e.touches[0].clientX;
           panStartY = e.touches[0].clientY;
@@ -30698,7 +31977,6 @@
 
     viewerStageEl.addEventListener('touchmove', (e) => {
       if (!e.touches) return;
-      if (e.touches.length === 1 && viewerStageEl.classList.contains('is-pdf')) return;
       if (e.touches.length === 1) {
         tapMovedDist = Math.max(tapMovedDist, Math.hypot(e.touches[0].clientX - tapStartX, e.touches[0].clientY - tapStartY));
         if (tapMovedDist > 10 && viewerLongPressTimer) {
@@ -30706,19 +31984,27 @@
           viewerLongPressTimer = null;
         }
       }
+      if (e.touches.length === 1 && viewerStageEl.classList.contains('is-pdf')) return;
       if (e.touches.length === 2 && pinchActive && pinchStartDist >= 16) {
         e.preventDefault();
         const ratio = getTouchDistance(e.touches) / pinchStartDist;
         pinchPendingScale = pinchStartScale * ratio;
+        pinchPendingMid = getTouchMidpoint(e.touches);
         if (!pinchRafPending) {
           pinchRafPending = true;
           requestAnimationFrame(() => {
             pinchRafPending = false;
             if (!pinchActive) return;
             if (pdfDocProxy) {
-              applyLivePdfPinchTransform(pinchPendingScale);
+              zoomPdfAtClientPoint(pinchPendingScale, pinchPendingMid.x, pinchPendingMid.y, { fx: pdfPinchFx, fy: pdfPinchFy });
             } else {
-              setViewerZoom(pinchPendingScale);
+              const clamped = Math.max(1.0, Math.min(4.0, Number(pinchPendingScale)));
+              const stageRect = viewerStageEl.getBoundingClientRect();
+              const cx = stageRect.left + stageRect.width / 2;
+              const cy = stageRect.top + stageRect.height / 2;
+              const nextPanX = (pinchPendingMid.x - cx) - clamped * pinchLocalX;
+              const nextPanY = (pinchPendingMid.y - cy) - clamped * pinchLocalY;
+              setViewerZoom(clamped, nextPanX, nextPanY, false);
             }
           });
         }
@@ -30726,7 +32012,7 @@
         e.preventDefault();
         const dx = e.touches[0].clientX - panStartX;
         const dy = e.touches[0].clientY - panStartY;
-        setViewerZoom(viewerScale, panOriginX + dx, panOriginY + dy);
+        setViewerZoom(viewerScale, panOriginX + dx, panOriginY + dy, false);
       } else if (e.touches.length === 1 && (swipeTrackActive || viewerCanVertSwipe) && !pinchActive && !pdfDocProxy && viewerScale <= 1.05 && !viewerCarouselAnimating) {
         const dx = e.touches[0].clientX - touchStartX;
         const dy = e.touches[0].clientY - swipeStartY;
@@ -30761,7 +32047,7 @@
           }
           if (vm) {
             vm.style.transition = 'none';
-            vm.style.backgroundColor = `rgba(0, 0, 0, ${(0.92 * bgAlpha).toFixed(3)})`;
+            vm.style.backgroundColor = `rgba(13, 15, 16, ${(0.96 * bgAlpha).toFixed(3)})`;
           }
           applyViewerSwipeChrome(absDy, 'drag');
         } else if (swipeLockedAxis === 'x' && viewerCarouselDragging) {
@@ -30815,6 +32101,10 @@
         const shouldDismiss = Math.abs(finalDy) >= 85 || (Math.abs(finalDy) >= 36 && Math.abs(vy) >= 0.45);
         if (shouldDismiss) {
           triggerHaptic(10);
+          if (activeViewerItem && !pdfDocProxy) {
+            document.documentElement.classList.remove('is-overlay-scroll-locked');
+            scrollUnderlyingViewToMediaItem(activeViewerItem, false);
+          }
           const dir = finalDy < 0 ? -1 : 1;
           const flyY = dir * Math.max(260, window.innerHeight * 0.45);
           if (vc) {
@@ -30824,7 +32114,7 @@
           }
           if (vm) {
             vm.style.transition = 'background-color 210ms ease-out';
-            vm.style.backgroundColor = 'rgba(0, 0, 0, 0)';
+            vm.style.backgroundColor = 'rgba(13, 15, 16, 0)';
           }
           applyViewerSwipeChrome(Math.abs(finalDy), 'dismiss');
           setTimeout(() => {
@@ -30906,16 +32196,16 @@
         return;
       }
       const now = Date.now();
-      if (now - lastTapTime < 280) {
+      if (now - lastTapTime < 320) {
         lastTapTime = 0;
         if (singleTapImmersiveTimer) {
           clearTimeout(singleTapImmersiveTimer);
           singleTapImmersiveTimer = null;
         }
         if (pdfDocProxy) {
-          applyLivePdfPinchTransform(pdfZoomMultiplier > 1.15 ? 1.0 : 1.75);
+          zoomPdfAtClientPoint(pdfZoomMultiplier > 1.15 ? 1.0 : 2.0, tapClientX, tapClientY);
         } else if (document.querySelector('#viewerContent img, #viewerContent video')) {
-          zoomViewerAtClientPoint(viewerScale > 1.05 ? 1.0 : 2.2, tapClientX, tapClientY);
+          zoomViewerAtClientPoint(viewerScale > 1.05 ? 1.0 : 2.5, tapClientX, tapClientY, true);
         }
       } else {
         lastTapTime = now;
@@ -30924,7 +32214,7 @@
           singleTapImmersiveTimer = setTimeout(() => {
             singleTapImmersiveTimer = null;
             toggleViewerImmersiveMode();
-          }, 230);
+          }, 260);
         }
       }
     }, { passive: true });
@@ -30952,7 +32242,7 @@
       singleTapImmersiveTimer = setTimeout(() => {
         singleTapImmersiveTimer = null;
         toggleViewerImmersiveMode();
-      }, 230);
+      }, 260);
     });
 
     viewerStageEl.addEventListener('wheel', (e) => {
@@ -30961,14 +32251,14 @@
         if (!e.ctrlKey && !e.metaKey) return;
         e.preventDefault();
         const factor = e.deltaY < 0 ? 1.12 : 0.89;
-        applyLivePdfPinchTransform(pdfZoomMultiplier * factor);
+        zoomPdfAtClientPoint(pdfZoomMultiplier * factor, e.clientX, e.clientY);
         return;
       }
       const hasMedia = document.querySelector('#viewerContent img, #viewerContent video');
       if (!hasMedia) return;
       e.preventDefault();
       const factor = e.deltaY < 0 ? 1.12 : 0.89;
-      setViewerZoom(viewerScale * factor);
+      zoomViewerAtClientPoint(viewerScale * factor, e.clientX, e.clientY, false);
     }, { passive: false });
 
     viewerStageEl.addEventListener('dblclick', (e) => {
@@ -30979,9 +32269,9 @@
         singleTapImmersiveTimer = null;
       }
       if (pdfDocProxy) {
-        applyLivePdfPinchTransform(pdfZoomMultiplier > 1.15 ? 1.0 : 1.75);
+        zoomPdfAtClientPoint(pdfZoomMultiplier > 1.15 ? 1.0 : 2.0, e.clientX, e.clientY);
       } else if (document.querySelector('#viewerContent img, #viewerContent video')) {
-        zoomViewerAtClientPoint(viewerScale > 1.05 ? 1.0 : 2.2, e.clientX, e.clientY);
+        zoomViewerAtClientPoint(viewerScale > 1.05 ? 1.0 : 2.5, e.clientX, e.clientY, true);
       }
     });
 
@@ -30995,7 +32285,7 @@
     });
     window.addEventListener('mousemove', (e) => {
       if (!panDragging || pdfDocProxy) return;
-      setViewerZoom(viewerScale, panOriginX + (e.clientX - panStartX), panOriginY + (e.clientY - panStartY));
+      setViewerZoom(viewerScale, panOriginX + (e.clientX - panStartX), panOriginY + (e.clientY - panStartY), false);
     });
     window.addEventListener('mouseup', () => { panDragging = false; });
     document.addEventListener('click', (e) => {
@@ -31466,7 +32756,7 @@
             }
             if (vm) {
               vm.style.transition = 'none';
-              vm.style.backgroundColor = `rgba(0, 0, 0, ${(0.92 * bgAlpha).toFixed(3)})`;
+              vm.style.backgroundColor = `rgba(13, 15, 16, ${(0.96 * bgAlpha).toFixed(3)})`;
             }
           }
         };
@@ -31490,6 +32780,10 @@
           const vm = document.getElementById('mediaViewerModal');
           const shouldDismiss = Math.abs(dy) >= 85 || (Math.abs(dy) >= 36 && Math.abs(vy) >= 0.45);
           if (wasVert && shouldDismiss && viewerScale <= 1.05) {
+            if (activeViewerItem && !pdfDocProxy) {
+              document.documentElement.classList.remove('is-overlay-scroll-locked');
+              scrollUnderlyingViewToMediaItem(activeViewerItem, false);
+            }
             const dir = dy < 0 ? -1 : 1;
             const flyY = dir * Math.max(260, window.innerHeight * 0.45);
             if (vc) {
@@ -31499,7 +32793,7 @@
             }
             if (vm) {
               vm.style.transition = 'background-color 210ms ease-out';
-              vm.style.backgroundColor = 'rgba(0, 0, 0, 0)';
+              vm.style.backgroundColor = 'rgba(13, 15, 16, 0)';
             }
             setTimeout(() => {
               if (vm) vm.style.transition = 'none';
@@ -31528,7 +32822,7 @@
         };
 
         viewerStageEl.addEventListener('pointerdown', (e) => {
-          if (e.pointerType === 'touch' || viewerScale > 1.05 || (e.target && e.target.closest && e.target.closest('button, video'))) return;
+          if (e.pointerType === 'touch' || pdfDocProxy || viewerStageEl.classList.contains('is-pdf') || viewerStageEl.classList.contains('is-text') || viewerScale > 1.05 || (e.target && e.target.closest && e.target.closest('button, video'))) return;
           vStartX = e.clientX;
           vStartY = e.clientY;
           vLastDy = 0;
@@ -38104,20 +39398,61 @@
         return document.scrollingElement || document.documentElement;
       };
 
-      const getRubberTarget = () => frame;
+      const getActiveWorkspaceView = () => {
+        const views = frame.querySelectorAll('.main-area > .workspace-view');
+        for (let i = 0; i < views.length; i += 1) {
+          if (views[i].style.display !== 'none') return views[i];
+        }
+        return null;
+      };
 
-      const isBlockedContext = (target) => {
+      const getRubberTarget = () => getActiveWorkspaceView();
+
+      const clearElTransform = (el) => {
+        if (!el) return;
+        el.style.transform = '';
+        el.style.transformOrigin = '';
+        el.style.willChange = '';
+      };
+
+      const isGlobalBlocked = () => {
         if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return true;
         if (typeof _overlayScrollLocked !== 'undefined' && _overlayScrollLocked) return true;
+        if (document.documentElement.classList.contains('is-auth-active')) return true;
         if (document.body.classList.contains('has-viewer-open')) return true;
         if (document.getElementById('notifCenterPanel')?.classList.contains('active')) return true;
         if (document.querySelector('.modal-backdrop.active, #dash-wrap.is-edit-mode')) return true;
+        return false;
+      };
+
+      const isBlockedContext = (target) => {
+        if (isGlobalBlocked()) return true;
         if (!target || !target.closest) return false;
-        const diskList = target.closest('#dashDisksList');
+        const diskList = target.closest('#dashDisksList, #dashPinnedFoldersBody');
         if (diskList && diskList.scrollHeight > diskList.clientHeight + 2) return true;
         return Boolean(target.closest(
           'input, textarea, select, [contenteditable="true"], .m3-carousel-scroller, #galleryMemoriesStrip, .xb-canvas, .touchpad-surface, .dock-cluster, .dock-search-results, .account-switcher-popover, .modal-backdrop, #notifCenterPanel, #notifCenterBackdrop'
         ));
+      };
+
+      window.__v3ResetRubberband = () => {
+        if (rafId) {
+          cancelAnimationFrame(rafId);
+          rafId = 0;
+        }
+        dragging = false;
+        edgeAnchorY = null;
+        edgeDir = 0;
+        rawPull = 0;
+        pos = 0;
+        vel = 0;
+        scrollVel = 0;
+        lastScrollY = window.scrollY || document.documentElement.scrollTop || 0;
+        lastFrameTs = 0;
+        clearElTransform(targetEl);
+        clearElTransform(frame);
+        frame.querySelectorAll('.main-area > .workspace-view').forEach(clearElTransform);
+        targetEl = null;
       };
 
       const getScrollMetrics = (scroller) => {
@@ -38216,11 +39551,14 @@
         lastScrollY = scTop;
         lastScrollTs = now;
 
-        if (!dragging && now > flingCooldownUntil && !isBlockedContext(document.activeElement)) {
+        if (!dragging && now > flingCooldownUntil && !isGlobalBlocked()) {
           const hitTop = scTop <= 1.0 && scrollVel < -0.14;
           const hitBot = maxSc > 4 && scTop >= maxSc - 2.0 && scrollVel > 0.14;
           if (hitTop || hitBot) {
-            targetEl = frame;
+            const nextTarget = getRubberTarget();
+            if (!nextTarget) return;
+            if (targetEl && targetEl !== nextTarget) clearElTransform(targetEl);
+            targetEl = nextTarget;
             const impulse = Math.min(620, Math.max(220, Math.abs(scrollVel) * 260));
             vel = hitTop ? impulse : -impulse;
             flingCooldownUntil = now + 220;
@@ -38240,7 +39578,13 @@
           dragging = false;
           return;
         }
-        targetEl = getRubberTarget();
+        const nextTarget = getRubberTarget();
+        if (!nextTarget) {
+          dragging = false;
+          return;
+        }
+        if (targetEl && targetEl !== nextTarget) clearElTransform(targetEl);
+        targetEl = nextTarget;
         const t = ev.touches[0];
         startX = t.clientX;
         startY = t.clientY;
