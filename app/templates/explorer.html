@@ -11390,13 +11390,19 @@
       min-height: 40px !important;
       font-weight: 700 !important;
     }
-    #adminView .btn-sec,
-    #sshTerminalModal .btn-sec {
+    #adminView .btn-sec {
       background: var(--card-alt) !important;
       color: var(--ink) !important;
     }
+    #sshTerminalModal .btn-sec {
+      background: var(--card) !important;
+      color: var(--ink) !important;
+      border: none !important;
+      box-shadow: none !important;
+    }
     html[data-theme="dark"] #adminView .btn-sec,
     html[data-theme="dark"] #sshTerminalModal .btn-sec {
+      background: var(--card-alt) !important;
       border: 1px solid var(--line) !important;
     }
     #adminView .btn-primary,
@@ -12320,8 +12326,14 @@
       box-shadow: none !important;
     }
     #clipFilterStrip > .chip-btn:not(.active) {
-      background: var(--card-alt) !important;
+      background: var(--card) !important;
       color: var(--ink) !important;
+      border: none !important;
+      box-shadow: none !important;
+    }
+    html[data-theme="dark"] #clipFilterStrip > .chip-btn:not(.active) {
+      background: var(--card-alt) !important;
+      border: 1px solid var(--line) !important;
     }
     .clip-row-actions {
       margin-top: 6px;
@@ -12891,6 +12903,19 @@
       flex: 1 1 auto;
       min-height: 0;
       overflow: hidden;
+    }
+    #sshTerminalModal .modal-body {
+      padding: 2px 18px calc(24px + env(safe-area-inset-bottom, 0px)) !important;
+    }
+    #adminSshBadge {
+      background: var(--card) !important;
+      color: var(--ink) !important;
+      border: none !important;
+      box-shadow: none !important;
+    }
+    html[data-theme="dark"] #adminSshBadge {
+      background: var(--card-alt) !important;
+      border: 1px solid var(--line) !important;
     }
     #quickShareHubModal .sheet-field-group,
     #quickShareHubModal #mobileShareInboxList > .clip-history-card,
