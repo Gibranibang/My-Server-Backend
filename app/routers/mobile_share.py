@@ -448,6 +448,22 @@ def complete_mobile_share(
 
     pub = _public_item(item)
     publish_realtime_event("mobile_file_shared", {"user": user_k, "item": pub}, target_username=user_k)
+    try:
+        from app.routers.notifications import emit_notification
+        src = str(pub.get("device_name") or "Desktop")
+        lbl = str(pub.get("original_name") or pub.get("filename") or "file")
+        emit_notification(
+            int(current_user["user_id"]),
+            title=f"Shared from {src}",
+            message=lbl,
+            variant="info",
+            category="share",
+            dedupe_key=f"share:{pub.get('id') or lbl}",
+            action={"modal": "quickShare"},
+            target_username=user_k,
+        )
+    except Exception:
+        pass
     return {"status": "ok", "item": pub}
 
 
@@ -518,6 +534,22 @@ async def direct_upload_mobile_share(
 
     pub = _public_item(item)
     publish_realtime_event("mobile_file_shared", {"user": user_k, "item": pub}, target_username=user_k)
+    try:
+        from app.routers.notifications import emit_notification
+        src = str(pub.get("device_name") or "Desktop")
+        lbl = str(pub.get("original_name") or pub.get("filename") or "file")
+        emit_notification(
+            int(current_user["user_id"]),
+            title=f"Shared from {src}",
+            message=lbl,
+            variant="info",
+            category="share",
+            dedupe_key=f"share:{pub.get('id') or lbl}",
+            action={"modal": "quickShare"},
+            target_username=user_k,
+        )
+    except Exception:
+        pass
     return {"status": "ok", "item": pub}
 
 

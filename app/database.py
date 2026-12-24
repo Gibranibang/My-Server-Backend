@@ -319,6 +319,35 @@ CREATE TABLE IF NOT EXISTS remote_presets (
 );
 CREATE INDEX IF NOT EXISTS idx_remote_presets_owner
     ON remote_presets(owner_username, controller_type);
+
+-- 19. Tabel Notifikasi Persisten Lintas Perangkat per Pengguna
+CREATE TABLE IF NOT EXISTS notifications (
+    id TEXT PRIMARY KEY,
+    user_id INTEGER NOT NULL,
+    title TEXT NOT NULL,
+    message TEXT DEFAULT '',
+    variant TEXT NOT NULL DEFAULT 'info',
+    category TEXT NOT NULL DEFAULT 'system',
+    dedupe_key TEXT DEFAULT '',
+    action_json TEXT DEFAULT '',
+    occurrence_count INTEGER NOT NULL DEFAULT 1,
+    is_read INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_notifications_user_updated
+    ON notifications(user_id, updated_at DESC);
+CREATE INDEX IF NOT EXISTS idx_notifications_user_dedupe
+    ON notifications(user_id, dedupe_key);
+
+-- 20. Tabel Preferensi Notifikasi per Pengguna
+CREATE TABLE IF NOT EXISTS notification_preferences (
+    user_id INTEGER PRIMARY KEY,
+    prefs_json TEXT NOT NULL DEFAULT '{}',
+    updated_at INTEGER NOT NULL,
+    FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
+);
 """
 
 

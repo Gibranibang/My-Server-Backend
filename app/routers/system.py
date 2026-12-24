@@ -483,6 +483,20 @@ async def check_system_update(current_user: Dict[str, Any] = Depends(get_current
         manifest = await asyncio.to_thread(_fetch_remote_backend_manifest)
         latest_ver = manifest["version"]
         update_available = _parse_semver_tuple(latest_ver) > _parse_semver_tuple(cur_ver)
+        if update_available and latest_ver:
+            try:
+                from app.routers.notifications import emit_notification_to_admins
+                emit_notification_to_admins(
+                    title="Backend Update Available",
+                    message=f"v{latest_ver} available (current v{cur_ver})",
+                    variant="info",
+                    category="system",
+                    dedupe_key=f"update:{latest_ver}",
+                    action={"view": "admin"},
+                    reset_read_on_dup=False,
+                )
+            except Exception:
+                pass
         return {
             "status": "ok",
             "current_version": cur_ver,

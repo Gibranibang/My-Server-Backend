@@ -325,6 +325,16 @@ def register_device(
         "smb_drive": str(getattr(req, "smb_drive", "") or "").strip(),
         "route": str(getattr(req, "route", "") or "").strip(),
     }
+    _is_new_device = False
+    try:
+        with get_db(_current_db_path()) as conn:
+            _is_new_device = conn.execute(
+                "SELECT 1 FROM devices WHERE device_id = ?",
+                (req.device_id,),
+            ).fetchone() is None
+    except Exception:
+        _is_new_device = False
+
     device_data = upsert_device(
         device_id=req.device_id,
         user_id=user_id,
@@ -338,6 +348,23 @@ def register_device(
         channel_meta=ch_meta,
         known_ips=all_ips,
     )
+
+    if _is_new_device and str(req.device_type or "").lower() not in ("smb",):
+        try:
+            from app.routers.notifications import emit_notification
+            emit_notification(
+                int(user_id),
+                title="New Device Connected",
+                message=f"{req.device_name} ({req.device_type})",
+                variant="info",
+                category="security",
+                dedupe_key=f"newdev:{device_data.get('device_id') or req.device_id}",
+                action={"modal": "devices"},
+                reset_read_on_dup=False,
+                target_username=eff_username,
+            )
+        except Exception:
+            pass
 
     log_activity(
         device_id=device_data.get("device_id") or req.device_id,
@@ -589,6 +616,21 @@ def delete_device(
     try:
         from app.routers.remote import disconnect_remote_agent
         disconnect_remote_agent(target_username, device_id=device_id)
+    except Exception:
+        pass
+
+    try:
+        from app.routers.notifications import emit_notification
+        emit_notification(
+            int(dev_row["user_id"] or caller_uid),
+            title="Device Revoked",
+            message=f"{device_id} disconnected from account",
+            variant="warn",
+            category="security",
+            dedupe_key=f"revoked:{device_id}",
+            action={"modal": "devices"},
+            target_username=target_username,
+        )
     except Exception:
         pass
 

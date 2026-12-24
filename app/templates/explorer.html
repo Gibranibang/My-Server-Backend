@@ -9342,6 +9342,10 @@
       flex-direction: column !important;
       align-items: stretch !important;
       gap: 12px !important;
+      width: 100% !important;
+      max-width: 100% !important;
+      box-sizing: border-box !important;
+      overflow: hidden !important;
       padding: 16px !important;
       margin: 0 0 14px !important;
       border-radius: var(--radius-card) !important;
@@ -9374,22 +9378,40 @@
       width: 100%;
       min-width: 0;
     }
+    .explorer-clipboard-head > .t-body-strong {
+      flex: 1 1 auto;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    #explorerClipboardPct {
+      flex-shrink: 0;
+    }
     .explorer-clipboard-progress {
       width: 100%;
-      height: 6px;
-      border-radius: 999px;
-      background: var(--dot-empty);
+      min-width: 0;
+      height: 22px;
+      display: flex;
+      align-items: center;
+      background: transparent;
       overflow: hidden;
+      flex-shrink: 0;
     }
-    .explorer-clipboard-progress-fill {
-      width: 0%;
-      height: 100%;
-      border-radius: 999px;
-      background: var(--brand-green);
-      transition: width 220ms var(--ease-standard);
+    #explorerClipboardBar .dot-bar-svg {
+      width: 100%;
+      height: 22px;
+      display: block;
+      flex: 1 1 auto;
+      min-width: 0;
     }
     .explorer-clipboard-actions {
       width: 100%;
+      min-width: 0;
+      box-sizing: border-box;
+    }
+    #explorerClipboardBar #btnExplorerPasteHere[hidden] {
+      display: none !important;
     }
     .delete-modal-actions-grid {
       display: grid !important;
@@ -12523,6 +12545,9 @@
       border-radius: 20px;
       padding: 14px;
       box-shadow: var(--shadow-card);
+      box-sizing: border-box;
+      min-width: 0;
+      overflow: hidden;
       display: flex;
       flex-direction: column;
       gap: 8px;
@@ -12547,8 +12572,25 @@
       color: var(--accent-card-ink);
     }
     .notif-item-icon.is-err { background: var(--danger-bg); color: var(--danger); }
+    .notif-item-icon.is-info { background: color-mix(in srgb, var(--brand-blue) 11%, transparent); color: var(--brand-blue); }
     .notif-item-icon.is-warn { background: rgba(245, 158, 11, 0.16); color: #B45309; }
     html[data-theme="dark"] .notif-item-icon.is-warn { color: #FBBF24; }
+    .notif-item-card.is-actionable .notif-item-main:active { transform: scale(0.988); }
+    .notif-count-chip {
+      display: inline-flex;
+      align-items: center;
+      padding: 1px 6px;
+      border-radius: 999px;
+      background: var(--card-alt);
+      color: var(--ink-muted);
+      font-size: 10px;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+      margin-left: 6px;
+      vertical-align: middle;
+    }
+    .notif-item-chevron { color: var(--ink-muted); opacity: 0.65; flex-shrink: 0; align-self: center; }
+    #btnNotifClearAll.is-armed { background: #DC2626; color: #FFFFFF; }
     .notif-item-card.is-unread::after {
       content: "";
       position: absolute;
@@ -12575,19 +12617,20 @@
     }
     .notif-progress-track {
       width: 100%;
-      height: 6px;
-      border-radius: 999px;
-      background: var(--card-alt);
+      min-width: 0;
+      height: 22px;
+      display: flex;
+      align-items: center;
       overflow: hidden;
+      flex-shrink: 0;
     }
-    .notif-progress-fill {
-      height: 100%;
-      border-radius: 999px;
-      background: var(--brand-green);
-      transition: width 180ms ease;
+    .notif-progress-track .dot-bar-svg {
+      width: 100%;
+      height: 22px;
+      display: block;
+      flex: 1 1 auto;
+      min-width: 0;
     }
-    .notif-progress-fill.is-err { background: var(--danger); }
-    .notif-progress-fill.is-warn { background: #F59E0B; }
     .notif-empty-state {
       background: var(--card);
       border-radius: 20px;
@@ -12919,7 +12962,7 @@
     }
     .switch-server-link.is-accent { color: var(--brand-green); }
     @media (prefers-reduced-motion: reduce) {
-      .notif-backdrop, .notif-panel, .notif-progress-fill, .brand-head.is-intro-glide, .brand-head.is-intro-hold, .brand-head, #loginForm .apple-in, .auth-submit-btn, html.is-home-splash-enter .v3-topbar, html.is-home-splash-enter .dock-cluster {
+      .notif-backdrop, .notif-panel, .brand-head.is-intro-glide, .brand-head.is-intro-hold, .brand-head, #loginForm .apple-in, .auth-submit-btn, html.is-home-splash-enter .v3-topbar, html.is-home-splash-enter .dock-cluster {
         transition: none !important;
         animation: none !important;
       }
@@ -14866,8 +14909,8 @@
               <span class="t-body-strong truncate" id="explorerClipboardLabel">Clipboard</span>
               <span class="status-pill neutral mono tabular-nums" id="explorerClipboardPct">Ready</span>
             </div>
-            <div class="explorer-clipboard-progress" id="explorerClipboardProgressWrap" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
-              <div class="explorer-clipboard-progress-fill" id="explorerClipboardProgressFill"></div>
+            <div class="explorer-clipboard-progress" id="explorerClipboardProgressWrap">
+              <svg class="dot-bar-svg" id="explorerClipboardProgressBar" data-dots="0" data-color="var(--brand-green)" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="File transfer progress"></svg>
             </div>
             <div class="settings-btn-flex-row explorer-clipboard-actions">
               <button type="button" class="btn-sm primary" id="btnExplorerPasteHere" onclick="pasteExplorerClipboard()">Paste Here</button>
@@ -15697,6 +15740,62 @@
             </div>
           </section>
 
+          <section class="v3-card" id="settingsNotificationsCard" aria-labelledby="lblSettingsNotifTitle">
+            <div class="settings-card-head">
+              <div class="settings-head-left">
+                <span class="settings-head-icon tone-green" aria-hidden="true">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+                </span>
+                <div>
+                  <h2 class="t-heading" id="lblSettingsNotifTitle" style="margin:0; font-size:15px;">Notifications</h2>
+                </div>
+              </div>
+              <button type="button" class="btn-sm" onclick="v3OpenNotifCenter()" id="btnSettingsOpenNotifs">Open</button>
+            </div>
+            <div class="switch-row">
+              <div class="switch-info"><strong id="lblNotifPrefShare">Share to Mobile</strong><span id="lblNotifPrefShareSub">Incoming files shared from other devices</span></div>
+              <label class="toggle-pill-wrap">
+                <input type="checkbox" class="sr-only toggle-pill-input" id="chkNotifPref_share" checked onchange="v3ToggleNotifPref('share', this.checked)">
+                <span class="toggle-pill" aria-hidden="true"></span>
+              </label>
+            </div>
+            <div class="switch-row">
+              <div class="switch-info"><strong id="lblNotifPrefTransfer">Transfers</strong><span id="lblNotifPrefTransferSub">Upload batches, ZIP tasks, and copy errors</span></div>
+              <label class="toggle-pill-wrap">
+                <input type="checkbox" class="sr-only toggle-pill-input" id="chkNotifPref_transfer" checked onchange="v3ToggleNotifPref('transfer', this.checked)">
+                <span class="toggle-pill" aria-hidden="true"></span>
+              </label>
+            </div>
+            <div class="switch-row">
+              <div class="switch-info"><strong id="lblNotifPrefBackup">Backups</strong><span id="lblNotifPrefBackupSub">Backup failures and partial completion alerts</span></div>
+              <label class="toggle-pill-wrap">
+                <input type="checkbox" class="sr-only toggle-pill-input" id="chkNotifPref_backup" checked onchange="v3ToggleNotifPref('backup', this.checked)">
+                <span class="toggle-pill" aria-hidden="true"></span>
+              </label>
+            </div>
+            <div class="switch-row">
+              <div class="switch-info"><strong id="lblNotifPrefSystem">System Updates</strong><span id="lblNotifPrefSystemSub">New backend releases and maintenance notices</span></div>
+              <label class="toggle-pill-wrap">
+                <input type="checkbox" class="sr-only toggle-pill-input" id="chkNotifPref_system" checked onchange="v3ToggleNotifPref('system', this.checked)">
+                <span class="toggle-pill" aria-hidden="true"></span>
+              </label>
+            </div>
+            <div class="switch-row">
+              <div class="switch-info"><strong id="lblNotifPrefStorage">Storage Alerts</strong><span id="lblNotifPrefStorageSub">Low disk space and trash errors</span></div>
+              <label class="toggle-pill-wrap">
+                <input type="checkbox" class="sr-only toggle-pill-input" id="chkNotifPref_storage" checked onchange="v3ToggleNotifPref('storage', this.checked)">
+                <span class="toggle-pill" aria-hidden="true"></span>
+              </label>
+            </div>
+            <div class="switch-row">
+              <div class="switch-info"><strong id="lblNotifPrefSecurity">Security &amp; Devices</strong><span id="lblNotifPrefSecuritySub">New device logins and device revocations</span></div>
+              <label class="toggle-pill-wrap">
+                <input type="checkbox" class="sr-only toggle-pill-input" id="chkNotifPref_security" checked onchange="v3ToggleNotifPref('security', this.checked)">
+                <span class="toggle-pill" aria-hidden="true"></span>
+              </label>
+            </div>
+          </section>
+
           <section class="v3-card" aria-labelledby="hdrSetClipboard">
             <div class="settings-card-head">
               <div class="settings-head-left">
@@ -15869,9 +15968,9 @@
       </button>
     </div>
     <div class="notif-filter-strip" id="notifFilterStrip" role="tablist" aria-label="Filter notifications">
-      <button type="button" class="chip-btn active" data-nfilter="all" onclick="v3SetNotifFilter('all')">All</button>
-      <button type="button" class="chip-btn" data-nfilter="active" onclick="v3SetNotifFilter('active')">Active</button>
-      <button type="button" class="chip-btn" data-nfilter="alerts" onclick="v3SetNotifFilter('alerts')">Alerts</button>
+      <button type="button" class="chip-btn active" id="btnNotifFilterAll" data-nfilter="all" onclick="v3SetNotifFilter('all')">All</button>
+      <button type="button" class="chip-btn" id="btnNotifFilterActive" data-nfilter="active" onclick="v3SetNotifFilter('active')">Active</button>
+      <button type="button" class="chip-btn" id="btnNotifFilterAlerts" data-nfilter="alerts" onclick="v3SetNotifFilter('alerts')">Alerts</button>
     </div>
     <div class="settings-btn-flex-row">
       <button type="button" class="btn-sm" id="btnNotifMarkAllRead" onclick="v3MarkAllNotifsRead()">Mark All Read</button>
@@ -16707,6 +16806,10 @@
     var NOTIF_HISTORY_KEY = 'myserver_notif_history_v1';
     var _v3NotifFilter = 'all';
     var _v3NotifRefreshTimer = null;
+    var _v3NotifClearArmedTimer = null;
+    var _v3LastNotifBadgeSig = '';
+    var _v3NotifPrefs = { share: true, transfer: true, backup: true, system: true, storage: true, security: true };
+    var _v3NotifSyncInFlight = false;
     var _v3AuthIntroPlayed = false;
     var _v3AuthIntroTimers = [];
     var _v3BootStartTs = Date.now();
@@ -16972,6 +17075,36 @@
         allVideosAlbum: 'All Videos',
         favAlbumTitle: 'Favorites',
         allPhotosAlbum: 'All Photos',
+        notifTitle: 'Notifications',
+        notifAll: 'All',
+        notifActive: 'Active',
+        notifAlerts: 'Alerts',
+        notifMarkAllRead: 'Mark All Read',
+        notifClearAll: 'Clear All',
+        notifConfirmClear: 'Confirm Clear',
+        notifActiveTasks: 'Active Tasks',
+        notifRecent: 'Recent',
+        notifAlertsSection: 'Alerts',
+        notifEmptyActive: 'No active tasks',
+        notifEmptyActiveSub: 'Uploads, backups, and file transfers appear here live.',
+        notifEmptyAll: 'All caught up',
+        notifEmptyAllSub: 'Important alerts, finished tasks, and incoming shares appear here.',
+        notifEmptyAlerts: 'No alerts',
+        notifEmptyAlertsSub: 'Errors and warnings will appear here.',
+        notifCloseAria: 'Close notifications',
+        notifDismissAria: 'Dismiss notification',
+        notifPrefShare: 'Share to Mobile',
+        notifPrefShareSub: 'Incoming files shared from other devices',
+        notifPrefTransfer: 'Transfers',
+        notifPrefTransferSub: 'Upload batches, ZIP tasks, and copy errors',
+        notifPrefBackup: 'Backups',
+        notifPrefBackupSub: 'Backup failures and partial completion alerts',
+        notifPrefSystem: 'System Updates',
+        notifPrefSystemSub: 'New backend releases and maintenance notices',
+        notifPrefStorage: 'Storage Alerts',
+        notifPrefStorageSub: 'Low disk space and trash errors',
+        notifPrefSecurity: 'Security & Devices',
+        notifPrefSecuritySub: 'New device logins and device revocations',
       },
       id: {
         navHome: 'Beranda', navFiles: 'Berkas', navGallery: 'Galeri', navShared: 'Dibagikan',
@@ -17210,6 +17343,36 @@
         allVideosAlbum: 'Semua Video',
         favAlbumTitle: 'Favorit',
         allPhotosAlbum: 'Semua Foto',
+        notifTitle: 'Notifikasi',
+        notifAll: 'Semua',
+        notifActive: 'Aktif',
+        notifAlerts: 'Peringatan',
+        notifMarkAllRead: 'Tandai Dibaca',
+        notifClearAll: 'Hapus Semua',
+        notifConfirmClear: 'Konfirmasi Hapus',
+        notifActiveTasks: 'Tugas Aktif',
+        notifRecent: 'Terbaru',
+        notifAlertsSection: 'Peringatan',
+        notifEmptyActive: 'Tidak ada tugas aktif',
+        notifEmptyActiveSub: 'Unggahan, pencadangan, dan transfer file muncul di sini.',
+        notifEmptyAll: 'Semua bersih',
+        notifEmptyAllSub: 'Peringatan penting, hasil tugas, dan kiriman file muncul di sini.',
+        notifEmptyAlerts: 'Tidak ada peringatan',
+        notifEmptyAlertsSub: 'Error dan peringatan penting akan tampil di sini.',
+        notifCloseAria: 'Tutup notifikasi',
+        notifDismissAria: 'Hapus notifikasi',
+        notifPrefShare: 'Share to Mobile',
+        notifPrefShareSub: 'File masuk yang dibagikan dari perangkat lain',
+        notifPrefTransfer: 'Transfer',
+        notifPrefTransferSub: 'Ringkasan unggahan, tugas ZIP, dan error salin',
+        notifPrefBackup: 'Pencadangan',
+        notifPrefBackupSub: 'Peringatan gagal atau selesai sebagian',
+        notifPrefSystem: 'Pembaruan Sistem',
+        notifPrefSystemSub: 'Rilis backend baru dan info pemeliharaan',
+        notifPrefStorage: 'Peringatan Penyimpanan',
+        notifPrefStorageSub: 'Ruang disk menipis dan error sampah',
+        notifPrefSecurity: 'Keamanan & Perangkat',
+        notifPrefSecuritySub: 'Perangkat baru terhubung dan pencabutan akses',
       }
     };
 
@@ -17837,6 +18000,25 @@
         btnDashAddWidget: 'addWidgetBtn',
         btnDashResetLayout: 'resetDefaultBtn',
         btnDashEditDone: 'editDashDone',
+        notifCenterTitle: 'notifTitle',
+        btnNotifFilterAll: 'notifAll',
+        btnNotifFilterActive: 'notifActive',
+        btnNotifFilterAlerts: 'notifAlerts',
+        btnNotifMarkAllRead: 'notifMarkAllRead',
+        btnNotifClearAll: 'notifClearAll',
+        lblSettingsNotifTitle: 'notifTitle',
+        lblNotifPrefShare: 'notifPrefShare',
+        lblNotifPrefShareSub: 'notifPrefShareSub',
+        lblNotifPrefTransfer: 'notifPrefTransfer',
+        lblNotifPrefTransferSub: 'notifPrefTransferSub',
+        lblNotifPrefBackup: 'notifPrefBackup',
+        lblNotifPrefBackupSub: 'notifPrefBackupSub',
+        lblNotifPrefSystem: 'notifPrefSystem',
+        lblNotifPrefSystemSub: 'notifPrefSystemSub',
+        lblNotifPrefStorage: 'notifPrefStorage',
+        lblNotifPrefStorageSub: 'notifPrefStorageSub',
+        lblNotifPrefSecurity: 'notifPrefSecurity',
+        lblNotifPrefSecuritySub: 'notifPrefSecuritySub',
         addWidgetModalTitle: 'addWidgetModalTitle',
         btnDoneAddWidgetModal: 'editDashDone',
         dashEmptyTitle: 'dashEmptyTitle',
@@ -18207,14 +18389,22 @@
       if (message === undefined || message === true || message === false) {
         if (message === true) resolvedVariant = 'err';
         resolvedMsg = '';
-      } else if (arguments.length === 2 && ['ok', 'info', 'warn', 'warning', 'err', 'error'].includes(msgLower)) {
-        resolvedVariant = (msgLower === 'err' || msgLower === 'error') ? 'err' : (msgLower === 'warn' || msgLower === 'warning' ? 'warn' : 'ok');
+      } else if (arguments.length === 2 && ['ok', 'success', 'info', 'warn', 'warning', 'err', 'error'].includes(msgLower)) {
+        if (msgLower === 'err' || msgLower === 'error') resolvedVariant = 'err';
+        else if (msgLower === 'warn' || msgLower === 'warning') resolvedVariant = 'warn';
+        else if (msgLower === 'info') resolvedVariant = 'info';
+        else resolvedVariant = 'ok';
         resolvedMsg = '';
       }
+      if (resolvedVariant === 'error') resolvedVariant = 'err';
+      else if (resolvedVariant === 'warning') resolvedVariant = 'warn';
+      else if (resolvedVariant === 'success') resolvedVariant = 'ok';
       const dedupeKey = (resolvedOpts && resolvedOpts.dedupeKey)
         ? String(resolvedOpts.dedupeKey)
         : `${resolvedVariant}|${resolvedTitle}|${resolvedMsg}`;
-      const dotColor = resolvedVariant === 'err' ? 'var(--danger)' : (resolvedVariant === 'warn' ? '#F59E0B' : 'var(--accent)');
+      const dotColor = resolvedVariant === 'err'
+        ? 'var(--danger)'
+        : (resolvedVariant === 'warn' ? '#F59E0B' : (resolvedVariant === 'info' ? 'var(--brand-blue)' : 'var(--accent)'));
       const innerMarkup = `
         <div class="hud-dot" style="background: ${dotColor};"></div>
         <div style="min-width: 0; flex: 1;">
@@ -18222,6 +18412,9 @@
           ${resolvedMsg ? `<div class="t-meta">${escapeHtml(resolvedMsg)}</div>` : ''}
         </div>
       `;
+      if (resolvedOpts && resolvedOpts.center === true && typeof v3PushNotification === 'function') {
+        v3PushNotification(resolvedTitle, resolvedMsg, resolvedVariant, resolvedOpts);
+      }
       const existing = Array.from(hud.children).find((el) => el.dataset && el.dataset.dedupeKey === dedupeKey);
       if (existing) {
         existing.innerHTML = innerMarkup;
@@ -18242,9 +18435,6 @@
       hud.appendChild(toast);
       _attachToastSwipeDismiss(toast);
       _scheduleToastRemoval(toast);
-      if (typeof v3PushNotification === 'function') {
-        v3PushNotification(resolvedTitle, resolvedMsg, resolvedVariant, resolvedOpts);
-      }
     }
 
     function showAuthError(elId, msg) {
@@ -18730,6 +18920,8 @@
       currentUser = '';
       currentUserRole = 'user';
       currentUserIsAdmin = false;
+      _v3LastNotifBadgeSig = '';
+      if (typeof v3SyncNotifBadge === 'function') v3SyncNotifBadge();
       currentAvatarUrl = '';
       allowedDisks = [];
       currentPath = '';
@@ -18962,6 +19154,8 @@
       document.getElementById('currentUserBadge').textContent = currentDisplayName || (currentUser ? `@${currentUser}` : '-');
       syncAvatarButtons(currentDisplayName || currentUser, currentAvatarUrl);
       syncAdminDomElements();
+      if (typeof v3SyncNotifBadge === 'function') v3SyncNotifBadge();
+      if (typeof v3SyncNotificationsFromServer === 'function') v3SyncNotificationsFromServer();
       renderAccountSwitcherPopover();
     }
 
@@ -20198,7 +20392,8 @@
                   const item = (parsed.data && parsed.data.item) || parsed.item;
                   if (item && (item.original_name || item.filename) && typeof showToast === 'function') {
                     const src = item.device_name || 'Desktop';
-                    showToast(`Shared from ${src}: ${item.original_name || item.filename}`, 'info');
+                    const lbl = item.original_name || item.filename;
+                    showToast(`Shared from ${src}: ${lbl}`, '', 'info', { center: true, category: 'share', dedupeKey: `share:${item.id || lbl}`, action: { modal: 'quickShare' } });
                   }
                   const qsh = document.getElementById('quickShareHubModal');
                   if (qsh && qsh.classList.contains('active') && typeof loadMobileShareInbox === 'function') {
@@ -20211,6 +20406,26 @@
               if (qsh && qsh.classList.contains('active') && typeof loadMobileShareInbox === 'function') {
                 loadMobileShareInbox();
               }
+            } else if (frame.includes('event: notification_prefs_updated')) {
+              try {
+                const dataLine = frame.split('\n').find((l) => l.startsWith('data:'));
+                if (dataLine) {
+                  const parsed = JSON.parse(dataLine.slice(5).trim());
+                  const prefs = (parsed.data && parsed.data.preferences) || parsed.preferences;
+                  if (prefs && typeof v3ApplyNotifPrefsUi === 'function') v3ApplyNotifPrefsUi(prefs);
+                }
+              } catch (_) {}
+            } else if (frame.includes('event: notification')) {
+              try {
+                const dataLine = frame.split('\n').find((l) => l.startsWith('data:'));
+                if (dataLine) {
+                  const parsed = JSON.parse(dataLine.slice(5).trim());
+                  const item = (parsed.data && parsed.data.notification) || parsed.notification;
+                  if (item && typeof v3UpsertServerNotification === 'function') {
+                    v3UpsertServerNotification(item);
+                  }
+                }
+              } catch (_) {}
             }
           }
         }
@@ -20334,89 +20549,123 @@
       }
     }
 
-    function renderDotBars() {
-      document.querySelectorAll('.dot-bar-svg').forEach((svg) => {
-        const pct = Math.max(0, Math.min(100, Number(svg.dataset.dots || 0)));
-        if (svg.id === 'dashCpuDots' || svg.id === 'dashRamDots' || svg.id === 'dashStorageDots') {
-          svg.classList.add('kpi-ring-dot-svg');
-          const colorVar = svg.id === 'dashRamDots' ? 'var(--brand-blue)' : 'var(--brand-green)';
-          const dots = 16;
-          const lit = pct > 0 ? Math.max(1, Math.round((pct / 100) * dots)) : 0;
-          svg.setAttribute('viewBox', '0 0 46 46');
-          svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
-          let ringOut = '';
-          for (let i = 0; i < dots; i++) {
-            const a = -Math.PI / 2 + (i / dots) * Math.PI * 2;
-            const cx = (23 + 19 * Math.cos(a)).toFixed(1);
-            const cy = (23 + 19 * Math.sin(a)).toFixed(1);
-            ringOut += `<circle cx="${cx}" cy="${cy}" r="2.1" fill="${i < lit ? colorVar : 'var(--dot-empty)'}"/>`;
-          }
-          ringOut += `<text x="23" y="27" text-anchor="middle" fill="var(--ink)" font-family="var(--font-doto), ui-monospace, monospace" font-size="11" font-weight="700">${Math.round(pct)}%</text>`;
-          svg.innerHTML = ringOut;
-          return;
+    function renderSingleDotBar(svg) {
+      if (!svg) return;
+      const pct = Math.max(0, Math.min(100, Number(svg.dataset.dots || 0)));
+      if (svg.id === 'dashCpuDots' || svg.id === 'dashRamDots' || svg.id === 'dashStorageDots') {
+        svg.classList.add('kpi-ring-dot-svg');
+        const colorVar = svg.id === 'dashRamDots' ? 'var(--brand-blue)' : 'var(--brand-green)';
+        const dots = 16;
+        const lit = pct > 0 ? Math.max(1, Math.round((pct / 100) * dots)) : 0;
+        svg.setAttribute('viewBox', '0 0 46 46');
+        svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
+        let ringOut = '';
+        for (let i = 0; i < dots; i++) {
+          const a = -Math.PI / 2 + (i / dots) * Math.PI * 2;
+          const cx = (23 + 19 * Math.cos(a)).toFixed(1);
+          const cy = (23 + 19 * Math.sin(a)).toFixed(1);
+          ringOut += `<circle cx="${cx}" cy="${cy}" r="2.1" fill="${i < lit ? colorVar : 'var(--dot-empty)'}"/>`;
         }
-        svg.classList.remove('kpi-ring-dot-svg');
-        const fill = svg.dataset.color || 'var(--brand-green)';
-        const rows = 3;
-        if (svg.closest('#dashDisksCard')) {
-          const isCompact = Boolean(svg.closest('.w-size-1x1'));
-          const rect = svg.getBoundingClientRect();
-          const padX = isCompact ? 2.0 : 2.5;
-          const padY = isCompact ? 3.0 : 4.0;
-          const rDot = isCompact ? 1.8 : 2.1;
-          const pitch = 8.2;
-          const vw = Math.max(80, Math.round(rect.width > 20 ? rect.width : (isCompact ? 148 : 316)));
-          const vh = Math.max(16, Math.round(rect.height > 10 ? rect.height : (isCompact ? 18 : 22)));
-          const cols = Math.max(6, Math.floor((vw - padX * 2) / pitch) + 1);
-          const stepX = cols > 1 ? (vw - padX * 2) / (cols - 1) : 0;
-          const stepY = (vh - padY * 2) / (rows - 1);
-          const totalDots = cols * rows;
-          const activeDots = Math.round((pct / 100) * totalDots);
-          svg.setAttribute('viewBox', `0 0 ${vw} ${vh}`);
-          svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
-          let out = '';
-          let dotIdx = 0;
-          for (let c = 0; c < cols; c++) {
-            const cx = (padX + c * stepX).toFixed(1);
-            for (let r = rows - 1; r >= 0; r--) {
-              const cy = (padY + r * stepY).toFixed(1);
-              out += `<circle cx="${cx}" cy="${cy}" r="${rDot}" fill="${dotIdx < activeDots ? fill : 'var(--dot-empty)'}"/>`;
-              dotIdx++;
-            }
-          }
-          svg.innerHTML = out;
-          return;
-        }
-        const inTransferWidget = Boolean(svg.closest('#dashTransferCard'));
-        let cols;
-        if (inTransferWidget) {
-          const isCompact = Boolean(svg.closest('.w-size-1x1'));
-          cols = isCompact ? 18 : 34;
-        } else {
-          const rectW = svg.getBoundingClientRect().width;
-          const cardW = svg.closest('.panel-card')?.getBoundingClientRect().width || 0;
-          const w = rectW > 20 ? rectW : (cardW > 40 ? cardW - 36 : (svg.closest('.w-2x1') ? 480 : 260));
-          cols = Math.max(18, Math.floor(w / 8.2));
-        }
+        ringOut += `<text x="23" y="27" text-anchor="middle" fill="var(--ink)" font-family="var(--font-doto), ui-monospace, monospace" font-size="11" font-weight="700">${Math.round(pct)}%</text>`;
+        svg.innerHTML = ringOut;
+        return;
+      }
+      svg.classList.remove('kpi-ring-dot-svg');
+      const fill = svg.dataset.color || 'var(--brand-green)';
+      const rows = 3;
+      if (svg.closest('#dashDisksCard')) {
+        const isCompact = Boolean(svg.closest('.w-size-1x1'));
+        const rect = svg.getBoundingClientRect();
+        const padX = isCompact ? 2.0 : 2.5;
+        const padY = isCompact ? 3.0 : 4.0;
+        const rDot = isCompact ? 1.8 : 2.1;
+        const pitch = 8.2;
+        const vw = Math.max(80, Math.round(rect.width > 20 ? rect.width : (isCompact ? 148 : 316)));
+        const vh = Math.max(16, Math.round(rect.height > 10 ? rect.height : (isCompact ? 18 : 22)));
+        const cols = Math.max(6, Math.floor((vw - padX * 2) / pitch) + 1);
+        const stepX = cols > 1 ? (vw - padX * 2) / (cols - 1) : 0;
+        const stepY = (vh - padY * 2) / (rows - 1);
         const totalDots = cols * rows;
         const activeDots = Math.round((pct / 100) * totalDots);
-        const stepX = 8.2;
+        svg.setAttribute('viewBox', `0 0 ${vw} ${vh}`);
+        svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
+        let out = '';
+        let dotIdx = 0;
+        for (let c = 0; c < cols; c++) {
+          const cx = (padX + c * stepX).toFixed(1);
+          for (let r = rows - 1; r >= 0; r--) {
+            const cy = (padY + r * stepY).toFixed(1);
+            out += `<circle cx="${cx}" cy="${cy}" r="${rDot}" fill="${dotIdx < activeDots ? fill : 'var(--dot-empty)'}"/>`;
+            dotIdx++;
+          }
+        }
+        svg.innerHTML = out;
+        return;
+      }
+      if (svg.closest('#explorerClipboardBar, .notif-task-card') || svg.id === 'thumbPrewarmProgressBar' || svg.id === 'metaIndexProgressBar') {
+        const notifHost = svg.closest('.notif-task-card');
+        const clipHost = svg.closest('#explorerClipboardBar');
+        const host = notifHost || clipHost || svg.closest('.panel-card, .v3-card');
+        const padSum = notifHost ? 28 : (clipHost ? 32 : 36);
+        const rectW = svg.getBoundingClientRect().width;
+        const hostW = host ? host.getBoundingClientRect().width : 0;
+        const vw = Math.max(80, Math.round(rectW > 20 ? rectW : (hostW > 40 ? hostW - padSum : 260)));
+        const padX = 4;
+        const padY = 4;
+        const pitch = 8.2;
+        const cols = Math.max(12, Math.floor((vw - padX * 2) / pitch) + 1);
+        const stepX = cols > 1 ? (vw - padX * 2) / (cols - 1) : 0;
         const stepY = 7;
-        const vw = Math.round((cols - 1) * stepX + 8);
+        const totalDots = cols * rows;
+        const activeDots = Math.round((pct / 100) * totalDots);
         svg.setAttribute('viewBox', `0 0 ${vw} 22`);
         svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
         let out = '';
         let dotIdx = 0;
         for (let c = 0; c < cols; c++) {
-          const cx = (4 + c * stepX).toFixed(1);
+          const cx = (padX + c * stepX).toFixed(1);
           for (let r = rows - 1; r >= 0; r--) {
-            const cy = (4 + r * stepY).toFixed(1);
+            const cy = (padY + r * stepY).toFixed(1);
             out += `<circle cx="${cx}" cy="${cy}" r="2.1" fill="${dotIdx < activeDots ? fill : 'var(--dot-empty)'}"/>`;
             dotIdx++;
           }
         }
         svg.innerHTML = out;
-      });
+        return;
+      }
+      const inTransferWidget = Boolean(svg.closest('#dashTransferCard'));
+      let cols;
+      if (inTransferWidget) {
+        const isCompact = Boolean(svg.closest('.w-size-1x1'));
+        cols = isCompact ? 18 : 34;
+      } else {
+        const rectW = svg.getBoundingClientRect().width;
+        const cardW = svg.closest('.panel-card')?.getBoundingClientRect().width || 0;
+        const w = rectW > 20 ? rectW : (cardW > 40 ? cardW - 36 : (svg.closest('.w-2x1') ? 480 : 260));
+        cols = Math.max(18, Math.floor(w / 8.2));
+      }
+      const totalDots = cols * rows;
+      const activeDots = Math.round((pct / 100) * totalDots);
+      const stepX = 8.2;
+      const stepY = 7;
+      const vw = Math.round((cols - 1) * stepX + 8);
+      svg.setAttribute('viewBox', `0 0 ${vw} 22`);
+      svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
+      let out = '';
+      let dotIdx = 0;
+      for (let c = 0; c < cols; c++) {
+        const cx = (4 + c * stepX).toFixed(1);
+        for (let r = rows - 1; r >= 0; r--) {
+          const cy = (4 + r * stepY).toFixed(1);
+          out += `<circle cx="${cx}" cy="${cy}" r="2.1" fill="${dotIdx < activeDots ? fill : 'var(--dot-empty)'}"/>`;
+          dotIdx++;
+        }
+      }
+      svg.innerHTML = out;
+    }
+
+    function renderDotBars() {
+      document.querySelectorAll('.dot-bar-svg').forEach(renderSingleDotBar);
     }
 
     function updateDashNetReadout(dir, speedMbps, customText = null) {
@@ -20847,6 +21096,7 @@
 
       const visibleQueue = webTransferQueue.filter((q) => q.status !== 'cancelled');
       const remoteList = Array.isArray(remoteActiveTransfers) ? remoteActiveTransfers.filter((r) => r && r.device_id) : [];
+      if (typeof v3SyncNotifBadge === 'function') v3SyncNotifBadge();
 
       if (!visibleQueue.length && !remoteList.length) {
         speedEl.textContent = '--';
@@ -30245,6 +30495,14 @@
         if (data.update_available && data.latest_version) {
           if (detailEl) detailEl.textContent = t('updateAvailableFmt', { latest: data.latest_version, current: curVer });
           setUpdateCardControlsBusy(false, true);
+          if (typeof v3PushNotification === 'function') {
+            v3PushNotification(
+              t('updateCardTitle'),
+              t('updateAvailableFmt', { latest: data.latest_version, current: curVer }),
+              'info',
+              { center: true, category: 'system', dedupeKey: `update:${data.latest_version}`, action: { view: 'admin' } }
+            );
+          }
         } else {
           if (detailEl) detailEl.textContent = t('updateUpToDate', { ver: curVer });
           setUpdateCardControlsBusy(false, false);
@@ -30277,7 +30535,7 @@
           rebuildEl.style.display = 'block';
         }
         if (detailEl) detailEl.textContent = t('updateRestarting');
-        showToast(t('updateCardTitle'), t('updateRestarting'));
+        showToast(t('updateCardTitle'), t('updateRestarting'), 'info', { center: true, category: 'system', dedupeKey: 'backend-update', action: { view: 'admin' } });
         pollBackendRestart(data.boot_id || lastUpdateBootId);
       } catch (e) {
         showAuthError('updateErrorBanner', t('connFailed'));
@@ -30401,13 +30659,13 @@
         const res = await authFetch(`${backendOrigin}/api/v1/storage/metadata/prewarm`, { method: 'POST' });
         const data = await res.json().catch(() => ({}));
         if (!res.ok) {
-          showToast('Gallery Index', data.detail || t('connFailed'));
+          showToast('Gallery Index', data.detail || t('connFailed'), 'err', { center: true, category: 'system', action: { view: 'admin' } });
           return;
         }
         renderMetaIndexStats(data);
-        showToast('Gallery Index', `Queued ${data.queued || 0} media files for background location & date indexing.`);
+        showToast('Gallery Index', `Queued ${data.queued || 0} media files for background location & date indexing.`, 'info');
       } catch (e) {
-        showToast('Gallery Index', t('connFailed'));
+        showToast('Gallery Index', t('connFailed'), 'err', { center: true, category: 'system', action: { view: 'admin' } });
       } finally {
         if (btn) btn.disabled = false;
       }
@@ -30427,13 +30685,13 @@
         });
         const data = await res.json().catch(() => ({}));
         if (!res.ok) {
-          showToast('Thumbnail Cache', data.detail || t('connFailed'));
+          showToast('Thumbnail Cache', data.detail || t('connFailed'), 'err', { center: true, category: 'system', action: { view: 'admin' } });
           return;
         }
         renderThumbCacheStats(data);
-        showToast('Thumbnail Cache', `Max cache limit updated to ${data.max_gb || gb} GB.`);
+        showToast('Thumbnail Cache', `Max cache limit updated to ${data.max_gb || gb} GB.`, 'info');
       } catch (e) {
-        showToast('Thumbnail Cache', t('connFailed'));
+        showToast('Thumbnail Cache', t('connFailed'), 'err', { center: true, category: 'system', action: { view: 'admin' } });
       } finally {
         if (selEl) selEl.disabled = false;
       }
@@ -30457,13 +30715,13 @@
         const res = await authFetch(`${backendOrigin}/api/v1/storage/thumbnails/prewarm`, { method: 'POST' });
         const data = await res.json().catch(() => ({}));
         if (!res.ok) {
-          showToast('Thumbnail Cache', data.detail || t('connFailed'));
+          showToast('Thumbnail Cache', data.detail || t('connFailed'), 'err', { center: true, category: 'system', action: { view: 'admin' } });
           return;
         }
         renderThumbCacheStats(data);
-        showToast('Thumbnail Cache', `Queued ${data.queued || 0} media files for background caching.`);
+        showToast('Thumbnail Cache', `Queued ${data.queued || 0} media files for background caching.`, 'info');
       } catch (e) {
-        showToast('Thumbnail Cache', t('connFailed'));
+        showToast('Thumbnail Cache', t('connFailed'), 'err', { center: true, category: 'system', action: { view: 'admin' } });
       } finally {
         if (btn) btn.disabled = false;
       }
@@ -30505,13 +30763,13 @@
         const res = await authFetch(`${backendOrigin}/api/v1/storage/thumbnails/clear`, { method: 'POST' });
         const data = await res.json().catch(() => ({}));
         if (!res.ok) {
-          showToast('Thumbnail Cache', data.detail || t('connFailed'));
+          showToast('Thumbnail Cache', data.detail || t('connFailed'), 'err', { center: true, category: 'system', action: { view: 'admin' } });
           return;
         }
         renderThumbCacheStats(data);
-        showToast('Thumbnail Cache', `Cleared ${data.deleted_count || 0} cached thumbnails.`);
+        showToast('Thumbnail Cache', `Cleared ${data.deleted_count || 0} cached thumbnails.`, 'ok');
       } catch (e) {
-        showToast('Thumbnail Cache', t('connFailed'));
+        showToast('Thumbnail Cache', t('connFailed'), 'err', { center: true, category: 'system', action: { view: 'admin' } });
       } finally {
         if (btn) btn.disabled = false;
       }
@@ -30552,7 +30810,7 @@
           rebuildEl.style.display = 'block';
         }
         if (detailEl) detailEl.textContent = t('updateRestarting');
-        showToast(t('updateCardTitle'), t('updateRestarting'));
+        showToast(t('updateCardTitle'), t('updateRestarting'), 'info', { center: true, category: 'system', dedupeKey: 'backend-update', action: { view: 'admin' } });
         pollBackendRestart(data.boot_id || lastUpdateBootId);
       } catch (e) {
         showAuthError('updateErrorBanner', t('connFailed'));
@@ -31052,16 +31310,16 @@
       if (ok === 0 && err === 0) return;
       if (ok > 0 && err === 0) {
         if (ok === 1 && renamed === 1 && lastRenamed) {
-          showToast(t('uploadFiles'), t('autoRenamed', { name: lastRenamed }), 'warn', { dedupeKey: 'upload-batch' });
+          showToast(t('uploadFiles'), t('autoRenamed', { name: lastRenamed }), 'warn', { dedupeKey: 'upload-batch', center: true, category: 'transfer', action: { view: 'explorer' } });
         } else {
-          showToast(t('uploadFiles'), t('uploadedCount', { count: ok }), renamed > 0 ? 'warn' : 'ok', { dedupeKey: 'upload-batch' });
+          showToast(t('uploadFiles'), t('uploadedCount', { count: ok }), renamed > 0 ? 'warn' : 'ok', { dedupeKey: 'upload-batch', center: true, category: 'transfer', action: { view: 'explorer' } });
         }
       } else if (ok > 0 && err > 0) {
-        showToast(t('uploadFiles'), t('uploadPartial', { ok, fail: err }), 'warn', { dedupeKey: 'upload-batch' });
+        showToast(t('uploadFiles'), t('uploadPartial', { ok, fail: err }), 'warn', { dedupeKey: 'upload-batch', center: true, category: 'transfer', action: { view: 'explorer' } });
       } else if (err === 1 && lastErr) {
-        showToast(t('uploadFiles'), lastErr, 'err', { dedupeKey: 'upload-batch' });
+        showToast(t('uploadFiles'), lastErr, 'err', { dedupeKey: 'upload-batch', center: true, category: 'transfer', action: { view: 'explorer' } });
       } else {
-        showToast(t('uploadFiles'), t('uploadPartial', { ok: 0, fail: err }), 'err', { dedupeKey: 'upload-batch' });
+        showToast(t('uploadFiles'), t('uploadPartial', { ok: 0, fail: err }), 'err', { dedupeKey: 'upload-batch', center: true, category: 'transfer', action: { view: 'explorer' } });
       }
       const hasPending = webTransferQueue.some((q) => (q.status === 'queued' || q.status === 'uploading') && !q.paused);
       if (!hasPending) {
@@ -31481,14 +31739,14 @@
                 try {
                   const delRes = await authFetch(`${backendOrigin}/api/v1/devices/${encodeURIComponent(d.device_id)}`, { method: 'DELETE' });
                   if (delRes.ok) {
-                    showToast(currentLang === 'id' ? 'Perangkat berhasil dicabut.' : 'Device revoked.');
+                    showToast(currentLang === 'id' ? 'Perangkat berhasil dicabut.' : 'Device revoked.', '', 'ok', { center: true, category: 'security', action: { modal: 'devices' } });
                     loadConnectedDevicesList();
                   } else {
                     const errJ = await delRes.json().catch(() => ({}));
-                    showToast(errJ.detail || (currentLang === 'id' ? 'Gagal mencabut perangkat.' : 'Failed to revoke device.'), 'err');
+                    showToast(errJ.detail || (currentLang === 'id' ? 'Gagal mencabut perangkat.' : 'Failed to revoke device.'), 'err', { center: true, category: 'security', action: { modal: 'devices' } });
                   }
                 } catch (err) {
-                  showToast(currentLang === 'id' ? 'Gagal mencabut perangkat.' : 'Failed to revoke device.', 'err');
+                  showToast(currentLang === 'id' ? 'Gagal mencabut perangkat.' : 'Failed to revoke device.', 'err', { center: true, category: 'security', action: { modal: 'devices' } });
                 }
               });
             });
@@ -32797,7 +33055,18 @@
         });
       }
       window.addEventListener('resize', renderDashboardCharts);
-      window.addEventListener('resize', () => { if (activeView === 'admin' && typeof renderDotBars === 'function') renderDotBars(); });
+      window.addEventListener('resize', () => {
+        if (activeView === 'admin' && typeof renderDotBars === 'function') renderDotBars();
+        if (typeof renderSingleDotBar === 'function') {
+          const clipBar = document.getElementById('explorerClipboardBar');
+          const clipSvg = document.getElementById('explorerClipboardProgressBar');
+          if (clipBar && clipBar.classList.contains('is-active') && clipSvg) renderSingleDotBar(clipSvg);
+          const notifPanel = document.getElementById('notifCenterPanel');
+          if (notifPanel && notifPanel.classList.contains('active')) {
+            document.querySelectorAll('#notifActiveTasksSection .dot-bar-svg').forEach(renderSingleDotBar);
+          }
+        }
+      });
       window.addEventListener('resize', updateSidebarActiveIndicator);
       restoreFilesAccordionState();
       renderStorageDotRing(0);
@@ -33196,15 +33465,29 @@
     var explorerClipboardBusy = false;
     var _explorerClipDismissTimer = null;
     var _explorerClipRampTimer = null;
+    var _explorerClipAbortController = null;
+    var _explorerClipActiveJobId = null;
+    var _explorerClipCancelling = false;
+
+    function resetExplorerClipboardJobMeta() {
+      _explorerClipAbortController = null;
+      _explorerClipActiveJobId = null;
+      _explorerClipCancelling = false;
+    }
 
     function setExplorerClipboardProgress(pct, statusText, active = false, labelText = null) {
       const safePct = Math.max(0, Math.min(100, Math.round(Number(pct) || 0)));
-      const fill = document.getElementById('explorerClipboardProgressFill');
-      const wrap = document.getElementById('explorerClipboardProgressWrap');
+      const barSvg = document.getElementById('explorerClipboardProgressBar');
       const pill = document.getElementById('explorerClipboardPct');
       const lbl = document.getElementById('explorerClipboardLabel');
-      if (fill) fill.style.width = safePct + '%';
-      if (wrap) wrap.setAttribute('aria-valuenow', String(safePct));
+      const stLow = String(statusText || '').toLowerCase();
+      const isFailed = stLow === 'failed' || stLow === 'cancelled';
+      if (barSvg) {
+        barSvg.dataset.dots = String(safePct);
+        barSvg.dataset.color = isFailed ? 'var(--danger)' : 'var(--brand-green)';
+        barSvg.setAttribute('aria-valuenow', String(safePct));
+        if (typeof renderSingleDotBar === 'function') renderSingleDotBar(barSvg);
+      }
       if (pill) {
         pill.textContent = statusText !== undefined && statusText !== null ? String(statusText) : (safePct + '%');
         pill.classList.toggle('neutral', !active);
@@ -33225,14 +33508,28 @@
       const hasClip = Boolean(explorerClipboard && Array.isArray(explorerClipboard.paths) && explorerClipboard.paths.length > 0);
       const show = (hasClip || explorerClipboardBusy) && activeView === 'explorer' && currentPath !== '.trash';
       if (bar) bar.classList.toggle('is-active', show);
+      if (show && typeof renderSingleDotBar === 'function') {
+        requestAnimationFrame(() => {
+          const clipSvg = document.getElementById('explorerClipboardProgressBar');
+          if (clipSvg) renderSingleDotBar(clipSvg);
+        });
+      }
       if (pasteBtn) {
         const canPaste = !explorerClipboardBusy && isCurrentViewWritable() && (Boolean(currentPath) || currentUserIsAdmin);
+        pasteBtn.hidden = Boolean(explorerClipboardBusy);
+        pasteBtn.style.display = explorerClipboardBusy ? 'none' : '';
         pasteBtn.disabled = !canPaste;
         pasteBtn.title = canPaste
           ? t('pasteHere')
           : (currentLang === 'id' ? 'Buka folder tujuan yang bisa ditulis untuk menempel' : 'Open a writable destination folder to paste');
       }
-      if (cancelBtn) cancelBtn.disabled = explorerClipboardBusy;
+      if (cancelBtn) {
+        cancelBtn.disabled = Boolean(_explorerClipCancelling);
+        cancelBtn.classList.toggle('danger', Boolean(explorerClipboardBusy));
+        cancelBtn.textContent = _explorerClipCancelling
+          ? (currentLang === 'id' ? 'Membatalkan...' : 'Cancelling...')
+          : (currentLang === 'id' ? 'Batal' : 'Cancel');
+      }
       if (!explorerClipboardBusy) {
         setExplorerClipboardProgress(0, 'Ready', false);
         if (lbl && hasClip) {
@@ -33310,29 +33607,55 @@
     }
 
     function clearExplorerClipboard() {
-      explorerClipboard = null;
+      if (!explorerClipboardBusy) {
+        stopExplorerClipTimers();
+        resetExplorerClipboardJobMeta();
+        explorerClipboard = null;
+        syncExplorerClipboardUi();
+        return;
+      }
+      if (_explorerClipCancelling) return;
+      _explorerClipCancelling = true;
+      stopExplorerClipTimers();
       syncExplorerClipboardUi();
+      const jobId = _explorerClipActiveJobId;
+      setExplorerClipboardProgress(
+        Number(document.getElementById('explorerClipboardProgressBar')?.dataset?.dots || 0),
+        currentLang === 'id' ? 'Batal' : 'Cancelling',
+        false,
+        currentLang === 'id' ? 'Membatalkan...' : 'Cancelling...'
+      );
+      if (jobId && authToken && backendOrigin) {
+        authFetch(`${backendOrigin}/api/v1/storage/clipboard-cancel/${encodeURIComponent(jobId)}`, { method: 'POST' }).catch(() => {});
+      }
+      if (_explorerClipAbortController) {
+        try { _explorerClipAbortController.abort(); } catch (_) {}
+      }
     }
 
     async function pasteExplorerClipboard() {
       if (!authToken || !explorerClipboard || !explorerClipboard.paths.length || explorerClipboardBusy) return;
       stopExplorerClipTimers();
+      resetExplorerClipboardJobMeta();
+      const jobId = 'clip_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8);
+      const abortCtrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+      _explorerClipActiveJobId = jobId;
+      _explorerClipAbortController = abortCtrl;
       explorerClipboardBusy = true;
       const wasCut = explorerClipboard.op === 'cut';
       const cnt = explorerClipboard.paths.length;
       const verb = wasCut ? (currentLang === 'id' ? 'Memindahkan' : 'Moving') : (currentLang === 'id' ? 'Menyalin' : 'Copying');
       syncExplorerClipboardUi();
-      const jobId = 'clip_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8);
       setExplorerClipboardProgress(0, '0%', true, `${verb} ${cnt} ${t(cnt === 1 ? 'itemSingular' : 'itemsPlural')}...`);
       let pollInFlight = false;
       _explorerClipRampTimer = setInterval(async () => {
-        if (!explorerClipboardBusy || pollInFlight) return;
+        if (!explorerClipboardBusy || _explorerClipCancelling || pollInFlight) return;
         pollInFlight = true;
         try {
           const pRes = await authFetch(`${backendOrigin}/api/v1/storage/clipboard-progress/${encodeURIComponent(jobId)}`);
           if (pRes && pRes.ok) {
             const pData = await pRes.json().catch(() => ({}));
-            if (pData && pData.found && explorerClipboardBusy) {
+            if (pData && pData.found && explorerClipboardBusy && !_explorerClipCancelling) {
               const pct = Math.max(0, Math.min(99, Number(pData.percent || 0)));
               const totalB = Number(pData.total_bytes || 0);
               const copiedB = Number(pData.copied_bytes || 0);
@@ -33351,6 +33674,7 @@
         const res = await authFetch(`${backendOrigin}${endpoint}`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
+          signal: abortCtrl ? abortCtrl.signal : undefined,
           body: JSON.stringify({
             src_paths: explorerClipboard.paths,
             dest_dir: currentPath || '',
@@ -33360,10 +33684,24 @@
         });
         const data = await res.json().catch(() => ({}));
         stopExplorerClipTimers();
+        if (data && data.cancelled) {
+          resetExplorerClipboardJobMeta();
+          setExplorerClipboardProgress(0, 'Cancelled', false, currentLang === 'id' ? 'Dibatalkan' : 'Cancelled');
+          showToast(t('pasteHere'), currentLang === 'id' ? 'Transfer dibatalkan.' : 'Transfer cancelled.', 'info');
+          await refreshCurrentFolder();
+          _explorerClipDismissTimer = setTimeout(() => {
+            _explorerClipDismissTimer = null;
+            explorerClipboardBusy = false;
+            explorerClipboard = null;
+            syncExplorerClipboardUi();
+          }, 420);
+          return;
+        }
+        resetExplorerClipboardJobMeta();
         if (!res.ok) {
           explorerClipboardBusy = false;
           syncExplorerClipboardUi();
-          showToast(t('pasteHere'), data.detail || t('connFailed'));
+          showToast(t('pasteHere'), data.detail || t('connFailed'), 'err', { center: true, category: 'transfer', action: { view: 'explorer' } });
           return;
         }
         setExplorerClipboardProgress(100, '100%', true, `${wasCut ? 'Moved' : 'Copied'} ${cnt} ${t(cnt === 1 ? 'itemSingular' : 'itemsPlural')}`);
@@ -33377,9 +33715,23 @@
         }, 520);
       } catch (e) {
         stopExplorerClipTimers();
+        const wasAbort = _explorerClipCancelling || (e && e.name === 'AbortError');
+        resetExplorerClipboardJobMeta();
+        if (wasAbort) {
+          setExplorerClipboardProgress(0, 'Cancelled', false, currentLang === 'id' ? 'Dibatalkan' : 'Cancelled');
+          showToast(t('pasteHere'), currentLang === 'id' ? 'Transfer dibatalkan.' : 'Transfer cancelled.', 'info');
+          await refreshCurrentFolder();
+          _explorerClipDismissTimer = setTimeout(() => {
+            _explorerClipDismissTimer = null;
+            explorerClipboardBusy = false;
+            explorerClipboard = null;
+            syncExplorerClipboardUi();
+          }, 420);
+          return;
+        }
         explorerClipboardBusy = false;
         syncExplorerClipboardUi();
-        showToast(t('pasteHere'), t('connFailed'));
+        showToast(t('pasteHere'), t('connFailed'), 'err', { center: true, category: 'transfer', action: { view: 'explorer' } });
       }
     }
 
@@ -33586,10 +33938,10 @@
             archiveKnownDoneIds.add(j.job_id);
             const title = j.op === 'compress' ? 'Compress ZIP' : 'Extract ZIP';
             if (j.status === 'done') {
-              showToast(title, j.message || 'Completed');
+              showToast(title, j.message || 'Completed', 'ok', { center: true, category: 'transfer', dedupeKey: `archive:${j.job_id}`, action: { view: 'explorer' } });
               needRefresh = true;
             } else {
-              showToast(title, j.error || 'Archive operation failed');
+              showToast(title, j.error || 'Archive operation failed', 'err', { center: true, category: 'transfer', dedupeKey: `archive:${j.job_id}`, action: { view: 'explorer' } });
             }
           }
         });
@@ -39170,11 +39522,35 @@
       else openAccountSettingsModal();
     }
 
+    function _v3NotifStorageKey() {
+      const srv = typeof getActiveServerScopeKey === 'function' ? getActiveServerScopeKey() : 'local';
+      const usr = (typeof currentUserId !== 'undefined' && currentUserId) ? String(currentUserId) : ((typeof currentUser !== 'undefined' && currentUser) ? String(currentUser) : 'anon');
+      const safeUsr = usr.replace(/[^a-zA-Z0-9._-]/g, '_');
+      return `${NOTIF_HISTORY_KEY}:${srv}:${safeUsr}`;
+    }
+
+    function _v3PruneNotifHistory(arr) {
+      if (!Array.isArray(arr)) return [];
+      const now = Date.now();
+      const dayMs = 86400000;
+      return arr.filter((n) => {
+        if (!n || !n.title) return false;
+        const age = now - (Number(n.ts) || now);
+        const isAlert = n.variant === 'err' || n.variant === 'warn';
+        return age <= (isAlert ? 30 * dayMs : 7 * dayMs);
+      }).slice(0, 60);
+    }
+
     function _v3ReadNotifHistory() {
       try {
-        const raw = localStorage.getItem(NOTIF_HISTORY_KEY);
+        const key = _v3NotifStorageKey();
+        const raw = localStorage.getItem(key);
         const arr = raw ? JSON.parse(raw) : [];
-        return Array.isArray(arr) ? arr : [];
+        const pruned = _v3PruneNotifHistory(arr);
+        if (Array.isArray(arr) && pruned.length !== arr.length) {
+          localStorage.setItem(key, JSON.stringify(pruned));
+        }
+        return pruned;
       } catch (_) {
         return [];
       }
@@ -39182,8 +39558,8 @@
 
     function _v3SaveNotifHistory(list) {
       try {
-        const trimmed = Array.isArray(list) ? list.slice(0, 60) : [];
-        localStorage.setItem(NOTIF_HISTORY_KEY, JSON.stringify(trimmed));
+        const trimmed = _v3PruneNotifHistory(list);
+        localStorage.setItem(_v3NotifStorageKey(), JSON.stringify(trimmed));
       } catch (_) {}
     }
 
@@ -39243,6 +39619,44 @@
       return tasks;
     }
 
+    function _v3RunNotifAction(action) {
+      if (!action || typeof action !== 'object') return false;
+      v3CloseNotifCenter();
+      if (action.modal === 'quickShare' && typeof openQuickShareHubModal === 'function') {
+        openQuickShareHubModal('inbox');
+        return true;
+      }
+      if (action.modal === 'devices' && typeof openDevicesModal === 'function') {
+        openDevicesModal();
+        return true;
+      }
+      if (action.modal === 'clipboard' && typeof openClipboardSyncModal === 'function') {
+        openClipboardSyncModal();
+        return true;
+      }
+      if (action.view === 'admin' && currentUserIsAdmin === true && typeof openAdminView === 'function') {
+        openAdminView();
+        return true;
+      }
+      if (action.view === 'trash' && typeof openTrashView === 'function') {
+        openTrashView();
+        return true;
+      }
+      if (action.view === 'explorer' && typeof setActiveView === 'function') {
+        setActiveView('explorer');
+        return true;
+      }
+      if (action.view === 'tools' && typeof openToolsView === 'function') {
+        openToolsView();
+        return true;
+      }
+      if (action.view === 'settings' && typeof setActiveView === 'function') {
+        setActiveView('settings');
+        return true;
+      }
+      return false;
+    }
+
     function v3SyncNotifBadge() {
       const badge = document.getElementById('v3NotifBadge');
       if (!badge) return;
@@ -39251,9 +39665,127 @@
       const liveTasks = v3CollectLiveNotifTasks();
       const total = unread.length + liveTasks.length;
       const hasErr = unread.some((n) => n.variant === 'err') || liveTasks.some((t) => t.state === 'err');
+      const sig = `${total}:${hasErr ? 1 : 0}`;
+      if (sig === _v3LastNotifBadgeSig) return;
+      _v3LastNotifBadgeSig = sig;
       badge.textContent = total > 99 ? '99+' : String(total);
       badge.classList.toggle('is-visible', total > 0);
       badge.classList.toggle('has-error', hasErr);
+    }
+
+    function _v3NotifPrefsStorageKey() {
+      const srv = typeof getActiveServerScopeKey === 'function' ? getActiveServerScopeKey() : 'local';
+      const usr = (typeof currentUserId !== 'undefined' && currentUserId) ? String(currentUserId) : ((typeof currentUser !== 'undefined' && currentUser) ? String(currentUser) : 'anon');
+      return `${NOTIF_HISTORY_KEY}:prefs:${srv}:${usr.replace(/[^a-zA-Z0-9._-]/g, '_')}`;
+    }
+
+    function v3ApplyNotifPrefsUi(prefs) {
+      const cats = ['share', 'transfer', 'backup', 'system', 'storage', 'security'];
+      if (prefs && typeof prefs === 'object') {
+        cats.forEach((c) => {
+          if (c in prefs) _v3NotifPrefs[c] = Boolean(prefs[c]);
+        });
+      }
+      cats.forEach((c) => {
+        const el = document.getElementById(`chkNotifPref_${c}`);
+        if (el) el.checked = _v3NotifPrefs[c] !== false;
+      });
+      try { localStorage.setItem(_v3NotifPrefsStorageKey(), JSON.stringify(_v3NotifPrefs)); } catch (_) {}
+    }
+
+    async function v3ToggleNotifPref(category, enabled) {
+      _v3NotifPrefs[category] = Boolean(enabled);
+      v3ApplyNotifPrefsUi(_v3NotifPrefs);
+      if (typeof authToken === 'undefined' || !authToken || typeof backendOrigin === 'undefined' || !backendOrigin) return;
+      try {
+        const res = await authFetch(`${backendOrigin}/api/v1/notifications/preferences`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ preferences: _v3NotifPrefs }),
+        });
+        if (res && res.ok) {
+          const data = await res.json().catch(() => ({}));
+          if (data && data.preferences) v3ApplyNotifPrefsUi(data.preferences);
+        }
+      } catch (_) {}
+    }
+
+    function v3UpsertServerNotification(item) {
+      if (!item || !item.id || !item.title) return;
+      const list = _v3ReadNotifHistory();
+      const idx = list.findIndex((n) => n && (n.id === item.id || (item.dedupeKey && n.dedupeKey === item.dedupeKey)));
+      const normalized = {
+        id: String(item.id),
+        title: String(item.title || ''),
+        message: String(item.message || ''),
+        variant: (item.variant === 'err' || item.variant === 'warn' || item.variant === 'info') ? item.variant : 'ok',
+        category: String(item.category || 'system'),
+        dedupeKey: String(item.dedupeKey || ''),
+        action: (item.action && typeof item.action === 'object') ? item.action : null,
+        count: Math.max(1, Number(item.count) || 1),
+        read: Boolean(item.read),
+        ts: Number(item.ts) || Date.now(),
+        source: 'server',
+      };
+      if (idx >= 0) {
+        list.splice(idx, 1);
+      }
+      list.unshift(normalized);
+      list.sort((a, b) => (Number(b.ts) || 0) - (Number(a.ts) || 0));
+      _v3SaveNotifHistory(list);
+      v3SyncNotifBadge();
+      if (document.getElementById('notifCenterPanel')?.classList.contains('active')) {
+        v3RenderNotifCenter();
+      }
+    }
+
+    async function v3SyncNotificationsFromServer() {
+      if (_v3NotifSyncInFlight) return;
+      if (typeof authToken === 'undefined' || !authToken || typeof backendOrigin === 'undefined' || !backendOrigin) return;
+      try {
+        const cachedPrefs = localStorage.getItem(_v3NotifPrefsStorageKey());
+        if (cachedPrefs) v3ApplyNotifPrefsUi(JSON.parse(cachedPrefs));
+      } catch (_) {}
+      _v3NotifSyncInFlight = true;
+      try {
+        const res = await authFetch(`${backendOrigin}/api/v1/notifications?limit=60`);
+        if (!res || !res.ok) return;
+        const data = await res.json().catch(() => null);
+        if (!data) return;
+        if (data.preferences) v3ApplyNotifPrefsUi(data.preferences);
+        if (Array.isArray(data.notifications)) {
+          const serverItems = data.notifications.filter((x) => x && x.id && x.title);
+          const serverIds = new Set(serverItems.map((x) => String(x.id)));
+          const serverDedupe = new Set(serverItems.map((x) => String(x.dedupeKey || '')).filter(Boolean));
+          const localOnly = _v3ReadNotifHistory().filter((n) => {
+            if (!n || n.source === 'server') return false;
+            if (serverIds.has(String(n.id))) return false;
+            if (n.dedupeKey && serverDedupe.has(String(n.dedupeKey))) return false;
+            return true;
+          });
+          const merged = [...serverItems, ...localOnly].sort((a, b) => (Number(b.ts) || 0) - (Number(a.ts) || 0));
+          _v3SaveNotifHistory(merged);
+          v3SyncNotifBadge();
+          if (document.getElementById('notifCenterPanel')?.classList.contains('active')) {
+            v3RenderNotifCenter();
+          }
+        }
+      } catch (_) {
+      } finally {
+        _v3NotifSyncInFlight = false;
+      }
+    }
+
+    function _v3DisarmClearNotifBtn() {
+      if (_v3NotifClearArmedTimer) {
+        clearTimeout(_v3NotifClearArmedTimer);
+        _v3NotifClearArmedTimer = null;
+      }
+      const btn = document.getElementById('btnNotifClearAll');
+      if (btn) {
+        btn.classList.remove('is-armed');
+        btn.textContent = t('notifClearAll') || 'Clear All';
+      }
     }
 
     function v3PushNotification(title, message, variant = 'ok', opts = null) {
@@ -39261,28 +39793,70 @@
       const cleanTitle = String(title || '').trim();
       if (!cleanTitle) return;
       const cleanMsg = String(message || '').trim();
-      const normVar = (variant === 'err' || variant === 'warn') ? variant : 'ok';
+      let normVar = 'ok';
+      if (variant === 'err' || variant === 'error') normVar = 'err';
+      else if (variant === 'warn' || variant === 'warning') normVar = 'warn';
+      else if (variant === 'info') normVar = 'info';
+      const dedupeKey = (opts && opts.dedupeKey) ? String(opts.dedupeKey) : '';
+      const category = (opts && opts.category) ? String(opts.category) : '';
+      if (category && _v3NotifPrefs && _v3NotifPrefs[category] === false) return;
+      const action = (opts && opts.action && typeof opts.action === 'object') ? opts.action : null;
+
       const list = _v3ReadNotifHistory();
       const now = Date.now();
-      const recentDup = list.find((n) => n && n.title === cleanTitle && n.message === cleanMsg && (now - Number(n.ts || 0)) < 3000);
-      if (recentDup) {
-        recentDup.ts = now;
-        recentDup.variant = normVar;
-        _v3SaveNotifHistory(list);
+      const dupIdx = list.findIndex((n) => {
+        if (!n) return false;
+        if (dedupeKey && n.dedupeKey === dedupeKey) return true;
+        return n.title === cleanTitle && n.message === cleanMsg && (now - Number(n.ts || 0)) < 15000;
+      });
+      if (dupIdx >= 0) {
+        const prev = list.splice(dupIdx, 1)[0];
+        list.unshift({
+          ...prev,
+          title: cleanTitle,
+          message: cleanMsg,
+          variant: normVar,
+          category: category || prev.category || '',
+          action: action || prev.action || null,
+          dedupeKey: dedupeKey || prev.dedupeKey || '',
+          count: (Number(prev.count) || 1) + 1,
+          ts: now,
+          read: false,
+        });
       } else {
         list.unshift({
           id: `${now}_${Math.random().toString(36).slice(2, 7)}`,
           title: cleanTitle,
           message: cleanMsg,
           variant: normVar,
+          category,
+          action,
+          dedupeKey,
+          count: 1,
           ts: now,
           read: false,
         });
-        _v3SaveNotifHistory(list);
       }
+      _v3SaveNotifHistory(list);
       v3SyncNotifBadge();
       if (document.getElementById('notifCenterPanel')?.classList.contains('active')) {
         v3RenderNotifCenter();
+      }
+      if (opts && opts.syncServer === true && typeof authToken !== 'undefined' && authToken && typeof backendOrigin !== 'undefined' && backendOrigin) {
+        authFetch(`${backendOrigin}/api/v1/notifications`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            title: cleanTitle,
+            message: cleanMsg,
+            variant: normVar,
+            category: category || 'system',
+            dedupe_key: dedupeKey,
+            action,
+          }),
+        }).then((r) => (r && r.ok ? r.json() : null)).then((d) => {
+          if (d && d.notification) v3UpsertServerNotification(d.notification);
+        }).catch(() => {});
       }
     }
 
@@ -39295,30 +39869,57 @@
     }
 
     function v3MarkAllNotifsRead() {
+      _v3DisarmClearNotifBtn();
       const list = _v3ReadNotifHistory().map((n) => ({ ...n, read: true }));
       _v3SaveNotifHistory(list);
       v3SyncNotifBadge();
       v3RenderNotifCenter();
+      if (typeof authToken !== 'undefined' && authToken && typeof backendOrigin !== 'undefined' && backendOrigin) {
+        authFetch(`${backendOrigin}/api/v1/notifications/read-all`, { method: 'POST' }).catch(() => {});
+      }
     }
 
     function v3ClearAllNotifs() {
+      const list = _v3ReadNotifHistory();
+      if (!list.length) return;
+      const hasUnreadAlerts = list.some((n) => n && !n.read && (n.variant === 'err' || n.variant === 'warn'));
+      const btn = document.getElementById('btnNotifClearAll');
+      if (hasUnreadAlerts && btn && !btn.classList.contains('is-armed')) {
+        btn.classList.add('is-armed');
+        btn.textContent = t('notifConfirmClear') || 'Confirm Clear';
+        if (_v3NotifClearArmedTimer) clearTimeout(_v3NotifClearArmedTimer);
+        _v3NotifClearArmedTimer = setTimeout(_v3DisarmClearNotifBtn, 3200);
+        return;
+      }
+      _v3DisarmClearNotifBtn();
       _v3SaveNotifHistory([]);
       v3SyncNotifBadge();
       v3RenderNotifCenter();
+      if (typeof authToken !== 'undefined' && authToken && typeof backendOrigin !== 'undefined' && backendOrigin) {
+        authFetch(`${backendOrigin}/api/v1/notifications`, { method: 'DELETE' }).catch(() => {});
+      }
     }
 
     function v3DismissNotif(id) {
+      const prev = _v3ReadNotifHistory().find((n) => n && n.id === id);
       const list = _v3ReadNotifHistory().filter((n) => n && n.id !== id);
       _v3SaveNotifHistory(list);
       v3SyncNotifBadge();
       v3RenderNotifCenter();
+      if (prev && prev.source === 'server' && typeof authToken !== 'undefined' && authToken && typeof backendOrigin !== 'undefined' && backendOrigin) {
+        authFetch(`${backendOrigin}/api/v1/notifications/${encodeURIComponent(id)}`, { method: 'DELETE' }).catch(() => {});
+      }
     }
 
     function v3MarkNotifRead(id) {
+      const prev = _v3ReadNotifHistory().find((n) => n && n.id === id);
       const list = _v3ReadNotifHistory().map((n) => (n && n.id === id ? { ...n, read: true } : n));
       _v3SaveNotifHistory(list);
       v3SyncNotifBadge();
       v3RenderNotifCenter();
+      if (prev && prev.source === 'server' && !prev.read && typeof authToken !== 'undefined' && authToken && typeof backendOrigin !== 'undefined' && backendOrigin) {
+        authFetch(`${backendOrigin}/api/v1/notifications/${encodeURIComponent(id)}/read`, { method: 'POST' }).catch(() => {});
+      }
     }
 
     function v3RenderNotifCenter() {
@@ -39338,21 +39939,22 @@
       if (showTasks) {
         const lbl = document.createElement('div');
         lbl.className = 'notif-section-label';
-        lbl.textContent = 'Active Tasks';
+        lbl.textContent = t('notifActiveTasks') || 'Active Tasks';
         tasksEl.appendChild(lbl);
         tasks.forEach((tk) => {
           const card = document.createElement('div');
           card.className = 'notif-task-card';
-          const fillCls = tk.state === 'err' ? 'is-err' : (tk.state === 'warn' ? 'is-warn' : '');
+          const safePct = Math.max(0, Math.min(100, Math.round(Number(tk.pct) || 0)));
+          const barColor = tk.state === 'err' ? 'var(--danger)' : (tk.state === 'warn' ? '#F59E0B' : 'var(--brand-green)');
           card.innerHTML = `
-            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0;">
               <span class="t-body-strong truncate" style="min-width:0;flex:1;">${escapeHtml(tk.title)}</span>
-              <span class="status-pill neutral mono tabular-nums">${tk.pct}%</span>
+              <span class="status-pill neutral mono tabular-nums" style="flex-shrink:0;">${safePct}%</span>
             </div>
-            <div class="notif-progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${tk.pct}">
-              <div class="notif-progress-fill ${fillCls}" style="width:${tk.pct}%;"></div>
+            <div class="notif-progress-track">
+              <svg class="dot-bar-svg" data-dots="${safePct}" data-color="${barColor}" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${safePct}" aria-label="${escapeHtml(tk.title)} ${safePct}%"></svg>
             </div>
-            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0;">
               <span class="t-meta truncate">${escapeHtml(tk.meta)}</span>
             </div>
           `;
@@ -39375,12 +39977,15 @@
           }
           tasksEl.appendChild(card);
         });
+        if (typeof renderSingleDotBar === 'function') {
+          tasksEl.querySelectorAll('.dot-bar-svg').forEach(renderSingleDotBar);
+        }
       }
 
       histEl.innerHTML = '';
       if (_v3NotifFilter === 'active') {
         if (!tasks.length) {
-          histEl.innerHTML = '<div class="notif-empty-state"><div class="t-body-strong">No active tasks</div><div class="t-meta">Uploads, backups, and file transfers appear here live.</div></div>';
+          histEl.innerHTML = `<div class="notif-empty-state"><div class="t-body-strong">${escapeHtml(t('notifEmptyActive') || 'No active tasks')}</div><div class="t-meta">${escapeHtml(t('notifEmptyActiveSub') || 'Uploads, backups, and file transfers appear here live.')}</div></div>`;
         }
         return;
       }
@@ -39391,45 +39996,56 @@
 
       if (!filtered.length) {
         if (!showTasks) {
-          histEl.innerHTML = '<div class="notif-empty-state"><div class="t-body-strong">All caught up</div><div class="t-meta">System notifications, transfers, and alerts will show up here.</div></div>';
+          const et = _v3NotifFilter === 'alerts' ? (t('notifEmptyAlerts') || 'No alerts') : (t('notifEmptyAll') || 'All caught up');
+          const es = _v3NotifFilter === 'alerts' ? (t('notifEmptyAlertsSub') || 'Errors and warnings will appear here.') : (t('notifEmptyAllSub') || 'Important alerts, finished tasks, and incoming shares appear here.');
+          histEl.innerHTML = `<div class="notif-empty-state"><div class="t-body-strong">${escapeHtml(et)}</div><div class="t-meta">${escapeHtml(es)}</div></div>`;
         }
         return;
       }
 
       const hLbl = document.createElement('div');
       hLbl.className = 'notif-section-label';
-      hLbl.textContent = _v3NotifFilter === 'alerts' ? 'Alerts' : 'Recent';
+      hLbl.textContent = _v3NotifFilter === 'alerts' ? (t('notifAlertsSection') || 'Alerts') : (t('notifRecent') || 'Recent');
       histEl.appendChild(hLbl);
 
       filtered.forEach((n) => {
+        const hasAction = Boolean(n.action && typeof n.action === 'object');
         const card = document.createElement('div');
-        card.className = 'notif-item-card' + (!n.read ? ' is-unread' : '') + (n.variant === 'err' ? ' is-err' : '');
-        const icoCls = n.variant === 'err' ? 'is-err' : (n.variant === 'warn' ? 'is-warn' : '');
+        card.className = 'notif-item-card' + (!n.read ? ' is-unread' : '') + (n.variant === 'err' ? ' is-err' : '') + (hasAction ? ' is-actionable' : '');
+        const icoCls = n.variant === 'err' ? 'is-err' : (n.variant === 'warn' ? 'is-warn' : (n.variant === 'info' ? 'is-info' : ''));
         const icoSvg = n.variant === 'err'
           ? '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v4m0 4h.01"/></svg>'
           : (n.variant === 'warn'
             ? '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m10.3 3.9-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.7-3l-8-14a2 2 0 0 0-3.4 0Z"/><path d="M12 9v4m0 4h.01"/></svg>'
-            : '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>');
+            : (n.variant === 'info'
+              ? '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 16v-4m0-4h.01"/></svg>'
+              : '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>'));
         const rel = typeof formatRelativeTime === 'function' ? formatRelativeTime(n.ts) : '';
+        const cntChip = (Number(n.count) > 1) ? `<span class="notif-count-chip">×${Number(n.count)}</span>` : '';
 
         const row = document.createElement('div');
         row.className = 'notif-item-row';
         const mainBtn = document.createElement('button');
         mainBtn.type = 'button';
+        mainBtn.className = 'notif-item-main';
         mainBtn.style.cssText = 'flex:1;min-width:0;background:transparent;border:none;padding:0;text-align:left;color:inherit;display:flex;gap:10px;align-items:flex-start;cursor:pointer;';
-        mainBtn.onclick = () => v3MarkNotifRead(n.id);
+        mainBtn.onclick = () => {
+          v3MarkNotifRead(n.id);
+          if (hasAction) _v3RunNotifAction(n.action);
+        };
         mainBtn.innerHTML = `
           <span class="notif-item-icon ${icoCls}" aria-hidden="true">${icoSvg}</span>
           <div style="min-width:0;flex:1;">
-            <div class="t-body-strong" style="padding-right:14px;">${escapeHtml(n.title)}</div>
+            <div class="t-body-strong" style="padding-right:14px;">${escapeHtml(n.title)}${cntChip}</div>
             ${n.message ? `<div class="t-meta" style="margin-top:2px;">${escapeHtml(n.message)}</div>` : ''}
             ${rel ? `<div class="t-meta" style="margin-top:4px;font-size:11px;opacity:0.72;">${escapeHtml(rel)}</div>` : ''}
           </div>
+          ${hasAction ? '<svg class="notif-item-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>' : ''}
         `;
         const delBtn = document.createElement('button');
         delBtn.type = 'button';
         delBtn.className = 'notif-dismiss-btn';
-        delBtn.setAttribute('aria-label', 'Dismiss notification');
+        delBtn.setAttribute('aria-label', t('notifDismissAria') || 'Dismiss notification');
         delBtn.innerHTML = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>';
         delBtn.onclick = (ev) => { ev.stopPropagation(); v3DismissNotif(n.id); };
 
@@ -39441,6 +40057,7 @@
     }
 
     function v3OpenNotifCenter() {
+      _v3DisarmClearNotifBtn();
       if (typeof closeAccountSwitcherPopover === 'function') closeAccountSwitcherPopover();
       const backdrop = document.getElementById('notifCenterBackdrop');
       const panel = document.getElementById('notifCenterPanel');
@@ -39450,6 +40067,12 @@
       panel.classList.add('active');
       panel.setAttribute('aria-hidden', 'false');
       v3RenderNotifCenter();
+      if (typeof renderSingleDotBar === 'function') {
+        requestAnimationFrame(() => {
+          document.querySelectorAll('#notifActiveTasksSection .dot-bar-svg').forEach(renderSingleDotBar);
+        });
+      }
+      if (typeof v3SyncNotificationsFromServer === 'function') v3SyncNotificationsFromServer();
       if (typeof pushSpaOverlayState === 'function') pushSpaOverlayState('notif');
       if (typeof syncOverlayScrollLock === 'function') syncOverlayScrollLock();
       if (_v3NotifRefreshTimer) clearInterval(_v3NotifRefreshTimer);
@@ -39464,6 +40087,7 @@
     }
 
     function v3CloseNotifCenter() {
+      _v3DisarmClearNotifBtn();
       if (_v3NotifRefreshTimer) {
         clearInterval(_v3NotifRefreshTimer);
         _v3NotifRefreshTimer = null;

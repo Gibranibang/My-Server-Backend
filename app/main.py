@@ -25,7 +25,7 @@ from app.auth import (
 )
 from app.config import SERVER_VERSION, DB_PATH
 from app.database import init_db, cleanup_database_retention, backup_sqlite_database
-from app.routers import system, auth, devices, tasks, backup, storage, vms, smb, share, clipboard, mobile_share, ssh, remote
+from app.routers import system, auth, devices, tasks, backup, storage, vms, smb, share, clipboard, mobile_share, ssh, remote, notifications
 from app.services.dashboard_service import (
     build_pwa_manifest,
     build_service_worker_js,
@@ -91,6 +91,31 @@ def _bg_maintenance_worker():
                 cleanup_database_retention(db_path=DB_PATH)
             except Exception as exc:
                 logger.warning(f"Database retention cleanup gagal: {exc}")
+            try:
+                notifications.prune_old_notifications(db_path=DB_PATH)
+            except Exception as exc:
+                logger.debug(f"Notification prune skipped: {exc}")
+            try:
+                import shutil
+                from app.config import STORAGE_DIR
+                usage = shutil.disk_usage(STORAGE_DIR)
+                if usage.total > 0:
+                    pct = (usage.used / usage.total) * 100.0
+                    if pct >= 90.0:
+                        free_gb = usage.free / (1024 ** 3)
+                        is_crit = pct >= 97.0
+                        notifications.emit_notification_to_admins(
+                            title="Storage Nearly Full" if not is_crit else "Storage Critical",
+                            message=f"{pct:.0f}% used ({free_gb:.1f} GB free)",
+                            variant="err" if is_crit else "warn",
+                            category="storage",
+                            dedupe_key=f"disk-full:{STORAGE_DIR}",
+                            action={"view": "admin"},
+                            reset_read_on_dup=False,
+                            db_path=DB_PATH,
+                        )
+            except Exception as exc:
+                logger.debug(f"Disk alert check skipped: {exc}")
 
         if (now_mono - last_backup) >= 86400.0:
             last_backup = now_mono
@@ -344,6 +369,7 @@ app.include_router(clipboard.router)
 app.include_router(mobile_share.router)
 app.include_router(ssh.router)
 app.include_router(remote.router)
+app.include_router(notifications.router)
 
 
 def serve_static_bundle(subdir: str, asset_path: str) -> FileResponse:

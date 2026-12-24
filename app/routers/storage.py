@@ -2995,11 +2995,15 @@ _CLIPBOARD_JOBS_LOCK = threading.Lock()
 _CLIPBOARD_JOB_TTL_SEC = 300.0
 
 
+class _ClipboardCancelledError(Exception):
+    pass
+
+
 def _clipboard_job_prune() -> None:
     now = time.monotonic()
     stale = [
         jid for jid, rec in _CLIPBOARD_JOBS.items()
-        if rec.get("status") in ("done", "error") and (now - float(rec.get("updated_at") or now)) > _CLIPBOARD_JOB_TTL_SEC
+        if rec.get("status") in ("done", "error", "cancelled") and (now - float(rec.get("updated_at") or now)) > _CLIPBOARD_JOB_TTL_SEC
     ]
     for jid in stale:
         _CLIPBOARD_JOBS.pop(jid, None)
@@ -3017,6 +3021,7 @@ def _clipboard_job_init(job_id: str, owner_key: str, op: str, total_bytes: int, 
             "owner_key": str(owner_key or ""),
             "op": str(op or "copy"),
             "status": "running",
+            "cancel_requested": False,
             "total_bytes": max(0, int(total_bytes)),
             "copied_bytes": 0,
             "total_items": max(0, int(total_items)),
@@ -3025,6 +3030,15 @@ def _clipboard_job_init(job_id: str, owner_key: str, op: str, total_bytes: int, 
             "error": None,
             "updated_at": now,
         }
+
+
+def _clipboard_job_is_cancelled(job_id: Optional[str]) -> bool:
+    clean_id = str(job_id or "").strip()
+    if not clean_id:
+        return False
+    with _CLIPBOARD_JOBS_LOCK:
+        rec = _CLIPBOARD_JOBS.get(clean_id)
+        return bool(rec and rec.get("cancel_requested"))
 
 
 def _clipboard_job_add_bytes(job_id: Optional[str], delta_bytes: int, current_item: Optional[str] = None, done_items: Optional[int] = None) -> None:
@@ -3084,35 +3098,72 @@ def _calc_path_bytes(path: str) -> int:
         return 0
 
 
-def _copy_file_chunked(src: str, dst: str, on_bytes=None, chunk_size: int = 1024 * 1024) -> None:
+def _copy_file_chunked(src: str, dst: str, on_bytes=None, chunk_size: int = 1024 * 1024, should_cancel=None) -> None:
     os.makedirs(os.path.dirname(dst) or ".", exist_ok=True)
-    with open(src, "rb") as fsrc, open(dst, "wb") as fdst:
-        while True:
-            buf = fsrc.read(chunk_size)
-            if not buf:
-                break
-            fdst.write(buf)
-            if on_bytes is not None:
-                on_bytes(len(buf))
+    completed = False
+    try:
+        with open(src, "rb") as fsrc, open(dst, "wb") as fdst:
+            while True:
+                if should_cancel is not None and should_cancel():
+                    raise _ClipboardCancelledError("Cancelled")
+                buf = fsrc.read(chunk_size)
+                if not buf:
+                    break
+                fdst.write(buf)
+                if on_bytes is not None:
+                    on_bytes(len(buf))
+        completed = True
+    finally:
+        if not completed:
+            try:
+                if os.path.exists(dst):
+                    os.remove(dst)
+            except OSError:
+                pass
     try:
         shutil.copystat(src, dst)
     except OSError:
         pass
 
 
-def _copy_tree_chunked(src_dir: str, dst_dir: str, on_bytes=None) -> None:
+def _copy_tree_chunked(src_dir: str, dst_dir: str, on_bytes=None, should_cancel=None) -> None:
     os.makedirs(dst_dir, exist_ok=True)
     for entry in os.scandir(src_dir):
+        if should_cancel is not None and should_cancel():
+            raise _ClipboardCancelledError("Cancelled")
         src_entry = entry.path
         dst_entry = os.path.join(dst_dir, entry.name)
         if entry.is_dir(follow_symlinks=False):
-            _copy_tree_chunked(src_entry, dst_entry, on_bytes=on_bytes)
+            _copy_tree_chunked(src_entry, dst_entry, on_bytes=on_bytes, should_cancel=should_cancel)
         elif entry.is_file(follow_symlinks=False):
-            _copy_file_chunked(src_entry, dst_entry, on_bytes=on_bytes)
+            _copy_file_chunked(src_entry, dst_entry, on_bytes=on_bytes, should_cancel=should_cancel)
     try:
         shutil.copystat(src_dir, dst_dir)
     except OSError:
         pass
+
+
+@router.post("/clipboard-cancel/{job_id}")
+def cancel_clipboard_job(
+    job_id: str,
+    current_user: Dict[str, Any] = Depends(get_current_user),
+):
+    clean_id = str(job_id or "").strip()
+    if not clean_id:
+        return {"ok": False, "found": False}
+    caller_key = str(current_user.get("username") or current_user.get("id") or "")
+    is_admin = bool(current_user.get("is_admin") or str(current_user.get("role") or "").lower() == "admin")
+    with _CLIPBOARD_JOBS_LOCK:
+        rec = _CLIPBOARD_JOBS.get(clean_id)
+        if not rec:
+            return {"ok": False, "found": False}
+        if rec.get("owner_key") and rec.get("owner_key") != caller_key and not is_admin:
+            raise HTTPException(status_code=403, detail="Not authorized to cancel this transfer")
+        rec["cancel_requested"] = True
+        if rec.get("status") == "running":
+            rec["status"] = "cancelled"
+        rec["updated_at"] = time.monotonic()
+    return {"ok": True, "found": True, "job_id": clean_id}
 
 
 @router.get("/clipboard-progress/{job_id}")
@@ -3280,8 +3331,13 @@ def copy_files_or_folders(
     copied_items = []
     skipped_items = []
     failed_err = None
+    cancelled = False
+    _should_cancel = (lambda: _clipboard_job_is_cancelled(job_id)) if job_id else None
     try:
         for src_rel, src_full in validated_srcs:
+            if _should_cancel is not None and _should_cancel():
+                cancelled = True
+                break
             if not os.path.exists(src_full):
                 continue
 
@@ -3331,14 +3387,19 @@ def copy_files_or_folders(
                 is_dir_src = os.path.isdir(src_full)
                 _on_b = (lambda n, _bn=base_name: _clipboard_job_add_bytes(job_id, n, current_item=_bn)) if job_id else None
                 if is_dir_src:
-                    _copy_tree_chunked(src_full, target_item, on_bytes=_on_b)
+                    _copy_tree_chunked(src_full, target_item, on_bytes=_on_b, should_cancel=_should_cancel)
                 else:
-                    _copy_file_chunked(src_full, target_item, on_bytes=_on_b)
+                    _copy_file_chunked(src_full, target_item, on_bytes=_on_b, should_cancel=_should_cancel)
                 copied_items.append(os.path.basename(target_item))
                 if job_id:
                     _clipboard_job_add_bytes(job_id, 0, current_item=base_name, done_items=len(copied_items) + len(skipped_items))
                 if dest_perm["level"] == "editor" and caller_uid is not None:
                     record_internal_share_upload(target_rel_checked, int(caller_uid), eff_user, is_dir=is_dir_src, db_path=db_path)
+            except _ClipboardCancelledError:
+                cancelled = True
+                if os.path.isdir(src_full) and os.path.exists(target_item):
+                    shutil.rmtree(target_item, ignore_errors=True)
+                break
             except Exception as e:
                 failed_err = str(e)
                 logger.error(f"Gagal menyalin {src_full} -> {target_item}: {e}")
@@ -3347,7 +3408,19 @@ def copy_files_or_folders(
         raise
     finally:
         if job_id:
-            _clipboard_job_finish(job_id, status="error" if (failed_err and not copied_items and not skipped_items) else "done", error=failed_err)
+            final_st = "cancelled" if cancelled else ("error" if (failed_err and not copied_items and not skipped_items) else "done")
+            _clipboard_job_finish(job_id, status=final_st, error=failed_err)
+
+    if cancelled:
+        invalidate_disk_usage_cache()
+        return {
+            "success": False,
+            "cancelled": True,
+            "copied_count": len(copied_items),
+            "skipped_count": len(skipped_items),
+            "items": copied_items,
+            "detail": "Transfer cancelled.",
+        }
 
     try:
         log_activity(None, None, "STORAGE_COPY", f"User '{eff_user or 'anonymous'}' menyalin {len(copied_items)} item ke '{dest_rel}'", {"count": len(copied_items), "dest": dest_rel, "conflict_mode": eff_mode})
@@ -4357,8 +4430,13 @@ def move_files_or_folders(
 
     moved_items = []
     failed_err = None
+    cancelled = False
+    _should_cancel = (lambda: _clipboard_job_is_cancelled(job_id)) if job_id else None
     try:
         for src_rel, src_full in validated_srcs:
+            if _should_cancel is not None and _should_cancel():
+                cancelled = True
+                break
             if not os.path.exists(src_full):
                 continue
 
@@ -4394,15 +4472,20 @@ def move_files_or_folders(
                 except OSError:
                     _on_b = (lambda n, _bn=base_name: _clipboard_job_add_bytes(job_id, n, current_item=_bn)) if job_id else None
                     if was_dir:
-                        _copy_tree_chunked(src_full, target_item, on_bytes=_on_b)
+                        _copy_tree_chunked(src_full, target_item, on_bytes=_on_b, should_cancel=_should_cancel)
                         shutil.rmtree(src_full)
                     else:
-                        _copy_file_chunked(src_full, target_item, on_bytes=_on_b)
+                        _copy_file_chunked(src_full, target_item, on_bytes=_on_b, should_cancel=_should_cancel)
                         os.remove(src_full)
                     if job_id:
                         _clipboard_job_add_bytes(job_id, 0, current_item=base_name, done_items=len(moved_items) + 1)
                 moved_items.append(os.path.basename(target_item))
                 move_internal_upload_records(src_rel, target_rel_checked, is_dir=was_dir, db_path=db_path)
+            except _ClipboardCancelledError:
+                cancelled = True
+                if was_dir and os.path.exists(target_item):
+                    shutil.rmtree(target_item, ignore_errors=True)
+                break
             except Exception as e:
                 failed_err = str(e)
                 logger.error(f"Gagal memindahkan {src_full} -> {target_item}: {e}")
@@ -4411,7 +4494,12 @@ def move_files_or_folders(
         raise
     finally:
         if job_id:
-            _clipboard_job_finish(job_id, status="error" if (failed_err and not moved_items) else "done", error=failed_err)
+            final_st = "cancelled" if cancelled else ("error" if (failed_err and not moved_items) else "done")
+            _clipboard_job_finish(job_id, status=final_st, error=failed_err)
+
+    if cancelled:
+        invalidate_disk_usage_cache()
+        return {"success": False, "cancelled": True, "moved_count": len(moved_items), "items": moved_items, "detail": "Transfer cancelled."}
 
     try:
         log_activity(None, None, "STORAGE_MOVE", f"User '{eff_user or 'anonymous'}' memindahkan {len(moved_items)} item ke '{dest_rel}'", {"count": len(moved_items), "dest": dest_rel})
