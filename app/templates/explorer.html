@@ -11249,11 +11249,16 @@
       background: color-mix(in srgb, var(--danger-bg) 35%, var(--card-alt)) !important;
     }
     .clip-history-card {
-      background: var(--card-alt);
-      border-radius: 18px;
+      background: var(--card);
+      border: none;
+      border-radius: 20px;
       padding: 6px 14px;
       display: flex;
       flex-direction: column;
+      box-shadow: none;
+    }
+    html[data-theme="dark"] .clip-history-card {
+      border: 1px solid var(--line);
     }
     .clip-row {
       display: flex;
@@ -12323,9 +12328,9 @@
     }
     .clip-row-actions > .btn-sm,
     .clip-row-actions > a.btn-sm {
-      background: var(--card) !important;
+      background: var(--card-alt) !important;
       border: none !important;
-      box-shadow: var(--shadow-card) !important;
+      box-shadow: none !important;
       color: var(--ink) !important;
       min-height: 38px !important;
       text-decoration: none;
@@ -12335,11 +12340,13 @@
       border: 1px solid var(--line) !important;
     }
     #clipboardSyncModal .modal-footer.settings-btn-flex-row > .btn-sec {
-      background: var(--card-alt) !important;
+      background: var(--card) !important;
       border: none !important;
+      box-shadow: none !important;
       color: var(--ink) !important;
     }
     html[data-theme="dark"] #clipboardSyncModal .modal-footer.settings-btn-flex-row > .btn-sec {
+      background: var(--card-alt) !important;
       border: 1px solid var(--line) !important;
     }
     @media (max-width: 639px) {
@@ -12679,7 +12686,10 @@
     .notif-dismiss-btn svg { display: block; }
     #notifCenterCountPill,
     #devicesCountPill,
-    .sheet-count-pill {
+    .sheet-count-pill,
+    #notifCenterCountPill.is-accent,
+    #devicesCountPill.is-accent,
+    .sheet-count-pill.is-accent {
       font-family: var(--font-doto), ui-monospace, monospace !important;
       font-weight: 800 !important;
       font-size: 13px !important;
@@ -12692,32 +12702,11 @@
       align-items: center;
       justify-content: center;
       border-radius: 999px;
-      background: var(--card);
-      color: var(--ink);
-      border: none;
-      box-shadow: 0 1px 4px rgba(15, 23, 42, 0.08), 0 0 0 1px rgba(20, 22, 25, 0.08);
-      flex-shrink: 0;
-    }
-    #notifCenterCountPill.is-accent,
-    #devicesCountPill.is-accent,
-    .sheet-count-pill.is-accent {
       background: var(--accent-card) !important;
       color: var(--accent-card-ink) !important;
+      border: none !important;
       box-shadow: none !important;
-    }
-    html[data-theme="dark"] #notifCenterCountPill,
-    html[data-theme="dark"] #devicesCountPill,
-    html[data-theme="dark"] .sheet-count-pill {
-      background: var(--card-alt);
-      color: var(--ink);
-      box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.12);
-    }
-    html[data-theme="dark"] #notifCenterCountPill.is-accent,
-    html[data-theme="dark"] #devicesCountPill.is-accent,
-    html[data-theme="dark"] .sheet-count-pill.is-accent {
-      background: var(--accent-card) !important;
-      color: var(--accent-card-ink) !important;
-      box-shadow: 0 0 0 1px rgba(166, 217, 87, 0.24) !important;
+      flex-shrink: 0;
     }
     .notif-panel .icon-sm-btn,
     .sheet-close-btn {
@@ -12727,7 +12716,7 @@
       border: none !important;
       background: var(--card) !important;
       color: var(--ink) !important;
-      box-shadow: 0 2px 10px rgba(15, 23, 42, 0.10), 0 0 0 1px rgba(20, 22, 25, 0.08) !important;
+      box-shadow: none !important;
       display: inline-flex !important;
       align-items: center !important;
       justify-content: center !important;
@@ -12738,7 +12727,8 @@
     html[data-theme="dark"] .sheet-close-btn {
       background: var(--card-alt) !important;
       color: var(--ink) !important;
-      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35), 0 0 0 1px rgba(255, 255, 255, 0.12) !important;
+      border: 1px solid var(--line) !important;
+      box-shadow: none !important;
     }
     /* Unified Bottom-Sheet Harmonization */
     #clipboardSyncModal,
@@ -12854,7 +12844,26 @@
       border-radius: 999px !important;
       min-height: 44px !important;
       border: none !important;
+      box-shadow: none !important;
       font-weight: 700 !important;
+    }
+    #clipboardSyncModal .modal-footer .btn-sec,
+    #quickShareHubModal .modal-footer .btn-sec,
+    #devicesModal .modal-footer .btn-sec,
+    #sshTerminalModal .modal-footer .btn-sec,
+    #accountSettingsModal .modal-footer .btn-sec {
+      background: var(--card) !important;
+      color: var(--ink) !important;
+      border: none !important;
+      box-shadow: none !important;
+    }
+    html[data-theme="dark"] #clipboardSyncModal .modal-footer .btn-sec,
+    html[data-theme="dark"] #quickShareHubModal .modal-footer .btn-sec,
+    html[data-theme="dark"] #devicesModal .modal-footer .btn-sec,
+    html[data-theme="dark"] #sshTerminalModal .modal-footer .btn-sec,
+    html[data-theme="dark"] #accountSettingsModal .modal-footer .btn-sec {
+      background: var(--card-alt) !important;
+      border: 1px solid var(--line) !important;
     }
     #devicesModal .modal-body .switch-row,
     #devicesModal .modal-body .device-card {
@@ -12862,12 +12871,19 @@
       border: none !important;
       border-radius: 20px !important;
       padding: 14px 16px !important;
-      box-shadow: var(--shadow-card) !important;
+      box-shadow: none !important;
       margin-bottom: 10px !important;
     }
     html[data-theme="dark"] #devicesModal .modal-body .switch-row,
     html[data-theme="dark"] #devicesModal .modal-body .device-card {
       border: 1px solid var(--line) !important;
+    }
+    #devicesModal .device-card-actions .js-revoke-init,
+    #devicesModal .device-card-actions .btn-sm.danger {
+      background: var(--danger-bg) !important;
+      color: var(--danger-ink) !important;
+      border: none !important;
+      box-shadow: none !important;
     }
     #accountSettingsModal form {
       display: flex;
@@ -12877,15 +12893,28 @@
       overflow: hidden;
     }
     #quickShareHubModal .sheet-field-group,
-    #clipboardSyncModal .clip-composer {
+    #quickShareHubModal #mobileShareInboxList > .clip-history-card,
+    #clipboardSyncModal .clip-composer,
+    #clipboardSyncModal .clip-history-card {
       background: var(--card) !important;
       border: none !important;
       border-radius: 20px !important;
       padding: 14px 16px !important;
-      box-shadow: var(--shadow-card) !important;
+      box-shadow: none !important;
+    }
+    #quickShareHubModal #quickShareMobileNativeOpts .btn-sm:not(.primary):not(.danger) {
+      background: var(--card-alt) !important;
+      color: var(--ink) !important;
+      border: none !important;
+      box-shadow: none !important;
+    }
+    html[data-theme="dark"] #quickShareHubModal #quickShareMobileNativeOpts .btn-sm:not(.primary):not(.danger) {
+      border: 1px solid var(--line) !important;
     }
     html[data-theme="dark"] #quickShareHubModal .sheet-field-group,
-    html[data-theme="dark"] #clipboardSyncModal .clip-composer {
+    html[data-theme="dark"] #quickShareHubModal #mobileShareInboxList > .clip-history-card,
+    html[data-theme="dark"] #clipboardSyncModal .clip-composer,
+    html[data-theme="dark"] #clipboardSyncModal .clip-history-card {
       border: 1px solid var(--line) !important;
     }
     .notif-item-card {
@@ -32021,7 +32050,7 @@
               </div>
               <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;" class="device-card-actions">
                 ${onlineBadge}
-                <button type="button" class="btn-sm js-revoke-init">${escapeHtml(revokeLabel)}</button>
+                <button type="button" class="btn-sm danger js-revoke-init">${escapeHtml(revokeLabel)}</button>
               </div>
             </div>
             <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:11.5px;color:var(--ink-muted);" title="${escapeHtml(ipTitle)}">
@@ -40567,7 +40596,7 @@
           const dev = escapeHtml(String(it.device_name || 'Desktop'));
           const sz = typeof formatBytes === 'function' ? formatBytes(Number(it.size_bytes || 0)) : `${it.size_bytes || 0} B`;
           const kindLabel = it.is_folder_archive ? 'Folder' : 'File';
-          return `<div class="clip-history-card" style="padding:12px;border-radius:16px;background:var(--card-alt);display:flex;flex-direction:column;gap:8px;">
+          return `<div class="clip-history-card" style="padding:14px 16px;border-radius:20px;background:var(--card);display:flex;flex-direction:column;gap:8px;box-shadow:none;">
             <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">
               <div style="min-width:0;flex:1;">
                 <div class="t-body-strong truncate" title="${name}">${name}</div>
