@@ -12623,6 +12623,7 @@
       align-items: center;
       justify-content: center;
       flex-shrink: 0;
+      position: relative;
       background: var(--accent-card);
       color: var(--accent-card-ink);
     }
@@ -12646,19 +12647,19 @@
     }
     .notif-item-chevron { color: var(--ink-muted); opacity: 0.65; flex-shrink: 0; align-self: center; }
     #btnNotifClearAll.is-armed { background: #DC2626; color: #FFFFFF; }
-    .notif-item-card.is-unread::after {
+    .notif-item-card.is-unread .notif-item-icon::after {
       content: "";
       position: absolute;
-      top: 12px;
-      left: 42px;
-      width: 8px;
-      height: 8px;
+      top: -3px;
+      right: -3px;
+      width: 9px;
+      height: 9px;
       border-radius: 999px;
       background: var(--brand-green);
       box-shadow: 0 0 0 2px var(--card);
       pointer-events: none;
     }
-    .notif-item-card.is-unread.is-err::after { background: var(--danger); }
+    .notif-item-card.is-unread.is-err .notif-item-icon::after { background: var(--danger); }
     .notif-dismiss-btn {
       width: 30px;
       height: 30px;
@@ -12676,7 +12677,9 @@
       cursor: pointer;
     }
     .notif-dismiss-btn svg { display: block; }
-    #notifCenterCountPill {
+    #notifCenterCountPill,
+    #devicesCountPill,
+    .sheet-count-pill {
       font-family: var(--font-doto), ui-monospace, monospace !important;
       font-weight: 800 !important;
       font-size: 13px !important;
@@ -12689,9 +12692,201 @@
       align-items: center;
       justify-content: center;
       border-radius: 999px;
+      background: var(--card);
+      color: var(--ink);
+      border: none;
+      box-shadow: 0 1px 4px rgba(15, 23, 42, 0.08), 0 0 0 1px rgba(20, 22, 25, 0.08);
+      flex-shrink: 0;
+    }
+    #notifCenterCountPill.is-accent,
+    #devicesCountPill.is-accent,
+    .sheet-count-pill.is-accent {
+      background: var(--accent-card) !important;
+      color: var(--accent-card-ink) !important;
+      box-shadow: none !important;
+    }
+    html[data-theme="dark"] #notifCenterCountPill,
+    html[data-theme="dark"] #devicesCountPill,
+    html[data-theme="dark"] .sheet-count-pill {
       background: var(--card-alt);
       color: var(--ink);
+      box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.12);
+    }
+    html[data-theme="dark"] #notifCenterCountPill.is-accent,
+    html[data-theme="dark"] #devicesCountPill.is-accent,
+    html[data-theme="dark"] .sheet-count-pill.is-accent {
+      background: var(--accent-card) !important;
+      color: var(--accent-card-ink) !important;
+      box-shadow: 0 0 0 1px rgba(166, 217, 87, 0.24) !important;
+    }
+    .notif-panel .icon-sm-btn,
+    .sheet-close-btn {
+      width: 40px !important;
+      height: 40px !important;
+      border-radius: 999px !important;
+      border: none !important;
+      background: var(--card) !important;
+      color: var(--ink) !important;
+      box-shadow: 0 2px 10px rgba(15, 23, 42, 0.10), 0 0 0 1px rgba(20, 22, 25, 0.08) !important;
+      display: inline-flex !important;
+      align-items: center !important;
+      justify-content: center !important;
+      padding: 0 !important;
+      flex-shrink: 0 !important;
+    }
+    html[data-theme="dark"] .notif-panel .icon-sm-btn,
+    html[data-theme="dark"] .sheet-close-btn {
+      background: var(--card-alt) !important;
+      color: var(--ink) !important;
+      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35), 0 0 0 1px rgba(255, 255, 255, 0.12) !important;
+    }
+    /* Unified Bottom-Sheet Harmonization */
+    #clipboardSyncModal,
+    #quickShareHubModal,
+    #devicesModal,
+    #sshTerminalModal,
+    #accountSettingsModal {
+      touch-action: none;
+      overscroll-behavior: none;
+    }
+    #clipboardSyncModal .modal-dialog,
+    #quickShareHubModal .modal-dialog,
+    #devicesModal .modal-dialog,
+    #sshTerminalModal .modal-dialog,
+    #accountSettingsModal .modal-dialog {
+      background: var(--canvas) !important;
+      border: none !important;
+      border-radius: 28px 28px 0 0 !important;
+      box-shadow: 0 -10px 40px rgba(0, 0, 0, 0.22) !important;
+      overflow: hidden !important;
+      max-height: min(88dvh, 760px) !important;
+      display: flex !important;
+      flex-direction: column !important;
+    }
+    @media (min-width: 861px) {
+      #clipboardSyncModal .modal-dialog,
+      #quickShareHubModal .modal-dialog,
+      #devicesModal .modal-dialog,
+      #sshTerminalModal .modal-dialog,
+      #accountSettingsModal .modal-dialog {
+        border-radius: 26px !important;
+        box-shadow: 0 24px 60px rgba(0, 0, 0, 0.28) !important;
+      }
+      #clipboardSyncModal .sheet-handle,
+      #quickShareHubModal .sheet-handle,
+      #devicesModal .sheet-handle,
+      #sshTerminalModal .sheet-handle,
+      #accountSettingsModal .sheet-handle {
+        display: none !important;
+      }
+    }
+    #clipboardSyncModal .sheet-handle,
+    #quickShareHubModal .sheet-handle,
+    #devicesModal .sheet-handle,
+    #sshTerminalModal .sheet-handle,
+    #accountSettingsModal .sheet-handle {
+      width: 40px;
+      height: 4px;
+      border-radius: 999px;
+      background: rgba(20, 22, 25, 0.16);
+      margin: 10px auto 2px;
       flex-shrink: 0;
+    }
+    html[data-theme="dark"] #clipboardSyncModal .sheet-handle,
+    html[data-theme="dark"] #quickShareHubModal .sheet-handle,
+    html[data-theme="dark"] #devicesModal .sheet-handle,
+    html[data-theme="dark"] #sshTerminalModal .sheet-handle,
+    html[data-theme="dark"] #accountSettingsModal .sheet-handle {
+      background: rgba(255, 255, 255, 0.2);
+    }
+    #clipboardSyncModal .modal-header,
+    #quickShareHubModal .modal-header,
+    #devicesModal .modal-header,
+    #sshTerminalModal .modal-header,
+    #accountSettingsModal .modal-header {
+      background: var(--canvas) !important;
+      border-bottom: none !important;
+      padding: 12px 18px 14px !important;
+      display: flex !important;
+      align-items: center !important;
+      justify-content: space-between !important;
+      gap: 10px !important;
+    }
+    #clipboardSyncModal .modal-header .t-heading,
+    #quickShareHubModal .modal-header .t-heading,
+    #devicesModal .modal-header .t-heading,
+    #sshTerminalModal .modal-header .t-heading,
+    #accountSettingsModal .modal-header .t-heading {
+      font-family: var(--font-display) !important;
+      font-size: 22px !important;
+      font-weight: 800 !important;
+      color: var(--ink) !important;
+    }
+    #clipboardSyncModal .modal-body,
+    #quickShareHubModal .modal-body,
+    #devicesModal .modal-body,
+    #sshTerminalModal .modal-body,
+    #accountSettingsModal .modal-body {
+      background: var(--canvas) !important;
+      padding: 2px 18px 14px !important;
+      overflow-y: auto !important;
+      overscroll-behavior: contain !important;
+      touch-action: pan-y !important;
+      -webkit-overflow-scrolling: touch;
+      flex: 1 1 auto !important;
+      min-height: 0 !important;
+    }
+    #clipboardSyncModal .modal-footer,
+    #quickShareHubModal .modal-footer,
+    #devicesModal .modal-footer,
+    #sshTerminalModal .modal-footer,
+    #accountSettingsModal .modal-footer {
+      background: var(--canvas) !important;
+      border-top: none !important;
+      padding: 10px 18px calc(16px + env(safe-area-inset-bottom)) !important;
+      gap: 10px !important;
+    }
+    #clipboardSyncModal .modal-footer button,
+    #quickShareHubModal .modal-footer button,
+    #devicesModal .modal-footer button,
+    #sshTerminalModal .modal-footer button,
+    #accountSettingsModal .modal-footer button {
+      border-radius: 999px !important;
+      min-height: 44px !important;
+      border: none !important;
+      font-weight: 700 !important;
+    }
+    #devicesModal .modal-body .switch-row,
+    #devicesModal .modal-body .device-card {
+      background: var(--card) !important;
+      border: none !important;
+      border-radius: 20px !important;
+      padding: 14px 16px !important;
+      box-shadow: var(--shadow-card) !important;
+      margin-bottom: 10px !important;
+    }
+    html[data-theme="dark"] #devicesModal .modal-body .switch-row,
+    html[data-theme="dark"] #devicesModal .modal-body .device-card {
+      border: 1px solid var(--line) !important;
+    }
+    #accountSettingsModal form {
+      display: flex;
+      flex-direction: column;
+      flex: 1 1 auto;
+      min-height: 0;
+      overflow: hidden;
+    }
+    #quickShareHubModal .sheet-field-group,
+    #clipboardSyncModal .clip-composer {
+      background: var(--card) !important;
+      border: none !important;
+      border-radius: 20px !important;
+      padding: 14px 16px !important;
+      box-shadow: var(--shadow-card) !important;
+    }
+    html[data-theme="dark"] #quickShareHubModal .sheet-field-group,
+    html[data-theme="dark"] #clipboardSyncModal .clip-composer {
+      border: 1px solid var(--line) !important;
     }
     .notif-item-card {
       touch-action: pan-y;
@@ -16054,7 +16249,7 @@
         <h2 id="notifCenterTitle" style="font-family:var(--font-display);font-size:22px;font-weight:800;margin:0;color:var(--ink);">Notifications</h2>
         <span class="status-pill neutral mono tabular-nums" id="notifCenterCountPill">0</span>
       </div>
-      <button type="button" class="icon-sm-btn" onclick="v3CloseNotifCenter()" aria-label="Close notifications">
+      <button type="button" class="icon-sm-btn sheet-close-btn" onclick="v3CloseNotifCenter()" aria-label="Close notifications">
         <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
       </button>
     </div>
@@ -16431,10 +16626,11 @@
   <!-- Account Settings Modal (v2.1.0) -->
   <div class="modal-backdrop" id="accountSettingsModal" role="dialog" aria-modal="true">
     <div class="modal-dialog" onclick="stopSheetProp(event)">
+      <div class="sheet-handle" aria-hidden="true"></div>
       <div class="modal-header">
         <span class="t-heading" id="lblAccountModalTitle">Account Settings</span>
-        <button type="button" class="icon-btn" id="btnCloseAccountModal" aria-label="Close" onclick="closeAccountSettingsModal()">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        <button type="button" class="icon-sm-btn sheet-close-btn" id="btnCloseAccountModal" aria-label="Close" onclick="closeAccountSettingsModal()">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
         </button>
       </div>
       <form onsubmit="submitAccountSettings(event)">
@@ -16598,10 +16794,14 @@
   <!-- Connected Devices Modal -->
   <div class="modal-backdrop" id="devicesModal" role="dialog" aria-modal="true">
     <div class="modal-dialog modal-lg" onclick="stopSheetProp(event)">
+      <div class="sheet-handle" aria-hidden="true"></div>
       <div class="modal-header">
-        <span class="t-heading" id="lblDevicesModalTitle">Connected Devices</span>
-        <button type="button" class="icon-btn" aria-label="Close" onclick="closeConnectedDevicesModal()">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        <div style="display:flex;align-items:center;gap:8px;min-width:0;">
+          <span class="t-heading" id="lblDevicesModalTitle">Connected Devices</span>
+          <span class="sheet-count-pill tabular-nums" id="devicesCountPill">0</span>
+        </div>
+        <button type="button" class="icon-sm-btn sheet-close-btn" aria-label="Close" onclick="closeConnectedDevicesModal()">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
         </button>
       </div>
       <div class="modal-body" id="devicesModalBody">
@@ -19274,12 +19474,14 @@
       if (rmBtn) rmBtn.style.display = currentAvatarUrl ? 'inline-flex' : 'none';
       syncAvatarButtons(currentUser, currentAvatarUrl);
       document.getElementById('accountSettingsModal').classList.add('active');
+      if (typeof syncOverlayScrollLock === 'function') syncOverlayScrollLock();
       pushSpaOverlayState('modal:account');
     }
 
     function closeAccountSettingsModal() {
       const el = document.getElementById('accountSettingsModal');
       if (el) el.classList.remove('active');
+      if (typeof syncOverlayScrollLock === 'function') syncOverlayScrollLock();
     }
 
     function triggerAvatarPicker() {
@@ -28414,9 +28616,16 @@
       const viewerOpen = document.body.classList.contains('has-viewer-open');
       const switcherOpen = Boolean(document.getElementById('accountSwitcherPopover')?.classList.contains('active'));
       const notifOpen = Boolean(document.getElementById('notifCenterPanel')?.classList.contains('active'));
+      const sheetOpen = Boolean(
+        document.getElementById('clipboardSyncModal')?.classList.contains('active') ||
+        document.getElementById('quickShareHubModal')?.classList.contains('active') ||
+        document.getElementById('devicesModal')?.classList.contains('active') ||
+        document.getElementById('sshTerminalModal')?.classList.contains('active') ||
+        document.getElementById('accountSettingsModal')?.classList.contains('active')
+      );
       const nonInlineSearchOpen = Boolean(typeof dockSearchOpen !== 'undefined' && dockSearchOpen && !(typeof isInlineDockSearchView === 'function' && isInlineDockSearchView(activeView)));
-      const shouldLock = viewerOpen || switcherOpen || notifOpen || nonInlineSearchOpen;
-      const hardOverflowLock = viewerOpen || switcherOpen || notifOpen;
+      const shouldLock = viewerOpen || switcherOpen || notifOpen || sheetOpen || nonInlineSearchOpen;
+      const hardOverflowLock = viewerOpen || switcherOpen || notifOpen || sheetOpen;
       document.documentElement.classList.toggle('is-overlay-scroll-locked', hardOverflowLock);
       document.documentElement.classList.toggle('is-dock-search-scroll-locked', nonInlineSearchOpen && !hardOverflowLock);
       if (shouldLock && !_overlayScrollLocked) {
@@ -28474,7 +28683,7 @@
         if (filmstrip) {
           return filmstrip.scrollWidth > filmstrip.clientWidth + 1;
         }
-        const scroller = target && target.closest ? target.closest('.dock-search-res-scroll, .account-switcher-popover, .modal-dialog, .bottom-sheet') : null;
+        const scroller = target && target.closest ? target.closest('.dock-search-res-scroll, .account-switcher-popover, .modal-body, .modal-dialog, .bottom-sheet') : null;
         if (!scroller || scroller.scrollHeight <= scroller.clientHeight + 2) return false;
         if (deltaY > 0 && scroller.scrollTop <= 0) return false;
         if (deltaY < 0 && scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 1) return false;
@@ -31752,6 +31961,11 @@
         }
         const rows = await res.json();
         const devices = Array.isArray(rows) ? rows : [];
+        const dPill = document.getElementById('devicesCountPill');
+        if (dPill) {
+          dPill.textContent = String(devices.length);
+          dPill.classList.toggle('is-accent', devices.length > 0);
+        }
         if (!devices.length) {
           body.innerHTML = `<div class="t-meta">${escapeHtml(t('noDevicesFound'))}</div>`;
           return;
@@ -34110,10 +34324,11 @@
   <!-- Universal Clipboard & Screenshot Sync Modal -->
   <div class="modal-backdrop" id="clipboardSyncModal" role="dialog" aria-modal="true" aria-labelledby="lblClipSyncTitle" onclick="closeClipboardSyncModal()">
     <div class="modal-dialog" onclick="stopSheetProp(event)">
+      <div class="sheet-handle" aria-hidden="true"></div>
       <div class="modal-header">
-        <span class="t-heading" id="lblClipSyncTitle">Universal Clipboard &amp; Screenshot Sync</span>
-        <button type="button" class="icon-btn" aria-label="Close" onclick="closeClipboardSyncModal()">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        <span class="t-heading" id="lblClipSyncTitle">Clipboard Sync</span>
+        <button type="button" class="icon-sm-btn sheet-close-btn" aria-label="Close" onclick="closeClipboardSyncModal()">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
         </button>
       </div>
       <div class="modal-body" style="display:flex;flex-direction:column;gap:12px;">
@@ -34152,10 +34367,11 @@
   <!-- Quick Share Hub Modal (Server | Phone) -->
   <div class="modal-backdrop" id="quickShareHubModal" role="dialog" aria-modal="true" aria-labelledby="lblQuickShareHubTitle" onclick="closeQuickShareHubModal()">
     <div class="modal-dialog" onclick="stopSheetProp(event)">
+      <div class="sheet-handle" aria-hidden="true"></div>
       <div class="modal-header">
         <span class="t-heading" id="lblQuickShareHubTitle">Quick Share</span>
-        <button type="button" class="icon-btn" aria-label="Close" onclick="closeQuickShareHubModal()">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        <button type="button" class="icon-sm-btn sheet-close-btn" aria-label="Close" onclick="closeQuickShareHubModal()">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
         </button>
       </div>
       <div class="modal-body" style="display:flex;flex-direction:column;gap:12px;">
@@ -34197,10 +34413,11 @@
   <!-- Tools SSH Terminal Modal -->
   <div class="modal-backdrop" id="sshTerminalModal" role="dialog" aria-modal="true" aria-labelledby="lblToolsSshTitle" onclick="closeSshTerminalModal()">
     <div class="modal-dialog" onclick="stopSheetProp(event)">
+      <div class="sheet-handle" aria-hidden="true"></div>
       <div class="modal-header">
         <span class="t-heading" id="lblToolsSshTitle">SSH Terminal</span>
-        <button type="button" class="icon-btn" aria-label="Close" onclick="closeSshTerminalModal()">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        <button type="button" class="icon-sm-btn sheet-close-btn" aria-label="Close" onclick="closeSshTerminalModal()">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
         </button>
       </div>
       <div class="modal-body" style="display:flex;flex-direction:column;gap:12px;">
@@ -34264,11 +34481,13 @@
         if (el) el.disabled = !isAdm;
       });
       document.getElementById('sshTerminalModal')?.classList.add('active');
+      if (typeof syncOverlayScrollLock === 'function') syncOverlayScrollLock();
       if (isAdm) loadAdminSshConfig();
     }
 
     function closeSshTerminalModal() {
       document.getElementById('sshTerminalModal')?.classList.remove('active');
+      if (typeof syncOverlayScrollLock === 'function') syncOverlayScrollLock();
     }
 
     async function loadAdminSshConfig() {
@@ -34370,11 +34589,13 @@
     function openClipboardSyncModal() {
       if (typeof closeMobileDrawer === 'function') closeMobileDrawer();
       document.getElementById('clipboardSyncModal')?.classList.add('active');
+      if (typeof syncOverlayScrollLock === 'function') syncOverlayScrollLock();
       loadClipboardHistory();
     }
 
     function closeClipboardSyncModal() {
       document.getElementById('clipboardSyncModal')?.classList.remove('active');
+      if (typeof syncOverlayScrollLock === 'function') syncOverlayScrollLock();
     }
 
     let remoteCtrlWs = null;
@@ -40021,7 +40242,11 @@
 
       const tasks = v3CollectLiveNotifTasks();
       const allHistory = _v3ReadNotifHistory();
-      if (pill) pill.textContent = String(allHistory.length + tasks.length);
+      if (pill) {
+        const totalCnt = allHistory.length + tasks.length;
+        pill.textContent = String(totalCnt);
+        pill.classList.toggle('is-accent', totalCnt > 0);
+      }
 
       const showTasks = (_v3NotifFilter === 'all' || _v3NotifFilter === 'active') && tasks.length > 0;
       tasksEl.style.display = showTasks ? 'flex' : 'none';
@@ -40311,12 +40536,14 @@
       const modal = document.getElementById('quickShareHubModal');
       if (!modal) { openUploadDestModal(); return; }
       modal.classList.add('active');
+      if (typeof syncOverlayScrollLock === 'function') syncOverlayScrollLock();
       switchQuickShareTab(initialTab === 'mobile' ? 'mobile' : 'upload');
     }
 
     function closeQuickShareHubModal() {
       const modal = document.getElementById('quickShareHubModal');
       if (modal) modal.classList.remove('active');
+      if (typeof syncOverlayScrollLock === 'function') syncOverlayScrollLock();
     }
 
     async function loadMobileShareInbox() {
