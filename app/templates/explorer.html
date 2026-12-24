@@ -8184,7 +8184,7 @@
       text-align: left !important;
       padding: 1px 0 !important;
     }
-    .net-matrix-svg { height: 82px !important; width: 100% !important; display: block !important; }
+    .net-matrix-svg { height: 100% !important; min-height: 0; width: 100% !important; display: block !important; }
     .chart-x {
       padding-left: 38px !important;
       padding-right: 0 !important;
@@ -10187,15 +10187,17 @@
     }
     .dash-grid {
       display: grid !important;
-      grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+      grid-template-columns: repeat(2, minmax(0, 210px)) !important;
+      justify-content: center !important;
       grid-auto-rows: var(--dash-cell-size, 168px);
       grid-auto-flow: dense !important;
       gap: 14px !important;
       margin-bottom: 20px !important;
     }
-    @media (min-width: 920px) {
+    @media (min-width: 680px) {
       .dash-grid {
-        grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+        grid-template-columns: repeat(4, minmax(0, 210px)) !important;
+        justify-content: center !important;
         grid-auto-rows: var(--dash-cell-size, 184px);
         gap: 14px !important;
       }
@@ -12658,6 +12660,15 @@
     html.is-home-splash-enter .dock-cluster {
       animation: homeRevealUp 460ms cubic-bezier(0.22, 1, 0.36, 1) 70ms both;
     }
+    @keyframes homeRevealDockDesktop {
+      0% { opacity: 0; transform: translate3d(0, calc(-50% + 16px), 0); }
+      100% { opacity: 1; transform: translate3d(0, -50%, 0); }
+    }
+    @media (min-width: 880px) {
+      html.is-home-splash-enter .dock-cluster {
+        animation: homeRevealDockDesktop 460ms cubic-bezier(0.22, 1, 0.36, 1) 70ms both;
+      }
+    }
     #authOverlay > .auth-edge-scrim-top,
     #authOverlay > .auth-edge-scrim-bottom {
       display: none !important;
@@ -13343,10 +13354,27 @@
       --ring-well-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 6px 16px rgba(0, 0, 0, 0.42);
       --storage-ring-well-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 6px 18px rgba(0, 0, 0, 0.42);
     }
+    #dash-grid {
+      display: grid !important;
+      grid-template-columns: repeat(2, minmax(0, 210px)) !important;
+      justify-content: center !important;
+      grid-auto-rows: var(--dash-cell-size, 168px);
+      grid-auto-flow: dense !important;
+      gap: 14px !important;
+    }
+    @media (min-width: 680px) {
+      #dash-grid {
+        grid-template-columns: repeat(4, minmax(0, 210px)) !important;
+        justify-content: center !important;
+        grid-auto-rows: var(--dash-cell-size, 184px);
+        gap: 14px !important;
+      }
+    }
     #dashCpuCard,
     #dashRamCard,
     #dashDisksCard,
     #dashStorageCard,
+    #dashNetworkCard,
     #dashRoleWidgetSlot,
     #dashPinnedFoldersCard,
     #dashTransferCard {
@@ -13355,15 +13383,21 @@
       overflow: hidden !important;
     }
     #dashCpuCard.w-size-1x1,
-    #dashRamCard.w-size-1x1 {
+    #dashRamCard.w-size-1x1,
+    #dashStorageCard.w-size-1x1 {
       padding: 16px !important;
     }
     #dashDisksCard.w-size-1x1,
-    #dashStorageCard.w-size-1x1,
     #dashRoleWidgetSlot.w-size-1x1,
     #dashPinnedFoldersCard.w-size-1x1,
     #dashTransferCard.w-size-1x1 {
       padding: 14px !important;
+    }
+    #dashNetworkCard.w-size-1x1 {
+      padding: 14px 14px 12px !important;
+    }
+    #dashNetworkCard.w-size-2x1 {
+      padding: 16px 18px 14px !important;
     }
     #dashDisksCard.w-size-2x1,
     #dashRoleWidgetSlot.w-size-2x1 {
@@ -13471,6 +13505,9 @@
     #dashDisksList {
       flex: 1 1 0% !important;
       min-height: 0 !important;
+      display: flex !important;
+      flex-direction: column !important;
+      justify-content: flex-start;
       overflow-y: auto !important;
       overflow-x: hidden !important;
       overscroll-behavior-y: contain;
@@ -13479,6 +13516,9 @@
       padding-right: 0 !important;
       scrollbar-width: none !important;
       -ms-overflow-style: none;
+    }
+    #dashDisksList.is-centered {
+      justify-content: center;
     }
     #dashDisksList::-webkit-scrollbar {
       display: none !important;
@@ -13532,101 +13572,213 @@
     #dashDisksCard.w-size-1x1 .disk-row { padding: 7px 0 !important; gap: 4px !important; }
     #dashDisksCard.w-size-1x1 .dot-bar-svg { height: 18px; }
     #dashDisksCard.w-size-1x1 .w-disk-pct { font-size: 13px !important; }
+    /* 4. Storage (Layout identical to RAM #dashRamCard) */
     #dashStorageCard .w-content {
       display: flex;
       flex-direction: column;
       justify-content: space-between;
-      gap: 4px;
+      overflow: visible !important;
     }
-    #dashStorageCard .card-header {
-      margin-bottom: 4px !important;
-      flex: 0 0 auto;
+    #dashStorageCard .kpi-top {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
     }
-    #dashStorageCard .storage-pool-body {
-      display: flex !important;
-      align-items: center !important;
-      gap: 16px !important;
-      flex: 1 1 auto !important;
-      min-height: 0 !important;
-    }
-    #dashStorageCard .storage-ring-well {
-      width: 96px;
-      height: 96px;
-      flex: 0 0 96px;
-      border-radius: 999px;
-      background: var(--ring-well-bg);
-      box-shadow: var(--storage-ring-well-shadow);
+    #dashStorageCard .kpi-icon-badge {
+      width: 38px;
+      height: 38px;
+      border-radius: 12px;
+      background: var(--card-alt);
+      color: var(--ink);
       display: inline-flex;
       align-items: center;
       justify-content: center;
+      flex: 0 0 38px;
     }
-    #dashStorageCard .storage-ring-svg {
-      width: 88px !important;
-      height: 88px !important;
-      flex: 0 0 88px;
-      display: block;
-    }
-    #dashStorageCard .storage-header-meta {
-      display: none;
-      font-size: 11px;
-      font-weight: 600;
-      color: var(--ink-muted);
-      font-variant-numeric: tabular-nums;
-      white-space: nowrap;
-    }
-    #dashStorageCard .storage-stats {
-      flex: 1 1 auto;
-      min-width: 0;
-      display: flex;
-      flex-direction: column;
-      gap: 0 !important;
-    }
-    #dashStorageCard .storage-stat-row {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      padding: 7px 0 !important;
-      border-bottom: 1px solid var(--line) !important;
-      font-size: 12px !important;
-    }
-    #dashStorageCard .storage-stat-row:last-child {
-      border-bottom: none !important;
-      padding-bottom: 0 !important;
-    }
-    #dashStorageCard .stat-label {
+    #dashStorageCard .kpi-ring-well {
+      width: 54px;
+      height: 54px;
+      border-radius: 999px;
+      background: var(--ring-well-bg);
+      box-shadow: var(--ring-well-shadow);
       display: inline-flex;
       align-items: center;
-      gap: 6px;
-      color: var(--ink-muted);
+      justify-content: center;
+      flex: 0 0 54px;
     }
-    #dashStorageCard .stat-dot {
+    #dashStorageCard .kpi-ring-dot-svg {
+      width: 46px !important;
+      height: 46px !important;
+      flex: 0 0 46px;
+      display: block;
+    }
+    #dashStorageCard .kpi-label {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--ink-muted);
+      margin-bottom: 2px;
+    }
+    #dashStorageCard .kpi-value.doto-kpi {
+      font-family: var(--font-doto) !important;
+      font-size: 30px !important;
+      line-height: 1.05 !important;
+      font-weight: 700 !important;
+      display: flex;
+      align-items: baseline;
+      gap: 4px;
+      color: var(--ink);
+    }
+    #dashStorageCard .kpi-unit {
+      font-size: 16px !important;
+      font-weight: 700 !important;
+      color: var(--ink-muted);
+      margin-left: 1px;
+    }
+    #dashStorageCard .file-sub {
+      font-size: 12px !important;
+      color: var(--ink-muted) !important;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* 4b. Network (#dashNetworkCard) */
+    #dashNetworkCard .w-content {
+      display: flex !important;
+      flex-direction: column !important;
+      justify-content: flex-start !important;
+      gap: 0 !important;
+      height: 100% !important;
+      min-height: 0 !important;
+      overflow: hidden !important;
+    }
+    #dashNetworkCard .w-head,
+    #dashNetworkCard .card-header {
+      display: flex !important;
+      align-items: center !important;
+      justify-content: space-between !important;
+      flex-wrap: nowrap !important;
+      gap: 6px !important;
+      flex: 0 0 auto !important;
+      margin-bottom: 10px !important;
+    }
+    #dashNetworkCard .card-title-row {
+      font-size: 13px !important;
+      font-weight: 700 !important;
+      color: var(--ink) !important;
+      white-space: nowrap !important;
+      flex: 0 0 auto !important;
+    }
+    #dashNetworkCard #dashNetMeta {
+      font-family: var(--font-doto) !important;
+      font-size: 11px !important;
+      color: var(--ink-muted) !important;
+      white-space: nowrap !important;
+      font-variant-numeric: tabular-nums !important;
+      display: inline-flex !important;
+      align-items: center !important;
+      gap: 6px !important;
+      flex: 0 0 auto !important;
+      overflow: visible !important;
+      text-align: right !important;
+    }
+    #dashNetworkCard .net-active-readout {
+      font-family: var(--font-doto) !important;
+      font-size: 13px !important;
+      font-weight: 700 !important;
+      display: inline-flex !important;
+      align-items: center !important;
+      gap: 4px !important;
+      color: var(--ink) !important;
+      font-variant-numeric: tabular-nums !important;
+      transition: opacity 180ms cubic-bezier(0.22, 1, 0.36, 1),
+                  transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    #dashNetworkCard .net-active-readout.is-up .net-active-dot {
+      background: var(--brand-blue) !important;
+    }
+    #dashNetworkCard .net-active-readout.is-swapping {
+      opacity: 0;
+      transform: translateY(-2px);
+    }
+    #dashNetworkCard .net-active-dot {
       width: 6px;
       height: 6px;
       border-radius: 999px;
+      background: var(--brand-green);
       flex: 0 0 6px;
+      transition: background-color 220ms cubic-bezier(0.22, 1, 0.36, 1);
     }
-    #dashStorageCard.w-size-1x1 #dashStorageTotal,
-    #dashStorageCard.w-size-1x1 .storage-stats {
+    #dashNetworkCard.w-size-1x1 .net-active-readout {
+      font-size: 11px !important;
+    }
+    #dashNetworkCard .chart-shell {
+      flex: 1 1 auto !important;
+      min-height: 0 !important;
+      display: flex !important;
+      flex-direction: column !important;
+      gap: 6px !important;
+    }
+    #dashNetworkCard .chart-plot {
+      flex: 1 1 auto !important;
+      min-height: 0 !important;
+      display: flex !important;
+      align-items: stretch !important;
+      gap: 8px !important;
+    }
+    #dashNetworkCard .chart-y {
+      display: flex !important;
+      flex-direction: column !important;
+      justify-content: space-between !important;
+      align-items: flex-end !important;
+      text-align: right !important;
+      font-family: var(--font-body) !important;
+      font-size: 10px !important;
+      font-weight: 600 !important;
+      color: var(--ink-muted) !important;
+      line-height: 1 !important;
+      padding: 2px 0 !important;
+      flex: 0 0 28px !important;
+      width: 28px !important;
+      min-width: 28px !important;
+      font-variant-numeric: tabular-nums !important;
+    }
+    #dashNetworkCard .net-matrix-svg {
+      flex: 1 1 auto !important;
+      width: 100% !important;
+      height: 100% !important;
+      min-width: 0 !important;
+      min-height: 0 !important;
+      display: block !important;
+    }
+    #dashNetworkCard .chart-x {
+      display: flex !important;
+      align-items: center !important;
+      justify-content: space-between !important;
+      padding-left: 36px !important;
+      padding-right: 0 !important;
+      margin-top: 0 !important;
+      font-family: var(--font-body) !important;
+      font-size: 10px !important;
+      font-weight: 600 !important;
+      color: var(--ink-muted) !important;
+      line-height: 1 !important;
+      flex: 0 0 auto !important;
+      font-variant-numeric: tabular-nums !important;
+    }
+    #dashNetworkCard.w-size-1x1 .chart-y {
       display: none !important;
     }
-    #dashStorageCard.w-size-1x1 #dashStorageHeaderUsed {
-      display: inline !important;
+    #dashNetworkCard.w-size-1x1 .chart-x {
+      padding-left: 0 !important;
     }
-    #dashStorageCard.w-size-1x1 .storage-pool-body {
-      flex-direction: column !important;
-      justify-content: center !important;
-      align-items: center !important;
-      gap: 0 !important;
+    #dashNetworkCard.w-size-1x1 #netX40,
+    #dashNetworkCard.w-size-1x1 #netX20 {
+      display: none !important;
     }
-    #dashStorageCard.w-size-1x1 .storage-ring-well {
-      width: 100px;
-      height: 100px;
-      flex: 0 0 100px;
-    }
-    #dashStorageCard.w-size-1x1 .storage-ring-svg {
-      width: 92px !important;
-      height: 92px !important;
-      flex: 0 0 92px;
+    @media (prefers-reduced-motion: reduce) {
+      #dashNetworkCard .net-active-readout,
+      #dashNetworkCard .net-active-dot {
+        transition: none !important;
+      }
     }
     #dashRoleWidgetSlot .w-content {
       justify-content: flex-start !important;
@@ -13889,17 +14041,20 @@
         padding: 12px 14px !important;
       }
       #dashCpuCard .kpi-value.doto-kpi,
-      #dashRamCard .kpi-value.doto-kpi {
+      #dashRamCard .kpi-value.doto-kpi,
+      #dashStorageCard .kpi-value.doto-kpi {
         font-size: 25px !important;
       }
       #dashCpuCard .kpi-ring-well,
-      #dashRamCard .kpi-ring-well {
+      #dashRamCard .kpi-ring-well,
+      #dashStorageCard .kpi-ring-well {
         width: 48px;
         height: 48px;
         flex: 0 0 48px;
       }
       #dashCpuCard .kpi-ring-dot-svg,
-      #dashRamCard .kpi-ring-dot-svg {
+      #dashRamCard .kpi-ring-dot-svg,
+      #dashStorageCard .kpi-ring-dot-svg {
         width: 42px !important;
         height: 42px !important;
         flex: 0 0 42px;
@@ -13908,29 +14063,15 @@
         padding: 4.5px 0 !important;
         font-size: 11.5px !important;
       }
-      #dashStorageCard .storage-stat-row {
-        padding: 5px 0 !important;
-        font-size: 11.5px !important;
+      #dashNetworkCard.w-size-1x1 {
+        padding: 12px 12px 10px !important;
       }
-      #dashStorageCard.w-size-1x1 .storage-ring-well {
-        width: 88px;
-        height: 88px;
-        flex: 0 0 88px;
+      #dashNetworkCard.w-size-2x1 {
+        padding: 12px 14px 12px !important;
       }
-      #dashStorageCard.w-size-1x1 .storage-ring-svg {
-        width: 80px !important;
-        height: 80px !important;
-        flex: 0 0 80px;
-      }
-      #dashStorageCard.w-size-2x1 .storage-ring-well {
-        width: 86px;
-        height: 86px;
-        flex: 0 0 86px;
-      }
-      #dashStorageCard.w-size-2x1 .storage-ring-svg {
-        width: 78px !important;
-        height: 78px !important;
-        flex: 0 0 78px;
+      #dashNetworkCard .w-head,
+      #dashNetworkCard .card-header {
+        margin-bottom: 6px !important;
       }
       #dashTransferCard .transfer-active {
         gap: 5px !important;
@@ -14363,30 +14504,24 @@
 
               <article class="widget w-2x1 w-row1 w-size-2x1" id="dashStorageCard" data-widget-id="storage">
                 <div class="w-content">
-                  <div class="w-head card-header">
-                    <span class="card-title-row" id="dashStorageTitle">Storage</span>
-                    <span class="card-meta" id="dashStorageTotal">--</span>
-                    <span class="storage-header-meta" id="dashStorageHeaderUsed">--</span>
-                  </div>
-                  <div class="storage-pool-body">
-                    <span class="storage-ring-well">
-                      <svg class="storage-dot-svg storage-ring-svg" id="dashStorageRingSvg" viewBox="0 0 102 102" aria-label="Storage usage">
-                        <g id="dashStorageDotRing"></g>
-                      </svg>
+                  <div class="kpi-top">
+                    <span class="kpi-icon-badge" aria-hidden="true">
+                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14a9 3 0 0 0 18 0V5"/><path d="M3 12a9 3 0 0 0 18 0"/></svg>
                     </span>
-                    <span id="dashStorageRingPct" style="display:none;">0%</span>
-                    <div class="storage-stats">
-                      <div class="storage-stat-row"><span class="stat-label"><span class="stat-dot" style="background:var(--brand-green);"></span>Used</span><strong id="dashStorageUsed">--</strong></div>
-                      <div class="storage-stat-row"><span class="stat-label"><span class="stat-dot" style="background:var(--brand-blue);"></span>Free</span><strong id="dashStorageFree">--</strong></div>
-                      <div class="storage-stat-row"><span class="stat-label">Total</span><strong id="dashStorageTotalStat">--</strong></div>
-                    </div>
+                    <span class="kpi-ring-well">
+                      <svg class="dot-bar-svg kpi-ring-dot-svg" id="dashStorageDots" data-dots="0" data-color="var(--brand-green)" aria-label="Storage usage"></svg>
+                    </span>
+                  </div>
+                  <div class="kpi-bottom">
+                    <div class="kpi-label" id="dashStorageTitle">Storage</div>
+                    <div class="kpi-value doto-kpi"><span id="dashStorageUsedVal">--</span><span class="kpi-unit" id="dashStorageUsedUnit"></span></div>
+                    <div class="file-sub" id="dashStorageTotal">--</div>
                   </div>
                 </div>
                 <div class="skel-layer" aria-hidden="true">
-                  <div class="skel-bar" style="height:14px;width:55%"></div>
-                  <div style="display:flex;align-items:center;justify-content:center">
-                    <div class="skel-bar skel-circle" style="width:74px;height:74px"></div>
-                  </div>
+                  <div class="skel-bar" style="height:14px;width:40%"></div>
+                  <div class="skel-bar" style="height:32px;width:55%"></div>
+                  <div class="skel-bar" style="height:18px;width:100%"></div>
                 </div>
               </article>
 
@@ -14408,8 +14543,13 @@
               <article class="widget w-2x1 w-size-2x1 widget-clickable" id="dashNetworkCard" data-widget-id="network" onclick="startInlineNetworkSpeedTest()">
                 <div class="w-content">
                   <div class="w-head card-header">
-                    <span class="card-title-row" id="dashNetTitle">Network Matrix</span>
-                    <span class="card-meta" id="dashNetMeta">DOWN 0.0 · UP 0.0 MB/s</span>
+                    <span class="card-title-row" id="dashNetTitle">Network</span>
+                    <span class="card-meta" id="dashNetMeta">
+                      <span class="net-active-readout" id="netActiveReadout">
+                        <span class="net-active-dot" aria-hidden="true"></span>
+                        <span id="netActiveText">DOWN 0.0 MB/s</span>
+                      </span>
+                    </span>
                   </div>
                   <div class="chart-shell">
                     <div class="chart-plot">
@@ -17078,6 +17218,9 @@
     var _cpuThermalCurrent = null;
     var _cpuThermalTarget = null;
     var _cpuThermalRafId = 0;
+    var _netReadoutSwapTimer = null;
+    var _netReadoutDir = 'down';
+    var _netReadoutForcedDir = null;
     var _v3HomeEnterTimer = null;
     let currentLang = detectInitialLang();
     let currentTheme = (function () {
@@ -18812,6 +18955,9 @@
       allowedDisks = Array.isArray(data && data.allowed_disks) ? data.allowed_disks : [];
       upsertAccountInVault({ ...(data || {}), user_id: currentUserId, access_token: authToken }, true);
       syncServiceWorkerActiveUser(currentUserId);
+      if (typeof ensureDashboardLayoutApplied === 'function') {
+        ensureDashboardLayoutApplied();
+      }
       dismissAuthOverlaySmooth(false);
       document.getElementById('currentUserBadge').textContent = currentDisplayName || (currentUser ? `@${currentUser}` : '-');
       syncAvatarButtons(currentDisplayName || currentUser, currentAvatarUrl);
@@ -19608,7 +19754,7 @@
       } else if (targetView === 'admin' && currentUserIsAdmin === true) {
         await openAdminPanel();
       } else {
-        await openHomeView();
+        await openHomeView({ skipPrefsSync: true });
       }
       consumePendingHashVideoOpen();
     }
@@ -20071,7 +20217,7 @@
       } catch (e) {}
     }
 
-    async function openHomeView() {
+    async function openHomeView(opts = {}) {
       closeMobileDrawer();
       if (typeof ensureDashboardLayoutApplied === 'function') {
         ensureDashboardLayoutApplied();
@@ -20085,7 +20231,9 @@
       pollRemoteActiveTransfers();
       renderRecentFilesWidget();
       renderFavoriteFoldersWidget();
-      syncWorkspacePrefsFromServer(true);
+      if (!(opts && opts.skipPrefsSync)) {
+        syncWorkspacePrefsFromServer(true);
+      }
       await fetchDashboardSummary(!dashboardInitialSkeletonShown);
     }
 
@@ -20157,9 +20305,11 @@
       if (!w || w < 80) return;
       const cs = window.getComputedStyle(grid);
       const rawCols = (cs.gridTemplateColumns || '').trim();
-      const cols = rawCols && rawCols !== 'none' ? rawCols.split(/\s+/).length : (window.innerWidth >= 920 ? 4 : 2);
+      const cols = rawCols && rawCols !== 'none' ? rawCols.split(/\s+/).length : (window.innerWidth >= 680 ? 4 : 2);
       const gap = parseFloat(cs.columnGap || cs.gap) || 14;
-      const cell = Math.max(132, Math.floor((w - gap * (cols - 1)) / Math.max(1, cols)));
+      const rawCell = Math.floor((w - gap * (cols - 1)) / Math.max(1, cols));
+      const cell = Math.min(rawCell, 210);
+      if (cell <= 0) return;
       grid.style.setProperty('--dash-cell-size', cell + 'px');
       grid.style.gridAutoRows = cell + 'px';
       if (!_dashGridSqResizeBound) {
@@ -20167,13 +20317,19 @@
         if (typeof ResizeObserver === 'function') {
           const ro = new ResizeObserver(() => {
             syncDashGridSquareLock();
-            if (activeView === 'home') renderDotBars();
+            if (activeView === 'home') {
+              renderDotBars();
+              renderNetMatrix();
+            }
           });
           ro.observe(grid);
         }
         window.addEventListener('resize', () => {
           syncDashGridSquareLock();
-          if (activeView === 'home') renderDotBars();
+          if (activeView === 'home') {
+            renderDotBars();
+            renderNetMatrix();
+          }
         }, { passive: true });
       }
     }
@@ -20181,9 +20337,9 @@
     function renderDotBars() {
       document.querySelectorAll('.dot-bar-svg').forEach((svg) => {
         const pct = Math.max(0, Math.min(100, Number(svg.dataset.dots || 0)));
-        if (svg.id === 'dashCpuDots' || svg.id === 'dashRamDots') {
+        if (svg.id === 'dashCpuDots' || svg.id === 'dashRamDots' || svg.id === 'dashStorageDots') {
           svg.classList.add('kpi-ring-dot-svg');
-          const colorVar = svg.id === 'dashCpuDots' ? 'var(--brand-green)' : 'var(--brand-blue)';
+          const colorVar = svg.id === 'dashRamDots' ? 'var(--brand-blue)' : 'var(--brand-green)';
           const dots = 16;
           const lit = pct > 0 ? Math.max(1, Math.round((pct / 100) * dots)) : 0;
           svg.setAttribute('viewBox', '0 0 46 46');
@@ -20200,9 +20356,40 @@
           return;
         }
         svg.classList.remove('kpi-ring-dot-svg');
-        const inCompactWidget = Boolean(svg.closest('#dashDisksCard, #dashTransferCard'));
+        const fill = svg.dataset.color || 'var(--brand-green)';
+        const rows = 3;
+        if (svg.closest('#dashDisksCard')) {
+          const isCompact = Boolean(svg.closest('.w-size-1x1'));
+          const rect = svg.getBoundingClientRect();
+          const padX = isCompact ? 2.0 : 2.5;
+          const padY = isCompact ? 3.0 : 4.0;
+          const rDot = isCompact ? 1.8 : 2.1;
+          const pitch = 8.2;
+          const vw = Math.max(80, Math.round(rect.width > 20 ? rect.width : (isCompact ? 148 : 316)));
+          const vh = Math.max(16, Math.round(rect.height > 10 ? rect.height : (isCompact ? 18 : 22)));
+          const cols = Math.max(6, Math.floor((vw - padX * 2) / pitch) + 1);
+          const stepX = cols > 1 ? (vw - padX * 2) / (cols - 1) : 0;
+          const stepY = (vh - padY * 2) / (rows - 1);
+          const totalDots = cols * rows;
+          const activeDots = Math.round((pct / 100) * totalDots);
+          svg.setAttribute('viewBox', `0 0 ${vw} ${vh}`);
+          svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
+          let out = '';
+          let dotIdx = 0;
+          for (let c = 0; c < cols; c++) {
+            const cx = (padX + c * stepX).toFixed(1);
+            for (let r = rows - 1; r >= 0; r--) {
+              const cy = (padY + r * stepY).toFixed(1);
+              out += `<circle cx="${cx}" cy="${cy}" r="${rDot}" fill="${dotIdx < activeDots ? fill : 'var(--dot-empty)'}"/>`;
+              dotIdx++;
+            }
+          }
+          svg.innerHTML = out;
+          return;
+        }
+        const inTransferWidget = Boolean(svg.closest('#dashTransferCard'));
         let cols;
-        if (inCompactWidget) {
+        if (inTransferWidget) {
           const isCompact = Boolean(svg.closest('.w-size-1x1'));
           cols = isCompact ? 18 : 34;
         } else {
@@ -20211,13 +20398,11 @@
           const w = rectW > 20 ? rectW : (cardW > 40 ? cardW - 36 : (svg.closest('.w-2x1') ? 480 : 260));
           cols = Math.max(18, Math.floor(w / 8.2));
         }
-        const rows = 3;
         const totalDots = cols * rows;
         const activeDots = Math.round((pct / 100) * totalDots);
         const stepX = 8.2;
         const stepY = 7;
         const vw = Math.round((cols - 1) * stepX + 8);
-        const fill = svg.dataset.color || 'var(--brand-green)';
         svg.setAttribute('viewBox', `0 0 ${vw} 22`);
         svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
         let out = '';
@@ -20234,23 +20419,62 @@
       });
     }
 
+    function updateDashNetReadout(dir, speedMbps, customText = null) {
+      const readoutEl = document.getElementById('netActiveReadout');
+      const textEl = document.getElementById('netActiveText');
+      if (!readoutEl || !textEl) return;
+      const safeDir = dir === 'up' ? 'up' : 'down';
+      const isCompact = Boolean(document.getElementById('dashNetworkCard')?.classList.contains('w-size-1x1'));
+      const val = Math.max(0, Number(speedMbps || 0));
+      const label = customText !== null
+        ? customText
+        : (isCompact ? `${val.toFixed(1)}M` : `${safeDir === 'up' ? 'UP' : 'DOWN'} ${val.toFixed(1)} MB/s`);
+      const applyNow = () => {
+        readoutEl.classList.toggle('is-up', safeDir === 'up');
+        textEl.textContent = label;
+        readoutEl.classList.remove('is-swapping');
+      };
+      const reduced = Boolean(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+      if (safeDir !== _netReadoutDir && !reduced) {
+        _netReadoutDir = safeDir;
+        if (_netReadoutSwapTimer) clearTimeout(_netReadoutSwapTimer);
+        readoutEl.classList.add('is-swapping');
+        _netReadoutSwapTimer = setTimeout(() => {
+          _netReadoutSwapTimer = null;
+          applyNow();
+        }, 120);
+      } else {
+        _netReadoutDir = safeDir;
+        if (_netReadoutSwapTimer) {
+          clearTimeout(_netReadoutSwapTimer);
+          _netReadoutSwapTimer = null;
+        }
+        applyNow();
+      }
+    }
+
     function renderNetMatrix() {
       const svg = document.getElementById('net-matrix-svg');
       if (!svg) return;
       const samples = netHistory.length ? netHistory : [{ rx: 0, tx: 0 }];
+      const isCompact = Boolean(svg.closest('.w-size-1x1'));
 
       const rect = svg.getBoundingClientRect();
-      const w = Math.max(160, Math.round(rect.width || 480));
-      const h = Math.max(64, Math.round(rect.height || 82));
-      const cols = Math.max(18, Math.floor((w + 2) / 10));
-      const rows = 8;
-      svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
+      const vw = Math.max(100, Math.round(rect.width || (isCompact ? 148 : 284)));
+      const vh = Math.max(48, Math.round(rect.height || 88));
+      const padX = 3;
+      const padY = 3;
+      const pitch = 8.5;
+      const cols = Math.max(18, Math.floor((vw - padX * 2) / pitch) + 1);
+      const rows = Math.max(7, Math.floor((vh - padY * 2) / pitch) + 1);
+      svg.setAttribute('viewBox', `0 0 ${vw} ${vh}`);
       svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
 
-      const padded = new Array(cols).fill({ rx: 0, tx: 0 });
-      const offset = Math.max(0, cols - samples.length);
-      for (let i = 0; i < Math.min(cols, samples.length); i++) {
-        padded[offset + i] = samples[samples.length - Math.min(cols, samples.length) + i];
+      const recent = samples.slice(-cols);
+      const padLen = Math.max(0, cols - recent.length);
+      const padded = new Array(cols);
+      for (let i = 0; i < cols; i++) {
+        padded[i] = i < padLen ? { rx: 0, tx: 0 } : recent[i - padLen];
       }
 
       let peak = 1.0;
@@ -20264,28 +20488,30 @@
       if (yMid) yMid.textContent = `${(nicePeak / 2).toFixed(nicePeak < 5 ? 1 : 0)}M`;
 
       const latest = samples[samples.length - 1];
-      const metaEl = document.getElementById('dashNetMeta');
-      if (metaEl) {
-        const pingPrefix = (inlineSpeedTestRunning && activeSpeedTestPingMs !== null) ? `${activeSpeedTestPingMs} ms · ` : '';
-        metaEl.textContent = `${pingPrefix}DOWN ${latest.rx.toFixed(1)} · UP ${latest.tx.toFixed(1)} MB/s`;
+      if (!inlineSpeedTestRunning) {
+        const dir = latest.tx > latest.rx ? 'up' : 'down';
+        updateDashNetReadout(dir, dir === 'up' ? latest.tx : latest.rx);
+      } else if (_netReadoutForcedDir) {
+        const spd = _netReadoutForcedDir === 'up' ? latest.tx : latest.rx;
+        updateDashNetReadout(_netReadoutForcedDir, spd);
       }
 
-      const dotR = 2.6;
-      const xStep = cols > 1 ? ((w - dotR * 2) / (cols - 1)) : 0;
-      const yStep = rows > 1 ? ((h - dotR * 2) / (rows - 1)) : 0;
+      const dotR = Math.min(2.2, Math.max(1.6, pitch * 0.25));
+      const xStep = cols > 1 ? ((vw - padX * 2) / (cols - 1)) : 0;
+      const yStep = rows > 1 ? ((vh - padY * 2) / (rows - 1)) : 0;
       let out = '';
       for (let c = 0; c < cols; c++) {
         const s = padded[c];
         const txLit = s.tx >= 0.05 ? Math.max(1, Math.min(rows, Math.round((s.tx / nicePeak) * rows))) : 0;
         const rxLit = s.rx >= 0.05 ? Math.min(rows, Math.max(txLit + 1, Math.round(((s.tx + s.rx) / nicePeak) * rows))) : txLit;
-        const cx = (dotR + c * xStep).toFixed(2);
+        const cx = (padX + c * xStep).toFixed(1);
         for (let r = 0; r < rows; r++) {
           const fromBottom = rows - 1 - r;
           let fill = 'var(--dot-empty)';
-          if (fromBottom < txLit) fill = 'var(--series-sec)';
-          else if (fromBottom < rxLit) fill = 'var(--accent)';
-          const cy = (dotR + r * yStep).toFixed(2);
-          out += `<circle cx="${cx}" cy="${cy}" r="${dotR}" fill="${fill}"/>`;
+          if (fromBottom < txLit) fill = 'var(--brand-blue)';
+          else if (fromBottom < rxLit) fill = 'var(--brand-green)';
+          const cy = (padY + r * yStep).toFixed(1);
+          out += `<circle cx="${cx}" cy="${cy}" r="${dotR.toFixed(2)}" fill="${fill}"/>`;
         }
       }
       svg.innerHTML = out;
@@ -20320,30 +20546,25 @@
     }
 
     function renderStorageDotRing(pctVal) {
-      const group = document.getElementById('dashStorageDotRing');
-      if (!group) return;
-      const svg = document.getElementById('dashStorageRingSvg');
-      if (svg) svg.setAttribute('viewBox', '0 0 102 102');
+      const svg = document.getElementById('dashStorageDots');
+      if (!svg) return;
       const pct = Math.max(0, Math.min(100, Number(pctVal || 0)));
-      const outerN = 28;
-      const outerActive = pct > 0 ? Math.round((pct / 100) * outerN) : 0;
-      const innerN = 22;
-      const innerActive = pct < 100 ? Math.round(((100 - pct) / 100) * innerN) : 0;
+      svg.dataset.dots = String(Math.round(pct));
+      svg.setAttribute('aria-label', `Storage usage ${Math.round(pct)} percent`);
+      svg.classList.add('kpi-ring-dot-svg');
+      const dots = 16;
+      const lit = pct > 0 ? Math.max(1, Math.round((pct / 100) * dots)) : 0;
+      svg.setAttribute('viewBox', '0 0 46 46');
+      svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
       let out = '';
-      for (let i = 0; i < outerN; i++) {
-        const angle = (-90 + (i * 360) / outerN) * (Math.PI / 180);
-        const cx = (51 + Math.cos(angle) * 44).toFixed(1);
-        const cy = (51 + Math.sin(angle) * 44).toFixed(1);
-        out += `<circle cx="${cx}" cy="${cy}" r="2.3" fill="${i < outerActive ? 'var(--brand-green)' : 'var(--dot-empty)'}"/>`;
+      for (let i = 0; i < dots; i++) {
+        const a = -Math.PI / 2 + (i / dots) * Math.PI * 2;
+        const cx = (23 + 19 * Math.cos(a)).toFixed(1);
+        const cy = (23 + 19 * Math.sin(a)).toFixed(1);
+        out += `<circle cx="${cx}" cy="${cy}" r="2.1" fill="${i < lit ? 'var(--brand-green)' : 'var(--dot-empty)'}"/>`;
       }
-      for (let i = 0; i < innerN; i++) {
-        const angle = (-90 + (i * 360) / innerN) * (Math.PI / 180);
-        const cx = (51 + Math.cos(angle) * 34).toFixed(1);
-        const cy = (51 + Math.sin(angle) * 34).toFixed(1);
-        out += `<circle cx="${cx}" cy="${cy}" r="2.1" fill="${i < innerActive ? 'var(--brand-blue)' : 'var(--dot-empty)'}"/>`;
-      }
-      out += `<text x="51" y="56" text-anchor="middle" font-size="17" font-weight="700" font-family="var(--font-doto), ui-monospace, monospace" fill="var(--ink)">${Math.round(pct)}%</text>`;
-      group.innerHTML = out;
+      out += `<text x="23" y="27" text-anchor="middle" fill="var(--ink)" font-family="var(--font-doto), ui-monospace, monospace" font-size="11" font-weight="700">${Math.round(pct)}%</text>`;
+      svg.innerHTML = out;
     }
 
     function renderTelemetryWidgets(summary) {
@@ -20401,20 +20622,27 @@
       }
 
       const stTotalEl = document.getElementById('dashStorageTotal');
-      const stTotalStatEl = document.getElementById('dashStorageTotalStat');
-      const stUsedEl = document.getElementById('dashStorageUsed');
-      const stFreeEl = document.getElementById('dashStorageFree');
-      const stPctText = document.getElementById('dashStorageRingPct');
+      const stUsedValEl = document.getElementById('dashStorageUsedVal');
+      const stUsedUnitEl = document.getElementById('dashStorageUsedUnit');
       const stPct = Math.max(0, Math.min(100, Number(st.percent || 0)));
-      const stDisks = Number(st.disk_count || (summary && Array.isArray(summary.disks) ? summary.disks.length : currentDisks.length) || 0);
-
-      if (stTotalEl) stTotalEl.textContent = `${stDisks} ${stDisks === 1 ? 'mount' : 'mounts'}`;
-      const stHdrUsedEl = document.getElementById('dashStorageHeaderUsed');
-      if (stHdrUsedEl) stHdrUsedEl.textContent = formatBytes(st.used_bytes || 0);
-      if (stUsedEl) stUsedEl.textContent = formatBytes(st.used_bytes || 0);
-      if (stFreeEl) stFreeEl.textContent = formatBytes(st.free_bytes || 0);
-      if (stTotalStatEl) stTotalStatEl.textContent = formatBytes(st.total_bytes || 0);
-      if (stPctText) stPctText.textContent = `${Math.round(stPct)}%`;
+      const fmtStorageValUnit = (gb) => {
+        if (gb >= 1000) return { val: (gb / 1000).toFixed(2), unit: 'TB' };
+        if (gb >= 100) return { val: String(Math.round(gb)), unit: 'GB' };
+        return { val: gb > 0 ? gb.toFixed(1).replace(/\.0$/, '') : '0', unit: 'GB' };
+      };
+      if (st.total_bytes > 0) {
+        const usedGb = (Number(st.used_bytes) || 0) / (1024 * 1024 * 1024);
+        const totalGb = (Number(st.total_bytes) || 0) / (1024 * 1024 * 1024);
+        const usedFmt = fmtStorageValUnit(usedGb);
+        const totalFmt = fmtStorageValUnit(totalGb);
+        if (stUsedValEl) stUsedValEl.textContent = usedFmt.val;
+        if (stUsedUnitEl) stUsedUnitEl.textContent = usedFmt.unit;
+        if (stTotalEl) stTotalEl.textContent = `of ${totalFmt.val} ${totalFmt.unit}`;
+      } else {
+        if (stUsedValEl) stUsedValEl.textContent = '--';
+        if (stUsedUnitEl) stUsedUnitEl.textContent = '';
+        if (stTotalEl) stTotalEl.textContent = '--';
+      }
       renderStorageDotRing(stPct);
     }
 
@@ -20553,6 +20781,7 @@
         return;
       }
 
+      listEl.classList.toggle('is-centered', disks.length <= 2);
       disks.forEach((d, idx) => {
         const pct = Math.max(0, Math.min(100, Math.round(Number(d.percent || 0))));
         const color = pct >= 95 ? 'var(--danger)' : (idx % 2 === 0 ? 'var(--brand-green)' : 'var(--brand-blue)');
@@ -21334,7 +21563,7 @@
       { id: 'ram', group: 'core', defaultSize: '1x1', allowedSizes: ['1x1', '2x1'], adminOnly: false, titleKey: 'widgetRamTitle', descKey: 'widgetRamDesc' },
       { id: 'storage', group: 'core', defaultSize: '2x1', allowedSizes: ['2x1', '1x1'], adminOnly: false, titleKey: 'widgetStorageTitle', descKey: 'widgetStorageDesc' },
       { id: 'disks', group: 'core', defaultSize: '2x1', allowedSizes: ['2x1', '1x1', '1x2', '2x2'], adminOnly: false, titleKey: 'widgetDisksTitle', descKey: 'widgetDisksDesc' },
-      { id: 'network', group: 'core', defaultSize: '2x1', allowedSizes: ['2x1'], adminOnly: false, titleKey: 'widgetNetworkTitle', descKey: 'widgetNetworkDesc' },
+      { id: 'network', group: 'core', defaultSize: '2x1', allowedSizes: ['2x1', '1x1'], adminOnly: false, titleKey: 'widgetNetworkTitle', descKey: 'widgetNetworkDesc' },
       { id: 'transfer', group: 'core', defaultSize: '2x1', allowedSizes: ['2x1', '1x1'], adminOnly: false, titleKey: 'widgetTransferTitle', descKey: 'widgetTransferDesc' },
       { id: 'role_slot', group: 'core', defaultSize: '2x1', allowedSizes: ['2x1', '1x1'], adminOnly: false, titleKey: 'widgetRoleSlotTitle', descKey: 'widgetRoleSlotDesc' },
       { id: 'gallery_slideshow', group: 'optional', defaultSize: '1x1', allowedSizes: ['1x1', '2x1', '1x2', '2x2'], adminOnly: false, titleKey: 'widgetGallerySlideshowTitle', descKey: 'widgetGallerySlideshowDesc' },
@@ -21968,14 +22197,21 @@
     function hydrateDashboardLayoutFromServer(serverLayout, preferServer = false) {
       const cleanServer = sanitizeClientDashboardLayout(serverLayout);
       const local = loadLocalDashboardLayout();
+      const curJson = activeDashboardLayout ? JSON.stringify(activeDashboardLayout) : '';
       if (cleanServer) {
+        if (JSON.stringify(cleanServer) === curJson) return;
         applyDashboardLayout(cleanServer, { saveLocal: true, persist: false });
       } else if (preferServer && serverLayout === null && !local) {
-        applyDashboardLayout(cloneDefaultDashboardLayout(), { isDefaultReset: true, persist: false });
+        const def = cloneDefaultDashboardLayout();
+        if (JSON.stringify(def) === curJson) return;
+        applyDashboardLayout(def, { isDefaultReset: true, persist: false });
       } else if (local) {
+        if (JSON.stringify(local) === curJson) return;
         applyDashboardLayout(local, { saveLocal: false, persist: false });
       } else {
-        applyDashboardLayout(cloneDefaultDashboardLayout(), { isDefaultReset: true, persist: false });
+        const def = cloneDefaultDashboardLayout();
+        if (JSON.stringify(def) === curJson) return;
+        applyDashboardLayout(def, { isDefaultReset: true, persist: false });
       }
     }
 
@@ -31498,7 +31734,7 @@
       if (inlineSpeedTestRunning) return;
       inlineSpeedTestRunning = true;
       activeSpeedTestPingMs = null;
-      const metaEl = document.getElementById('dashNetMeta');
+      _netReadoutForcedDir = 'down';
 
       stopDashboardPolling();
       try {
@@ -31511,7 +31747,7 @@
         }
         const pingMs = Math.round(pings.reduce((a, b) => a + b, 0) / pings.length);
         activeSpeedTestPingMs = pingMs;
-        if (metaEl) metaEl.textContent = `${pingMs} ms · DOWN 0.0 · UP 0.0 MB/s`;
+        updateDashNetReadout('down', 0);
 
         // Phase 2: Sustained Download (exact 6 seconds, 3 parallel streams, 900ms sliding-window ticker)
         let dlBytesTotal = 0;
@@ -31541,7 +31777,7 @@
           netHistory.push({ rx: dlSmoothed, tx: 0 });
           if (netHistory.length > 160) netHistory.shift();
           renderNetMatrix();
-          if (metaEl) metaEl.textContent = `${pingMs} ms · DOWN ${liveDownMBs.toFixed(1)} · UP 0.0 MB/s`;
+          updateDashNetReadout('down', liveDownMBs);
         };
         const dlChartTimer = setInterval(pushDlTick, 180);
 
@@ -31591,8 +31827,9 @@
         await new Promise((resolve) => setTimeout(resolve, 400));
         netHistory.push({ rx: 0, tx: 0 });
         if (netHistory.length > 160) netHistory.shift();
+        _netReadoutForcedDir = 'up';
         renderNetMatrix();
-        if (metaEl) metaEl.textContent = `${pingMs} ms · DOWN ${downMBs.toFixed(1)} · UP 0.0 MB/s`;
+        updateDashNetReadout('up', 0);
 
         // Phase 3: Sustained Upload (exact 6 seconds, 3 parallel XHR streams, incompressible 512KB-4MB Blobs, 900ms sliding-window ticker)
         const maxChunkSize = 4 * 1024 * 1024;
@@ -31645,7 +31882,7 @@
           netHistory.push({ rx: 0, tx: ulSmoothed });
           if (netHistory.length > 160) netHistory.shift();
           renderNetMatrix();
-          if (metaEl) metaEl.textContent = `${pingMs} ms · DOWN ${downMBs.toFixed(1)} · UP ${currentLiveUpMBs.toFixed(1)} MB/s`;
+          updateDashNetReadout('up', currentLiveUpMBs);
         };
         const ulChartTimer = setInterval(pushUlTick, 180);
 
@@ -31719,12 +31956,14 @@
         }
         const ulSec = Math.max(0.1, (performance.now() - ulPhaseStart) / 1000);
         const upMBs = (ulBytesTotal / (1024 * 1024)) / ulSec;
-        if (metaEl) metaEl.textContent = `${pingMs} ms · DOWN ${downMBs.toFixed(1)} · UP ${upMBs.toFixed(1)} MB/s`;
+        const winDir = upMBs > downMBs ? 'up' : 'down';
+        updateDashNetReadout(winDir, winDir === 'up' ? upMBs : downMBs);
       } catch (e) {
-        if (metaEl) metaEl.textContent = t('connFailed');
+        updateDashNetReadout(_netReadoutDir, 0, t('connFailed'));
       } finally {
         inlineSpeedTestRunning = false;
         activeSpeedTestPingMs = null;
+        _netReadoutForcedDir = null;
         if (authToken && activeView === 'home' && !document.hidden) {
           startDashboardPolling();
         }
