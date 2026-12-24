@@ -9334,6 +9334,61 @@
       border-color: var(--line);
       color: var(--ink);
     }
+    #explorerSelectBar {
+      position: sticky !important;
+      top: calc(68px + env(safe-area-inset-top)) !important;
+      z-index: 56 !important;
+      width: 100% !important;
+      max-width: 100% !important;
+      box-sizing: border-box !important;
+      overflow: hidden !important;
+      flex-direction: column !important;
+      align-items: stretch !important;
+      gap: 12px !important;
+      padding: 16px !important;
+      margin: 0 0 14px !important;
+      border-radius: var(--radius-card) !important;
+      border: none !important;
+      background: color-mix(in srgb, var(--card) 94%, transparent) !important;
+      color: var(--ink) !important;
+      -webkit-backdrop-filter: blur(18px) saturate(1.2);
+      backdrop-filter: blur(18px) saturate(1.2);
+      box-shadow: 0 4px 18px rgba(15, 23, 42, 0.08) !important;
+    }
+    html[data-theme="dark"] #explorerSelectBar {
+      background: color-mix(in srgb, var(--card) 92%, transparent) !important;
+      border: 1px solid var(--line) !important;
+      box-shadow: 0 6px 22px rgba(0, 0, 0, 0.36) !important;
+    }
+    @media (min-width: 880px) {
+      #explorerSelectBar {
+        top: 72px !important;
+      }
+    }
+    #explorerSelectBar .select-bar-top {
+      min-width: 0;
+    }
+    #explorerSelectBar .select-bar-actions {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 8px;
+      width: 100%;
+    }
+    #explorerSelectBar .select-bar-actions > button {
+      width: 100%;
+      min-width: 0;
+      min-height: 38px;
+      padding: 0 10px;
+      justify-content: center;
+      text-align: center;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      border: none;
+    }
+    #explorerSelectBar .select-bar-actions > button:last-child:nth-child(5) {
+      grid-column: span 2;
+    }
     .explorer-clipboard-bar {
       position: sticky !important;
       top: calc(68px + env(safe-area-inset-top)) !important;
@@ -12556,7 +12611,7 @@
     }
     .notif-item-row {
       display: flex;
-      align-items: flex-start;
+      align-items: center;
       gap: 10px;
       min-width: 0;
     }
@@ -12594,17 +12649,19 @@
     .notif-item-card.is-unread::after {
       content: "";
       position: absolute;
-      top: 14px;
-      right: 42px;
+      top: 12px;
+      left: 42px;
       width: 8px;
       height: 8px;
       border-radius: 999px;
       background: var(--brand-green);
+      box-shadow: 0 0 0 2px var(--card);
+      pointer-events: none;
     }
     .notif-item-card.is-unread.is-err::after { background: var(--danger); }
     .notif-dismiss-btn {
-      width: 28px;
-      height: 28px;
+      width: 30px;
+      height: 30px;
       border-radius: 999px;
       border: none;
       background: var(--card-alt);
@@ -12612,8 +12669,42 @@
       display: inline-flex;
       align-items: center;
       justify-content: center;
+      align-self: center;
+      padding: 0;
+      line-height: 0;
       flex-shrink: 0;
       cursor: pointer;
+    }
+    .notif-dismiss-btn svg { display: block; }
+    #notifCenterCountPill {
+      font-family: var(--font-doto), ui-monospace, monospace !important;
+      font-weight: 800 !important;
+      font-size: 13px !important;
+      line-height: 1 !important;
+      font-variant-numeric: tabular-nums !important;
+      min-width: 28px;
+      height: 26px;
+      padding: 0 10px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 999px;
+      background: var(--card-alt);
+      color: var(--ink);
+      flex-shrink: 0;
+    }
+    .notif-item-card {
+      touch-action: pan-y;
+      will-change: transform, opacity;
+    }
+    .notif-item-card.is-swiping {
+      transition: none !important;
+    }
+    .notif-item-card.is-swipe-returning {
+      transition: transform 220ms var(--ease-standard), opacity 220ms var(--ease-standard);
+    }
+    .notif-item-card.is-swipe-dismissing {
+      transition: transform 200ms var(--ease-standard), opacity 180ms ease;
     }
     .notif-progress-track {
       width: 100%;
@@ -39930,8 +40021,7 @@
 
       const tasks = v3CollectLiveNotifTasks();
       const allHistory = _v3ReadNotifHistory();
-      const unreadCount = allHistory.filter((n) => n && !n.read).length;
-      if (pill) pill.textContent = String(unreadCount + tasks.length);
+      if (pill) pill.textContent = String(allHistory.length + tasks.length);
 
       const showTasks = (_v3NotifFilter === 'all' || _v3NotifFilter === 'active') && tasks.length > 0;
       tasksEl.style.display = showTasks ? 'flex' : 'none';
@@ -40028,15 +40118,16 @@
         const mainBtn = document.createElement('button');
         mainBtn.type = 'button';
         mainBtn.className = 'notif-item-main';
-        mainBtn.style.cssText = 'flex:1;min-width:0;background:transparent;border:none;padding:0;text-align:left;color:inherit;display:flex;gap:10px;align-items:flex-start;cursor:pointer;';
+        mainBtn.style.cssText = 'flex:1;min-width:0;background:transparent;border:none;padding:0;text-align:left;color:inherit;display:flex;gap:10px;align-items:center;cursor:pointer;';
         mainBtn.onclick = () => {
+          if (card.dataset.didSwipe === '1') { card.dataset.didSwipe = '0'; return; }
           v3MarkNotifRead(n.id);
           if (hasAction) _v3RunNotifAction(n.action);
         };
         mainBtn.innerHTML = `
           <span class="notif-item-icon ${icoCls}" aria-hidden="true">${icoSvg}</span>
           <div style="min-width:0;flex:1;">
-            <div class="t-body-strong" style="padding-right:14px;">${escapeHtml(n.title)}${cntChip}</div>
+            <div class="t-body-strong" style="padding-right:6px;">${escapeHtml(n.title)}${cntChip}</div>
             ${n.message ? `<div class="t-meta" style="margin-top:2px;">${escapeHtml(n.message)}</div>` : ''}
             ${rel ? `<div class="t-meta" style="margin-top:4px;font-size:11px;opacity:0.72;">${escapeHtml(rel)}</div>` : ''}
           </div>
@@ -40046,14 +40137,93 @@
         delBtn.type = 'button';
         delBtn.className = 'notif-dismiss-btn';
         delBtn.setAttribute('aria-label', t('notifDismissAria') || 'Dismiss notification');
-        delBtn.innerHTML = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>';
+        delBtn.innerHTML = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" style="display:block;"><path d="M18 6 6 18M6 6l12 12"/></svg>';
         delBtn.onclick = (ev) => { ev.stopPropagation(); v3DismissNotif(n.id); };
 
         row.appendChild(mainBtn);
         row.appendChild(delBtn);
         card.appendChild(row);
+        if (typeof v3AttachNotifSwipeDismiss === 'function') v3AttachNotifSwipeDismiss(card, n.id);
         histEl.appendChild(card);
       });
+    }
+
+    function v3AttachNotifSwipeDismiss(card, notifId) {
+      if (!card) return;
+      let startX = 0;
+      let startY = 0;
+      let startTs = 0;
+      let curDx = 0;
+      let tracking = false;
+      let swiping = false;
+      let dismissed = false;
+      const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      card.addEventListener('touchstart', (ev) => {
+        if (dismissed || !ev.touches || ev.touches.length !== 1) return;
+        startX = ev.touches[0].clientX;
+        startY = ev.touches[0].clientY;
+        startTs = Date.now();
+        curDx = 0;
+        tracking = true;
+        swiping = false;
+        card.dataset.didSwipe = '0';
+      }, { passive: true });
+      card.addEventListener('touchmove', (ev) => {
+        if (!tracking || dismissed || !ev.touches || ev.touches.length !== 1) return;
+        const dx = ev.touches[0].clientX - startX;
+        const dy = ev.touches[0].clientY - startY;
+        if (!swiping) {
+          if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) {
+            tracking = false;
+            return;
+          }
+          if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy) * 1.25) {
+            swiping = true;
+            card.dataset.didSwipe = '1';
+            card.classList.remove('is-swipe-returning', 'is-swipe-dismissing');
+            card.classList.add('is-swiping');
+          } else {
+            return;
+          }
+        }
+        curDx = dx;
+        if (ev.cancelable) ev.preventDefault();
+        card.style.transform = `translate3d(${dx.toFixed(1)}px, 0, 0)`;
+        card.style.opacity = String(Math.max(0.22, 1 - Math.abs(dx) / 260));
+      }, { passive: false });
+      const endSwipe = () => {
+        if (!tracking || dismissed) return;
+        tracking = false;
+        if (!swiping) return;
+        swiping = false;
+        card.classList.remove('is-swiping');
+        const dt = Math.max(1, Date.now() - startTs);
+        const velocity = Math.abs(curDx) / dt;
+        const shouldDismiss = Math.abs(curDx) >= 88 || (Math.abs(curDx) >= 48 && velocity >= 0.45);
+        if (shouldDismiss) {
+          dismissed = true;
+          const dir = curDx < 0 ? -1 : 1;
+          if (reduced) {
+            v3DismissNotif(notifId);
+            return;
+          }
+          card.classList.add('is-swipe-dismissing');
+          const off = (card.offsetWidth || 320) + 48;
+          card.style.transform = `translate3d(${dir * off}px, 0, 0)`;
+          card.style.opacity = '0';
+          setTimeout(() => v3DismissNotif(notifId), 190);
+        } else {
+          card.classList.add('is-swipe-returning');
+          card.style.transform = 'translate3d(0, 0, 0)';
+          card.style.opacity = '1';
+          setTimeout(() => {
+            card.classList.remove('is-swipe-returning');
+            card.dataset.didSwipe = '0';
+          }, 240);
+        }
+      };
+      card.addEventListener('touchend', endSwipe, { passive: true });
+      card.addEventListener('touchcancel', endSwipe, { passive: true });
     }
 
     function v3OpenNotifCenter() {
