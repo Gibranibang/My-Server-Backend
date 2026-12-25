@@ -743,6 +743,34 @@ class MusicSyncTests(unittest.TestCase):
 
             ws_phone.send_json({"type": "room_end"})
 
+    def test_serialize_room_state_clears_past_play_at_ts(self):
+        import time
+
+        track = {"source": "server", "path": "Music/demo.mp3", "title": "Demo 1", "artist": "Artist", "duration": 180}
+        now = time.time()
+        room = music_sync._RoomState(
+            code="TST123",
+            host_user_id=self.alice["id"],
+            host_username="alice",
+            host_display_name="Alice",
+            host_token_version=1,
+            host_device_id="d_host",
+            track=track,
+            is_playing=True,
+            position_sec=10.0,
+            server_ts=now - 60.0,
+            play_at_ts=now - 58.75,
+            members={"d_host"},
+        )
+        past_payload = music_sync._serialize_room_state(room)
+        self.assertEqual(past_payload["play_at_ts"], 0.0)
+        self.assertGreaterEqual(past_payload["position_sec"], 68.0)
+
+        room.server_ts = now
+        room.play_at_ts = now + 1.25
+        future_payload = music_sync._serialize_room_state(room)
+        self.assertGreater(future_payload["play_at_ts"], now)
+
 
 if __name__ == "__main__":
     unittest.main()

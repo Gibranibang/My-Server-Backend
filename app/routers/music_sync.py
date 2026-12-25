@@ -280,6 +280,12 @@ def _serialize_room_state(
                 "asleep": bool(d.asleep),
             }
         )
+    now = time.time()
+    active_play_at = (
+        room.play_at_ts
+        if (room.is_playing and not room.awaiting_ready and room.play_at_ts > now)
+        else 0.0
+    )
     return {
         "type": "room_state",
         "code": room.code,
@@ -297,8 +303,8 @@ def _serialize_room_state(
         "stream_token": room.stream_token,
         "is_playing": room.is_playing,
         "position_sec": round(_current_room_pos(room), 3),
-        "server_ts": time.time(),
-        "play_at_ts": room.play_at_ts,
+        "server_ts": now,
+        "play_at_ts": active_play_at,
         "awaiting_ready": room.awaiting_ready,
         "ready_rev": room.ready_rev,
         "queue": room.queue[:_MAX_QUEUE_ITEMS],

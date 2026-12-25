@@ -337,6 +337,9 @@
   var syncLastWsRxWallMs = 0;
   var syncWsProbeTimer = null;
   var syncWakeGuardTs = 0;
+  var syncReportedAsleep = false;
+  var syncWakeRecalUntilMs = 0;
+  var syncWakeCheckTimers = [];
   var syncAutoplayToastAt = 0;
   var syncPendingQueue = [];
   var syncDriftTimer = null;
@@ -5569,6 +5572,7 @@
       syncPingSamples = [];
       syncMinRttMs = Infinity;
       syncClockResetMonoMs = nowMono;
+      syncWakeRecalUntilMs = Date.now() + 3200;
       if (triggerPings && syncWs && syncWs.readyState === 1 && (nowMono - syncLastClockBurstMonoMs > 2000)) {
         syncLastClockBurstMonoMs = nowMono;
         burstSyncClockPings(true);
@@ -5660,7 +5664,7 @@
       syncClockReady = true;
     } else {
       var delta = targetOffset - syncClockMonoOffsetMs;
-      if (Math.abs(delta) > 800) {
+      if (Math.abs(delta) > 800 || (Date.now() < syncWakeRecalUntilMs && syncPingSamples.length <= 5)) {
         syncClockMonoOffsetMs = targetOffset;
       } else {
         syncClockMonoOffsetMs += delta * 0.25;
@@ -5846,6 +5850,7 @@
                 roomAudioWasInterrupted = true;
               }
               if (thisCtx.state === 'interrupted' && document.hidden && syncRoom && syncRoom.code) {
+                syncReportedAsleep = true;
                 sendSyncMsg({ type: 'device_state', asleep: true });
               }
               if ((!document.hidden || IS_ANDROID_HOST) && syncRoom && syncRoom.code && syncRoom.is_playing && !syncRoom.awaiting_ready) {
@@ -5891,6 +5896,9 @@
   }
 
   function unlockRoomAudioCtx(forceRecreate) {
+    if (!forceRecreate && roomBufPlaying && roomAudioCtx && roomAudioCtx.state === 'running') {
+      return;
+    }
     var mustRecreate = Boolean(
       forceRecreate
       || roomAudioNeedsRecreate
@@ -6221,6 +6229,8 @@
         if (waitCheck > 4.0) {
           burstSyncClockPings(true);
           usePlayAt = false;
+        } else if (waitCheck < -2.5) {
+          usePlayAt = false;
         }
       }
       if (usePlayAt) {
@@ -6297,6 +6307,8 @@
             updatePlayingRowState();
             renderCastSheet();
             showAutoplayResumeToast();
+          } else if (wdCtxRef.state === 'running' && (Number(wdCtxRef.currentTime) || 0) > wdStartCtxTime + 0.05) {
+            roomAudioNeedsRecreate = false;
           }
         }, 500);
         startRoomUiTicker();
@@ -7260,6 +7272,56 @@
     return out;
   }
 
+  function decimateSignal2x(samples) {
+    var srcLen = samples ? samples.length : 0;
+    var outLen = Math.floor(srcLen / 2);
+    var out = new Float32Array(outLen);
+    for (var i = 0; i < outLen; i++) {
+      var j = i * 2;
+      out[i] = 0.5 * (samples[j] + samples[j + 1]);
+    }
+    return out;
+  }
+
+  function prepareCalibrationSignal(pcm, sampleRate) {
+    var sr = Math.max(8000, Number(sampleRate) || 48000);
+    var decPcm;
+    var decRate;
+    if (sr >= 38000) {
+      decPcm = decimateSignal4x(pcm);
+      decRate = sr / 4;
+    } else if (sr >= 20000) {
+      decPcm = decimateSignal2x(pcm);
+      decRate = sr / 2;
+    } else {
+      decPcm = pcm;
+      decRate = sr;
+    }
+    var tpl = buildCalibrationChirpTemplates(decRate);
+    var prefixSq = new Float64Array(decPcm.length + 1);
+    for (var pi = 0; pi < decPcm.length; pi++) {
+      var pv = decPcm[pi];
+      prefixSq[pi + 1] = prefixSq[pi] + pv * pv;
+    }
+    return { decPcm: decPcm, decRate: decRate, tpl: tpl, prefixSq: prefixSq };
+  }
+
+  function decodeBase64Pcm16ToFloat32(b64) {
+    var s = String(b64 || '');
+    if (!s || typeof atob !== 'function') return new Float32Array(0);
+    var bin = atob(s);
+    var sampleCount = Math.floor(bin.length / 2);
+    var out = new Float32Array(sampleCount);
+    for (var i = 0; i < sampleCount; i++) {
+      var lo = bin.charCodeAt(i * 2) & 0xFF;
+      var hi = bin.charCodeAt(i * 2 + 1) & 0xFF;
+      var val = (hi << 8) | lo;
+      if (val >= 0x8000) val -= 0x10000;
+      out[i] = val / 32768.0;
+    }
+    return out;
+  }
+
   function detectChirpArrivalSec(recordedPcm, sampleRate, recStartServerSec, slotChirpServerSec, precomputed) {
     var decPcm = (precomputed && precomputed.decPcm) ? precomputed.decPcm : decimateSignal4x(recordedPcm);
     var decRate = (precomputed && precomputed.decRate) ? precomputed.decRate : (sampleRate / 4);
@@ -7416,6 +7478,9 @@
           try { cs.disconnect(); } catch (_) {}
         });
       }
+      if (st.useNativeMic && window.MyServerNativeAndroid && typeof window.MyServerNativeAndroid.stopNativeCalCapture === 'function') {
+        try { window.MyServerNativeAndroid.stopNativeCalCapture(); } catch (_) {}
+      }
       if (st.procNode) {
         try { st.procNode.onaudioprocess = null; } catch (_) {}
         try { st.procNode.disconnect(); } catch (_) {}
@@ -7437,40 +7502,50 @@
     updateCalUi(false, '');
   }
 
-  function canUseMicForCalibration() {
+  function hasNativeCalMic() {
     return Boolean(
       IS_ANDROID_HOST
+      && window.MyServerNativeAndroid
+      && typeof window.MyServerNativeAndroid.startNativeCalCapture === 'function'
+      && typeof window.MyServerNativeAndroid.takeNativeCalAudioPayload === 'function'
+    );
+  }
+
+  function canUseMicForCalibration() {
+    return Boolean(
+      hasNativeCalMic()
       || (typeof navigator !== 'undefined' && navigator.mediaDevices && typeof navigator.mediaDevices.getUserMedia === 'function')
     );
   }
 
-  function requestCalibrationMicStream() {
-    var ensureNativePerm = function () {
-      if (!IS_ANDROID_HOST || !window.MyServerNativeAndroid || typeof window.MyServerNativeAndroid.hasRecordAudioPermission !== 'function') {
-        return Promise.resolve(true);
-      }
+  function ensureNativeMicPermission() {
+    if (!IS_ANDROID_HOST || !window.MyServerNativeAndroid || typeof window.MyServerNativeAndroid.hasRecordAudioPermission !== 'function') {
+      return Promise.resolve(true);
+    }
+    try {
+      if (window.MyServerNativeAndroid.hasRecordAudioPermission()) return Promise.resolve(true);
+    } catch (_) {}
+    return new Promise(function (resolve) {
+      var settled = false;
+      var done = function (ok) {
+        if (settled) return;
+        settled = true;
+        clearTimeout(tmo);
+        if (pendingMicPermResolve === done) pendingMicPermResolve = null;
+        resolve(Boolean(ok));
+      };
+      var tmo = setTimeout(function () { done(false); }, 20000);
+      pendingMicPermResolve = done;
       try {
-        if (window.MyServerNativeAndroid.hasRecordAudioPermission()) return Promise.resolve(true);
-      } catch (_) {}
-      return new Promise(function (resolve) {
-        var settled = false;
-        var done = function (ok) {
-          if (settled) return;
-          settled = true;
-          clearTimeout(tmo);
-          if (pendingMicPermResolve === done) pendingMicPermResolve = null;
-          resolve(Boolean(ok));
-        };
-        var tmo = setTimeout(function () { done(false); }, 20000);
-        pendingMicPermResolve = done;
-        try {
-          window.MyServerNativeAndroid.requestRecordAudioPermission();
-        } catch (_) {
-          done(false);
-        }
-      });
-    };
-    return ensureNativePerm().then(function (ok) {
+        window.MyServerNativeAndroid.requestRecordAudioPermission();
+      } catch (_) {
+        done(false);
+      }
+    });
+  }
+
+  function requestCalibrationMicStream() {
+    return ensureNativeMicPermission().then(function (ok) {
       if (!ok) {
         var e = new Error('mic_denied');
         e.code = 'mic_denied';
@@ -7489,6 +7564,75 @@
         }
       });
     });
+  }
+
+  function finishCalibrationAnalysis(calId, slotList, pcm, sampleRate, recStartServerSec) {
+    if (!pcm || !pcm.length) {
+      sendSyncMsg({ type: 'room_calibrate_cancel', cal_id: calId, reason: 'No microphone audio captured' });
+      return;
+    }
+    var precomp = prepareCalibrationSignal(pcm, sampleRate);
+    var measurements = slotList.map(function (sl) {
+      var det = detectChirpArrivalSec(null, sampleRate, recStartServerSec, Number(sl.chirp_ts), precomp);
+      return {
+        device_id: sl.device_id,
+        device_name: sl.device_name,
+        detected: det.detected,
+        deltaMs: det.deltaMs,
+        peakVal: det.peakVal,
+        snr: det.snr
+      };
+    });
+    var rel = computeRelativeCalibrationOffsets(measurements);
+    if (rel.ok) {
+      sendSyncMsg({
+        type: 'room_calibrate_result',
+        cal_id: calId,
+        offsets: rel.offsets,
+        missing: rel.missing
+      });
+    } else {
+      sendSyncMsg({
+        type: 'room_calibrate_cancel',
+        cal_id: calId,
+        reason: 'Could not hear enough devices. Raise volume and place devices closer.'
+      });
+    }
+  }
+
+  function handleNativeCalAudioReady(calId) {
+    if (!syncCalState || syncCalState.calId !== calId || !syncCalState.isListener) return;
+    var slotList = syncCalState.slots;
+    var rawJson = '';
+    try {
+      rawJson = window.MyServerNativeAndroid.takeNativeCalAudioPayload() || '';
+    } catch (_) {
+      rawJson = '';
+    }
+    var curSt = syncCalState;
+    if (curSt) curSt.useNativeMic = false;
+    cleanupCalibration();
+    if (!rawJson) {
+      sendSyncMsg({ type: 'room_calibrate_cancel', cal_id: calId, reason: 'No microphone audio captured' });
+      return;
+    }
+    try {
+      var payload = JSON.parse(rawJson);
+      var pcm = decodeBase64Pcm16ToFloat32(payload.pcm16B64);
+      var sr = Math.max(8000, Number(payload.sampleRate) || 16000);
+      var recStartServerSec = (Number(payload.startWallMs) / 1000) + (estServerNowSec() - Date.now() / 1000);
+      finishCalibrationAnalysis(calId, slotList, pcm, sr, recStartServerSec);
+    } catch (_) {
+      sendSyncMsg({ type: 'room_calibrate_cancel', cal_id: calId, reason: 'Could not decode microphone audio' });
+    }
+  }
+
+  function handleNativeCalAudioError(calId, errMsg) {
+    if (!syncCalState || syncCalState.calId !== calId) return;
+    var curSt = syncCalState;
+    if (curSt) curSt.useNativeMic = false;
+    cleanupCalibration();
+    sendSyncMsg({ type: 'room_calibrate_cancel', cal_id: calId, reason: String(errMsg || 'Native microphone error') });
   }
 
   function startAcousticCalibration() {
@@ -7512,6 +7656,45 @@
     detectClockSleepJump(false);
     ensureFreshSyncWs(true);
     updateCalUi(true, 'Requesting microphone...');
+    if (hasNativeCalMic()) {
+      ensureNativeMicPermission().then(function (ok) {
+        if (!ok) {
+          updateCalUi(false, '');
+          msToast('Microphone permission denied');
+          return;
+        }
+        if (!syncRoom || !syncRoom.code) {
+          updateCalUi(false, '');
+          return;
+        }
+        syncCalState = {
+          pending: true,
+          useNativeMic: true,
+          calId: '',
+          isListener: true,
+          stream: null,
+          timerIds: [],
+          chirpSources: [],
+          chunks: [],
+          totalSamples: 0,
+          sampleRate: 16000,
+          startEstimates: []
+        };
+        var guardIdN = setTimeout(function () {
+          if (syncCalState && syncCalState.pending) {
+            cleanupCalibration();
+            msToast('Calibration timed out');
+          }
+        }, 6000);
+        syncCalState.timerIds.push(guardIdN);
+        updateCalUi(true, 'Starting calibration...');
+        if (!sendSyncMsg({ type: 'room_calibrate_start' }, true)) {
+          cleanupCalibration();
+          msToast('Sync offline, try again');
+        }
+      });
+      return;
+    }
     requestCalibrationMicStream().then(function (stream) {
       if (!syncRoom || !syncRoom.code) {
         stream.getTracks().forEach(function (tr) { try { tr.stop(); } catch (_) {} });
@@ -7520,6 +7703,7 @@
       }
       syncCalState = {
         pending: true,
+        useNativeMic: false,
         calId: '',
         isListener: true,
         stream: stream,
@@ -7544,10 +7728,11 @@
       }
     }).catch(function (err) {
       updateCalUi(false, '');
-      if (err && err.code === 'mic_denied') {
+      var eName = (err && (err.code || err.name)) ? String(err.code || err.name) : '';
+      if (eName === 'mic_denied' || eName === 'NotAllowedError' || eName === 'PermissionDeniedError') {
         msToast('Microphone permission denied');
       } else {
-        msToast('Microphone unavailable on this device');
+        msToast('Microphone unavailable' + (eName ? (' (' + eName + ')') : ''));
       }
     });
   }
@@ -7556,7 +7741,8 @@
     if (!msg || !msg.cal_id || !syncRoom || msg.code !== syncRoom.code) return;
     var myId = ensureSyncDeviceId();
     var isListener = msg.listener_device_id === myId;
-    var preStream = (isListener && syncCalState && syncCalState.stream) ? syncCalState.stream : null;
+    var useNativeMic = Boolean(isListener && syncCalState && syncCalState.useNativeMic && hasNativeCalMic());
+    var preStream = (isListener && !useNativeMic && syncCalState && syncCalState.stream) ? syncCalState.stream : null;
     if (syncCalState) {
       if (Array.isArray(syncCalState.timerIds)) {
         syncCalState.timerIds.forEach(function (tid) { clearTimeout(tid); });
@@ -7578,6 +7764,7 @@
     var slots = Array.isArray(msg.slots) ? msg.slots : [];
     var calState = {
       pending: false,
+      useNativeMic: useNativeMic,
       calId: msg.cal_id,
       isListener: isListener,
       slots: slots,
@@ -7634,7 +7821,7 @@
         } catch (_) {}
       }
 
-      if (isListener && preStream && typeof ctx.createMediaStreamSource === 'function' && typeof ctx.createScriptProcessor === 'function') {
+      if (isListener && !useNativeMic && preStream && typeof ctx.createMediaStreamSource === 'function' && typeof ctx.createScriptProcessor === 'function') {
         try {
           var srcNode = ctx.createMediaStreamSource(preStream);
           var procNode = ctx.createScriptProcessor(4096, 1, 1);
@@ -7663,7 +7850,26 @@
       }
     }
 
-    if (isListener) {
+    if (isListener && useNativeMic) {
+      var recDurMs = Math.max(1500, Math.min(12000, Math.round((calState.endTs - estServerNowSec()) * 1000) + 250));
+      var startedOk = false;
+      try {
+        startedOk = Boolean(window.MyServerNativeAndroid.startNativeCalCapture(msg.cal_id, recDurMs));
+      } catch (_) {
+        startedOk = false;
+      }
+      if (!startedOk) {
+        cleanupCalibration();
+        sendSyncMsg({ type: 'room_calibrate_cancel', cal_id: msg.cal_id, reason: 'Could not start native microphone' });
+        return;
+      }
+      calState.timerIds.push(setTimeout(function () {
+        if (syncCalState === calState) {
+          cleanupCalibration();
+          sendSyncMsg({ type: 'room_calibrate_cancel', cal_id: msg.cal_id, reason: 'Microphone capture timed out' });
+        }
+      }, recDurMs + 4500));
+    } else if (isListener) {
       var finishWaitMs = Math.max(600, Math.round((calState.endTs - estServerNowSec()) * 1000));
       calState.timerIds.push(setTimeout(function () {
         if (syncCalState !== calState) return;
@@ -7685,41 +7891,7 @@
           pos += chunks[ci].length;
         }
         var recStart = ests[Math.floor(ests.length * 0.5)];
-        var decPcm = decimateSignal4x(pcm);
-        var decRate = sr / 4;
-        var decTpl = buildCalibrationChirpTemplates(decRate);
-        var prefixSq = new Float64Array(decPcm.length + 1);
-        for (var pi = 0; pi < decPcm.length; pi++) {
-          var pv = decPcm[pi];
-          prefixSq[pi + 1] = prefixSq[pi] + pv * pv;
-        }
-        var precomp = { decPcm: decPcm, decRate: decRate, tpl: decTpl, prefixSq: prefixSq };
-        var measurements = slotList.map(function (sl) {
-          var det = detectChirpArrivalSec(null, sr, recStart, Number(sl.chirp_ts), precomp);
-          return {
-            device_id: sl.device_id,
-            device_name: sl.device_name,
-            detected: det.detected,
-            deltaMs: det.deltaMs,
-            peakVal: det.peakVal,
-            snr: det.snr
-          };
-        });
-        var rel = computeRelativeCalibrationOffsets(measurements);
-        if (rel.ok) {
-          sendSyncMsg({
-            type: 'room_calibrate_result',
-            cal_id: calId,
-            offsets: rel.offsets,
-            missing: rel.missing
-          });
-        } else {
-          sendSyncMsg({
-            type: 'room_calibrate_cancel',
-            cal_id: calId,
-            reason: 'Could not hear enough devices. Raise volume and place devices closer.'
-          });
-        }
+        finishCalibrationAnalysis(calId, slotList, pcm, sr, recStart);
       }, finishWaitMs));
     } else {
       var nonListMs = Math.max(1000, Math.round((calState.endTs - estServerNowSec()) * 1000) + 4000);
@@ -7955,8 +8127,10 @@
           syncClockOffsetMs = approxOffset;
           syncClockReady = false;
           syncClockResetMonoMs = monoNowMs();
+          syncWakeRecalUntilMs = Date.now() + 3200;
         }
       }
+      syncReportedAsleep = false;
       var srvRoomCode = String(msg.room_code || '').toUpperCase().trim();
       if (syncRoom && syncRoom.code && srvRoomCode !== String(syncRoom.code).toUpperCase().trim()) {
         var keepJoinKa = roomJoinInFlightUntil > Date.now();
@@ -8110,6 +8284,27 @@
         )
       );
       roomAwaitingLocalEcho = false;
+      if (
+        shouldApply
+        && wasInThisRoom
+        && !msg.awaiting_ready
+        && msg.is_playing
+        && msg.track
+        && roomBufActive
+        && roomBufPlaying
+        && !roomBufScheduled
+        && roomAudioCtx
+        && roomAudioCtx.state === 'running'
+        && curIdx >= 0
+        && TRACKS[curIdx]
+        && TRACKS[curIdx].path === msg.track.path
+        && !(Number(msg.play_at_ts) > estServerNowSec() + 0.1)
+      ) {
+        var curLiveDrift = Math.abs((liveRoomCanonicalPosSecAt(estServerNowSec()) + getDeviceOffsetSec()) - getRoomBufCurrentPos());
+        if (curLiveDrift < 0.045) {
+          shouldApply = false;
+        }
+      }
       if (shouldApply) {
         applySyncedPlayback(
           msg.track,
@@ -8182,6 +8377,7 @@
       lastAppliedOffsetRoomCode = '';
       syncAutoplayBlocked = false;
       syncLastReadyRev = 0;
+      syncReportedAsleep = false;
       stopSyncLoops();
       syncNativeMusicNotification(true);
       renderCastSheet();
@@ -9685,6 +9881,8 @@
           position_sec: getCanonicalAudioPos()
         }, true)) {
           msToast('Connecting to server sync...');
+        } else {
+          syncReportedAsleep = false;
         }
       });
     }
@@ -9697,6 +9895,7 @@
       unlockAudioElQuietly();
       detectClockSleepJump(false);
       ensureFreshSyncWs(true);
+      syncReportedAsleep = false;
       if (!sendSyncMsg({ type: 'room_join', code: code }, true)) {
         msToast('Connecting to server sync...');
       }
@@ -9842,6 +10041,7 @@
           }
           var sMeta = findSavedRoom(sCode);
           applyRoomOffsetForCode(sCode);
+          syncReportedAsleep = false;
           if (!sendSyncMsg({
             type: 'room_create',
             code: sCode,
@@ -9864,6 +10064,7 @@
           ensureFreshSyncWs(true);
           var jCode = joinBtn.dataset.savedRoomJoin;
           applyRoomOffsetForCode(jCode);
+          syncReportedAsleep = false;
           if (!sendSyncMsg({ type: 'room_join', code: jCode }, true)) {
             msToast('Connecting to server sync...');
           }
@@ -9894,6 +10095,7 @@
         syncRoom = null;
         lastAppliedOffsetRoomCode = '';
         syncAutoplayBlocked = false;
+        syncReportedAsleep = false;
         stopSyncLoops();
         syncNativeMusicNotification(true);
         renderCastSheet();
@@ -10119,7 +10321,7 @@
       }, { passive: true });
     }
     overlayEl.addEventListener('pointerdown', function (ev) {
-      if (syncRoom && syncRoom.code) unlockRoomAudioCtx();
+      if (syncRoom && syncRoom.code && (!roomBufPlaying || !roomAudioCtx || roomAudioCtx.state !== 'running')) unlockRoomAudioCtx();
       if (controlTheme !== 'materialglass') return;
       var pid = mgPressIdForTarget(ev.target);
       if (!pid) return;
@@ -10189,23 +10391,69 @@
     if (IS_IOS_SAFARI) {
       window.addEventListener('pagehide', function () {
         if (syncRoom && syncRoom.code) {
+          syncReportedAsleep = true;
           sendSyncMsg({ type: 'device_state', asleep: true });
         }
       });
     }
+    var clearWakeCheckTimers = function () {
+      while (syncWakeCheckTimers.length) {
+        clearTimeout(syncWakeCheckTimers.pop());
+      }
+    };
     var handleWakeFromSleep = function () {
       var nowWake = Date.now();
       if (nowWake - syncWakeGuardTs < 350) return;
       syncWakeGuardTs = nowWake;
+      clearWakeCheckTimers();
       var jumped = detectClockSleepJump(false);
-      if (IS_IOS_SAFARI && (jumped || roomAudioWasInterrupted || (roomAudioCtx && roomAudioCtx.state !== 'running'))) {
+      var alreadyPlayingHealthy = Boolean(
+        syncRoom && syncRoom.code
+        && !jumped
+        && !syncReportedAsleep
+        && !roomAudioWasInterrupted
+        && !syncAutoplayBlocked
+        && syncRoom.is_playing
+        && !syncRoom.awaiting_ready
+        && roomBufActive
+        && roomBufPlaying
+        && !roomBufScheduled
+        && roomAudioCtx
+        && roomAudioCtx.state === 'running'
+        && curIdx >= 0 && TRACKS[curIdx] && syncRoom.track && TRACKS[curIdx].path === syncRoom.track.path
+      );
+      if (IS_IOS_SAFARI && !alreadyPlayingHealthy && (jumped || roomAudioWasInterrupted || (roomAudioCtx && roomAudioCtx.state !== 'running'))) {
         roomAudioNeedsRecreate = true;
       }
       if (syncRoom && syncRoom.code) {
         var wsAlive = ensureFreshSyncWs(false);
+        if (alreadyPlayingHealthy && wsAlive) {
+          burstSyncClockPings(false);
+          syncWakeCheckTimers.push(setTimeout(function () {
+            if (!syncRoom || !syncRoom.code || !syncRoom.is_playing || syncRoom.awaiting_ready) return;
+            if (!roomBufActive || !roomBufPlaying || roomBufScheduled) return;
+            var gDrift = Math.abs((liveRoomCanonicalPosSecAt(estServerNowSec()) + getDeviceOffsetSec()) - getRoomBufCurrentPos());
+            if (gDrift > 0.045) {
+              var gTr = (curIdx >= 0 && TRACKS[curIdx]) ? TRACKS[curIdx] : null;
+              var gBuf = gTr ? getCachedRoomBuffer(gTr.path) : null;
+              if (gBuf) scheduleRoomBufAt(gBuf, 0, 0);
+            }
+          }, 900));
+          return;
+        }
+        syncWakeRecalUntilMs = Date.now() + 3200;
         if (wsAlive) {
-          sendSyncMsg({ type: 'device_state', asleep: false }, true);
-          burstSyncClockPings(true);
+          if (syncReportedAsleep) {
+            syncReportedAsleep = false;
+            sendSyncMsg({ type: 'device_state', asleep: false }, true);
+          } else {
+            sendSyncMsg({ type: 'room_resync' }, true);
+          }
+          [0, 120, 260, 440, 680].forEach(function (d) {
+            syncWakeCheckTimers.push(setTimeout(function () {
+              sendSyncMsg({ type: 'ping', t0: monoNowMs() });
+            }, d));
+          });
         }
         if (roomAudioCtx && roomAudioCtx.state !== 'running' && syncRoom.is_playing) {
           try {
@@ -10226,16 +10474,18 @@
         if (IS_ANDROID_HOST && syncRoom.is_playing && !syncRoom.awaiting_ready) {
           startAndroidRoomMediaAnchor();
         }
-        setTimeout(function () {
-          if (!syncRoom || !syncRoom.code || !syncRoom.is_playing || syncRoom.awaiting_ready) return;
-          if (!roomBufActive || roomBufScheduled) return;
-          var drift = Math.abs((liveRoomCanonicalPosSecAt(estServerNowSec()) + getDeviceOffsetSec()) - getRoomBufCurrentPos());
-          if ((IS_ANDROID_HOST && !roomBufPlaying) || (roomBufPlaying && drift > 0.08)) {
-            var vTr = (curIdx >= 0 && TRACKS[curIdx]) ? TRACKS[curIdx] : null;
-            var vBuf = vTr ? getCachedRoomBuffer(vTr.path) : null;
-            if (vBuf) scheduleRoomBufAt(vBuf, 0, 0);
-          }
-        }, 400);
+        [950, 2200].forEach(function (delayMs) {
+          syncWakeCheckTimers.push(setTimeout(function () {
+            if (!syncRoom || !syncRoom.code || !syncRoom.is_playing || syncRoom.awaiting_ready) return;
+            if (!roomBufActive || roomBufScheduled) return;
+            var drift = Math.abs((liveRoomCanonicalPosSecAt(estServerNowSec()) + getDeviceOffsetSec()) - getRoomBufCurrentPos());
+            if ((IS_ANDROID_HOST && !roomBufPlaying) || (roomBufPlaying && drift > 0.025)) {
+              var vTr = (curIdx >= 0 && TRACKS[curIdx]) ? TRACKS[curIdx] : null;
+              var vBuf = vTr ? getCachedRoomBuffer(vTr.path) : null;
+              if (vBuf) scheduleRoomBufAt(vBuf, 0, 0);
+            }
+          }, delayMs));
+        });
       } else if (isOverlayOpen || remoteDeviceId !== 'phone') {
         ensureFreshSyncWs(false);
       }
@@ -10251,6 +10501,7 @@
       }
       if (document.hidden) {
         if (IS_IOS_SAFARI && syncRoom && syncRoom.code) {
+          syncReportedAsleep = true;
           sendSyncMsg({ type: 'device_state', asleep: true });
         }
         return;
@@ -10643,9 +10894,13 @@
     onNativeMediaAction: handleNativeMediaAction,
     onAudioOutputChanged: handleAudioOutputChanged,
     onMicPermissionResult: handleMicPermissionResult,
+    onNativeCalAudioReady: handleNativeCalAudioReady,
+    onNativeCalAudioError: handleNativeCalAudioError,
     _calDsp: {
       buildCalibrationChirpTemplates: buildCalibrationChirpTemplates,
       decimateSignal4x: decimateSignal4x,
+      prepareCalibrationSignal: prepareCalibrationSignal,
+      decodeBase64Pcm16ToFloat32: decodeBase64Pcm16ToFloat32,
       detectChirpArrivalSec: detectChirpArrivalSec,
       computeRelativeCalibrationOffsets: computeRelativeCalibrationOffsets
     },
