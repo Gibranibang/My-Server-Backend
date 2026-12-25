@@ -1525,34 +1525,32 @@ html[data-theme="dark"] #musicPlayerOverlay .mp-search-results {
   color: #141619;
 }
 
-/* Full-Bleed Top Album Art (height: 56%) with Ultra-Smooth Multi-Stop Alpha Mask */
+/* Full-Bleed Blurred Album Art Backdrop + Crisp Foreground Rounded-Square Card */
 #musicPlayerOverlay #phone-p2 .p2-hero-art {
   position: absolute;
   top: 0;
   left: 0;
   right: 0;
-  height: 52%;
+  height: 62%;
   z-index: 1;
   overflow: hidden;
   pointer-events: none;
   mask-image: linear-gradient(
     to bottom,
     #000 0%,
-    #000 42%,
-    rgba(0, 0, 0, 0.85) 56%,
-    rgba(0, 0, 0, 0.58) 68%,
-    rgba(0, 0, 0, 0.30) 80%,
-    rgba(0, 0, 0, 0.10) 91%,
+    #000 40%,
+    rgba(0, 0, 0, 0.86) 56%,
+    rgba(0, 0, 0, 0.56) 70%,
+    rgba(0, 0, 0, 0.24) 84%,
     transparent 100%
   );
   -webkit-mask-image: linear-gradient(
     to bottom,
     #000 0%,
-    #000 42%,
-    rgba(0, 0, 0, 0.85) 56%,
-    rgba(0, 0, 0, 0.58) 68%,
-    rgba(0, 0, 0, 0.30) 80%,
-    rgba(0, 0, 0, 0.10) 91%,
+    #000 40%,
+    rgba(0, 0, 0, 0.86) 56%,
+    rgba(0, 0, 0, 0.56) 70%,
+    rgba(0, 0, 0, 0.24) 84%,
     transparent 100%
   );
   transition: transform 420ms cubic-bezier(0.22, 1, 0.36, 1);
@@ -1565,8 +1563,12 @@ html[data-theme="dark"] #musicPlayerOverlay .mp-search-results {
   height: 100%;
   object-fit: cover;
   object-position: center 24%;
-  transform: scale(1.04);
+  filter: blur(28px) saturate(1.28);
+  transform: scale(1.18);
   display: block;
+}
+#musicPlayerOverlay #phone-p2 .p2-hero-art .mp-hero-art-fallback {
+  display: none !important;
 }
 #musicPlayerOverlay #phone-p2 .p2-hero-blur-fade {
   position: absolute;
@@ -1599,6 +1601,61 @@ html[data-theme="dark"] #musicPlayerOverlay .mp-search-results {
 #musicPlayerOverlay .p2-spacer {
   flex: 1 1 auto;
   min-height: 24px;
+}
+#musicPlayerOverlay #phone-p2 .p2-art-stage {
+  flex: 1 1 auto;
+  min-height: 180px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 10px 0 14px;
+}
+#musicPlayerOverlay #phone-p2 .p2-art-card {
+  position: relative;
+  width: min(74vw, 304px, 36dvh);
+  aspect-ratio: 1 / 1;
+  border-radius: 24px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.08);
+  box-shadow: 0 22px 50px rgba(0, 0, 0, 0.42), 0 0 0 1px rgba(255, 255, 255, 0.12);
+  transition: transform 420ms cubic-bezier(0.22, 1, 0.36, 1), opacity 260ms ease;
+}
+#musicPlayerOverlay #phone-p2 .p2-art-card.is-paused {
+  transform: scale(0.955);
+}
+#musicPlayerOverlay #phone-p2 .p2-art-card img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+  display: block;
+}
+#musicPlayerOverlay #phone-p2 .p2-art-card img[hidden] {
+  display: none !important;
+}
+#musicPlayerOverlay #phone-p2 .p2-art-card .mp-art-fallback {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: rgba(255, 255, 255, 0.30);
+}
+#musicPlayerOverlay #phone-p2 .p2-art-card .mp-art-fallback[hidden] {
+  display: none !important;
+}
+#musicPlayerOverlay #phone-p2 .p2-art-card.is-art-entering {
+  animation: mpP2ArtFade 300ms ease both;
+}
+@media (max-height: 700px) {
+  #musicPlayerOverlay #phone-p2 .p2-art-stage {
+    min-height: 144px;
+    padding: 6px 0 10px;
+  }
+  #musicPlayerOverlay #phone-p2 .p2-art-card {
+    width: min(64vw, 232px, 30dvh);
+    border-radius: 20px;
+  }
 }
 #musicPlayerOverlay .p2-lower {
   display: flex;

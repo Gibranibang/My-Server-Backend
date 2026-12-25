@@ -311,6 +311,8 @@
   var syncCanPlayCleanup = null;
   var syncBarrierFallbackTimer = null;
   var syncLastReadyRev = 0;
+  var lastLocalRoomSeekTs = 0;
+  var lastLocalRoomSeekPos = -1;
   var preloadAudioEl = null;
   var preloadNextTimer = null;
   var preloadedUrl = '';
@@ -1567,7 +1569,7 @@
     c.fillRect(0, 0, w, h);
 
     var artImg = $('p2ArtImg');
-    var artH = h * 0.54;
+    var artH = h * 0.62;
     if (artImg && !artImg.hidden && mgNpPalette.artSafe && artImg.complete && artImg.naturalWidth > 0) {
       try {
         var ir = artImg.naturalWidth / artImg.naturalHeight;
@@ -1575,13 +1577,17 @@
         var dw = w, dh = artH, dx = 0, dy = 0;
         if (ir > br) { dh = artH; dw = artH * ir; dx = (w - dw) / 2; }
         else { dw = w; dh = w / ir; dy = (artH - dh) * 0.22; }
-        c.drawImage(artImg, dx, dy, dw, dh);
-        var fade = c.createLinearGradient(0, artH * 0.44, 0, artH * 1.04);
+        var blurPad = Math.round(36 * dpr);
+        c.save();
+        try { c.filter = 'blur(' + Math.round(24 * dpr) + 'px) saturate(1.25)'; } catch (_) {}
+        c.drawImage(artImg, dx - blurPad, dy - blurPad, dw + blurPad * 2, dh + blurPad * 2);
+        c.restore();
+        var fade = c.createLinearGradient(0, artH * 0.42, 0, artH * 1.04);
         fade.addColorStop(0, 'rgba(0,0,0,0)');
         fade.addColorStop(0.68, mgNpPalette.low);
         fade.addColorStop(1, mgNpPalette.mid);
         c.fillStyle = fade;
-        c.fillRect(0, artH * 0.40, w, artH * 0.68);
+        c.fillRect(0, artH * 0.38, w, artH * 0.70);
       } catch (_) {
         mgNpPalette.artSafe = false;
       }
@@ -2198,7 +2204,7 @@
     audioEl.preload = 'metadata';
     audioEl.addEventListener('timeupdate', function () {
       if (!audioEl) return;
-      if (isSeeking || Date.now() < seekCommitGuardUntil) return;
+      if (isSeeking || audioEl.seeking || Date.now() < seekCommitGuardUntil) return;
       curTime = audioEl.currentTime || 0;
       if (Number.isFinite(audioEl.duration) && audioEl.duration > 0) {
         curDuration = audioEl.duration;
@@ -3314,6 +3320,7 @@
       if (p1MiniSvg) p1MiniSvg.innerHTML = PLAY_SVG;
       setImgWithFallback($('p1MiniImg'), p1MiniFallback, '', '');
       setImgWithFallback($('p2ArtImg'), $('p2ArtFallback'), '', '');
+      setImgWithFallback($('p2ArtCardImg'), $('p2ArtCardFallback'), '', '');
       if (p2PlayBtn) p2PlayBtn.classList.remove('is-buffering');
       var p2PlayEmpty = $('p2PlaySvg');
       if (p2PlayEmpty) p2PlayEmpty.innerHTML = PLAY_SVG;
@@ -3361,11 +3368,15 @@
     if (p1MiniArtist) p1MiniArtist.textContent = t.artist;
     if (p1MiniSvg) p1MiniSvg.innerHTML = isPlaying ? PAUSE_SVG : PLAY_SVG;
 
+    var hdArtUrl = getHdCoverUrl(t);
     setImgWithFallback($('p1MiniImg'), p1MiniFallback, getActiveCoverUrl(t), t.title);
-    setImgWithFallback($('p2ArtImg'), $('p2ArtFallback'), getHdCoverUrl(t), t.title + ' album art');
+    setImgWithFallback($('p2ArtImg'), $('p2ArtFallback'), hdArtUrl, t.title + ' album art');
+    setImgWithFallback($('p2ArtCardImg'), $('p2ArtCardFallback'), hdArtUrl, t.title + ' album art');
 
     var p2ArtCircle = $('p2ArtCircle');
+    var p2ArtCard = $('p2ArtCard');
     if (p2ArtCircle) p2ArtCircle.classList.toggle('is-paused', !isPlaying);
+    if (p2ArtCard) p2ArtCard.classList.toggle('is-paused', !isPlaying);
     if (t.key !== lastRenderedP2Key) {
       if (lastRenderedP2Key !== '' && !isReducedMotion()) {
         if (p2TrackAnimTimer) {
@@ -3383,10 +3394,16 @@
           void p2ArtCircle.offsetWidth;
           p2ArtCircle.classList.add('is-art-entering');
         }
+        if (p2ArtCard) {
+          p2ArtCard.classList.remove('is-art-entering');
+          void p2ArtCard.offsetWidth;
+          p2ArtCard.classList.add('is-art-entering');
+        }
         p2TrackAnimTimer = setTimeout(function () {
           p2TrackAnimTimer = null;
           if (metaEl) metaEl.classList.remove('is-track-entering');
           if (p2ArtCircle) p2ArtCircle.classList.remove('is-art-entering');
+          if (p2ArtCard) p2ArtCard.classList.remove('is-art-entering');
         }, 320);
       }
       lastRenderedP2Key = t.key;
@@ -4987,8 +5004,12 @@
   function liveRoomTargetPosSec() {
     if (!syncRoom) return 0;
     var base = Number(syncRoom.position_sec || 0);
-    if (syncRoom.is_playing && syncRoom.server_ts) {
-      base += Math.max(0, estServerNowSec() - Number(syncRoom.server_ts));
+    if (syncRoom.is_playing && !syncRoom.awaiting_ready) {
+      var anchorTs = Math.max(Number(syncRoom.server_ts || 0), Number(syncRoom.play_at_ts || 0));
+      var nowSec = estServerNowSec();
+      if (anchorTs > 0 && nowSec > anchorTs) {
+        base += (nowSec - anchorTs);
+      }
     }
     return Math.max(0, base + (syncManualOffsetMs / 1000));
   }
@@ -5014,6 +5035,9 @@
       if (!syncHostBeatTimer) {
         syncHostBeatTimer = setInterval(function () {
           if (!syncRoom || !syncRoom.code || !isRoomHost()) return;
+          if (syncRoom.awaiting_ready || isSeeking || Date.now() < seekCommitGuardUntil) return;
+          if (audioEl && audioEl.seeking) return;
+          if (syncRoom.play_at_ts && estServerNowSec() < Number(syncRoom.play_at_ts)) return;
           var pos = audioEl ? (Number(audioEl.currentTime) || curTime || 0) : (curTime || 0);
           sendSyncMsg({
             type: 'room_heartbeat',
@@ -5027,10 +5051,13 @@
       if (!syncDriftTimer) {
         syncDriftTimer = setInterval(function () {
           if (!syncRoom || !syncRoom.code || isRoomHost() || !syncRoom.is_playing || syncAutoplayBlocked) return;
-          if (!audioEl || audioEl.paused || audioEl.readyState < 2 || isSeeking) return;
+          if (syncRoom.awaiting_ready || isSeeking || Date.now() < seekCommitGuardUntil) return;
+          if (syncRoom.play_at_ts && estServerNowSec() < Number(syncRoom.play_at_ts)) return;
+          if (!audioEl || audioEl.paused || audioEl.seeking || audioEl.readyState < 3) return;
           var target = liveRoomTargetPosSec();
           var err = target - (Number(audioEl.currentTime) || 0);
-          if (Math.abs(err) > 0.40) {
+          if (Math.abs(err) > 0.50) {
+            seekCommitGuardUntil = Date.now() + 900;
             try { audioEl.currentTime = target; } catch (_) {}
             audioEl.playbackRate = playbackSpeed;
           } else if (Math.abs(err) > 0.06) {
@@ -5097,6 +5124,33 @@
     return TRACKS.length - 1;
   }
 
+  function waitForAudioReady(ae, timeoutMs, cb) {
+    if (syncCanPlayCleanup) { syncCanPlayCleanup(); syncCanPlayCleanup = null; }
+    if (!ae) { cb(); return; }
+    if (ae.readyState >= 3 && !ae.seeking) {
+      cb();
+      return;
+    }
+    var done = false;
+    var finish = function () {
+      if (done) return;
+      done = true;
+      if (syncCanPlayCleanup) { syncCanPlayCleanup(); syncCanPlayCleanup = null; }
+      cb();
+    };
+    var check = function () {
+      if (ae.readyState >= 3 && !ae.seeking) finish();
+    };
+    var tmo = setTimeout(finish, timeoutMs);
+    ae.addEventListener('canplay', check);
+    ae.addEventListener('seeked', check);
+    syncCanPlayCleanup = function () {
+      clearTimeout(tmo);
+      ae.removeEventListener('canplay', check);
+      ae.removeEventListener('seeked', check);
+    };
+  }
+
   function startSyncPlaybackAt(playAtSec, isRoomMode) {
     if (syncPlayTimer) { clearTimeout(syncPlayTimer); syncPlayTimer = null; }
     if (syncBarrierFallbackTimer) { clearTimeout(syncBarrierFallbackTimer); syncBarrierFallbackTimer = null; }
@@ -5106,9 +5160,11 @@
     var doPlayLive = function () {
       if (syncCanPlayCleanup) { syncCanPlayCleanup(); syncCanPlayCleanup = null; }
       var livePos = isRoomMode && syncRoom ? liveRoomTargetPosSec() : (Number(ae.currentTime) || curTime || 0);
-      if (ae.readyState >= 1 && Math.abs((ae.currentTime || 0) - livePos) > 0.10) {
+      if (ae.readyState >= 1 && !ae.seeking && Math.abs((ae.currentTime || 0) - livePos) > 0.35) {
+        seekCommitGuardUntil = Date.now() + 900;
         try { ae.currentTime = livePos; } catch (_) {}
       }
+      ae.playbackRate = playbackSpeed;
       if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume().catch(function () {});
       ae.play().then(function () {
         syncAutoplayBlocked = false;
@@ -5121,22 +5177,7 @@
       });
     };
     var startWhenBuffered = function () {
-      if (ae.readyState >= 3) {
-        doPlayLive();
-        return;
-      }
-      var fired = false;
-      var onReady = function () {
-        if (fired) return;
-        fired = true;
-        doPlayLive();
-      };
-      var tmo = setTimeout(onReady, 2200);
-      ae.addEventListener('canplay', onReady, { once: true });
-      syncCanPlayCleanup = function () {
-        clearTimeout(tmo);
-        ae.removeEventListener('canplay', onReady);
-      };
+      waitForAudioReady(ae, 2200, doPlayLive);
     };
     var delayMs = (Number(playAtSec) > 0) ? Math.round((Number(playAtSec) - estServerNowSec()) * 1000) : 0;
     if (delayMs > 40 && delayMs <= 1800) {
@@ -5172,7 +5213,9 @@
         ae.load();
       }
       var safePos = Math.max(0, Number(targetPos) || 0);
-      if (ae && (trackChanged || Math.abs((ae.currentTime || 0) - safePos) > 0.25)) {
+      var needSeek = Boolean(ae && (trackChanged || Math.abs((ae.currentTime || 0) - safePos) > 0.25));
+      if (needSeek) {
+        seekCommitGuardUntil = Date.now() + 900;
         if (ae.readyState >= 1) {
           try { ae.currentTime = safePos; } catch (_) { pendingResumeSeek = safePos; }
         } else {
@@ -5180,6 +5223,7 @@
         }
       }
       curTime = safePos;
+      if (ae) ae.playbackRate = playbackSpeed;
       if (wantPlay && awaitingReady && readyRev && ae) {
         ae.pause();
         if (!(syncLastReadyRev === readyRev && !trackChanged)) {
@@ -5187,20 +5231,10 @@
           var reportReady = function () {
             if (sentReady) return;
             sentReady = true;
-            if (syncCanPlayCleanup) { syncCanPlayCleanup(); syncCanPlayCleanup = null; }
             syncLastReadyRev = readyRev;
             sendSyncMsg({ type: 'room_ready', ready_rev: readyRev });
           };
-          if (ae.readyState >= 3) {
-            reportReady();
-          } else {
-            var tmoReady = setTimeout(reportReady, 1400);
-            ae.addEventListener('canplay', reportReady, { once: true });
-            syncCanPlayCleanup = function () {
-              clearTimeout(tmoReady);
-              ae.removeEventListener('canplay', reportReady);
-            };
-          }
+          waitForAudioReady(ae, 1450, reportReady);
         }
         syncBarrierFallbackTimer = setTimeout(function () {
           syncBarrierFallbackTimer = null;
@@ -5213,7 +5247,6 @@
         startSyncPlaybackAt(playAtSec, isRoomMode);
       } else if (ae) {
         ae.pause();
-        ae.playbackRate = playbackSpeed;
       }
       syncNowPlaying();
     } finally {
@@ -5284,6 +5317,9 @@
       return;
     }
     if (msg.type === 'room_state') {
+      if (syncRoom && msg.code === syncRoom.code && Number(msg.state_rev || 0) < Number(syncRoom.state_rev || 0)) {
+        return;
+      }
       syncRoom = msg;
       ensureSyncLoops();
       var hostFlag = isRoomHost();
@@ -5303,7 +5339,8 @@
       return;
     }
     if (msg.type === 'room_go') {
-      if (syncRoom && msg.code === syncRoom.code) {
+      if (syncRoom && msg.code === syncRoom.code && Number(msg.state_rev || 0) >= Number(syncRoom.state_rev || 0)) {
+        syncRoom.state_rev = Number(msg.state_rev || syncRoom.state_rev || 0);
         syncRoom.awaiting_ready = false;
         syncRoom.is_playing = Boolean(msg.is_playing);
         syncRoom.position_sec = Number(msg.position_sec || 0);
@@ -5316,7 +5353,13 @@
       return;
     }
     if (msg.type === 'room_anchor') {
-      if (syncRoom && msg.code === syncRoom.code && !isRoomHost() && !syncRoom.awaiting_ready) {
+      if (
+        syncRoom
+        && msg.code === syncRoom.code
+        && !isRoomHost()
+        && !syncRoom.awaiting_ready
+        && Number(msg.state_rev || 0) >= Number(syncRoom.state_rev || 0)
+      ) {
         syncRoom.is_playing = Boolean(msg.is_playing);
         syncRoom.position_sec = Number(msg.position_sec || 0);
         syncRoom.server_ts = Number(msg.server_ts || estServerNowSec());
@@ -6226,14 +6269,27 @@
         var dur = t ? (Number(t.duration) || curDuration || 0) : 0;
         var rawVal = Number(p2SeekEl.value) || 0;
         var targetSec = dur > 0 ? Math.max(0, Math.min(dur, rawVal)) : Math.max(0, rawVal);
+        var nowMs = Date.now();
+        var isDupSeek = (nowMs - lastLocalRoomSeekTs < 150) && Math.abs(targetSec - lastLocalRoomSeekPos) < 0.25;
+        if (isDupSeek) return;
+        lastLocalRoomSeekTs = nowMs;
+        lastLocalRoomSeekPos = targetSec;
+        var inRoomSeekBarrier = Boolean(
+          !applyingRemoteSync
+          && syncRoom && syncRoom.code
+          && canControlRoom()
+          && Array.isArray(syncRoom.members) && syncRoom.members.length > 1
+          && isPlaying
+        );
         if (audioEl && curIdx >= 0) {
+          if (inRoomSeekBarrier) audioEl.pause();
           if (audioEl.readyState >= 1) {
             try { audioEl.currentTime = targetSec; } catch (_) { pendingResumeSeek = targetSec; }
           } else {
             pendingResumeSeek = targetSec;
           }
         }
-        seekCommitGuardUntil = Date.now() + 450;
+        seekCommitGuardUntil = nowMs + 1200;
         curTime = targetSec;
         if (!applyingRemoteSync && remoteDeviceId !== 'phone') {
           sendSyncMsg({ type: 'remote_cmd', target_device_id: remoteDeviceId, action: 'seek', value: targetSec });

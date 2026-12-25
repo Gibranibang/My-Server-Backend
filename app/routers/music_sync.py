@@ -185,9 +185,11 @@ def _ensure_room_stream_token(room: _RoomState) -> None:
 
 def _current_room_pos(room: _RoomState) -> float:
     pos = max(0.0, float(room.position_sec or 0.0))
-    if room.is_playing and room.server_ts > 0:
-        elapsed = max(0.0, time.time() - room.server_ts)
-        pos += elapsed
+    now = time.time()
+    if room.is_playing and not room.awaiting_ready:
+        anchor_ts = max(float(room.server_ts or 0.0), float(room.play_at_ts or 0.0))
+        if anchor_ts > 0 and now > anchor_ts:
+            pos += now - anchor_ts
     if room.track and room.track.get("duration", 0) > 0:
         pos = min(pos, float(room.track["duration"]))
     return pos
@@ -691,17 +693,20 @@ async def music_sync_ws(ws: WebSocket) -> None:
                             room.track = clean_track
                             track_changed = True
                     now = time.time()
+                    old_pos = _current_room_pos(room)
                     if "is_playing" in msg:
                         room.is_playing = bool(msg.get("is_playing")) and room.track is not None
                     if "position_sec" in msg:
                         room.position_sec = max(0.0, float(msg.get("position_sec") or 0.0))
                     else:
-                        room.position_sec = _current_room_pos(room)
+                        room.position_sec = old_pos
+                    action_name = str(msg.get("action") or "").strip().lower()
+                    is_seek = (action_name == "seek") or (abs(room.position_sec - old_pos) > 1.5)
                     room.server_ts = now
                     use_barrier = bool(
                         room.is_playing
                         and len(room.members) > 1
-                        and (track_changed or not was_playing)
+                        and (track_changed or not was_playing or is_seek)
                     )
                     _cancel_ready_task(room)
                     if use_barrier:
@@ -725,9 +730,14 @@ async def music_sync_ws(ws: WebSocket) -> None:
             if mtype == "room_heartbeat":
                 async with _LOCK:
                     room = _ROOMS.get(dev.room_code) if dev.room_code else None
-                    if not room or dev.device_id != room.host_device_id or room.awaiting_ready:
-                        continue
                     now = time.time()
+                    if (
+                        not room
+                        or dev.device_id != room.host_device_id
+                        or room.awaiting_ready
+                        or (room.play_at_ts > 0 and now < room.play_at_ts)
+                    ):
+                        continue
                     if "is_playing" in msg:
                         room.is_playing = bool(msg.get("is_playing")) and room.track is not None
                     if "position_sec" in msg:
