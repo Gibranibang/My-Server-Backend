@@ -14587,7 +14587,7 @@
       }
     }
   </style>
-  <link rel="stylesheet" href="/static/vendor/music-player.css?v=3.1.24">
+  <link rel="stylesheet" href="/static/vendor/music-player.css?v=3.1.25">
 </head>
 <body>
   <canvas id="myserverAmbientBgCanvas" aria-hidden="true"></canvas>
@@ -41441,9 +41441,7 @@
         <div class="p2-bg" id="p2Bg" aria-hidden="true"></div>
         <div class="p2-hero-art" id="p2ArtCircle" aria-hidden="true">
           <img id="p2ArtImg" alt="" hidden />
-          <div class="mp-hero-art-fallback" id="p2ArtFallback">
-            <svg width="88" height="88" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="2.6"/><circle cx="18" cy="16" r="2.6"/><circle cx="15" cy="9" r="1.1" fill="currentColor" stroke="none"/></svg>
-          </div>
+          <div class="mp-hero-art-fallback" id="p2ArtFallback"></div>
           <div class="p2-hero-blur-fade"></div>
         </div>
         <canvas class="mg-gl-canvas mg-gl-canvas-p2" id="mgGlCanvasP2" aria-hidden="true"></canvas>
@@ -41480,10 +41478,13 @@
             <div class="p2-art-card" id="p2ArtCard">
               <img id="p2ArtCardImg" alt="" hidden />
               <span class="mp-art-fallback" id="p2ArtCardFallback">
-                <svg viewBox="0 0 48 48" fill="currentColor" aria-hidden="true">
-                  <path d="M17.37 36.2V13.8c0-1.14.8-2.12 1.92-2.34l18.18-3.6c1.3-.26 2.3.73 2.3 2.05V32.4h-3.2V13.8l-16 3.17V36.2h-3.2Z"/>
-                  <ellipse cx="14.4" cy="36.8" rx="6.3" ry="4.7" transform="rotate(-18 14.4 36.8)"/>
-                  <ellipse cx="33.6" cy="33.0" rx="6.3" ry="4.7" transform="rotate(-18 33.6 33.0)"/>
+                <svg viewBox="0 0 120 120" fill="none" aria-hidden="true">
+                  <circle cx="60" cy="60" r="39" fill="#FFFFFF" fill-opacity="0.34" stroke="#FFFFFF" stroke-opacity="0.68" stroke-width="1.4"/>
+                  <circle cx="60" cy="60" r="30.5" stroke="#18270A" stroke-opacity="0.11" stroke-width="1.2"/>
+                  <circle cx="60" cy="60" r="23" fill="#FFFFFF" fill-opacity="0.36" stroke="#FFFFFF" stroke-opacity="0.62" stroke-width="1.1"/>
+                  <path d="M50.6 47.6 Q50.6 44.6 53.5 44.0 L71.1 40.3 Q74.2 39.7 74.2 42.8 L74.2 67.8 A6.4 4.9 0 1 1 70.6 63.39 L70.6 46.8 L54.2 50.25 L54.2 72.2 A6.4 4.9 0 1 1 50.6 67.79 Z" fill="#18270A" fill-opacity="0.88"/>
+                  <circle cx="91" cy="28" r="3.2" fill="#FFFFFF" fill-opacity="0.72"/>
+                  <circle cx="29" cy="91" r="2.2" fill="#FFFFFF" fill-opacity="0.56"/>
                 </svg>
               </span>
             </div>
@@ -41789,7 +41790,7 @@
           <button type="button" class="p1-mini-hit" data-jump="p2" aria-label="Open Now Playing">
             <span class="p1-mini-art-box" id="p1MiniArtBox">
               <img id="p1MiniImg" alt="Now playing" hidden />
-              <svg class="mp-mini-fallback-ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="2.6"/><circle cx="18" cy="16" r="2.6"/><circle cx="15" cy="9" r="1.1" fill="currentColor" stroke="none"/></svg>
+              <svg class="mp-mini-fallback-ico" width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M9.2 6.6 Q9.2 5.4 10.4 5.15 L17.6 3.65 Q18.8 3.4 18.8 4.65 L18.8 14.9 A2.6 2.0 0 1 1 17.35 13.1 L17.35 6.3 L10.65 7.7 L10.65 16.7 A2.6 2.0 0 1 1 9.2 14.9 Z"/></svg>
             </span>
             <span class="p1-mini-meta">
               <span class="p1-mini-title" id="p1MiniTitle">No track selected</span>
@@ -42402,6 +42403,6 @@
 
     <div class="ms-toast-box" id="msToastBox" aria-live="polite"></div>
   </div>
-  <script src="/static/vendor/music-player.js?v=3.1.24"></script>
+  <script src="/static/vendor/music-player.js?v=3.1.25"></script>
 </body>
 </html>
