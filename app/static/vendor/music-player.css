@@ -3913,24 +3913,75 @@ html[data-theme="light"] #musicPlayerOverlay.is-theme-mg #phone-p2.is-light-top 
 #musicPlayerOverlay .ms-room-card[hidden],
 #musicPlayerOverlay .ms-room-autoplay[hidden],
 #musicPlayerOverlay .ms-cast-note[hidden],
-#musicPlayerOverlay .ms-room-count-pill[hidden] {
+#musicPlayerOverlay .ms-room-count-pill[hidden],
+#musicPlayerOverlay .ms-btn-row[hidden],
+#musicPlayerOverlay .ms-switch-row[hidden],
+#musicPlayerOverlay .ms-slider-group[hidden] {
   display: none !important;
+}
+#musicPlayerOverlay .ms-sync-status-pill {
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: var(--card-alt);
+  color: var(--ink-muted);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-transform: none;
+}
+#musicPlayerOverlay .ms-sync-status-pill.is-online {
+  background: var(--accent-card);
+  color: var(--accent-card-ink);
+}
+#musicPlayerOverlay .ms-room-card > .ms-action-btn {
+  flex: 0 0 auto;
+  width: 100%;
+  height: 42px;
+  min-height: 42px;
 }
 #musicPlayerOverlay .ms-room-join-row {
   display: flex;
   align-items: center;
   gap: 8px;
 }
+#musicPlayerOverlay .ms-room-join-row .ms-action-btn {
+  flex: 0 0 88px;
+  height: 42px;
+  min-height: 42px;
+  background: var(--card);
+  color: var(--ink);
+  box-shadow: none;
+}
+html[data-theme="light"] #musicPlayerOverlay .ms-room-join-row .ms-action-btn {
+  background: #FFFFFF;
+}
 #musicPlayerOverlay .ms-room-code-input {
   flex: 1;
   min-width: 0;
+  height: 42px;
   margin: 0;
+  padding: 0 12px;
+  border-radius: 12px;
+  background: var(--card);
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  color: var(--ink);
+  outline: none;
   text-transform: uppercase;
   font-family: 'Doto', ui-monospace, monospace;
   font-size: 15px;
   font-weight: 700;
   letter-spacing: 0.16em;
   text-align: center;
+}
+#musicPlayerOverlay .ms-room-code-input:focus {
+  border-color: var(--brand-green);
+}
+html[data-theme="light"] #musicPlayerOverlay .ms-room-code-input {
+  background: #FFFFFF;
+  border-color: rgba(15, 23, 42, 0.16);
 }
 #musicPlayerOverlay .ms-room-code-row {
   display: flex;

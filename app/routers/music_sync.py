@@ -202,7 +202,7 @@ def _serialize_room_state(room: _RoomState) -> Dict[str, Any]:
                 "display_name": d.display_name,
                 "device_name": d.device_name,
                 "platform": d.platform,
-                "is_host": d.device_id == room.host_device_id or d.user_id == room.host_user_id,
+                "is_host": d.device_id == room.host_device_id,
                 "audio_ready": d.audio_ready,
             }
         )
@@ -567,7 +567,7 @@ async def music_sync_ws(ws: WebSocket) -> None:
                     room = _ROOMS.get(code) if code else None
                     if not room:
                         continue
-                    if dev.device_id != room.host_device_id and dev.user_id != room.host_user_id:
+                    if dev.device_id != room.host_device_id:
                         await _safe_send(ws, {"type": "error", "code": "forbidden", "message": "Only host can end the room"})
                         continue
                     await _end_room(code, reason="Host ended the room")
@@ -579,7 +579,7 @@ async def music_sync_ws(ws: WebSocket) -> None:
                     room = _ROOMS.get(dev.room_code) if dev.room_code else None
                     if not room:
                         continue
-                    if dev.device_id != room.host_device_id and dev.user_id != room.host_user_id:
+                    if dev.device_id != room.host_device_id:
                         await _safe_send(ws, {"type": "error", "code": "forbidden", "message": "Only host can change room settings"})
                         continue
                     if "allow_guest_control" in msg:
@@ -593,7 +593,7 @@ async def music_sync_ws(ws: WebSocket) -> None:
                     room = _ROOMS.get(dev.room_code) if dev.room_code else None
                     if not room:
                         continue
-                    is_host = dev.device_id == room.host_device_id or dev.user_id == room.host_user_id
+                    is_host = dev.device_id == room.host_device_id
                     if not is_host and not room.allow_guest_control:
                         await _safe_send(ws, {"type": "error", "code": "forbidden", "message": "Only host can control playback"})
                         continue
@@ -623,6 +623,33 @@ async def music_sync_ws(ws: WebSocket) -> None:
                     room.play_at_ts = (now + _PLAY_LEAD_SEC) if room.is_playing else 0.0
                     room.state_rev += 1
                     await _broadcast_room_state(room)
+                continue
+
+            if mtype == "room_heartbeat":
+                async with _LOCK:
+                    room = _ROOMS.get(dev.room_code) if dev.room_code else None
+                    if not room or dev.device_id != room.host_device_id:
+                        continue
+                    now = time.time()
+                    if "is_playing" in msg:
+                        room.is_playing = bool(msg.get("is_playing")) and room.track is not None
+                    if "position_sec" in msg:
+                        room.position_sec = max(0.0, float(msg.get("position_sec") or 0.0))
+                    room.server_ts = now
+                    anchor = {
+                        "type": "room_anchor",
+                        "code": room.code,
+                        "is_playing": room.is_playing,
+                        "position_sec": round(room.position_sec, 3),
+                        "server_ts": now,
+                        "state_rev": room.state_rev,
+                    }
+                    for mid in list(room.members):
+                        if mid == dev.device_id:
+                            continue
+                        md = _DEVICES.get(mid)
+                        if md:
+                            await _safe_send(md.ws, anchor)
                 continue
 
     except (WebSocketDisconnect, RuntimeError):

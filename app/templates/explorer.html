@@ -14587,7 +14587,7 @@
       }
     }
   </style>
-  <link rel="stylesheet" href="/static/vendor/music-player.css?v=3.1.14">
+  <link rel="stylesheet" href="/static/vendor/music-player.css?v=3.1.15">
 </head>
 <body>
   <canvas id="myserverAmbientBgCanvas" aria-hidden="true"></canvas>
@@ -42050,7 +42050,10 @@
         <button type="button" class="ms-sheet-close" data-close-ms="msCastSheet" aria-label="Close">&times;</button>
       </div>
       <div class="ms-cast-note" id="msCastLocalNote" hidden>Server tracks only. Switch to a Server track to hand off or start a room.</div>
-      <div class="ms-cast-sec-label">Your Devices</div>
+      <div class="ms-cast-sec-label ms-cast-room-head">
+        <span>Your Devices</span>
+        <span class="ms-sync-status-pill" id="msSyncStatusPill">Offline</span>
+      </div>
       <div class="ms-menu-list" id="msCastList"></div>
       <div class="ms-slider-group no-line" id="msCastVolGroup" hidden>
         <div class="ms-slider-head"><span>Device Volume</span><span class="ms-val" id="msCastVolVal">72%</span></div>
@@ -42087,7 +42090,11 @@
             <div class="ms-row-title">Allow Guests Control</div>
             <div class="ms-row-sub">Let joined users Play, Pause &amp; Seek</div>
           </span>
-          <button type="button" class="ms-switch" id="btnMsRoomGuestCtrl" role="switch" aria-checked="false" aria-label="Allow Guests Control"></button>
+          <button type="button" class="ms-toggle" id="btnMsRoomGuestCtrl" role="switch" aria-checked="false" aria-label="Allow Guests Control"><span></span></button>
+        </div>
+        <div class="ms-slider-group no-line" id="msRoomOffsetGroup">
+          <div class="ms-slider-head"><span>Sync Delay Offset</span><span class="ms-val" id="msRoomOffsetVal">0 ms</span></div>
+          <input type="range" class="ms-range" id="msRoomOffsetSlider" min="-500" max="500" step="10" value="0" aria-label="Sync delay offset milliseconds" />
         </div>
         <div class="ms-menu-list" id="msRoomMembers"></div>
         <div class="ms-btn-row">
@@ -42291,6 +42298,6 @@
 
     <div class="ms-toast-box" id="msToastBox" aria-live="polite"></div>
   </div>
-  <script src="/static/vendor/music-player.js?v=3.1.14"></script>
+  <script src="/static/vendor/music-player.js?v=3.1.15"></script>
 </body>
 </html>
