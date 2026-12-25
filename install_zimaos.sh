@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ==============================================================================
-# My-Server Native Backend - Smart Dual-Mode Installer (v3.1.11)
+# My-Server Native Backend - Smart Dual-Mode Installer (v3.1.12)
 # Mendukung Fresh Install (Instalasi Baru) & Update OTA (Pembaruan)
 # Dilengkapi Proteksi Rollback Otomatis, Preservasi Mount Disk & Registrasi ZimaOS
 # ==============================================================================
@@ -16,7 +16,7 @@ NC='\033[0m' # No Color
 
 echo -e "${CYAN}======================================================${NC}"
 echo -e "${CYAN}     My-Server Native Backend - ZimaOS Deployment     ${NC}"
-echo -e "${CYAN}            v3.1.11 (Smart Dual-Mode & Rollback)      ${NC}"
+echo -e "${CYAN}            v3.1.12 (Smart Dual-Mode & Rollback)      ${NC}"
 echo -e "${CYAN}======================================================${NC}"
 
 # ZimaOS Immutable Rootfs Compatibility: redirect docker config to writable /tmp
@@ -674,7 +674,7 @@ if [ $SERVER_READY -eq 1 ]; then
     fi
     HEALTH_RESP=$(curl -s http://127.0.0.1:8080/health 2>/dev/null || echo "{}")
     echo -e "\n${GREEN}======================================================${NC}"
-    echo -e "${GREEN}   ✓ BERHASIL: My-Server Backend v3.1.11 Aktif!       ${NC}"
+    echo -e "${GREEN}   ✓ BERHASIL: My-Server Backend v3.1.12 Aktif!       ${NC}"
     echo -e "${GREEN}======================================================${NC}"
     echo -e "Status Layanan:"
     echo -e "  - Respons Health : ${CYAN}${HEALTH_RESP}${NC}"

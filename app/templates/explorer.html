@@ -12696,6 +12696,118 @@
       cursor: pointer;
     }
     .notif-dismiss-btn svg { display: block; }
+    .notif-music-card { gap: 10px; }
+    .notif-music-head {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      min-width: 0;
+      width: 100%;
+    }
+    .notif-music-open {
+      flex: 1 1 auto;
+      min-width: 0;
+      background: transparent;
+      border: none;
+      padding: 0;
+      color: inherit;
+      text-align: left;
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      cursor: pointer;
+    }
+    .notif-music-open:active .notif-music-art { transform: scale(0.96); }
+    .notif-music-art {
+      width: 46px;
+      height: 46px;
+      border-radius: 13px;
+      background: var(--card-alt);
+      color: var(--ink-muted);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      flex-shrink: 0;
+      transition: transform 160ms var(--ease-standard);
+    }
+    .notif-music-art img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .notif-music-art img[hidden], .notif-music-art .notif-music-art-fb[hidden] { display: none !important; }
+    .notif-music-meta {
+      flex: 1 1 auto;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .notif-music-meta-top {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+    }
+    .notif-music-title {
+      font-size: 13.5px;
+      font-weight: 700;
+      color: var(--ink);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      min-width: 0;
+      flex: 1 1 auto;
+    }
+    .notif-music-sub {
+      font-size: 12px;
+      color: var(--ink-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .notif-music-time-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-family: var(--font-doto), ui-monospace, monospace;
+      font-size: 11px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      color: var(--ink-muted);
+      margin-top: -2px;
+    }
+    .notif-music-controls {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      width: 100%;
+    }
+    .notif-music-btn {
+      width: 40px;
+      height: 40px;
+      border-radius: 999px;
+      border: none;
+      background: var(--card-alt);
+      color: var(--ink);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0;
+      flex-shrink: 0;
+      cursor: pointer;
+      transition: transform 140ms var(--ease-standard), opacity 140ms var(--ease-standard);
+    }
+    .notif-music-btn:active { transform: scale(0.93); }
+    .notif-music-btn.is-primary {
+      flex: 1 1 auto;
+      width: auto;
+      gap: 6px;
+      background: var(--brand-green);
+      color: var(--on-primary);
+      font-size: 12.5px;
+      font-weight: 700;
+      padding: 0 16px;
+    }
+    .notif-music-btn svg { display: block; flex-shrink: 0; }
     #notifCenterCountPill,
     #devicesCountPill,
     .sheet-count-pill,
@@ -14475,6 +14587,7 @@
       }
     }
   </style>
+  <link rel="stylesheet" href="/static/vendor/music-player.css?v=3.1.12">
 </head>
 <body>
   <canvas id="myserverAmbientBgCanvas" aria-hidden="true"></canvas>
@@ -14677,6 +14790,17 @@
                   <rect x="4" y="3" width="8" height="10.5" rx="1.5"/><path d="M6 3V2h4v1"/>
                 </svg>
                 <span class="nav-text truncate" id="lblNavClipboard">Clipboard Sync</span>
+              </button>
+            </li>
+            <li>
+              <button type="button" class="nav-item" id="btn-music-player" title="Music Player" aria-label="Music Player" onclick="openMusicPlayer()">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M9 18V5l12-2v13"></path>
+                  <circle cx="6" cy="18" r="2.6"></circle>
+                  <circle cx="18" cy="16" r="2.6"></circle>
+                  <circle cx="15" cy="9" r="1.1" fill="currentColor" stroke="none"></circle>
+                </svg>
+                <span class="nav-text truncate" id="lblNavMusic">Music Player</span>
               </button>
             </li>
           </ul>
@@ -15859,6 +15983,17 @@
             <div class="tool-card-body">
               <span class="tool-title">Quick Share</span>
               <span class="tool-desc">Upload &amp; Share to Mobile inbox</span>
+            </div>
+          </button>
+
+          <button type="button" class="tool-card" id="v3ToolMusicCard" onclick="openMusicPlayer()">
+            <div class="tool-card-top">
+              <span class="tool-icon tone-green"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="2.6"/><circle cx="18" cy="16" r="2.6"/><circle cx="15" cy="9" r="1.1" fill="currentColor" stroke="none"/></svg></span>
+              <span class="tool-status live" id="v3ToolMusicStatus">Ready</span>
+            </div>
+            <div class="tool-card-body">
+              <span class="tool-title">Music Player</span>
+              <span class="tool-desc">Stream Server music library</span>
             </div>
           </button>
         </div>
@@ -22086,7 +22221,11 @@
         galleryImages = viewerMediaList;
         openLightbox(fakeItem);
       } else if (isAudioExtension(extVal)) {
-        openMediaPlayer(fakeItem);
+        if (window.MusicPlayerUI && typeof window.MusicPlayerUI.openFromFolder === 'function') {
+          window.MusicPlayerUI.openFromFolder(fakeItem, [fakeItem], 'server');
+        } else {
+          openMediaPlayer(fakeItem);
+        }
       } else if (isPdfExtension(extVal)) {
         openPdfViewer(fakeItem);
       } else if (isTextExtension(extVal)) {
@@ -24977,7 +25116,12 @@
       if (isImageExtension(item.extension) || isVideoExtension(item.extension)) {
         openLightbox(item);
       } else if (isAudioExtension(item.extension)) {
-        openMediaPlayer(item);
+        if (window.MusicPlayerUI && typeof window.MusicPlayerUI.openFromFolder === 'function') {
+          const folderList = Array.isArray(currentItems) && currentItems.length ? currentItems.slice() : [item];
+          window.MusicPlayerUI.openFromFolder(item, folderList, 'server');
+        } else {
+          openMediaPlayer(item);
+        }
       } else if (isPdfExtension(item.extension)) {
         openPdfViewer(item);
       } else if (isTextExtension(item.extension)) {
@@ -28670,6 +28814,7 @@
       const viewerOpen = document.body.classList.contains('has-viewer-open');
       const switcherOpen = Boolean(document.getElementById('accountSwitcherPopover')?.classList.contains('active'));
       const notifOpen = Boolean(document.getElementById('notifCenterPanel')?.classList.contains('active'));
+      const musicOpen = Boolean(document.getElementById('musicPlayerOverlay')?.classList.contains('is-open'));
       const sheetOpen = Boolean(
         document.getElementById('clipboardSyncModal')?.classList.contains('active') ||
         document.getElementById('quickShareHubModal')?.classList.contains('active') ||
@@ -28678,8 +28823,8 @@
         document.getElementById('accountSettingsModal')?.classList.contains('active')
       );
       const nonInlineSearchOpen = Boolean(typeof dockSearchOpen !== 'undefined' && dockSearchOpen && !(typeof isInlineDockSearchView === 'function' && isInlineDockSearchView(activeView)));
-      const shouldLock = viewerOpen || switcherOpen || notifOpen || sheetOpen || nonInlineSearchOpen;
-      const hardOverflowLock = viewerOpen || switcherOpen || notifOpen || sheetOpen;
+      const shouldLock = viewerOpen || switcherOpen || notifOpen || musicOpen || sheetOpen || nonInlineSearchOpen;
+      const hardOverflowLock = viewerOpen || switcherOpen || notifOpen || musicOpen || sheetOpen;
       document.documentElement.classList.toggle('is-overlay-scroll-locked', hardOverflowLock);
       document.documentElement.classList.toggle('is-dock-search-scroll-locked', nonInlineSearchOpen && !hardOverflowLock);
       if (shouldLock && !_overlayScrollLocked) {
@@ -29617,7 +29762,11 @@
         const name = openPath.split('/').pop() || openPath;
         const dot = name.lastIndexOf('.');
         const ext = dot >= 0 ? name.slice(dot).toLowerCase() : '';
-        if (isVideoExtension(ext) || isAudioExtension(ext)) {
+        if (isAudioExtension(ext) && window.MusicPlayerUI && typeof window.MusicPlayerUI.openFromFolder === 'function') {
+          try { window.history.replaceState(null, '', window.location.pathname + window.location.search + '#view=explorer'); } catch (e) {}
+          const fakeAudio = { name, relative_path: openPath, extension: ext, is_dir: false, size: 0 };
+          window.MusicPlayerUI.openFromFolder(fakeAudio, [fakeAudio], 'server');
+        } else if (isVideoExtension(ext) || isAudioExtension(ext)) {
           try { window.history.replaceState(null, '', window.location.pathname + window.location.search + '#view=explorer'); } catch (e) {}
           openMediaPlayer({ name, relative_path: openPath, extension: ext, is_dir: false, size: 0 }, tSec);
         }
@@ -39726,6 +39875,9 @@
         closeAddAccountModal();
         return true;
       }
+      if (window.MusicPlayerUI && typeof window.MusicPlayerUI.handleBack === 'function' && window.MusicPlayerUI.handleBack()) {
+        return true;
+      }
       if (document.getElementById('notifCenterPanel')?.classList.contains('active')) { v3CloseNotifCenter(); return true; }
       if (document.getElementById('mediaViewerModal')?.classList.contains('active')) { closeMediaViewer(); return true; }
       if (document.getElementById('actionSheetBackdrop')?.classList.contains('active')) { closeActionSheet(); return true; }
@@ -39931,6 +40083,29 @@
 
     function v3CollectLiveNotifTasks() {
       const tasks = [];
+      if (window.MusicPlayerUI && typeof window.MusicPlayerUI.getPlaybackState === 'function') {
+        try {
+          const ms = window.MusicPlayerUI.getPlaybackState();
+          if (ms && ms.hasTrack && !ms.dismissed) {
+            tasks.push({
+              id: 'music:active',
+              kind: 'music',
+              musicKey: ms.key || '',
+              title: ms.title || 'My-Server Music',
+              artist: ms.artist || ms.album || '',
+              source: 'Server',
+              coverUrl: ms.coverUrl || '',
+              isPlaying: Boolean(ms.playing),
+              position: Number(ms.position) || 0,
+              duration: Number(ms.duration) || 0,
+              meta: [ms.artist || '', 'Server'].filter(Boolean).join(' \u00B7 ') || 'Music Player',
+              pct: Math.max(0, Math.min(100, Math.round(Number(ms.pct) || 0))),
+              state: ms.playing ? 'ok' : 'warn',
+              canControl: true,
+            });
+          }
+        } catch (_) {}
+      }
       if (typeof webTransferQueue !== 'undefined' && Array.isArray(webTransferQueue)) {
         webTransferQueue.forEach((q) => {
           if (!q || !['uploading', 'paused', 'queued', 'error'].includes(q.status)) return;
@@ -40314,6 +40489,77 @@
           const card = document.createElement('div');
           card.className = 'notif-task-card';
           const safePct = Math.max(0, Math.min(100, Math.round(Number(tk.pct) || 0)));
+          if (tk.kind === 'music') {
+            card.classList.add('notif-music-card');
+            card.dataset.musicKey = tk.musicKey || '';
+            const fmtTime = (sec) => {
+              const s = Math.max(0, Math.floor(Number(sec) || 0));
+              const m = Math.floor(s / 60);
+              return `${m}:${String(s % 60).padStart(2, '0')}`;
+            };
+            const noteSvg = '<svg class="notif-music-art-fb" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="2.6"/><circle cx="18" cy="16" r="2.6"/><circle cx="15" cy="9" r="1.1" fill="currentColor" stroke="none"/></svg>';
+            const artHtml = tk.coverUrl
+              ? `<img src="${escapeHtml(tk.coverUrl)}" alt="" loading="lazy" onerror="this.hidden=true;if(this.nextElementSibling)this.nextElementSibling.hidden=false;">${noteSvg.replace('class="notif-music-art-fb"', 'class="notif-music-art-fb" hidden')}`
+              : noteSvg;
+            const playSvg = tk.isPlaying
+              ? '<svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6.5" y="5" width="4" height="14" rx="1.4"/><rect x="13.5" y="5" width="4" height="14" rx="1.4"/></svg>'
+              : '<svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="8,5 19,12 8,19"/></svg>';
+            card.innerHTML = `
+              <div class="notif-music-head">
+                <button type="button" class="notif-music-open" aria-label="Open Now Playing">
+                  <span class="notif-music-art">${artHtml}</span>
+                  <span class="notif-music-meta">
+                    <span class="notif-music-meta-top">
+                      <span class="notif-music-title">${escapeHtml(tk.title)}</span>
+                    </span>
+                    <span class="notif-music-sub">${escapeHtml(tk.meta)}</span>
+                  </span>
+                </button>
+                <button type="button" class="notif-dismiss-btn notif-music-stop-btn" aria-label="Close music player card">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+                </button>
+              </div>
+              <div class="notif-progress-track">
+                <svg class="dot-bar-svg" data-dots="${safePct}" data-color="var(--brand-green)" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${safePct}" aria-label="${escapeHtml(tk.title)} ${safePct}%"></svg>
+              </div>
+              <div class="notif-music-time-row">
+                <span class="notif-music-elapsed">${fmtTime(tk.position)}</span>
+                <span class="notif-music-dur">${tk.duration > 0 ? fmtTime(tk.duration) : '--:--'}</span>
+              </div>
+              <div class="notif-music-controls">
+                <button type="button" class="notif-music-btn" data-notif-music-act="prev" aria-label="Previous track">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="19,4 8,12 19,20"/><rect x="4.5" y="4" width="2.8" height="16" rx="1"/></svg>
+                </button>
+                <button type="button" class="notif-music-btn is-primary" data-notif-music-act="toggle" aria-label="${tk.isPlaying ? 'Pause' : 'Play'}">
+                  ${playSvg}<span>${tk.isPlaying ? 'Pause' : 'Play'}</span>
+                </button>
+                <button type="button" class="notif-music-btn" data-notif-music-act="next" aria-label="Next track">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="5,4 16,12 5,20"/><rect x="16.7" y="4" width="2.8" height="16" rx="1"/></svg>
+                </button>
+              </div>
+            `;
+            const openBtn = card.querySelector('.notif-music-open');
+            if (openBtn) openBtn.onclick = () => {
+              v3CloseNotifCenter();
+              if (window.MusicPlayerUI && typeof window.MusicPlayerUI.openNowPlaying === 'function') window.MusicPlayerUI.openNowPlaying();
+              else if (window.MusicPlayerUI && typeof window.MusicPlayerUI.open === 'function') window.MusicPlayerUI.open();
+            };
+            const stopBtn = card.querySelector('.notif-music-stop-btn');
+            if (stopBtn) stopBtn.onclick = (ev) => {
+              ev.stopPropagation();
+              if (window.MusicPlayerUI && typeof window.MusicPlayerUI.control === 'function') window.MusicPlayerUI.control('stop');
+              v3RenderNotifCenter();
+            };
+            card.querySelectorAll('[data-notif-music-act]').forEach((btn) => {
+              btn.onclick = (ev) => {
+                ev.stopPropagation();
+                const act = btn.getAttribute('data-notif-music-act');
+                if (window.MusicPlayerUI && typeof window.MusicPlayerUI.control === 'function') window.MusicPlayerUI.control(act);
+              };
+            });
+            tasksEl.appendChild(card);
+            return;
+          }
           const barColor = tk.state === 'err' ? 'var(--danger)' : (tk.state === 'warn' ? '#F59E0B' : 'var(--brand-green)');
           card.innerHTML = `
             <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0;">
@@ -40549,6 +40795,45 @@
     }
 
     setTimeout(() => { try { v3SyncNotifBadge(); } catch (_) {} }, 120);
+    window.addEventListener('myserver-music-state', (ev) => {
+      try {
+        if (typeof v3SyncNotifBadge === 'function') v3SyncNotifBadge();
+        const panel = document.getElementById('notifCenterPanel');
+        if (!panel || !panel.classList.contains('active')) return;
+        const st = ev && ev.detail ? ev.detail : null;
+        const card = document.querySelector('#notifActiveTasksSection .notif-music-card');
+        if (!st || !st.hasTrack || st.dismissed) {
+          if (card) v3RenderNotifCenter();
+          return;
+        }
+        if (!card || card.dataset.musicKey !== (st.key || '')) {
+          v3RenderNotifCenter();
+          return;
+        }
+        const fmtTime = (sec) => {
+          const s = Math.max(0, Math.floor(Number(sec) || 0));
+          return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+        };
+        const safePct = Math.max(0, Math.min(100, Math.round(Number(st.pct) || 0)));
+        const svg = card.querySelector('.dot-bar-svg');
+        if (svg) {
+          svg.setAttribute('data-dots', String(safePct));
+          svg.setAttribute('aria-valuenow', String(safePct));
+          if (typeof renderSingleDotBar === 'function') renderSingleDotBar(svg);
+        }
+        const elEl = card.querySelector('.notif-music-elapsed');
+        if (elEl) elEl.textContent = fmtTime(st.position);
+        const durEl = card.querySelector('.notif-music-dur');
+        if (durEl) durEl.textContent = st.duration > 0 ? fmtTime(st.duration) : '--:--';
+        const togBtn = card.querySelector('[data-notif-music-act="toggle"]');
+        if (togBtn) {
+          togBtn.setAttribute('aria-label', st.playing ? 'Pause' : 'Play');
+          togBtn.innerHTML = st.playing
+            ? '<svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6.5" y="5" width="4" height="14" rx="1.4"/><rect x="13.5" y="5" width="4" height="14" rx="1.4"/></svg><span>Pause</span>'
+            : '<svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="8,5 19,12 8,19"/></svg><span>Play</span>';
+        }
+      } catch (_) {}
+    });
 
     function openToolsView(isBack = false) {
       if (typeof closeMobileDrawer === 'function') closeMobileDrawer();
@@ -40776,6 +41061,7 @@
         if (document.documentElement.classList.contains('is-auth-active')) return true;
         if (document.body.classList.contains('has-viewer-open')) return true;
         if (document.getElementById('notifCenterPanel')?.classList.contains('active')) return true;
+        if (document.getElementById('musicPlayerOverlay')?.classList.contains('is-open')) return true;
         if (document.querySelector('.modal-backdrop.active, #dash-wrap.is-edit-mode')) return true;
         return false;
       };
@@ -41065,5 +41351,864 @@
     v3UpdateTopScrim();
     v3SyncShell('home', true);
   </script>
+
+  <!-- ==================== MY-SERVER MUSIC PLAYER OVERLAY (ISOLATED) ==================== -->
+  <div id="musicPlayerOverlay" role="dialog" aria-modal="true" aria-label="My-Server Music Player" hidden>
+    <div class="stage is-single" id="mpStage">
+
+      <!-- ==================== SCREEN 1: HOME ==================== -->
+      <article class="phone phone-home is-focused" id="phone-p1" aria-label="Home screen">
+        <canvas class="phone-ambient-canvas" id="p1AmbientCanvas" aria-hidden="true"></canvas>
+
+        <div class="status-bar" aria-hidden="true">
+          <span class="sb-time">9:41</span>
+          <div class="sb-icons">
+            <svg width="17" height="11" viewBox="0 0 17 11" fill="currentColor"><rect x="0" y="6.5" width="3" height="4.5" rx="0.8"/><rect x="4.5" y="4.5" width="3" height="6.5" rx="0.8"/><rect x="9" y="2.2" width="3" height="8.8" rx="0.8"/><rect x="13.5" y="0" width="3" height="11" rx="0.8"/></svg>
+            <svg width="15" height="11" viewBox="0 0 16 12" fill="currentColor"><path d="M8 9.2a1.4 1.4 0 1 1 0 2.8 1.4 1.4 0 0 1 0-2.8zm-3.4-2a5 5 0 0 1 6.8 0l-1.1 1.2a3.4 3.4 0 0 0-4.6 0L4.6 7.2zm-2.8-2.8a9 9 0 0 1 12.4 0l-1.1 1.2a7.4 7.4 0 0 0-10.2 0L1.8 4.4z"/></svg>
+            <svg width="24" height="11" viewBox="0 0 25 12" fill="none"><rect x="0.6" y="0.6" width="21" height="10.8" rx="2.8" stroke="currentColor" stroke-opacity="0.45"/><rect x="2.2" y="2.2" width="17.8" height="7.6" rx="1.6" fill="currentColor"/><path d="M23 4v4a1.6 1.6 0 0 0 0-4z" fill="currentColor" fill-opacity="0.5"/></svg>
+          </div>
+        </div>
+
+        <div class="p1-top-scrim" id="p1TopScrim" aria-hidden="true"></div>
+        <header class="p1-header">
+          <button type="button" class="circle-btn dark-glass" id="btnP1BackHub" aria-label="Back to My-Server Hub" title="Back to My-Server">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+          </button>
+          <div class="p1-header-actions">
+            <button type="button" class="circle-btn dark-glass" id="btnP1Heart" aria-label="Liked songs">
+              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1.1L12 21.3l7.8-7.8 1-1.1a5.5 5.5 0 0 0 0-7.8z"/></svg>
+            </button>
+            <button type="button" class="p1-avatar" id="btnP1TopAvatar" aria-label="Profile and settings">
+              <span class="mp-avatar-fallback" aria-hidden="true">U</span>
+            </button>
+          </div>
+        </header>
+        <div class="p1-scroll">
+          <h1 class="p1-greeting" id="p1Greeting">Music</h1>
+
+          <div class="ms-segmented-bar" id="p1SourceSegBar" role="tablist" aria-label="Storage source">
+            <div class="ms-segmented-pill-bg" aria-hidden="true"></div>
+            <button type="button" role="tab" aria-selected="true" class="ms-seg-tab is-active" data-source-tab="server">Server</button>
+            <button type="button" role="tab" aria-selected="false" class="ms-seg-tab" data-source-tab="phone">Phone</button>
+          </div>
+
+          <div class="chip-row" role="tablist" aria-label="Home categories">
+            <button type="button" role="tab" aria-selected="true" class="chip is-lime" data-p1-chip="All">All</button>
+            <button type="button" role="tab" aria-selected="false" class="chip" data-p1-chip="Recent">Recent</button>
+            <button type="button" role="tab" aria-selected="false" class="chip" data-p1-chip="Favorites">Favorites</button>
+            <button type="button" role="tab" aria-selected="false" class="chip" data-p1-chip="Most Played">Most Played</button>
+          </div>
+
+          <h2 class="sec-heading">Quick Mixes</h2>
+          <div class="curated-rail" id="p1CuratedRail"></div>
+
+          <div class="sec-row">
+            <h2 class="sec-heading" id="p1TracksHeading">Tracks</h2>
+            <div class="sec-row-actions">
+              <button type="button" class="p1-rescan-btn" id="btnP1Rescan" data-mp-rescan="1" aria-label="Rescan library">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>
+                <span>Rescan</span>
+              </button>
+              <button type="button" class="see-all-btn" id="btnP1SeeAll" data-jump="p3">See all</button>
+            </div>
+          </div>
+          <div class="track-list" id="p1TrackList"></div>
+        </div>
+        <div class="home-indicator" aria-hidden="true"></div>
+      </article>
+
+      <!-- ==================== SCREEN 2: NOW PLAYING ==================== -->
+      <article class="phone phone-np" id="phone-p2" aria-label="Now Playing screen">
+        <div class="p2-bg" id="p2Bg" aria-hidden="true"></div>
+        <div class="p2-hero-art" id="p2ArtCircle" aria-hidden="true">
+          <img id="p2ArtImg" alt="" hidden />
+          <div class="mp-hero-art-fallback" id="p2ArtFallback">
+            <svg width="88" height="88" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="2.6"/><circle cx="18" cy="16" r="2.6"/><circle cx="15" cy="9" r="1.1" fill="currentColor" stroke="none"/></svg>
+          </div>
+          <div class="p2-hero-blur-fade"></div>
+        </div>
+
+        <div class="status-bar" aria-hidden="true">
+          <span class="sb-time">9:41</span>
+          <div class="sb-icons">
+            <svg width="17" height="11" viewBox="0 0 17 11" fill="currentColor"><rect x="0" y="6.5" width="3" height="4.5" rx="0.8"/><rect x="4.5" y="4.5" width="3" height="6.5" rx="0.8"/><rect x="9" y="2.2" width="3" height="8.8" rx="0.8"/><rect x="13.5" y="0" width="3" height="11" rx="0.8"/></svg>
+            <svg width="15" height="11" viewBox="0 0 16 12" fill="currentColor"><path d="M8 9.2a1.4 1.4 0 1 1 0 2.8 1.4 1.4 0 0 1 0-2.8zm-3.4-2a5 5 0 0 1 6.8 0l-1.1 1.2a3.4 3.4 0 0 0-4.6 0L4.6 7.2zm-2.8-2.8a9 9 0 0 1 12.4 0l-1.1 1.2a7.4 7.4 0 0 0-10.2 0L1.8 4.4z"/></svg>
+            <svg width="24" height="11" viewBox="0 0 25 12" fill="none"><rect x="0.6" y="0.6" width="21" height="10.8" rx="2.8" stroke="currentColor" stroke-opacity="0.65"/><rect x="2.2" y="2.2" width="17.8" height="7.6" rx="1.6" fill="currentColor"/><path d="M23 4v4a1.6 1.6 0 0 0 0-4z" fill="currentColor" fill-opacity="0.7"/></svg>
+          </div>
+        </div>
+
+        <div class="p2-body">
+          <div class="p2-top-group">
+            <div class="p2-drag-handle" aria-hidden="true"><span></span></div>
+            <header class="p2-header">
+              <button type="button" class="circle-btn light-glass" data-jump="p1" aria-label="Minimize Now Playing">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+              </button>
+              <div class="p2-hdr-center">
+                <h2 class="p2-hdr-title" id="p2HdrTitle">Now Playing</h2>
+                <div class="p2-hdr-sub" id="p2HdrSub"></div>
+              </div>
+              <div class="p2-hdr-actions">
+                <button type="button" class="circle-btn light-glass" id="btnP2More" aria-label="More audio options">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5.5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="18.5" cy="12" r="1.8"/></svg>
+                </button>
+              </div>
+            </header>
+          </div>
+
+          <div class="p2-spacer" aria-hidden="true"></div>
+
+          <div class="p2-lower">
+            <div class="p2-meta">
+              <div class="p2-title" id="p2Title">No track selected</div>
+              <div class="p2-artist" id="p2Artist">Select audio from Server or Phone</div>
+              <div class="p2-meta-sub" id="p2MetaSub"></div>
+            </div>
+
+            <div class="p2-lyrics is-empty" id="p2Lyrics">
+              <span class="lyric-trio muted">&nbsp;</span>
+              <span class="lyric-trio active">No synced lyrics</span>
+              <span class="lyric-trio faint">&nbsp;</span>
+            </div>
+
+            <div class="p2-utility-row">
+              <button type="button" class="ctrl-plain" id="btnP2ToggleLyrics" aria-label="Toggle lyrics" title="Toggle Lyrics">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 7h10M5 12h14M5 17h8"/><circle cx="18" cy="17" r="1.1" fill="currentColor" stroke="none"/></svg>
+              </button>
+              <div class="p2-utility-right">
+                <button type="button" class="ctrl-plain" id="btnP2Heart" aria-label="Favorite" title="Favorite">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" aria-hidden="true"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1.1L12 21.3l7.8-7.8 1-1.1a5.5 5.5 0 0 0 0-7.8z"/></svg>
+                </button>
+                <button type="button" class="ctrl-plain" id="btnP2Queue" aria-label="Open play queue" title="Queue">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="6" x2="15" y2="6"/><line x1="4" y1="11.5" x2="12" y2="11.5"/><line x1="4" y1="17" x2="10" y2="17"/><path d="M16.5 16.5V8.5l4-1"/><circle cx="14.5" cy="17" r="2.2"/></svg>
+                </button>
+              </div>
+            </div>
+
+            <div class="p2-seek">
+              <canvas class="mg-wavy-canvas" id="mgWavyCanvas" aria-hidden="true"></canvas>
+              <input type="range" id="p2SeekRange" class="lime-range" min="0" max="100" value="0" aria-label="Playback position" />
+              <div class="p2-times">
+                <span id="p2Elapsed">0:00</span>
+                <span id="p2Remain">-0:00</span>
+              </div>
+            </div>
+
+            <div class="p2-controls">
+              <button type="button" class="ctrl-plain" id="btnP2Shuffle" aria-label="Shuffle">
+                <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/></svg>
+              </button>
+              <button type="button" class="ctrl-circle" id="btnP2Prev" aria-label="Previous track">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="19,4 8,12 19,20"/><rect x="4.5" y="4" width="2.8" height="16" rx="1"/></svg>
+              </button>
+              <button type="button" class="ctrl-lime" id="btnP2Play" aria-label="Play or pause">
+                <svg id="p2PlaySvg" width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="8,5 19,12 8,19"/></svg>
+              </button>
+              <button type="button" class="ctrl-circle" id="btnP2Next" aria-label="Next track">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="5,4 16,12 5,20"/><rect x="16.7" y="4" width="2.8" height="16" rx="1"/></svg>
+              </button>
+              <button type="button" class="ctrl-plain" id="btnP2Repeat" aria-label="Repeat mode: off" title="Repeat: Off">
+                <svg id="p2RepeatSvg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div class="home-indicator" aria-hidden="true"></div>
+      </article>
+
+      <!-- ==================== SCREEN 3: MY MUSIC ==================== -->
+      <article class="phone phone-music" id="phone-p3" aria-label="My Music screen">
+        <canvas class="phone-ambient-canvas" id="p3AmbientCanvas" aria-hidden="true"></canvas>
+        <div class="status-bar" aria-hidden="true">
+          <span class="sb-time">9:41</span>
+          <div class="sb-icons">
+            <svg width="17" height="11" viewBox="0 0 17 11" fill="currentColor"><rect x="0" y="6.5" width="3" height="4.5" rx="0.8"/><rect x="4.5" y="4.5" width="3" height="6.5" rx="0.8"/><rect x="9" y="2.2" width="3" height="8.8" rx="0.8"/><rect x="13.5" y="0" width="3" height="11" rx="0.8"/></svg>
+            <svg width="15" height="11" viewBox="0 0 16 12" fill="currentColor"><path d="M8 9.2a1.4 1.4 0 1 1 0 2.8 1.4 1.4 0 0 1 0-2.8zm-3.4-2a5 5 0 0 1 6.8 0l-1.1 1.2a3.4 3.4 0 0 0-4.6 0L4.6 7.2zm-2.8-2.8a9 9 0 0 1 12.4 0l-1.1 1.2a7.4 7.4 0 0 0-10.2 0L1.8 4.4z"/></svg>
+            <svg width="24" height="11" viewBox="0 0 25 12" fill="none"><rect x="0.6" y="0.6" width="21" height="10.8" rx="2.8" stroke="currentColor" stroke-opacity="0.45"/><rect x="2.2" y="2.2" width="17.8" height="7.6" rx="1.6" fill="currentColor"/><path d="M23 4v4a1.6 1.6 0 0 0 0-4z" fill="currentColor" fill-opacity="0.5"/></svg>
+          </div>
+        </div>
+
+        <div class="p1-top-scrim" id="p3TopScrim" aria-hidden="true"></div>
+        <header class="p3-header">
+          <button type="button" class="circle-btn dark-glass" data-jump="p1" aria-label="Back">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 18l-6-6 6-6"/></svg>
+          </button>
+          <button type="button" class="circle-btn dark-glass" id="btnP3More" aria-label="More options">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5.5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="18.5" cy="12" r="1.8"/></svg>
+          </button>
+        </header>
+        <div class="p3-scroll">
+          <h1 class="p1-greeting" id="p3Heading">My Music</h1>
+
+          <div class="chip-row p3-chips" role="tablist" aria-label="Library filters">
+            <button type="button" role="tab" aria-selected="true" class="chip is-lime" data-p3-chip="All Music">All Music</button>
+            <button type="button" role="tab" aria-selected="false" class="chip" data-p3-chip="Albums">Albums</button>
+            <button type="button" role="tab" aria-selected="false" class="chip" data-p3-chip="Artists">Artists</button>
+            <button type="button" role="tab" aria-selected="false" class="chip" data-p3-chip="Folders">Folders</button>
+            <button type="button" role="tab" aria-selected="false" class="chip" data-p3-chip="Playlists">Playlists</button>
+            <button type="button" role="tab" aria-selected="false" class="chip" data-p3-chip="Liked Songs">Liked Songs</button>
+            <button type="button" role="tab" aria-selected="false" class="chip" data-p3-chip="Downloads">Downloads</button>
+            <button type="button" role="tab" aria-selected="false" class="chip" data-p3-chip="Recent">Recent</button>
+          </div>
+
+          <div class="p3-sort-row">
+            <span class="p3-sort-count" id="p3CountLabel">0 tracks</span>
+            <div class="p3-sort-actions">
+              <button type="button" class="p3-sort-btn is-accent" id="btnP3NewPlaylist" data-open-ms="msPlaylistsSheet" aria-label="Create playlist" hidden>+ New</button>
+              <button type="button" class="p3-sort-btn" id="btnP3ShuffleAll" aria-label="Shuffle all tracks">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/></svg>
+                <span>Shuffle</span>
+              </button>
+              <button type="button" class="p3-sort-btn" id="btnP3Sort" aria-label="Sort tracks">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 6h14M3 12h10M3 18h6M18 8l3-3 3 3M21 5v14"/></svg>
+                <span id="p3SortLabel">Title</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="track-list" id="p3TrackList"></div>
+        </div>
+        <div class="home-indicator" aria-hidden="true"></div>
+      </article>
+
+      <!-- ==================== SCREEN 4: SETTINGS (FULL SCREEN) ==================== -->
+      <article class="phone phone-music" id="phone-settings" aria-label="Settings screen">
+        <canvas class="phone-ambient-canvas" id="p4AmbientCanvas" aria-hidden="true"></canvas>
+        <div class="p3-scroll">
+          <header class="p3-header">
+            <button type="button" class="circle-btn dark-glass" data-jump="p1" aria-label="Back">
+              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 18l-6-6 6-6"/></svg>
+            </button>
+            <h2 class="p3-hdr-title">Settings</h2>
+            <div style="width:44px;height:44px" aria-hidden="true"></div>
+          </header>
+
+          <h2 class="settings-section-label">Appearance</h2>
+          <div class="settings-group">
+            <button type="button" class="ms-menu-row" id="btnProfileToggleTheme">
+              <span class="ms-menu-left">
+                <span class="ms-menu-icon" aria-hidden="true">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>
+                </span>
+                <span>Appearance Theme</span>
+              </span>
+              <span class="ms-menu-badge" id="profileThemeBadge">Dark</span>
+            </button>
+            <div class="ms-slider-group">
+              <div class="ms-slider-head"><span>Control &amp; Icon Theme</span><span class="ms-val" id="profileControlThemeBadge">Default</span></div>
+              <div class="ms-segmented-bar ms-ctrl-theme-seg" id="profileControlThemeSeg" role="tablist" aria-label="Control and icon theme">
+                <div class="ms-segmented-pill-bg" aria-hidden="true"></div>
+                <button type="button" role="tab" aria-selected="true" class="ms-seg-tab is-active" data-control-theme="default">Default</button>
+                <button type="button" role="tab" aria-selected="false" class="ms-seg-tab" data-control-theme="materialglass">MaterialGlass</button>
+              </div>
+            </div>
+            <div class="ms-slider-group">
+              <div class="ms-slider-head"><span>Ambient Background</span><span class="ms-val" id="profileBgBadge">Aurora</span></div>
+              <select class="ms-text-input" id="profileBgSelect" style="width:100%" aria-label="Ambient background theme">
+                <option value="aurora">Soft Aurora Glow</option>
+                <option value="contour">Contour Lines</option>
+                <option value="dotHorizon">Dot Horizon</option>
+                <option value="matteGrain">Matte Grain + Radial</option>
+                <option value="wavyDots">Nothing OS Wavy</option>
+                <option value="heroDots">Nothing OS Hero Dots</option>
+                <option value="rainRipple">Rain Ripple</option>
+                <option value="ambient">Ambient Fade (0/1)</option>
+                <option value="edgeRain">Edge Rain (0/1)</option>
+                <option value="off">Off</option>
+              </select>
+            </div>
+          </div>
+
+          <h2 class="settings-section-label">Playback &amp; Audio</h2>
+          <div class="settings-group">
+            <button type="button" class="ms-menu-row" id="btnProfileAudioQuality">
+              <span class="ms-menu-left">
+                <span class="ms-menu-icon" aria-hidden="true">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="2.6"/><circle cx="18" cy="16" r="2.6"/><circle cx="15" cy="9" r="1.1" fill="currentColor" stroke="none"/></svg>
+                </span>
+                <span>Streaming Quality</span>
+              </span>
+              <span class="ms-menu-badge" id="profileQualityBadge">Original</span>
+            </button>
+            <div class="ms-switch-row">
+              <div>
+                <div class="ms-row-title">ReplayGain</div>
+                <div class="ms-row-sub">Normalize loudness across tracks</div>
+              </div>
+              <button type="button" role="switch" aria-checked="true" aria-label="ReplayGain" class="ms-toggle is-on" id="msToggleReplayGain"><span></span></button>
+            </div>
+            <div class="ms-switch-row">
+              <div>
+                <div class="ms-row-title">Skip Silence</div>
+                <div class="ms-row-sub">Trim quiet intros &amp; outros</div>
+              </div>
+              <button type="button" role="switch" aria-checked="false" aria-label="Skip Silence" class="ms-toggle" id="msToggleSkipSilence"><span></span></button>
+            </div>
+          </div>
+
+          <h2 class="settings-section-label">Storage &amp; Library Sync</h2>
+          <div class="settings-group">
+            <button type="button" class="ms-menu-row" id="btnProfileServerFolders">
+              <span class="ms-menu-left">
+                <span class="ms-menu-icon" aria-hidden="true">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+                </span>
+                <span>Server Music Folders</span>
+              </span>
+              <span class="ms-menu-badge" id="profileServerFoldersBadge">Auto</span>
+            </button>
+            <button type="button" class="ms-menu-row" id="btnProfilePhoneFolders">
+              <span class="ms-menu-left">
+                <span class="ms-menu-icon" aria-hidden="true">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+                </span>
+                <span>Phone Music Folders</span>
+              </span>
+              <span class="ms-menu-badge" id="profilePhoneFoldersBadge">Default</span>
+            </button>
+            <button type="button" class="ms-menu-row" id="btnProfileClearCache">
+              <span class="ms-menu-left">
+                <span class="ms-menu-icon" aria-hidden="true">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/><circle cx="12" cy="15" r="1.1" fill="currentColor" stroke="none"/></svg>
+                </span>
+                <span>Offline Cache (Clear)</span>
+              </span>
+              <span class="ms-menu-badge" id="profileCacheBadge">0 MB</span>
+            </button>
+            <button type="button" class="ms-menu-row" id="btnProfileRescan">
+              <span class="ms-menu-left">
+                <span class="ms-menu-icon" aria-hidden="true">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/><circle cx="12" cy="12" r="1.1" fill="currentColor" stroke="none"/></svg>
+                </span>
+                <span>Rescan Library (ZimaOS)</span>
+              </span>
+              <span class="ms-menu-badge" id="profileSyncBadge">Online</span>
+            </button>
+          </div>
+        </div>
+        <div class="home-indicator" aria-hidden="true"></div>
+      </article>
+
+      <!-- ==================== SHARED FLOATING DOCK & MINI PLAYER ==================== -->
+      <div class="mp-shared-shell" id="mpSharedShell">
+        <div class="p1-mini-bar" id="p1MiniBar" role="region" aria-label="Now playing mini bar" hidden>
+          <button type="button" class="p1-mini-hit" data-jump="p2" aria-label="Open Now Playing">
+            <span class="p1-mini-art-box" id="p1MiniArtBox">
+              <img id="p1MiniImg" alt="Now playing" hidden />
+              <svg class="mp-mini-fallback-ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="2.6"/><circle cx="18" cy="16" r="2.6"/><circle cx="15" cy="9" r="1.1" fill="currentColor" stroke="none"/></svg>
+            </span>
+            <span class="p1-mini-meta">
+              <span class="p1-mini-title" id="p1MiniTitle">No track selected</span>
+              <span class="p1-mini-artist" id="p1MiniArtist">Tap a song to play</span>
+            </span>
+          </button>
+          <button type="button" class="p1-mini-play" id="btnP1MiniPlay" aria-label="Play or pause">
+            <svg id="p1MiniPlaySvg" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="8,5 19,12 8,19"/></svg>
+          </button>
+          <div class="p1-mini-progress" aria-hidden="true"><div class="p1-mini-progress-fill" id="p1MiniProgressFill"></div></div>
+        </div>
+
+        <div class="mp-search-backdrop" id="mpSearchBackdrop" aria-hidden="true"></div>
+        <section class="mp-search-results" id="mpSearchResultsPanel" aria-label="Music search results" aria-hidden="true">
+          <div class="mp-search-res-head"><span id="mpSearchResCount">Search Music</span></div>
+          <div class="mp-search-res-scroll" id="mpDockSearchResults"></div>
+        </section>
+
+        <div class="p1-dock-scrim" aria-hidden="true"></div>
+
+        <div class="p1-dock-cluster" id="p1DockCluster" aria-label="Primary navigation">
+          <nav class="p1-dock" id="p1Dock" aria-label="Music Player navigation">
+            <div class="dock-sliding-pill" id="p1DockSlidingPill" aria-hidden="true"></div>
+            <button type="button" class="dock-item is-active" data-dock="p1" data-dock-idx="0" aria-label="Home" aria-current="page" title="Home">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>
+            </button>
+            <button type="button" class="dock-item" data-dock="p3" data-dock-filter="All Music" data-dock-idx="1" aria-label="Library" title="Library">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+            </button>
+            <button type="button" class="dock-item" data-dock-sheet="msCastSheet" data-dock-idx="2" aria-label="Cast &amp; Devices" title="Cast &amp; Devices">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 8V6a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-6"/><path d="M2 12a9 9 0 0 1 8 8"/><path d="M2 16a5 5 0 0 1 4 4"/><line x1="2" y1="20" x2="2.01" y2="20"/></svg>
+            </button>
+            <button type="button" class="dock-item" data-dock-sheet="msMoreSheet" data-dock-idx="3" aria-label="Audio &amp; Options" title="Audio &amp; Options">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="2" y1="14" x2="6" y2="14"/><line x1="10" y1="8" x2="14" y2="8"/><line x1="18" y1="16" x2="22" y2="16"/></svg>
+            </button>
+          </nav>
+
+          <div class="mp-dock-search-shell" id="mpDockSearchShell">
+            <span class="mp-dock-search-bar-shadow" aria-hidden="true"></span>
+            <span class="mp-dock-search-bridge" aria-hidden="true"></span>
+            <span class="mp-dock-search-cap-right-wrap" aria-hidden="true">
+              <span class="mp-dock-search-cap-right"></span>
+            </span>
+            <div class="mp-dock-search-cap-left-wrap">
+              <span class="mp-dock-search-orb-shadow" aria-hidden="true"></span>
+              <span class="mp-dock-search-orb-bg" aria-hidden="true"></span>
+              <button type="button" class="mp-dock-search-trigger" id="btnP1DockSearch" aria-label="Search My-Server Music" aria-expanded="false">
+                <span class="mp-dock-search-accent" aria-hidden="true"></span>
+                <svg class="mp-dock-search-ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.35-4.35"/></svg>
+              </button>
+            </div>
+            <div class="mp-dock-search-form" id="mpDockSearchForm">
+              <input type="search" class="mp-dock-search-input" id="mpDockSearchInput" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" placeholder="Search My-Server Music" aria-label="Search My-Server Music" />
+              <button type="button" class="mp-dock-search-close" id="btnCloseMpDockSearch" aria-label="Close search">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+              </button>
+            </div>
+          </div>
+
+          <button type="button" class="p1-dock-profile-orb" id="btnP1DockProfile" aria-label="Profile">
+            <span class="mp-avatar-fallback" aria-hidden="true">U</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== OVERLAY BACKDROP ==================== -->
+    <div class="ms-sheet-backdrop" id="msSheetBackdrop" hidden></div>
+
+    <!-- FLOATING SEARCH PANEL -->
+    <section class="ms-search-overlay" id="msSearchOverlay" role="dialog" aria-modal="true" aria-label="Search music" hidden>
+      <div class="ms-search-bar">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+        <input type="search" id="msSearchInput" placeholder="Search My-Server Music..." autocomplete="off" />
+        <button type="button" class="ms-search-close" id="btnCloseMsSearch" aria-label="Close search">&times;</button>
+      </div>
+      <div class="ms-search-results" id="msSearchResults"></div>
+    </section>
+
+    <!-- CONTEXTUAL ( . . . ) MENU SHEET -->
+    <section class="ms-sheet" id="msMoreSheet" role="dialog" aria-modal="true" aria-label="More audio options" hidden>
+      <div class="ms-sheet-handle" aria-hidden="true"><span></span></div>
+      <div class="ms-sheet-head">
+        <div>
+          <h3 class="ms-sheet-title">Audio Options</h3>
+          <p class="ms-sheet-sub" id="msMoreTrackSub">My-Server Music</p>
+        </div>
+        <button type="button" class="ms-sheet-close" data-close-ms="msMoreSheet" aria-label="Close">&times;</button>
+      </div>
+      <div class="ms-menu-list">
+        <button type="button" class="ms-menu-row" data-open-ms="msEqSheet">
+          <span class="ms-menu-left">
+            <span class="ms-menu-icon" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <line x1="6" y1="20" x2="6" y2="14"></line><line x1="6" y1="10" x2="6" y2="4"></line>
+                <line x1="12" y1="20" x2="12" y2="11"></line><line x1="12" y1="7" x2="12" y2="4"></line>
+                <line x1="18" y1="20" x2="18" y2="16"></line><line x1="18" y1="12" x2="18" y2="4"></line>
+                <circle cx="6" cy="12" r="2"></circle><circle cx="12" cy="9" r="2"></circle><circle cx="18" cy="14" r="2"></circle>
+                <circle cx="12" cy="9" r="1.1" fill="currentColor" stroke="none"></circle>
+              </svg>
+            </span>
+            <span>Equalizer &amp; Audio Effects</span>
+          </span>
+          <span class="ms-menu-badge" id="menuEqBadge">Flat</span>
+        </button>
+        <button type="button" class="ms-menu-row" data-open-ms="msTimerSheet">
+          <span class="ms-menu-left">
+            <span class="ms-menu-icon" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="8.5"></circle>
+                <polyline points="12 7.5 12 12 15.2 13.8"></polyline>
+                <circle cx="12" cy="12" r="1.1" fill="currentColor" stroke="none"></circle>
+              </svg>
+            </span>
+            <span>Sleep Timer &amp; Speed</span>
+          </span>
+          <span class="ms-menu-badge" id="menuTimerBadge">1.0x</span>
+        </button>
+        <button type="button" class="ms-menu-row" data-open-ms="msLyricsSheet">
+          <span class="ms-menu-left">
+            <span class="ms-menu-icon" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M5 7h10M5 12h14M5 17h8"></path>
+                <circle cx="18" cy="17" r="1.1" fill="currentColor" stroke="none"></circle>
+              </svg>
+            </span>
+            <span>Full Synced Lyrics</span>
+          </span>
+        </button>
+        <button type="button" class="ms-menu-row" data-open-ms="msQueueSheet">
+          <span class="ms-menu-left">
+            <span class="ms-menu-icon" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <line x1="8" y1="6" x2="20" y2="6"></line>
+                <line x1="8" y1="12" x2="20" y2="12"></line>
+                <line x1="8" y1="18" x2="15" y2="18"></line>
+                <circle cx="4.2" cy="6" r="1.1" fill="currentColor" stroke="none"></circle>
+                <circle cx="4.2" cy="12" r="1.1" fill="currentColor" stroke="none"></circle>
+                <circle cx="4.2" cy="18" r="1.1" fill="currentColor" stroke="none"></circle>
+              </svg>
+            </span>
+            <span>Play Queue</span>
+          </span>
+          <span class="ms-menu-badge" id="menuQueueBadge">0</span>
+        </button>
+        <button type="button" class="ms-menu-row" data-open-ms="msCastSheet">
+          <span class="ms-menu-left">
+            <span class="ms-menu-icon" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M2 16.1A5 5 0 0 1 5.9 20M2 12.05A9 9 0 0 1 9.95 20M2 8V6a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-6"></path>
+                <circle cx="2.5" cy="19.5" r="1.1" fill="currentColor" stroke="none"></circle>
+              </svg>
+            </span>
+            <span>Open on Desktop &amp; Cast</span>
+          </span>
+          <span class="ms-menu-badge" id="menuCastBadge">Local</span>
+        </button>
+        <button type="button" class="ms-menu-row" id="btnMenuCacheOffline">
+          <span class="ms-menu-left">
+            <span class="ms-menu-icon" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                <polyline points="7 10 12 15 17 10"></polyline>
+                <line x1="12" y1="15" x2="12" y2="3"></line>
+                <circle cx="12" cy="15" r="1.1" fill="currentColor" stroke="none"></circle>
+              </svg>
+            </span>
+            <span>Cache Offline (Server &rarr; Phone)</span>
+          </span>
+        </button>
+        <button type="button" class="ms-menu-row" data-open-ms="msPlaylistsSheet">
+          <span class="ms-menu-left">
+            <span class="ms-menu-icon" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="4" width="7" height="7" rx="1.8"></rect>
+                <rect x="14" y="4" width="7" height="7" rx="1.8"></rect>
+                <rect x="3" y="14" width="7" height="7" rx="1.8"></rect>
+                <path d="M17.5 14v7M14 17.5h7"></path>
+                <circle cx="17.5" cy="17.5" r="1.1" fill="currentColor" stroke="none"></circle>
+              </svg>
+            </span>
+            <span>Playlists</span>
+          </span>
+          <span class="ms-menu-badge" id="menuPlBadge">1</span>
+        </button>
+        <button type="button" class="ms-menu-row" data-open-ms="msDetailsSheet">
+          <span class="ms-menu-left">
+            <span class="ms-menu-icon" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="9"></circle>
+                <line x1="12" y1="11" x2="12" y2="16"></line>
+                <circle cx="12" cy="7.8" r="1.1" fill="currentColor" stroke="none"></circle>
+              </svg>
+            </span>
+            <span>Track Details &amp; Path</span>
+          </span>
+        </button>
+      </div>
+    </section>
+
+    <!-- FULL SCROLLABLE SYNCED LYRICS SHEET -->
+    <section class="ms-sheet ms-sheet-tall" id="msLyricsSheet" role="dialog" aria-modal="true" aria-label="Full synced lyrics" hidden>
+      <div class="ms-sheet-handle" aria-hidden="true"><span></span></div>
+      <div class="ms-sheet-head">
+        <div>
+          <h3 class="ms-sheet-title" id="lyricsSheetTitle">Lyrics</h3>
+          <p class="ms-sheet-sub" id="lyricsSheetSub">Tap any line to seek</p>
+        </div>
+        <button type="button" class="ms-sheet-close" data-close-ms="msLyricsSheet" aria-label="Close">&times;</button>
+      </div>
+      <div class="ms-lyrics-scroll" id="msLyricsScroll"></div>
+    </section>
+
+    <!-- EQUALIZER & AUDIO EFFECTS SHEET -->
+    <section class="ms-sheet" id="msEqSheet" role="dialog" aria-modal="true" aria-label="Equalizer and audio effects" hidden>
+      <div class="ms-sheet-handle" aria-hidden="true"><span></span></div>
+      <div class="ms-sheet-head">
+        <div>
+          <h3 class="ms-sheet-title">Equalizer &amp; Audio</h3>
+          <p class="ms-sheet-sub" id="eqSpecSub">5-band parametric Web Audio EQ</p>
+        </div>
+        <button type="button" class="ms-sheet-close" data-close-ms="msEqSheet" aria-label="Close">&times;</button>
+      </div>
+      <div class="ms-switch-row">
+        <div>
+          <div class="ms-row-title">Enable Equalizer</div>
+          <div class="ms-row-sub">Shape live audio frequency bands</div>
+        </div>
+        <button type="button" role="switch" aria-checked="true" aria-label="Enable Equalizer" class="ms-toggle is-on" id="msToggleEq"><span></span></button>
+      </div>
+      <div class="ms-preset-row" id="msEqPresets"></div>
+      <div class="ms-eq-grid" id="msEqBands"></div>
+      <div class="ms-slider-group">
+        <div class="ms-slider-head"><span>Bass Boost</span><span class="ms-val" id="msBassVal">+2 dB</span></div>
+        <input type="range" class="ms-range" id="msBassSlider" min="0" max="12" step="1" value="2" aria-label="Bass Boost" />
+      </div>
+      <div class="ms-switch-row">
+        <span class="ms-row-title">Gapless Playback</span>
+        <button type="button" role="switch" aria-checked="true" aria-label="Gapless Playback" class="ms-toggle is-on" id="msToggleGapless"><span></span></button>
+      </div>
+      <div class="ms-switch-row">
+        <span class="ms-row-title">Crossfade</span>
+        <button type="button" role="switch" aria-checked="false" aria-label="Crossfade" class="ms-toggle" id="msToggleCrossfade"><span></span></button>
+      </div>
+    </section>
+
+    <!-- SLEEP TIMER & PLAYBACK SPEED SHEET -->
+    <section class="ms-sheet" id="msTimerSheet" role="dialog" aria-modal="true" aria-label="Sleep timer and playback speed" hidden>
+      <div class="ms-sheet-handle" aria-hidden="true"><span></span></div>
+      <div class="ms-sheet-head">
+        <div>
+          <h3 class="ms-sheet-title">Sleep Timer &amp; Speed</h3>
+          <p class="ms-sheet-sub">Control tempo and auto-stop</p>
+        </div>
+        <button type="button" class="ms-sheet-close" data-close-ms="msTimerSheet" aria-label="Close">&times;</button>
+      </div>
+      <div class="ms-slider-group">
+        <div class="ms-slider-head"><span>Playback Speed</span><span class="ms-val" id="msSpeedVal">1.0x</span></div>
+        <div class="ms-chip-grid" id="msSpeedChips">
+          <button type="button" class="chip" data-speed="0.5">0.5x</button>
+          <button type="button" class="chip" data-speed="0.75">0.75x</button>
+          <button type="button" class="chip is-lime" data-speed="1">1.0x</button>
+          <button type="button" class="chip" data-speed="1.25">1.25x</button>
+          <button type="button" class="chip" data-speed="1.5">1.5x</button>
+          <button type="button" class="chip" data-speed="2">2.0x</button>
+        </div>
+      </div>
+      <div class="ms-slider-group no-line">
+        <div class="ms-slider-head"><span>Sleep Timer</span><span class="ms-val" id="msSleepVal">Off</span></div>
+        <div class="ms-chip-grid" id="msSleepChips">
+          <button type="button" class="chip is-lime" data-sleep="0">Off</button>
+          <button type="button" class="chip" data-sleep="10s">10s</button>
+          <button type="button" class="chip" data-sleep="900">15m</button>
+          <button type="button" class="chip" data-sleep="1800">30m</button>
+          <button type="button" class="chip" data-sleep="3600">60m</button>
+          <button type="button" class="chip" data-sleep="eot">End</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- PLAY QUEUE DRAG-TO-REORDER SHEET -->
+    <section class="ms-sheet ms-sheet-tall" id="msQueueSheet" role="dialog" aria-modal="true" aria-label="Play queue" hidden>
+      <div class="ms-sheet-handle" aria-hidden="true"><span></span></div>
+      <div class="ms-sheet-head">
+        <div>
+          <h3 class="ms-sheet-title">Play Queue</h3>
+          <p class="ms-sheet-sub" id="msQueueSub">Drag handle to reorder</p>
+        </div>
+        <button type="button" class="ms-sheet-close" data-close-ms="msQueueSheet" aria-label="Close">&times;</button>
+      </div>
+      <div class="ms-btn-row">
+        <button type="button" class="ms-action-btn" id="btnMsQueueShuffle">Shuffle</button>
+        <button type="button" class="ms-action-btn is-danger-soft" id="btnMsQueueClear">Clear</button>
+      </div>
+      <div class="ms-queue-list" id="msQueueList"></div>
+    </section>
+
+    <!-- OPEN ON DESKTOP / CAST SHEET -->
+    <section class="ms-sheet" id="msCastSheet" role="dialog" aria-modal="true" aria-label="Open on Desktop and Cast" hidden>
+      <div class="ms-sheet-handle" aria-hidden="true"><span></span></div>
+      <div class="ms-sheet-head">
+        <div>
+          <h3 class="ms-sheet-title">Open on Desktop &amp; Cast</h3>
+          <p class="ms-sheet-sub">Stream audio to another My-Server device</p>
+        </div>
+        <button type="button" class="ms-sheet-close" data-close-ms="msCastSheet" aria-label="Close">&times;</button>
+      </div>
+      <div class="ms-menu-list" id="msCastList"></div>
+      <div class="ms-slider-group no-line" id="msCastVolGroup" hidden>
+        <div class="ms-slider-head"><span>Device Volume</span><span class="ms-val" id="msCastVolVal">72%</span></div>
+        <input type="range" class="ms-range" id="msCastVolSlider" min="0" max="100" value="72" aria-label="Device Volume" />
+      </div>
+      <div class="ms-btn-row" id="msCastActions" hidden>
+        <button type="button" class="ms-action-btn is-danger-soft" id="btnMsCastDisconnect">Disconnect</button>
+      </div>
+    </section>
+
+    <!-- OFFLINE CACHE TRANSFER CARD (Dot-Matrix 3-Row Bar) -->
+    <div class="ms-cache-card" id="msCacheCard" hidden>
+      <div class="ms-slider-head">
+        <span id="msCacheTitle">Caching offline...</span>
+        <span class="ms-val" id="msCachePct">0%</span>
+      </div>
+      <svg class="ms-dot-bar" id="msCacheDotBar" aria-hidden="true"></svg>
+      <div class="ms-btn-row" style="margin-bottom:0">
+        <button type="button" class="ms-action-btn is-danger-soft" id="btnMsCancelCache">Cancel</button>
+      </div>
+    </div>
+
+    <!-- PLAYLISTS CRUD SHEET -->
+    <section class="ms-sheet ms-sheet-tall" id="msPlaylistsSheet" role="dialog" aria-modal="true" aria-label="Playlists" hidden>
+      <div class="ms-sheet-handle" aria-hidden="true"><span></span></div>
+      <div class="ms-sheet-head">
+        <div>
+          <h3 class="ms-sheet-title">Playlists</h3>
+          <p class="ms-sheet-sub">Create or add current track to playlist</p>
+        </div>
+        <button type="button" class="ms-sheet-close" data-close-ms="msPlaylistsSheet" aria-label="Close">&times;</button>
+      </div>
+      <div class="ms-create-pl-row">
+        <input type="text" id="msNewPlInput" class="ms-text-input" placeholder="New playlist name..." maxlength="40" aria-label="New playlist name" />
+        <button type="button" class="ms-action-btn is-accent-btn" id="btnMsCreatePl">Create</button>
+      </div>
+      <div class="ms-menu-list" id="msPlaylistsList"></div>
+    </section>
+
+    <!-- MUSIC FOLDERS PICKER SHEET -->
+    <section class="ms-sheet ms-sheet-tall" id="msFoldersSheet" role="dialog" aria-modal="true" aria-label="Music folders" hidden>
+      <div class="ms-sheet-handle" aria-hidden="true"><span></span></div>
+      <div class="ms-sheet-head">
+        <div>
+          <h3 class="ms-sheet-title" id="msFoldersTitle">Server Music Folders</h3>
+          <p class="ms-sheet-sub" id="msFoldersSub">Choose folders to scan completely</p>
+        </div>
+        <button type="button" class="ms-sheet-close" data-close-ms="msFoldersSheet" aria-label="Close">&times;</button>
+      </div>
+      <div class="ms-folder-chips" id="msSelectedFoldersList"></div>
+      <div class="ms-folder-nav">
+        <button type="button" class="ms-folder-up" id="btnMsFolderUp" aria-label="Parent folder">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
+        </button>
+        <div class="ms-folder-path" id="msFolderCurPath">/</div>
+        <button type="button" class="ms-folder-add-cur" id="btnMsFolderAddCurrent">+ Add Here</button>
+      </div>
+      <div class="ms-folder-browser" id="msFolderBrowserList"></div>
+      <div class="ms-btn-row" style="margin-bottom:0">
+        <button type="button" class="ms-action-btn" id="btnMsFoldersReset">Reset</button>
+        <button type="button" class="ms-action-btn is-accent-btn" id="btnMsFoldersSave">Save &amp; Rescan</button>
+      </div>
+    </section>
+
+    <!-- ALBUM DETAIL SHEET -->
+    <section class="ms-sheet ms-sheet-tall" id="msAlbumSheet" role="dialog" aria-modal="true" aria-label="Album detail" hidden>
+      <div class="ms-sheet-handle" aria-hidden="true"><span></span></div>
+      <div class="ms-sheet-head">
+        <div class="ms-album-hero">
+          <div class="ms-album-hero-art" id="msAlbumArtBox"><img id="msAlbumArt" alt="Album cover" hidden /><span class="mp-art-fallback" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="2.6"/><circle cx="18" cy="16" r="2.6"/></svg></span></div>
+          <div>
+            <h3 class="ms-sheet-title" id="msAlbumTitle">Album</h3>
+            <p class="ms-sheet-sub" id="msAlbumSub">Artist &middot; 0 Songs</p>
+          </div>
+        </div>
+        <button type="button" class="ms-sheet-close" data-close-ms="msAlbumSheet" aria-label="Close">&times;</button>
+      </div>
+      <div class="ms-btn-row">
+        <button type="button" class="ms-action-btn is-accent-btn" id="btnMsAlbumPlayAll">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="7,4 20,12 7,20"/></svg>
+          <span>Play All</span>
+        </button>
+        <button type="button" class="ms-action-btn" id="btnMsAlbumShuffle">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="16 3 21 3 21 8"></polyline>
+            <line x1="4" y1="20" x2="21" y2="3"></line>
+            <polyline points="21 16 21 21 16 21"></polyline>
+            <line x1="15" y1="15" x2="21" y2="21"></line>
+            <line x1="4" y1="4" x2="9" y2="9"></line>
+            <circle cx="12" cy="12" r="1.1" fill="currentColor" stroke="none"></circle>
+          </svg>
+          <span>Shuffle</span>
+        </button>
+      </div>
+      <div class="track-list" id="msAlbumTracks"></div>
+    </section>
+
+    <!-- TRACK ACTION SHEET -->
+    <section class="ms-sheet" id="msTrackSheet" role="dialog" aria-modal="true" aria-label="Track actions" hidden>
+      <div class="ms-sheet-handle" aria-hidden="true"><span></span></div>
+      <div class="ms-sheet-head">
+        <div class="ms-album-hero">
+          <div class="ms-album-hero-art" id="msTrackArtBox"><img id="msTrackArt" alt="Track cover" hidden /><span class="mp-art-fallback" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="2.6"/><circle cx="18" cy="16" r="2.6"/></svg></span></div>
+          <div>
+            <h3 class="ms-sheet-title" id="msTrackTitle">Track</h3>
+            <p class="ms-sheet-sub" id="msTrackSub">Artist</p>
+          </div>
+        </div>
+        <button type="button" class="ms-sheet-close" data-close-ms="msTrackSheet" aria-label="Close">&times;</button>
+      </div>
+      <div class="ms-menu-list">
+        <button type="button" class="ms-menu-row" data-tr-act="play-next">
+          <span class="ms-menu-left">
+            <span class="ms-menu-icon" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polygon points="5,4 15,12 5,20"/><line x1="19" y1="5" x2="19" y2="19"/><circle cx="19" cy="12" r="1.1" fill="currentColor" stroke="none"/></svg>
+            </span>
+            <span>Play Next</span>
+          </span>
+        </button>
+        <button type="button" class="ms-menu-row" data-tr-act="add-queue">
+          <span class="ms-menu-left">
+            <span class="ms-menu-icon" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="20" y2="6"/><line x1="8" y1="12" x2="20" y2="12"/><line x1="8" y1="18" x2="15" y2="18"/><circle cx="4.2" cy="6" r="1.1" fill="currentColor" stroke="none"/><circle cx="4.2" cy="12" r="1.1" fill="currentColor" stroke="none"/><circle cx="4.2" cy="18" r="1.1" fill="currentColor" stroke="none"/></svg>
+            </span>
+            <span>Add to Queue</span>
+          </span>
+        </button>
+        <button type="button" class="ms-menu-row" data-tr-act="add-playlist">
+          <span class="ms-menu-left">
+            <span class="ms-menu-icon" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="7" height="7" rx="1.8"/><rect x="14" y="4" width="7" height="7" rx="1.8"/><rect x="3" y="14" width="7" height="7" rx="1.8"/><path d="M17.5 14v7M14 17.5h7"/><circle cx="17.5" cy="17.5" r="1.1" fill="currentColor" stroke="none"/></svg>
+            </span>
+            <span>Add to Playlist</span>
+          </span>
+        </button>
+        <button type="button" class="ms-menu-row" data-tr-act="cache">
+          <span class="ms-menu-left">
+            <span class="ms-menu-icon" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/><circle cx="12" cy="15" r="1.1" fill="currentColor" stroke="none"/></svg>
+            </span>
+            <span>Cache Offline</span>
+          </span>
+        </button>
+        <button type="button" class="ms-menu-row" data-tr-act="fav">
+          <span class="ms-menu-left">
+            <span class="ms-menu-icon" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1.1L12 21.3l7.8-7.8 1-1.1a5.5 5.5 0 0 0 0-7.8z"/></svg>
+            </span>
+            <span id="msTrackFavLabel">Toggle Favorite</span>
+          </span>
+        </button>
+        <button type="button" class="ms-menu-row" data-tr-act="details">
+          <span class="ms-menu-left">
+            <span class="ms-menu-icon" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><line x1="12" y1="11" x2="12" y2="16"/><circle cx="12" cy="7.8" r="1.1" fill="currentColor" stroke="none"/></svg>
+            </span>
+            <span>Track Details &amp; Path</span>
+          </span>
+        </button>
+      </div>
+    </section>
+
+    <!-- PROFILE SHEET -->
+    <section class="ms-sheet" id="msProfileSheet" role="dialog" aria-modal="true" aria-label="Profile and settings" hidden>
+      <div class="ms-sheet-handle" aria-hidden="true"><span></span></div>
+      <div class="ms-sheet-head">
+        <div class="ms-album-hero">
+          <div class="ms-album-hero-art" id="msProfileAvatar" style="border-radius:50%"><span class="mp-avatar-fallback" aria-hidden="true">U</span></div>
+          <div>
+            <h3 class="ms-sheet-title" id="msProfileName">Account</h3>
+            <p class="ms-sheet-sub" id="msProfileSub">My-Server Music</p>
+          </div>
+        </div>
+        <button type="button" class="ms-sheet-close" data-close-ms="msProfileSheet" aria-label="Close">&times;</button>
+      </div>
+      <div class="ms-menu-list">
+        <button type="button" class="ms-menu-row" data-jump="settings" data-close-ms="msProfileSheet">
+          <span class="ms-menu-left">
+            <span class="ms-menu-icon" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09c-.66 0-1.25.4-1.51 1z"/><circle cx="12" cy="12" r="1.1" fill="currentColor" stroke="none"/></svg>
+            </span>
+            <span>Settings</span>
+          </span>
+        </button>
+      </div>
+    </section>
+
+    <!-- TRACK DETAILS & PATH SHEET -->
+    <section class="ms-sheet" id="msDetailsSheet" role="dialog" aria-modal="true" aria-label="Track details and path" hidden>
+      <div class="ms-sheet-handle" aria-hidden="true"><span></span></div>
+      <div class="ms-sheet-head">
+        <div>
+          <h3 class="ms-sheet-title" id="msDetailsTitle">Track Details</h3>
+          <p class="ms-sheet-sub">Audio metadata &amp; storage location</p>
+        </div>
+        <button type="button" class="ms-sheet-close" data-close-ms="msDetailsSheet" aria-label="Close">&times;</button>
+      </div>
+      <div class="ms-menu-list" id="msDetailsBody"></div>
+    </section>
+
+    <div class="mg-radial-backdrop" id="mgRadialBackdrop" hidden></div>
+    <div class="mg-radial-menu" id="mgRadialMenu" role="menu" aria-label="Quick track actions" hidden></div>
+
+    <div class="ms-toast-box" id="msToastBox" aria-live="polite"></div>
+  </div>
+  <script src="/static/vendor/music-player.js?v=3.1.12"></script>
 </body>
 </html>

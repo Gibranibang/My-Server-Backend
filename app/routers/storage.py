@@ -8,6 +8,7 @@ import calendar
 import concurrent.futures
 import email.utils
 import gc
+import io
 import os
 import json
 import queue
@@ -216,6 +217,16 @@ _VALID_THUMB_VIDEO_EXTS = {
     ".3gp", ".3g2", ".flv", ".f4v", ".wmv", ".asf", ".mpg", ".mpeg", ".mpe",
     ".mpv", ".ogv", ".vob", ".rm", ".rmvb", ".divx", ".xvid", ".mxf",
 }
+_VALID_THUMB_AUDIO_EXTS = {
+    ".mp3", ".flac", ".m4a", ".m4b", ".m4p", ".mp4a", ".aac", ".ogg", ".oga",
+    ".opus", ".wma", ".wav", ".aif", ".aiff", ".alac", ".wv", ".ape",
+}
+_AUDIO_COVER_SIDECARS = (
+    "cover.jpg", "cover.jpeg", "cover.png", "cover.webp",
+    "folder.jpg", "folder.jpeg", "folder.png", "folder.webp",
+    "album.jpg", "album.jpeg", "album.png", "front.jpg", "artwork.jpg",
+)
+_MAX_EMBEDDED_ART_BYTES = 12 * 1024 * 1024
 _STORAGE_JOBS_LOCK = threading.Lock()
 _STORAGE_JOBS: Dict[str, Dict[str, Any]] = {}
 _STORAGE_CHUNK_UPLOAD_ID_RE = re.compile(r"^[A-Za-z0-9_-]{8,64}$")
@@ -1989,6 +2000,444 @@ def _find_cached_thumb(thumb_dir: str, cache_key: str) -> Optional[Tuple[str, st
     return None
 
 
+def _has_cached_noart(thumb_dir: str, cache_key: str) -> bool:
+    cand = os.path.join(thumb_dir, f"{cache_key}.noart")
+    try:
+        return os.path.isfile(cand)
+    except OSError:
+        return False
+
+
+def _write_cached_noart(thumb_dir: str, cache_key: str) -> None:
+    cand = os.path.join(thumb_dir, f"{cache_key}.noart")
+    try:
+        with open(cand, "wb"):
+            pass
+    except OSError:
+        pass
+
+
+def _detect_image_mime_from_bytes(data: bytes) -> Optional[str]:
+    if not data or len(data) < 12:
+        return None
+    if data[:3] == b"\xff\xd8\xff":
+        return "image/jpeg"
+    if data[:8] == b"\x89PNG\r\n\x1a\n":
+        return "image/png"
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return "image/webp"
+    if data[:6] in (b"GIF87a", b"GIF89a"):
+        return "image/gif"
+    if data[:2] == b"BM":
+        return "image/bmp"
+    return None
+
+
+def _synchsafe_int(b: bytes) -> int:
+    if len(b) < 4:
+        return 0
+    return ((b[0] & 0x7F) << 21) | ((b[1] & 0x7F) << 14) | ((b[2] & 0x7F) << 7) | (b[3] & 0x7F)
+
+
+def _id3_unsync_decode(data: bytes) -> bytes:
+    if b"\xff\x00" not in data:
+        return data
+    return data.replace(b"\xff\x00", b"\xff")
+
+
+def _parse_flac_picture_block(block: bytes) -> Optional[Tuple[int, bytes]]:
+    if len(block) < 32:
+        return None
+    pos = 0
+    pic_type = struct.unpack_from(">I", block, pos)[0]
+    pos += 4
+    mime_len = struct.unpack_from(">I", block, pos)[0]
+    pos += 4
+    if mime_len > 256 or pos + mime_len > len(block):
+        return None
+    mime_str = block[pos:pos + mime_len].decode("ascii", "ignore").strip().lower()
+    pos += mime_len
+    if mime_str == "-->":
+        return None
+    if pos + 4 > len(block):
+        return None
+    desc_len = struct.unpack_from(">I", block, pos)[0]
+    pos += 4
+    if pos + desc_len + 20 > len(block):
+        return None
+    pos += desc_len + 16  # skip description + width/height/depth/colors
+    data_len = struct.unpack_from(">I", block, pos)[0]
+    pos += 4
+    if data_len <= 0 or data_len > _MAX_EMBEDDED_ART_BYTES or pos + data_len > len(block):
+        return None
+    img = block[pos:pos + data_len]
+    if _detect_image_mime_from_bytes(img) is None:
+        return None
+    return pic_type, img
+
+
+def _skip_id3_string(buf: bytes, start: int, encoding: int) -> int:
+    n = len(buf)
+    if start >= n:
+        return n
+    if encoding in (1, 2):  # UTF-16 / UTF-16BE
+        i = start
+        while i + 1 < n:
+            if buf[i] == 0 and buf[i + 1] == 0:
+                return i + 2
+            i += 2
+        return n
+    idx = buf.find(b"\x00", start)
+    return idx + 1 if idx >= 0 else n
+
+
+def _extract_id3v2_cover(f, max_tag_bytes: int = 24 * 1024 * 1024, start_offset: int = 0) -> Optional[bytes]:
+    f.seek(start_offset)
+    hdr = f.read(10)
+    if len(hdr) < 10 or hdr[:3] != b"ID3":
+        return None
+    ver_major = hdr[3]
+    flags = hdr[5]
+    if ver_major not in (2, 3, 4):
+        return None
+    tag_size = _synchsafe_int(hdr[6:10])
+    if tag_size <= 0 or tag_size > max_tag_bytes:
+        return None
+    tag_data = f.read(tag_size)
+    if len(tag_data) < 10:
+        return None
+    if flags & 0x80 and ver_major <= 3:
+        tag_data = _id3_unsync_decode(tag_data)
+
+    pos = 0
+    if flags & 0x40 and len(tag_data) >= 4:
+        if ver_major == 4:
+            ext_size = _synchsafe_int(tag_data[:4])
+            pos = max(4, ext_size)
+        elif ver_major == 3:
+            ext_size = struct.unpack_from(">I", tag_data, 0)[0]
+            pos = 4 + ext_size
+
+    best_img: Optional[bytes] = None
+    best_prio = 999
+    data_len_total = len(tag_data)
+
+    while pos < data_len_total:
+        if tag_data[pos] == 0:
+            break
+        if ver_major == 2:
+            if pos + 6 > data_len_total:
+                break
+            fid = tag_data[pos:pos + 3]
+            fsize = (tag_data[pos + 3] << 16) | (tag_data[pos + 4] << 8) | tag_data[pos + 5]
+            pos += 6
+            if fsize <= 0 or pos + fsize > data_len_total:
+                break
+            if fid == b"PIC":
+                frame = tag_data[pos:pos + fsize]
+                if len(frame) > 6:
+                    enc = frame[0]
+                    fmt_str = frame[1:4].decode("ascii", "ignore").upper()
+                    if fmt_str != "-->":
+                        pic_type = frame[4]
+                        img_off = _skip_id3_string(frame, 5, enc)
+                        img = frame[img_off:]
+                        if 0 < len(img) <= _MAX_EMBEDDED_ART_BYTES and _detect_image_mime_from_bytes(img):
+                            prio = 0 if pic_type == 3 else (1 if pic_type in (0, 6) else 2)
+                            if prio < best_prio:
+                                best_prio = prio
+                                best_img = img
+                                if prio == 0:
+                                    return best_img
+            pos += fsize
+        else:
+            if pos + 10 > data_len_total:
+                break
+            fid = tag_data[pos:pos + 4]
+            if ver_major == 4:
+                fsize = _synchsafe_int(tag_data[pos + 4:pos + 8])
+            else:
+                fsize = struct.unpack_from(">I", tag_data, pos + 4)[0]
+            fflags_lo = tag_data[pos + 9]
+            pos += 10
+            if fsize <= 0 or pos + fsize > data_len_total:
+                break
+            if fid == b"APIC":
+                frame = tag_data[pos:pos + fsize]
+                f_off = 0
+                if ver_major == 4:
+                    if fflags_lo & 0x01 and len(frame) >= 4:
+                        f_off += 4
+                    if fflags_lo & 0x02:
+                        frame = _id3_unsync_decode(frame[f_off:])
+                        f_off = 0
+                elif fflags_lo & 0x01:
+                    f_off += 4
+                if f_off < len(frame):
+                    enc = frame[f_off]
+                    mime_end = frame.find(b"\x00", f_off + 1)
+                    if mime_end > f_off:
+                        mime_str = frame[f_off + 1:mime_end].decode("ascii", "ignore").strip().lower()
+                        if mime_str != "-->" and mime_end + 2 < len(frame):
+                            pic_type = frame[mime_end + 1]
+                            img_off = _skip_id3_string(frame, mime_end + 2, enc)
+                            img = frame[img_off:]
+                            if _detect_image_mime_from_bytes(img) is None and b"\xff\x00" in img[:64]:
+                                img = _id3_unsync_decode(img)
+                            if 0 < len(img) <= _MAX_EMBEDDED_ART_BYTES and _detect_image_mime_from_bytes(img):
+                                prio = 0 if pic_type == 3 else (1 if pic_type in (0, 6) else 2)
+                                if prio < best_prio:
+                                    best_prio = prio
+                                    best_img = img
+                                    if prio == 0:
+                                        return best_img
+            pos += fsize
+    return best_img
+
+
+def _extract_flac_cover(f) -> Optional[bytes]:
+    f.seek(0)
+    if f.read(4) != b"fLaC":
+        return None
+    best_img: Optional[bytes] = None
+    best_prio = 999
+    for _ in range(128):
+        bh = f.read(4)
+        if len(bh) < 4:
+            break
+        is_last = bool(bh[0] & 0x80)
+        btype = bh[0] & 0x7F
+        blen = (bh[1] << 16) | (bh[2] << 8) | bh[3]
+        if blen > _MAX_EMBEDDED_ART_BYTES + 8192:
+            f.seek(blen, os.SEEK_CUR)
+        elif btype == 6:
+            payload = f.read(blen)
+            parsed = _parse_flac_picture_block(payload)
+            if parsed is not None:
+                pic_type, img = parsed
+                prio = 0 if pic_type == 3 else (1 if pic_type in (0, 6) else 2)
+                if prio < best_prio:
+                    best_prio = prio
+                    best_img = img
+                    if prio == 0:
+                        return best_img
+        else:
+            f.seek(blen, os.SEEK_CUR)
+        if is_last:
+            break
+    return best_img
+
+
+def _iter_mp4_boxes(f, start: int, end: int):
+    pos = start
+    while pos + 8 <= end:
+        f.seek(pos)
+        hdr = f.read(8)
+        if len(hdr) < 8:
+            break
+        size = struct.unpack(">I", hdr[:4])[0]
+        btype = hdr[4:8]
+        hdr_len = 8
+        if size == 1:
+            ext = f.read(8)
+            if len(ext) < 8:
+                break
+            size = struct.unpack(">Q", ext)[0]
+            hdr_len = 16
+        elif size == 0:
+            size = end - pos
+        if size < hdr_len or pos + size > end:
+            break
+        yield btype, pos + hdr_len, pos + size
+        pos += size
+
+
+def _find_mp4_covr(f, start: int, end: int, path_idx: int = 0) -> Optional[bytes]:
+    target_path = (b"moov", b"udta", b"meta", b"ilst", b"covr")
+    if path_idx >= len(target_path):
+        for btype, b_start, b_end in _iter_mp4_boxes(f, start, end):
+            if btype == b"data":
+                payload_start = b_start + 8
+                payload_len = b_end - payload_start
+                if 12 <= payload_len <= _MAX_EMBEDDED_ART_BYTES:
+                    f.seek(payload_start)
+                    img = f.read(payload_len)
+                    if _detect_image_mime_from_bytes(img) is not None:
+                        return img
+        return None
+    want = target_path[path_idx]
+    for btype, b_start, b_end in _iter_mp4_boxes(f, start, end):
+        if btype == want:
+            sub_start = b_start
+            if want == b"meta" and b_end - b_start >= 12:
+                f.seek(b_start + 4)
+                probe = f.read(4)
+                # FullBox meta has 4-byte version/flags before first child box
+                if probe not in (b"hdlr", b"ilst", b"keys", b"mhdr"):
+                    sub_start = b_start + 4
+            hit = _find_mp4_covr(f, sub_start, b_end, path_idx + 1)
+            if hit is not None:
+                return hit
+    return None
+
+
+def _extract_mp4_cover(f, file_size: int) -> Optional[bytes]:
+    return _find_mp4_covr(f, 0, file_size, 0)
+
+
+def _extract_ogg_cover(f) -> Optional[bytes]:
+    import base64
+    f.seek(0)
+    stream = bytearray()
+    max_raw = 4 * 1024 * 1024
+    raw_read = 0
+    while raw_read < max_raw:
+        hdr = f.read(27)
+        if len(hdr) < 27 or hdr[:4] != b"OggS":
+            break
+        nseg = hdr[26]
+        segs = f.read(nseg)
+        if len(segs) < nseg:
+            break
+        body_len = sum(segs)
+        body = f.read(body_len)
+        if len(body) < body_len:
+            break
+        stream.extend(body)
+        raw_read += 27 + nseg + body_len
+        marker = b"METADATA_BLOCK_PICTURE="
+        mpos = stream.find(marker)
+        if mpos >= 0 and mpos >= 4:
+            # Scan forward until base64 ends (non-base64 byte) or end of stream
+            val_start = mpos + len(marker)
+            declared_len = struct.unpack_from("<I", stream, mpos - 4)[0]
+            if 0 < declared_len <= _MAX_EMBEDDED_ART_BYTES * 2:
+                val_end = mpos - 4 + 4 + declared_len
+                if val_end <= len(stream):
+                    b64_bytes = bytes(stream[val_start:val_end])
+                    try:
+                        decoded = base64.b64decode(b64_bytes)
+                        parsed = _parse_flac_picture_block(decoded)
+                        if parsed is not None:
+                            return parsed[1]
+                    except Exception:
+                        pass
+                    return None
+        elif len(stream) > 256 * 1024 and b"METADATA_BLOCK_PICTURE=" not in stream:
+            return None
+    return None
+
+
+def _extract_wav_id3_cover(f, file_size: int) -> Optional[bytes]:
+    f.seek(0)
+    hdr = f.read(12)
+    if len(hdr) < 12 or hdr[:4] != b"RIFF" or hdr[8:12] != b"WAVE":
+        return None
+    pos = 12
+    while pos + 8 <= file_size:
+        f.seek(pos)
+        ch = f.read(8)
+        if len(ch) < 8:
+            break
+        cid = ch[:4]
+        csize = struct.unpack("<I", ch[4:8])[0]
+        if cid in (b"id3 ", b"ID3 "):
+            return _extract_id3v2_cover(f, max_tag_bytes=min(csize + 16, 24 * 1024 * 1024), start_offset=pos + 8)
+        pos += 8 + csize + (csize & 1)
+    return None
+
+
+def _extract_embedded_audio_cover_bytes(target_file: str, ext: str) -> Optional[bytes]:
+    try:
+        file_size = os.path.getsize(target_file)
+        if file_size <= 16:
+            return None
+        with open(target_file, "rb") as f:
+            magic = f.read(12)
+            if magic[:3] == b"ID3":
+                img = _extract_id3v2_cover(f, start_offset=0)
+                if img is not None:
+                    return img
+            if magic[:4] == b"fLaC" or ext == ".flac":
+                img = _extract_flac_cover(f)
+                if img is not None:
+                    return img
+            if (len(magic) >= 8 and magic[4:8] == b"ftyp") or ext in (".m4a", ".m4b", ".m4p", ".mp4a", ".alac", ".aac"):
+                img = _extract_mp4_cover(f, file_size)
+                if img is not None:
+                    return img
+            if magic[:4] == b"OggS" or ext in (".ogg", ".oga", ".opus"):
+                img = _extract_ogg_cover(f)
+                if img is not None:
+                    return img
+            if magic[:4] == b"RIFF" and magic[8:12] == b"WAVE":
+                img = _extract_wav_id3_cover(f, file_size)
+                if img is not None:
+                    return img
+    except Exception:
+        return None
+    return None
+
+
+def _find_audio_sidecar_cover(target_file: str) -> Optional[str]:
+    parent = os.path.dirname(target_file)
+    if not parent or not os.path.isdir(parent):
+        return None
+    for fname in _AUDIO_COVER_SIDECARS:
+        cand = os.path.join(parent, fname)
+        try:
+            if os.path.isfile(cand) and os.path.getsize(cand) > 0:
+                return cand
+        except OSError:
+            pass
+    return None
+
+
+def _save_raw_image_bytes_as_thumb(raw_bytes: bytes, size: int, webp_cache: str, jpg_cache: str, tmp_paths: List[str]) -> Tuple[str, str]:
+    rand_tag = uuid.uuid4().hex[:6]
+    tmp_webp = f"{webp_cache}.tmp.{rand_tag}"
+    tmp_jpg = f"{jpg_cache}.tmp.{rand_tag}"
+    tmp_paths.extend([tmp_webp, tmp_jpg])
+    try:
+        from PIL import Image, ImageOps
+        Image.MAX_IMAGE_PIXELS = 40_000_000
+        with Image.open(io.BytesIO(raw_bytes)) as im:
+            im = ImageOps.exif_transpose(im)
+            resample_name = "BICUBIC" if size <= 512 else "LANCZOS"
+            resample_filter = getattr(getattr(Image, "Resampling", Image), resample_name, Image.BICUBIC)
+            im.thumbnail((size, size), resample=resample_filter)
+            if im.mode in ("RGBA", "LA", "P"):
+                bg = Image.new("RGB", im.size, (255, 255, 255))
+                if im.mode == "P":
+                    im = im.convert("RGBA")
+                if im.mode in ("RGBA", "LA"):
+                    bg.paste(im, mask=im.split()[-1])
+                else:
+                    bg.paste(im)
+                im = bg
+            elif im.mode != "RGB":
+                im = im.convert("RGB")
+            try:
+                im.save(tmp_webp, format="WEBP", quality=78 if size <= 256 else 84, method=1)
+                os.replace(tmp_webp, webp_cache)
+                return webp_cache, "image/webp"
+            except Exception:
+                im.save(tmp_jpg, format="JPEG", quality=84, optimize=True)
+                os.replace(tmp_jpg, jpg_cache)
+                return jpg_cache, "image/jpeg"
+    except Exception:
+        mime = _detect_image_mime_from_bytes(raw_bytes)
+        if mime == "image/webp":
+            with open(tmp_webp, "wb") as wf:
+                wf.write(raw_bytes)
+            os.replace(tmp_webp, webp_cache)
+            return webp_cache, "image/webp"
+        with open(tmp_jpg, "wb") as jf:
+            jf.write(raw_bytes)
+        os.replace(tmp_jpg, jpg_cache)
+        return jpg_cache, mime or "image/jpeg"
+
+
 def _get_thumb_cache_max_bytes(db_path: Optional[str] = None) -> int:
     """Ambil batas disk cache thumbnail aktif (opsi UI 1/2/5/10/25/100 GB atau env default 2 GB)."""
     try:
@@ -2140,7 +2589,7 @@ def _generate_thumbnail_to_disk(
 ) -> Tuple[str, str, str]:
     """Generate thumbnail WebP/JPEG ke disk dengan batas semaphore & tanpa menahan RAM."""
     ext = os.path.splitext(target_file)[1].lower()
-    if ext not in _VALID_THUMB_IMG_EXTS and ext not in _VALID_THUMB_VIDEO_EXTS:
+    if ext not in _VALID_THUMB_IMG_EXTS and ext not in _VALID_THUMB_VIDEO_EXTS and ext not in _VALID_THUMB_AUDIO_EXTS:
         raise HTTPException(status_code=415, detail=f"Pembuatan thumbnail tidak didukung untuk tipe berkas {ext}")
 
     file_mtime = int(os.path.getmtime(target_file))
@@ -2188,6 +2637,32 @@ def _generate_thumbnail_to_disk(
                         return webp_cache, "image/webp", cache_key
                 except Exception:
                     pass
+
+        if ext in _VALID_THUMB_AUDIO_EXTS:
+            art_bytes = _extract_embedded_audio_cover_bytes(target_file, ext)
+            if art_bytes:
+                out_path, out_mime = _save_raw_image_bytes_as_thumb(art_bytes, size, webp_cache, jpg_cache, tmp_paths)
+                _prune_thumb_cache(thumb_dir)
+                return out_path, out_mime, cache_key
+            tmp_jpg_audio = f"{jpg_cache}.tmp.{rand_tag}"
+            tmp_paths.append(tmp_jpg_audio)
+            if _ffmpeg_generate_jpeg(target_file, tmp_jpg_audio, size, is_video=False):
+                os.replace(tmp_jpg_audio, jpg_cache)
+                _prune_thumb_cache(thumb_dir)
+                return jpg_cache, "image/jpeg", cache_key
+            sidecar = _find_audio_sidecar_cover(target_file)
+            if sidecar:
+                try:
+                    with open(sidecar, "rb") as sf:
+                        sc_bytes = sf.read(_MAX_EMBEDDED_ART_BYTES + 1)
+                    if 0 < len(sc_bytes) <= _MAX_EMBEDDED_ART_BYTES:
+                        out_path, out_mime = _save_raw_image_bytes_as_thumb(sc_bytes, size, webp_cache, jpg_cache, tmp_paths)
+                        _prune_thumb_cache(thumb_dir)
+                        return out_path, out_mime, cache_key
+                except Exception:
+                    pass
+            _write_cached_noart(thumb_dir, cache_key)
+            raise HTTPException(status_code=404, detail="Album art tidak ditemukan")
 
         if ext in _VALID_THUMB_VIDEO_EXTS:
             tmp_jpg = f"{jpg_cache}.tmp.{rand_tag}"
@@ -2915,7 +3390,7 @@ def get_file_thumbnail(
         raise HTTPException(status_code=403, detail="Tidak diizinkan mengakses berkas.")
 
     ext = os.path.splitext(canonical_rel)[1].lower()
-    if ext not in _VALID_THUMB_IMG_EXTS and ext not in _VALID_THUMB_VIDEO_EXTS:
+    if ext not in _VALID_THUMB_IMG_EXTS and ext not in _VALID_THUMB_VIDEO_EXTS and ext not in _VALID_THUMB_AUDIO_EXTS:
         raise HTTPException(status_code=415, detail=f"Pembuatan thumbnail tidak didukung untuk tipe berkas {ext}")
 
     thumb_dir = _thumb_cache_dir()
@@ -2927,6 +3402,8 @@ def get_file_thumbnail(
             "Cache-Control": "private, max-age=604800, immutable",
             "ETag": fast_etag,
         }
+        if ext in _VALID_THUMB_AUDIO_EXTS and _has_cached_noart(thumb_dir, fast_key):
+            return Response(status_code=404, headers={"Cache-Control": "private, max-age=86400", "X-Content-Type-Options": "nosniff"})
         fast_hit = _find_cached_thumb(thumb_dir, fast_key)
         if fast_hit is not None:
             hit_path, hit_mime = fast_hit
@@ -2950,6 +3427,9 @@ def get_file_thumbnail(
         "ETag": etag,
     }
 
+    if ext in _VALID_THUMB_AUDIO_EXTS and _has_cached_noart(thumb_dir, cache_key):
+        return Response(status_code=404, headers={"Cache-Control": "private, max-age=86400", "X-Content-Type-Options": "nosniff"})
+
     hit = _find_cached_thumb(thumb_dir, cache_key)
     if hit is not None:
         hit_path, hit_mime = hit
@@ -2962,7 +3442,9 @@ def get_file_thumbnail(
     try:
         out_path, out_mime, _ = _generate_thumbnail_to_disk(canonical_rel, target_file, size, thumb_dir, sem_timeout=10.0)
         return FileResponse(out_path, media_type=out_mime, headers=resp_headers)
-    except HTTPException:
+    except HTTPException as http_exc:
+        if ext in _VALID_THUMB_AUDIO_EXTS and http_exc.status_code == 404:
+            return Response(status_code=404, headers={"Cache-Control": "private, max-age=86400", "X-Content-Type-Options": "nosniff"})
         raise
     except Exception as e:
         logger.error(f"Gagal generate thumbnail untuk {target_file}: {e}")
