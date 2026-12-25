@@ -26,6 +26,7 @@ from app.database import (
     update_music_saved_room_device_offset,
     upsert_music_saved_room,
 )
+from app.services.smb_manager import is_storage_path_forbidden
 
 router = APIRouter(prefix="/api/v1/music-sync", tags=["music-sync"])
 
@@ -33,8 +34,8 @@ _ROOM_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 _STREAM_TOKEN_TTL_SEC = 1800
 _STREAM_TOKEN_REFRESH_MARGIN_SEC = 300
 _HOST_GRACE_SEC = 60.0
-_PLAY_LEAD_SEC = 0.60
-_READY_BARRIER_MAX_SEC = 4.0
+_PLAY_LEAD_SEC = 0.85
+_READY_BARRIER_MAX_SEC = 10.0
 _MAX_QUEUE_ITEMS = 50
 
 
@@ -48,6 +49,8 @@ class _DeviceConn:
     platform: str
     token_version: int
     ws: WebSocket
+    role: str = "user"
+    allowed_disks: List[str] = field(default_factory=list)
     connected_at: float = field(default_factory=time.time)
     room_code: str = ""
     audio_ready: bool = False
@@ -66,6 +69,8 @@ class _RoomState:
     host_display_name: str
     host_token_version: int
     host_device_id: str
+    host_role: str = "user"
+    host_allowed_disks: List[str] = field(default_factory=list)
     room_name: str = ""
     allow_guest_control: bool = False
     state_rev: int = 1
@@ -469,6 +474,12 @@ async def music_sync_ws(ws: WebSocket) -> None:
     display_name = _clean_text(user_rec.get("display_name") or username, 60)
     user_id = int(user_rec.get("id") or 0)
     token_version = int(user_rec.get("token_version") or 1)
+    user_role = str(user_rec.get("role") or "user").strip().lower()
+    raw_allowed = user_rec.get("allowed_disks") or []
+    if isinstance(raw_allowed, list):
+        user_allowed_disks = [str(d).strip() for d in raw_allowed if str(d).strip()]
+    else:
+        user_allowed_disks = []
     platform = _clean_text(ws.query_params.get("platform") or "web", 24).lower()
     device_name = _clean_text(
         ws.query_params.get("device_name") or ("Android Phone" if platform == "android" else "Browser Device"),
@@ -485,6 +496,8 @@ async def music_sync_ws(ws: WebSocket) -> None:
         platform=platform,
         token_version=token_version,
         ws=ws,
+        role=user_role,
+        allowed_disks=user_allowed_disks,
     )
 
     async with _LOCK:
@@ -683,6 +696,8 @@ async def music_sync_ws(ws: WebSocket) -> None:
                         host_display_name=display_name,
                         host_token_version=token_version,
                         host_device_id=dev.device_id,
+                        host_role=user_role,
+                        host_allowed_disks=list(user_allowed_disks),
                         room_name=final_name,
                         allow_guest_control=final_agc,
                         track=clean_track,
@@ -778,6 +793,7 @@ async def music_sync_ws(ws: WebSocket) -> None:
                 if not name:
                     await _safe_send(ws, {"type": "error", "code": "bad_name", "message": "Enter a room name"})
                     continue
+                create_new = bool(msg.get("create_new"))
                 code = _clean_room_code(msg.get("code"))
                 raw_offset = msg.get("offset_ms")
                 offset_val: Optional[int] = None
@@ -790,21 +806,18 @@ async def music_sync_ws(ws: WebSocket) -> None:
                     bool(msg.get("allow_guest_control")) if "allow_guest_control" in msg else None
                 )
                 async with _LOCK:
-                    if len(code) != 6:
-                        if dev.room_code and len(dev.room_code) == 6:
-                            code = dev.room_code
-                        else:
-                            used_codes = set(_ROOMS.keys())
-                            try:
-                                for sr in list_music_saved_rooms(user_id):
-                                    used_codes.add(sr["room_code"])
-                            except Exception:
-                                pass
-                            code = _generate_room_code()
-                            for _ in range(40):
-                                if code not in used_codes:
-                                    break
-                                code = "".join(secrets.choice(_ROOM_ALPHABET) for _ in range(6))
+                    if create_new or len(code) != 6:
+                        used_codes = set(_ROOMS.keys())
+                        try:
+                            for sr in list_music_saved_rooms(user_id):
+                                used_codes.add(sr["room_code"])
+                        except Exception:
+                            pass
+                        code = _generate_room_code()
+                        for _ in range(40):
+                            if code not in used_codes:
+                                break
+                            code = "".join(secrets.choice(_ROOM_ALPHABET) for _ in range(6))
                     try:
                         upsert_music_saved_room(
                             user_id=user_id,
@@ -896,8 +909,23 @@ async def music_sync_ws(ws: WebSocket) -> None:
                         is_same_path = bool(room.track and room.track.get("path") == clean_track["path"])
                         if not is_same_path:
                             if not is_host:
-                                await _safe_send(ws, {"type": "error", "code": "forbidden", "message": "Only host can change track across disks"})
-                                continue
+                                same_owner = dev.user_id == room.host_user_id
+                                if not same_owner:
+                                    guest_forbidden = is_storage_path_forbidden(
+                                        clean_track["path"],
+                                        dev.username,
+                                        dev.allowed_disks,
+                                        is_admin=(dev.role in ("admin", "root")),
+                                    )
+                                    host_forbidden = is_storage_path_forbidden(
+                                        clean_track["path"],
+                                        room.host_username,
+                                        room.host_allowed_disks,
+                                        is_admin=(room.host_role in ("admin", "root")),
+                                    )
+                                    if guest_forbidden or host_forbidden:
+                                        await _safe_send(ws, {"type": "error", "code": "forbidden", "message": "Track not allowed on this room"})
+                                        continue
                             if not _track_exists_in_storage(clean_track["path"]):
                                 await _safe_send(ws, {"type": "error", "code": "not_found", "message": "Track not found on server"})
                                 continue
@@ -946,7 +974,7 @@ async def music_sync_ws(ws: WebSocket) -> None:
                         not room
                         or dev.device_id != room.host_device_id
                         or room.awaiting_ready
-                        or (room.play_at_ts > 0 and now < room.play_at_ts)
+                        or (room.play_at_ts > 0 and now < room.play_at_ts + 0.35)
                     ):
                         continue
                     if "is_playing" in msg:
