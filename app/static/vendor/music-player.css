@@ -609,6 +609,100 @@ html[data-theme="dark"] #musicPlayerOverlay .ms-segmented-bar {
   -webkit-overflow-scrolling: touch;
 }
 #musicPlayerOverlay .curated-rail::-webkit-scrollbar { display: none; }
+#musicPlayerOverlay .p1-playlists-section[hidden] {
+  display: none !important;
+}
+#musicPlayerOverlay .p1-playlists-rail {
+  display: flex;
+  gap: 12px;
+  margin: 0 -16px;
+  padding: 0 16px;
+  scroll-padding-inline: 16px;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+#musicPlayerOverlay .p1-playlists-rail::-webkit-scrollbar { display: none; }
+#musicPlayerOverlay .p1-playlist-card {
+  flex: 0 0 144px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  text-align: left;
+  scroll-snap-align: start;
+  cursor: pointer;
+  transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+#musicPlayerOverlay .p1-playlist-card:active {
+  transform: scale(0.965) !important;
+}
+#musicPlayerOverlay .p1-playlist-collage {
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  border-radius: 20px;
+  padding: 6px;
+  background: var(--card);
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+  overflow: hidden;
+}
+html[data-theme="light"] #musicPlayerOverlay .p1-playlist-collage {
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.03);
+}
+#musicPlayerOverlay .p1-pl-tile {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  border-radius: 11px;
+  overflow: hidden;
+  background: var(--card-alt);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ink-muted);
+}
+#musicPlayerOverlay .p1-pl-tile img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+#musicPlayerOverlay .p1-pl-tile img[hidden],
+#musicPlayerOverlay .p1-pl-tile .mp-art-fallback[hidden] {
+  display: none !important;
+}
+#musicPlayerOverlay .p1-pl-tile .mp-art-fallback {
+  position: absolute;
+  inset: 0;
+}
+#musicPlayerOverlay .p1-pl-tile .mp-art-fallback svg {
+  width: 16px;
+  height: 16px;
+  opacity: 0.72;
+}
+#musicPlayerOverlay .p1-pl-tile.is-empty .mp-art-fallback svg {
+  opacity: 0.38;
+}
+#musicPlayerOverlay .p1-playlist-title {
+  margin-top: 9px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#musicPlayerOverlay .p1-playlist-sub {
+  margin-top: 2px;
+  font-size: 11.5px;
+  color: var(--ink-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 #musicPlayerOverlay .discover-card {
   position: relative;
   flex: 0 0 min(296px, calc(100vw - 68px));
@@ -1596,8 +1690,8 @@ html[data-theme="dark"] #musicPlayerOverlay .mp-search-results {
   aspect-ratio: 1 / 1;
   border-radius: 24px;
   overflow: hidden;
-  background: rgba(255, 255, 255, 0.08);
-  box-shadow: 0 22px 50px rgba(0, 0, 0, 0.42), 0 0 0 1px rgba(255, 255, 255, 0.12);
+  background: #15191D;
+  box-shadow: 0 22px 50px rgba(0, 0, 0, 0.42), 0 0 0 1px rgba(255, 255, 255, 0.10);
   transition: transform 420ms cubic-bezier(0.22, 1, 0.36, 1), opacity 260ms ease;
 }
 #musicPlayerOverlay #phone-p2 .p2-art-card.is-paused {
@@ -1619,7 +1713,24 @@ html[data-theme="dark"] #musicPlayerOverlay .mp-search-results {
   display: flex;
   align-items: center;
   justify-content: center;
-  color: rgba(255, 255, 255, 0.30);
+  background:
+    radial-gradient(circle at 26% 22%, rgba(166, 217, 87, 0.16) 0%, transparent 58%),
+    radial-gradient(circle at 78% 82%, rgba(255, 255, 255, 0.06) 0%, transparent 52%),
+    linear-gradient(155deg, #1E2328 0%, #15191D 54%, #0F1215 100%);
+  color: rgba(244, 246, 248, 0.88);
+}
+@supports (background: color-mix(in srgb, red 10%, transparent)) {
+  #musicPlayerOverlay #phone-p2 .p2-art-card .mp-art-fallback {
+    background:
+      radial-gradient(circle at 26% 22%, color-mix(in srgb, var(--brand-lime, #A6D957) 18%, transparent) 0%, transparent 58%),
+      radial-gradient(circle at 78% 82%, color-mix(in srgb, var(--brand-lime, #A6D957) 7%, transparent) 0%, transparent 52%),
+      linear-gradient(155deg, #1E2328 0%, #15191D 54%, #0F1215 100%);
+  }
+}
+#musicPlayerOverlay #phone-p2 .p2-art-card .mp-art-fallback svg {
+  width: 54%;
+  height: 54%;
+  display: block;
 }
 #musicPlayerOverlay #phone-p2 .p2-art-card .mp-art-fallback[hidden] {
   display: none !important;
@@ -3002,11 +3113,15 @@ html[data-theme="light"] #musicPlayerOverlay .p1-mini-bar {
     max-width: 1120px;
   }
   #musicPlayerOverlay .chip-row,
-  #musicPlayerOverlay .curated-rail {
+  #musicPlayerOverlay .curated-rail,
+  #musicPlayerOverlay .p1-playlists-rail {
     margin-left: 0;
     margin-right: 0;
     padding-left: 0;
     padding-right: 0;
+  }
+  #musicPlayerOverlay .p1-playlist-card {
+    flex: 0 0 164px;
   }
   #musicPlayerOverlay .p1-scroll,
   #musicPlayerOverlay #phone-p3 .p3-scroll,
@@ -3319,6 +3434,7 @@ html[data-theme="light"] #musicPlayerOverlay select.ms-text-input {
 #musicPlayerOverlay #phone-p1.is-entering .sec-heading,
 #musicPlayerOverlay #phone-p1.is-entering .sec-row,
 #musicPlayerOverlay #phone-p1.is-entering .discover-card,
+#musicPlayerOverlay #phone-p1.is-entering .p1-playlist-card,
 #musicPlayerOverlay #phone-p1.is-entering .track-row,
 #musicPlayerOverlay #phone-p3.is-entering #p3Heading,
 #musicPlayerOverlay #phone-p3.is-entering .p3-chips,

@@ -312,6 +312,11 @@
   var clearQueueTimer = null;
   var activeDockIdx = 0;
   var remoteDeviceId = 'phone';
+  var remoteUiTicker = null;
+  var remoteMirrorAnchorPos = 0;
+  var remoteMirrorAnchorMonoMs = 0;
+  var remoteCmdGuardUntil = 0;
+  var lastStatusPushMonoMs = 0;
   var SYNC_DEVICE_ID_KEY = 'myserver_music_device_id';
   var syncDeviceId = '';
   var syncWs = null;
@@ -320,8 +325,12 @@
   var syncPingTimer = null;
   var syncStatusTimer = null;
   var syncClockOffsetMs = 0;
+  var syncClockReady = false;
+  var syncClockMonoOffsetMs = 0;
   var syncPingSamples = [];
   var syncLastBestRtt = Infinity;
+  var syncMinRttMs = Infinity;
+  var syncLastGoodPingMonoMs = 0;
   var syncPendingQueue = [];
   var syncDriftTimer = null;
   var syncHostBeatTimer = null;
@@ -353,6 +362,9 @@
   var ROOM_WEBAUDIO_MAX_BYTES = 45 * 1024 * 1024;
   var roomAudioCtx = null;
   var roomGainNode = null;
+  var roomKeepaliveNode = null;
+  var roomKeepaliveGain = null;
+  var roomAudioWasInterrupted = false;
   var roomBufSource = null;
   var roomBufActive = false;
   var roomBufPlaying = false;
@@ -364,7 +376,13 @@
   var roomBufCache = [];
   var roomBufFetchCtrl = null;
   var roomBufLoadToken = 0;
+  var roomBufSchedToken = 0;
+  var roomBufLoadingPath = '';
   var roomBufDriftStreak = 0;
+  var roomBufErrEma = null;
+  var roomBufNextResyncAt = 0;
+  var roomLastDriftMs = null;
+  var roomAwaitingLocalEcho = false;
   var roomUiTicker = null;
   var roomOffsetLiveTimer = null;
   var lyricsVisible = true;
@@ -2310,7 +2328,7 @@
     audioEl = new Audio();
     audioEl.preload = 'metadata';
     audioEl.addEventListener('timeupdate', function () {
-      if (!audioEl) return;
+      if (!audioEl || remoteDeviceId !== 'phone') return;
       if (isSeeking || audioEl.seeking || Date.now() < seekCommitGuardUntil) return;
       curTime = audioEl.currentTime || 0;
       if (Number.isFinite(audioEl.duration) && audioEl.duration > 0) {
@@ -2321,6 +2339,7 @@
       syncNowPlaying();
     });
     audioEl.addEventListener('waiting', function () {
+      if (remoteDeviceId !== 'phone') return;
       scheduleBuffering(true);
     });
     audioEl.addEventListener('canplay', function () {
@@ -2328,16 +2347,19 @@
     });
     audioEl.addEventListener('seeked', function () {
       scheduleBuffering(false);
+      if (remoteDeviceId === 'phone') pushSyncPlaybackStatusNow(false);
     });
     audioEl.addEventListener('playing', function () {
+      if (remoteDeviceId !== 'phone') return;
       scheduleBuffering(false);
       isPlaying = true;
       syncNowPlaying();
       updatePlayingRowState();
       schedulePreloadNextTrack();
+      pushSyncPlaybackStatusNow(true);
     });
     audioEl.addEventListener('loadedmetadata', function () {
-      if (!audioEl) return;
+      if (!audioEl || remoteDeviceId !== 'phone') return;
       if (Number.isFinite(audioEl.duration) && audioEl.duration > 0) {
         curDuration = audioEl.duration;
         if (curIdx >= 0 && TRACKS[curIdx]) TRACKS[curIdx].duration = curDuration;
@@ -2348,21 +2370,29 @@
         pendingResumeSeek = 0;
       }
       syncNowPlaying();
+      pushSyncPlaybackStatusNow(true);
     });
     audioEl.addEventListener('play', function () {
+      if (remoteDeviceId !== 'phone') return;
       isPlaying = true;
       syncNowPlaying();
       updatePlayingRowState();
     });
     audioEl.addEventListener('pause', function () {
+      if (remoteDeviceId !== 'phone') {
+        scheduleBuffering(false);
+        return;
+      }
       scheduleBuffering(false);
       isPlaying = false;
       saveLastPlayed(true);
       syncNowPlaying();
       updatePlayingRowState();
+      pushSyncPlaybackStatusNow(true);
     });
     audioEl.addEventListener('ended', function () {
       scheduleBuffering(false);
+      if (remoteDeviceId !== 'phone') return;
       if (syncRoom && syncRoom.code && !isRoomHost()) {
         return;
       }
@@ -2396,6 +2426,7 @@
       nextTrack();
     });
     audioEl.addEventListener('error', function () {
+      if (!audioEl || !audioEl.getAttribute('src') || remoteDeviceId !== 'phone' || roomBufActive) return;
       var curTrack = (curIdx >= 0 && TRACKS[curIdx]) ? TRACKS[curIdx] : null;
       if (curTrack && audioEl.crossOrigin === 'anonymous' && !audioCtx && crossOriginRetryKey !== curTrack.key) {
         crossOriginRetryKey = curTrack.key;
@@ -2903,10 +2934,63 @@
     observeSearchPreloadSentinel(boxEl, batchName);
   }
 
+  function renderHomePlaylists() {
+    var sec = $('p1PlaylistsSection');
+    var rail = $('p1PlaylistsRail');
+    if (!sec || !rail) return;
+    if (!msPlaylists.length) {
+      sec.hidden = true;
+      rail.innerHTML = '';
+      return;
+    }
+    sec.hidden = false;
+    var trackByKey = Object.create(null);
+    for (var ti = 0; ti < TRACKS.length; ti++) {
+      var trItem = TRACKS[ti];
+      if (trItem && trItem.key) trackByKey[trItem.key] = trItem;
+    }
+    var html = '';
+    for (var pi = 0; pi < msPlaylists.length; pi++) {
+      var pl = msPlaylists[pi] || {};
+      var keys = Array.isArray(pl.tracks) ? pl.tracks : [];
+      var withCover = [];
+      var noCover = [];
+      for (var ki = 0; ki < keys.length; ki++) {
+        var resolved = trackByKey[keys[ki]];
+        if (!resolved) continue;
+        var cUrl = getActiveCoverUrl(resolved);
+        if (cUrl) withCover.push({ tr: resolved, cover: cUrl });
+        else noCover.push({ tr: resolved, cover: '' });
+      }
+      var totalCount = withCover.length + noCover.length;
+      var collageItems = withCover.concat(noCover).slice(0, 4);
+      var tilesHtml = '';
+      for (var i = 0; i < 4; i++) {
+        if (i < collageItems.length) {
+          var ci = collageItems[i];
+          if (ci.cover) {
+            tilesHtml += '<div class="p1-pl-tile"><img src="' + escapeHtml(ci.cover) + '" alt="" loading="lazy" decoding="async" /><span class="mp-art-fallback" hidden>' + NOTE_ICON_SVG + '</span></div>';
+          } else {
+            tilesHtml += '<div class="p1-pl-tile"><span class="mp-art-fallback">' + NOTE_ICON_SVG + '</span></div>';
+          }
+        } else {
+          tilesHtml += '<div class="p1-pl-tile is-empty"><span class="mp-art-fallback">' + NOTE_ICON_SVG + '</span></div>';
+        }
+      }
+      html += '<button type="button" class="p1-playlist-card" data-open-playlist="' + pi + '">' +
+        '<div class="p1-playlist-collage">' + tilesHtml + '</div>' +
+        '<div class="p1-playlist-title">' + escapeHtml(pl.name || 'Untitled Playlist') + '</div>' +
+        '<div class="p1-playlist-sub">' + totalCount + (totalCount === 1 ? ' track' : ' tracks') + '</div>' +
+      '</button>';
+    }
+    rail.innerHTML = html;
+  }
+
   function renderLists() {
     updateSourceTabCounts();
     syncCacheBadge();
     renderCuratedRail();
+    renderHomePlaylists();
     var rescanBtn = $('btnP1Rescan');
     if (rescanBtn) {
       rescanBtn.classList.toggle('is-scanning', isScanning);
@@ -3511,7 +3595,10 @@
     if (p2Artist) p2Artist.textContent = t.artist;
     if (p2HdrSub) {
       var hdrCtx = '';
-      if (launchedFromFileManager && t.folder) hdrCtx = t.folder;
+      if (remoteDeviceId !== 'phone') {
+        var remHdr = syncOwnDevices.find(function (d) { return d.device_id === remoteDeviceId; });
+        hdrCtx = 'Playing on ' + (remHdr && remHdr.device_name ? remHdr.device_name : 'Remote Device');
+      } else if (launchedFromFileManager && t.folder) hdrCtx = t.folder;
       else if (activeCuratedId && curatedCards[activeCuratedId]) hdrCtx = curatedCards[activeCuratedId].title;
       else hdrCtx = t.source === 'phone' ? 'Phone Library' : 'Server Library';
       p2HdrSub.textContent = hdrCtx;
@@ -3646,9 +3733,15 @@
 
   function setPlaying(val) {
     if (!applyingRemoteSync && remoteDeviceId !== 'phone') {
-      sendSyncMsg({ type: 'remote_cmd', target_device_id: remoteDeviceId, action: val ? 'play' : 'pause' });
+      remoteCmdGuardUntil = Date.now() + 900;
       isPlaying = Boolean(val);
+      remoteMirrorAnchorPos = Math.max(0, Number(curTime) || 0);
+      remoteMirrorAnchorMonoMs = monoNowMs();
+      if (isPlaying) startRemoteUiTicker();
+      else stopRemoteUiTicker();
+      sendSyncMsg({ type: 'remote_cmd', target_device_id: remoteDeviceId, action: val ? 'play' : 'pause' });
       syncNowPlaying();
+      updatePlayingRowState();
       return;
     }
     if (!TRACKS.length) {
@@ -3671,8 +3764,12 @@
         msToast('Server tracks only');
         return;
       }
+      if (val && syncRoom.awaiting_ready) {
+        unlockRoomAudioCtx();
+        return;
+      }
       waitRoomBarrier = Boolean(
-        val && canControlRoom() && Array.isArray(syncRoom.members) && syncRoom.members.length > 1
+        val && canControlRoom() && getAwakeRoomMemberCount() > 1
       );
       sendSyncMsg({
         type: 'room_sync',
@@ -3696,7 +3793,7 @@
           var soloBuf = curT ? getCachedRoomBuffer(curT.path) : null;
           if (soloBuf && roomBufActive) {
             var soloNow = estServerNowSec();
-            var soloPlayAt = soloNow + 0.04;
+            var soloPlayAt = soloNow + 0.08;
             syncRoom.is_playing = true;
             syncRoom.position_sec = canonicalNow;
             syncRoom.server_ts = soloNow;
@@ -3705,20 +3802,60 @@
             scheduleRoomBufAt(soloBuf, canonicalNow, soloPlayAt);
             return;
           }
-          ae.playbackRate = playbackSpeed;
-          ae.play().catch(function () {
-            isPlaying = false;
-            syncNowPlaying();
-          });
+          if (curT && curT.streamUrl) {
+            var soloTok = ++roomBufLoadToken;
+            roomBufLoadingPath = curT.path;
+            loadRoomAudioBuffer(curT, curT.streamUrl, soloTok).then(function (buf) {
+              if (roomBufLoadingPath === curT.path) roomBufLoadingPath = '';
+              if (soloTok !== roomBufLoadToken || !syncRoom || !syncRoom.code) return;
+              if (buf) {
+                var rNow = estServerNowSec();
+                var rPlayAt = rNow + 0.08;
+                syncRoom.is_playing = true;
+                syncRoom.position_sec = canonicalNow;
+                syncRoom.server_ts = rNow;
+                syncRoom.play_at_ts = rPlayAt;
+                syncRoom.awaiting_ready = false;
+                scheduleRoomBufAt(buf, canonicalNow, rPlayAt);
+              } else {
+                if (ae.src !== curT.streamUrl) {
+                  ae.src = curT.streamUrl;
+                  ae.load();
+                }
+                if (canonicalNow > 0) {
+                  if (ae.readyState >= 1) {
+                    try { ae.currentTime = canonicalNow; } catch (_) { pendingResumeSeek = canonicalNow; }
+                  } else {
+                    pendingResumeSeek = canonicalNow;
+                  }
+                }
+                ae.playbackRate = playbackSpeed;
+                ae.play().catch(function () {
+                  isPlaying = false;
+                  syncNowPlaying();
+                });
+              }
+            });
+          }
         }
         return;
       }
-      if (!ae.src && TRACKS[curIdx] && TRACKS[curIdx].streamUrl) {
+      var localTr = TRACKS[curIdx];
+      var needReload = Boolean(
+        localTr && localTr.streamUrl && (
+          !ae.getAttribute('src')
+          || ae.src !== localTr.streamUrl
+          || ae.error
+          || ae.networkState === 3
+          || (ae.ended && curTime < Math.max(0, (curDuration || localTr.duration || 0) - 1))
+        )
+      );
+      if (needReload) {
+        scheduleBuffering(false);
+        crossOriginRetryKey = '';
         pendingResumeSeek = curTime > 0 ? curTime : 0;
-        ae.src = TRACKS[curIdx].streamUrl;
-        if (pendingResumeSeek > 0) {
-          try { ae.currentTime = pendingResumeSeek; } catch (_) {}
-        }
+        ae.src = localTr.streamUrl;
+        ae.load();
       }
       ae.playbackRate = playbackSpeed;
       if (waitRoomBarrier) {
@@ -3779,6 +3916,45 @@
       setPlaying(!isPlaying);
       return;
     }
+    if (!applyingRemoteSync && remoteDeviceId !== 'phone') {
+      if (!TRACKS[idx] || TRACKS[idx].source !== 'server') {
+        msToast('Server tracks only');
+        return;
+      }
+      curIdx = idx;
+      curTime = 0;
+      curDuration = TRACKS[idx].duration || 0;
+      isPlaying = true;
+      remoteMirrorAnchorPos = 0;
+      remoteMirrorAnchorMonoMs = monoNowMs();
+      remoteCmdGuardUntil = Date.now() + 1200;
+      sendSyncMsg({
+        type: 'remote_cmd',
+        target_device_id: remoteDeviceId,
+        action: 'play_track',
+        track: serializeSyncTrack(TRACKS[idx]),
+        position_sec: 0,
+        is_playing: true
+      });
+      startRemoteUiTicker();
+      syncNowPlaying();
+      updatePlayingRowState();
+      if (!skipFocus && curPhoneId !== 'p2') {
+        focusPhone('p2');
+      }
+      return;
+    }
+    var inRoomMode = Boolean(!applyingRemoteSync && syncRoom && syncRoom.code);
+    if (inRoomMode) {
+      if (!canControlRoom()) {
+        msToast('Only host can control playback');
+        return;
+      }
+      if (!TRACKS[idx] || TRACKS[idx].source !== 'server') {
+        msToast('Server tracks only');
+        return;
+      }
+    }
     if (!keepQueue) {
       folderPlaybackQueue = null;
     }
@@ -3799,24 +3975,14 @@
       savePlayCounts();
     }
     saveLastPlayed(true);
-    var inRoomMode = Boolean(!applyingRemoteSync && syncRoom && syncRoom.code);
     if (inRoomMode) {
-      if (!canControlRoom()) {
-        msToast('Only host can control playback');
-        return;
-      }
-      if (!TRACKS[idx] || TRACKS[idx].source !== 'server') {
-        msToast('Server tracks only');
-        return;
-      }
       unlockRoomAudioCtx();
       cancelSyncPlaybackTasks();
-      stopRoomBufSource();
+      stopRoomBufSource(false);
+      roomBufOffset = 0;
+      roomBufTrackPath = '';
+      clearStaleAudioElForTrack(null);
     }
-    var waitRoomTrackBarrier = Boolean(
-      inRoomMode
-      && Array.isArray(syncRoom.members) && syncRoom.members.length > 1
-    );
     var ae = ensureAudioEl();
     if (inRoomMode) {
       if (ae) {
@@ -3839,10 +4005,12 @@
     syncNowPlaying();
     syncNativeMusicNotification(true);
     emitMusicState(true);
+    if (!inRoomMode && remoteDeviceId === 'phone') pushSyncPlaybackStatusNow(true);
     if (p1Filter === 'Most Played') renderLists();
     else updatePlayingRowState();
     if (inRoomMode) {
       var stTr = TRACKS[idx];
+      roomAwaitingLocalEcho = true;
       sendSyncMsg({
         type: 'room_sync',
         action: 'track',
@@ -5347,8 +5515,17 @@
     }
   }
 
+  function monoNowMs() {
+    return (typeof performance !== 'undefined' && typeof performance.now === 'function')
+      ? performance.now()
+      : Date.now();
+  }
+
   function estServerNowSec() {
-    return (Date.now() + syncClockOffsetMs) / 1000;
+    if (!syncClockReady && syncClockMonoOffsetMs === 0) {
+      return Date.now() / 1000;
+    }
+    return (monoNowMs() + syncClockMonoOffsetMs) / 1000;
   }
 
   function isRoomHost() {
@@ -5394,38 +5571,112 @@
   }
 
   function recordSyncPong(t0, serverMs) {
-    var now = Date.now();
-    var rtt = Math.max(0, now - Number(t0 || now));
-    var offset = Number(serverMs) - (Number(t0 || now) + rtt / 2);
-    syncPingSamples.push({ rtt: rtt, offset: offset, ts: now });
-    syncPingSamples = syncPingSamples.filter(function (s) { return (now - s.ts) <= 300000; });
-    if (syncPingSamples.length > 12) syncPingSamples = syncPingSamples.slice(syncPingSamples.length - 12);
-    var best = syncPingSamples[0];
-    for (var i = 1; i < syncPingSamples.length; i++) {
-      if (syncPingSamples[i].rtt < best.rtt) best = syncPingSamples[i];
+    var t1 = monoNowMs();
+    var t0Num = Number(t0);
+    if (!Number.isFinite(t0Num) || t0Num <= 0 || t0Num > t1 + 5) return;
+    var rtt = Math.max(0, t1 - t0Num);
+    if (rtt > 2500 && syncClockReady) return;
+    var sampleOffset = Number(serverMs) - (t0Num + rtt * 0.5);
+    if (!Number.isFinite(sampleOffset)) return;
+    if (!syncClockReady || rtt < syncMinRttMs) {
+      syncMinRttMs = rtt;
+    } else if (t1 - syncLastGoodPingMonoMs > 90000) {
+      syncMinRttMs = Math.min(rtt, syncMinRttMs * 1.25 + 15);
     }
-    if (!best) {
-      syncClockOffsetMs = 0;
-      syncLastBestRtt = Infinity;
-      return;
-    }
-    var prevBest = syncLastBestRtt;
-    var diff = best.offset - syncClockOffsetMs;
-    if (syncPingSamples.length <= 4 || rtt < prevBest * 0.85 || Math.abs(diff) > 500) {
-      syncClockOffsetMs = best.offset;
+    var maxAllowedRtt = Math.max(syncMinRttMs * 1.6 + 25, syncMinRttMs + 40);
+    if (syncClockReady && rtt > maxAllowedRtt) return;
+    syncPingSamples.push({ rtt: rtt, offset: sampleOffset, ts: t1 });
+    syncPingSamples = syncPingSamples.filter(function (s) { return (t1 - s.ts) <= 300000; });
+    if (syncPingSamples.length > 16) syncPingSamples = syncPingSamples.slice(syncPingSamples.length - 16);
+    syncLastGoodPingMonoMs = t1;
+    var sorted = syncPingSamples.slice().sort(function (a, b) { return a.rtt - b.rtt; });
+    var take = Math.min(3, sorted.length);
+    var sum = 0;
+    for (var i = 0; i < take; i++) sum += sorted[i].offset;
+    var targetOffset = take > 0 ? (sum / take) : sampleOffset;
+    if (!syncClockReady) {
+      syncClockMonoOffsetMs = targetOffset;
+      syncClockReady = true;
     } else {
-      syncClockOffsetMs = syncClockOffsetMs * 0.7 + best.offset * 0.3;
+      var delta = targetOffset - syncClockMonoOffsetMs;
+      if (Math.abs(delta) > 800) {
+        syncClockMonoOffsetMs = targetOffset;
+      } else {
+        syncClockMonoOffsetMs += delta * 0.25;
+      }
     }
-    syncLastBestRtt = best.rtt;
+    syncClockOffsetMs = syncClockMonoOffsetMs;
+    syncLastBestRtt = sorted.length ? sorted[0].rtt : rtt;
   }
 
-  function burstSyncClockPings() {
-    var now = Date.now();
-    var hasFresh = syncPingSamples.some(function (s) { return (now - s.ts) < 15000; });
-    if (hasFresh) return;
-    [0, 100, 220].forEach(function (d) {
-      setTimeout(function () { sendSyncMsg({ type: 'ping', t0: Date.now() }); }, d);
+  function burstSyncClockPings(force) {
+    var now = monoNowMs();
+    if (!force && syncPingSamples.some(function (s) { return (now - s.ts) < 15000; })) return;
+    [0, 100, 220, 380].forEach(function (d) {
+      setTimeout(function () { sendSyncMsg({ type: 'ping', t0: monoNowMs() }); }, d);
     });
+  }
+
+  function startRoomAudioKeepalive() {
+    if (roomKeepaliveNode || !syncRoom || !syncRoom.code) return;
+    var ctx = ensureRoomAudioCtx();
+    if (!ctx) return;
+    try {
+      var sr = Math.max(8000, Math.min(96000, Number(ctx.sampleRate) || 44100));
+      var len = Math.max(1024, Math.min(48000, sr));
+      var silentBuf = ctx.createBuffer(1, len, sr);
+      var node = ctx.createBufferSource();
+      var gain = ctx.createGain();
+      gain.gain.value = 1;
+      node.buffer = silentBuf;
+      node.loop = true;
+      node.connect(gain);
+      gain.connect(ctx.destination);
+      node.start(0);
+      roomKeepaliveNode = node;
+      roomKeepaliveGain = gain;
+    } catch (_) {
+      roomKeepaliveNode = null;
+      roomKeepaliveGain = null;
+    }
+  }
+
+  function stopRoomAudioKeepalive() {
+    if (roomKeepaliveNode) {
+      try { roomKeepaliveNode.stop(); } catch (_) {}
+      try { roomKeepaliveNode.disconnect(); } catch (_) {}
+      roomKeepaliveNode = null;
+    }
+    if (roomKeepaliveGain) {
+      try { roomKeepaliveGain.disconnect(); } catch (_) {}
+      roomKeepaliveGain = null;
+    }
+  }
+
+  function getRoomDacCtxNow(ctx) {
+    if (!ctx) return 0;
+    var renderNow = Number(ctx.currentTime) || 0;
+    try {
+      if (typeof ctx.getOutputTimestamp === 'function') {
+        var ts = ctx.getOutputTimestamp();
+        if (ts && Number(ts.contextTime) > 0 && Number(ts.performanceTime) > 0) {
+          var perfDiff = monoNowMs() - Number(ts.performanceTime);
+          if (Math.abs(perfDiff) < 1500) {
+            var est = Number(ts.contextTime) + perfDiff / 1000;
+            if (Number.isFinite(est) && est <= renderNow + 0.05 && est >= renderNow - 0.6) {
+              return Math.max(0, est);
+            }
+          }
+        }
+      }
+    } catch (_) {}
+    var outLat = Number(ctx.outputLatency) || 0;
+    var baseLat = Number(ctx.baseLatency) || 0;
+    var totalLat = outLat + baseLat;
+    if (Number.isFinite(totalLat) && totalLat >= 0 && totalLat <= 0.6) {
+      return Math.max(0, renderNow - totalLat);
+    }
+    return Math.max(0, renderNow);
   }
 
   function ensureRoomAudioCtx() {
@@ -5437,6 +5688,32 @@
         roomGainNode = roomAudioCtx.createGain();
         roomGainNode.gain.value = audioEl ? Number(audioEl.volume) : 1;
         roomGainNode.connect(roomAudioCtx.destination);
+        if (typeof roomAudioCtx.addEventListener === 'function') {
+          roomAudioCtx.addEventListener('statechange', function () {
+            if (!roomAudioCtx) return;
+            if (roomAudioCtx.state === 'interrupted' || roomAudioCtx.state === 'suspended') {
+              if (syncRoom && syncRoom.code && syncRoom.is_playing) {
+                roomAudioWasInterrupted = true;
+              }
+              if (roomAudioCtx.state === 'interrupted' && document.hidden && syncRoom && syncRoom.code) {
+                sendSyncMsg({ type: 'device_state', asleep: true });
+              }
+              if (!document.hidden && syncRoom && syncRoom.code && syncRoom.is_playing && !syncRoom.awaiting_ready) {
+                try {
+                  var pr = roomAudioCtx.resume();
+                  if (pr && typeof pr.catch === 'function') pr.catch(function () {});
+                } catch (_) {}
+              }
+            } else if (roomAudioCtx.state === 'running' && roomAudioWasInterrupted) {
+              roomAudioWasInterrupted = false;
+              if (syncRoom && syncRoom.code && syncRoom.is_playing && !syncRoom.awaiting_ready && roomBufActive) {
+                var reTr = (curIdx >= 0 && TRACKS[curIdx]) ? TRACKS[curIdx] : null;
+                var reBuf = reTr ? getCachedRoomBuffer(reTr.path) : null;
+                if (reBuf) scheduleRoomBufAt(reBuf, 0, 0);
+              }
+            }
+          });
+        }
       } catch (_) {
         roomAudioCtx = null;
         roomGainNode = null;
@@ -5450,7 +5727,7 @@
     var ctx = ensureRoomAudioCtx();
     if (!ctx) return;
     try {
-      if (ctx.state === 'suspended') {
+      if (ctx.state === 'suspended' || ctx.state === 'interrupted') {
         var rp = ctx.resume();
         if (rp && typeof rp.catch === 'function') rp.catch(function () {});
       }
@@ -5459,6 +5736,7 @@
       s.buffer = silent;
       s.connect(ctx.destination);
       s.start(0);
+      if (syncRoom && syncRoom.code) startRoomAudioKeepalive();
     } catch (_) {}
   }
 
@@ -5494,17 +5772,42 @@
       if (roomBufCache[i].path === p) roomBufCache.splice(i, 1);
     }
     roomBufCache.push({ path: p, buffer: buffer });
-    while (roomBufCache.length > 2) roomBufCache.shift();
+    var maxEntries = IS_IOS_SAFARI ? 1 : 2;
+    while (roomBufCache.length > maxEntries) roomBufCache.shift();
   }
 
   function abortRoomBufFetch() {
+    roomBufLoadingPath = '';
     if (roomBufFetchCtrl) {
       try { roomBufFetchCtrl.abort(); } catch (_) {}
       roomBufFetchCtrl = null;
     }
   }
 
+  function clearStaleAudioElForTrack(track) {
+    if (!audioEl) return;
+    var targetUrl = (track && track.streamUrl) ? String(track.streamUrl) : '';
+    if (!targetUrl || audioEl.src !== targetUrl) {
+      try {
+        audioEl.pause();
+        audioEl.removeAttribute('src');
+        audioEl.load();
+      } catch (_) {}
+      pendingResumeSeek = 0;
+    }
+  }
+
+  function getAwakeRoomMemberCount() {
+    if (!syncRoom || !Array.isArray(syncRoom.members)) return 0;
+    var count = 0;
+    for (var i = 0; i < syncRoom.members.length; i++) {
+      if (syncRoom.members[i] && !syncRoom.members[i].asleep) count++;
+    }
+    return count;
+  }
+
   function stopRoomBufSource(preserveCanonicalPos) {
+    roomBufSchedToken++;
     if (preserveCanonicalPos !== false && roomBufActive && roomBufPlaying && roomAudioCtx) {
       roomBufOffset = Math.max(0, getRoomBufRawPosSigned() - getDeviceOffsetSec());
     }
@@ -5523,11 +5826,14 @@
     roomUiTicker = setInterval(function () {
       if (!roomBufActive) { stopRoomUiTicker(); return; }
       if (isSeeking || Date.now() < seekCommitGuardUntil) return;
-      if (roomBufPlaying && roomAudioCtx && roomAudioCtx.currentTime >= roomBufStartCtxTime) {
+      var dacNow = roomAudioCtx ? getRoomDacCtxNow(roomAudioCtx) : 0;
+      if (roomBufPlaying && roomAudioCtx && dacNow >= roomBufStartCtxTime) {
         roomBufScheduled = false;
         isPlaying = true;
       }
-      var pos = getRoomBufCurrentPos();
+      var pos = (roomBufScheduled && roomAudioCtx && dacNow < roomBufStartCtxTime)
+        ? Math.max(0, roomBufOffset)
+        : getRoomBufCurrentPos();
       curTime = Math.max(0, pos);
       if (roomBufDuration > 0) {
         curDuration = roomBufDuration;
@@ -5549,10 +5855,14 @@
     roomBufLoadToken++;
     abortRoomBufFetch();
     stopRoomUiTicker();
+    stopRoomAudioKeepalive();
+    roomAudioWasInterrupted = false;
+    roomAwaitingLocalEcho = false;
     var pos = roomBufActive ? Math.max(0, getRoomBufCurrentPos()) : (curTime || 0);
     stopRoomBufSource();
     roomBufActive = false;
     roomBufTrackPath = '';
+    roomLastDriftMs = null;
     curTime = pos;
     if (audioEl && curIdx >= 0 && TRACKS[curIdx] && TRACKS[curIdx].streamUrl) {
       if (!audioEl.src || audioEl.src !== TRACKS[curIdx].streamUrl) {
@@ -5573,7 +5883,7 @@
   function getRoomBufRawPosSigned() {
     if (!roomBufActive) return curTime || 0;
     if (roomBufPlaying && roomAudioCtx) {
-      return roomBufOffset + (roomAudioCtx.currentTime - roomBufStartCtxTime) * (playbackSpeed || 1);
+      return roomBufOffset + (getRoomDacCtxNow(roomAudioCtx) - roomBufStartCtxTime) * (playbackSpeed || 1);
     }
     return roomBufOffset;
   }
@@ -5677,92 +5987,115 @@
       try { audioEl.pause(); } catch (_) {}
     }
     stopRoomBufSource(false);
-    if (ctx.state !== 'running') {
+    var mySchedToken = ++roomBufSchedToken;
+    startRoomAudioKeepalive();
+
+    var commitSchedule = function () {
+      if (mySchedToken !== roomBufSchedToken) return false;
+      if (!syncRoom || !syncRoom.code || !syncRoom.is_playing || syncRoom.awaiting_ready) return false;
+      var dacNow = getRoomDacCtxNow(ctx);
+      var renderNow = Number(ctx.currentTime) || 0;
+      var minSafeStart = renderNow + 0.12;
+      var offsetSec = getDeviceOffsetSec();
+      var rate = playbackSpeed || 1;
+      var startCtxTime = minSafeStart;
+      var startOffset = 0;
+      if (Number(playAtServerSec) > 0) {
+        var basePos = Math.max(0, Number(canonicalPosSec) || 0);
+        var waitSec = (Number(playAtServerSec) - offsetSec) - estServerNowSec();
+        var targetStart = dacNow + waitSec;
+        if (targetStart >= minSafeStart) {
+          startCtxTime = targetStart;
+          startOffset = basePos;
+        } else {
+          startCtxTime = minSafeStart;
+          startOffset = basePos + (minSafeStart - targetStart) * rate;
+        }
+      } else {
+        startCtxTime = Math.max(dacNow + 0.15, minSafeStart);
+        var futureFromDac = startCtxTime - dacNow;
+        var desiredPos = liveRoomCanonicalPosSecAt(estServerNowSec() + futureFromDac) + offsetSec;
+        if (desiredPos < 0) {
+          startCtxTime += (-desiredPos) / rate;
+          desiredPos = 0;
+        }
+        startOffset = desiredPos;
+      }
+      var safeDur = Math.max(0.05, Number(buffer.duration) || 0.05);
+      startOffset = Math.max(0, Math.min(safeDur - 0.05, startOffset));
       try {
-        var rp = ctx.resume();
-        if (rp && typeof rp.catch === 'function') rp.catch(function () {});
-      } catch (_) {}
-      if (ctx.state !== 'running') {
+        var src = ctx.createBufferSource();
+        src.buffer = buffer;
+        src.playbackRate.value = rate;
+        if (roomGainNode) {
+          roomGainNode.gain.value = audioEl ? Number(audioEl.volume) : 1;
+          src.connect(roomGainNode);
+        } else {
+          src.connect(ctx.destination);
+        }
+        roomBufSource = src;
         roomBufActive = true;
+        roomBufPlaying = true;
+        roomBufScheduled = startCtxTime > dacNow + 0.02;
+        roomBufStartCtxTime = startCtxTime;
+        roomBufOffset = startOffset;
         roomBufDuration = buffer.duration;
-        roomBufOffset = Math.max(0, Number(canonicalPosSec) || 0);
-        syncAutoplayBlocked = true;
-        isPlaying = false;
+        roomBufErrEma = null;
+        roomBufDriftStreak = 0;
+        isPlaying = true;
+        syncAutoplayBlocked = false;
+        curTime = Math.max(0, startOffset);
+        if (curIdx >= 0 && TRACKS[curIdx]) {
+          roomBufTrackPath = TRACKS[curIdx].path;
+          TRACKS[curIdx].duration = buffer.duration;
+          curDuration = buffer.duration;
+        }
+        src.onended = function () {
+          if (roomBufSource !== src) return;
+          roomBufSource = null;
+          roomBufPlaying = false;
+          roomBufScheduled = false;
+          handleRoomTrackEnded();
+        };
+        src.start(startCtxTime, startOffset);
+        startRoomUiTicker();
         syncNowPlaying();
         updatePlayingRowState();
         renderCastSheet();
+        return true;
+      } catch (_) {
+        stopRoomBufSource(false);
         return false;
       }
-    }
-    var offsetSec = getDeviceOffsetSec();
-    var rate = playbackSpeed || 1;
-    var ctxNow = ctx.currentTime;
-    var startCtxTime = ctxNow;
-    var startOffset = 0;
-    if (Number(playAtServerSec) > 0) {
-      var basePos = Math.max(0, Number(canonicalPosSec) || 0);
-      var waitSec = (Number(playAtServerSec) - offsetSec) - estServerNowSec();
-      if (waitSec >= 0.005) {
-        startCtxTime = ctxNow + waitSec;
-        startOffset = basePos;
-      } else {
-        startCtxTime = ctxNow + 0.025;
-        startOffset = basePos + (-waitSec + 0.025) * rate;
-      }
-    } else {
-      var futureSec = 0.03;
-      var desiredPos = liveRoomCanonicalPosSecAt(estServerNowSec() + futureSec) + offsetSec;
-      if (desiredPos < 0) {
-        futureSec += (-desiredPos) / rate;
-        desiredPos = 0;
-      }
-      startCtxTime = ctxNow + futureSec;
-      startOffset = desiredPos;
-    }
-    var safeDur = Math.max(0.05, Number(buffer.duration) || 0.05);
-    startOffset = Math.max(0, Math.min(safeDur - 0.05, startOffset));
-    try {
-      var src = ctx.createBufferSource();
-      src.buffer = buffer;
-      src.playbackRate.value = rate;
-      if (roomGainNode) {
-        roomGainNode.gain.value = audioEl ? Number(audioEl.volume) : 1;
-        src.connect(roomGainNode);
-      } else {
-        src.connect(ctx.destination);
-      }
-      roomBufSource = src;
-      roomBufActive = true;
-      roomBufPlaying = true;
-      roomBufScheduled = startCtxTime > ctxNow + 0.02;
-      roomBufStartCtxTime = startCtxTime;
-      roomBufOffset = startOffset;
-      roomBufDuration = buffer.duration;
-      isPlaying = true;
-      syncAutoplayBlocked = false;
-      curTime = Math.max(0, startOffset);
-      if (curIdx >= 0 && TRACKS[curIdx]) {
-        roomBufTrackPath = TRACKS[curIdx].path;
-        TRACKS[curIdx].duration = buffer.duration;
-        curDuration = buffer.duration;
-      }
-      src.onended = function () {
-        if (roomBufSource !== src) return;
-        roomBufSource = null;
-        roomBufPlaying = false;
-        roomBufScheduled = false;
-        handleRoomTrackEnded();
-      };
-      src.start(startCtxTime, startOffset);
-      startRoomUiTicker();
-      syncNowPlaying();
-      updatePlayingRowState();
-      renderCastSheet();
-      return true;
-    } catch (_) {
-      stopRoomBufSource();
+    };
+
+    if (ctx.state !== 'running') {
+      try {
+        var rp = ctx.resume();
+        if (rp && typeof rp.then === 'function') {
+          rp.then(function () {
+            if (mySchedToken === roomBufSchedToken && ctx.state === 'running') {
+              commitSchedule();
+            }
+          }).catch(function () {});
+        }
+      } catch (_) {}
+      setTimeout(function () {
+        if (mySchedToken === roomBufSchedToken && ctx.state !== 'running') {
+          roomBufActive = true;
+          roomBufDuration = buffer.duration;
+          roomBufOffset = Math.max(0, Number(canonicalPosSec) || 0);
+          syncAutoplayBlocked = true;
+          isPlaying = false;
+          syncNowPlaying();
+          updatePlayingRowState();
+          renderCastSheet();
+        }
+      }, 350);
       return false;
     }
+
+    return commitSchedule();
   }
 
   function applyLiveRoomOffsetNow() {
@@ -5800,6 +6133,7 @@
     curTime = safeTarget;
     isPlaying = false;
     seekCommitGuardUntil = Date.now() + 1800;
+    roomAwaitingLocalEcho = true;
     sendSyncMsg({ type: 'room_sync', action: 'seek', position_sec: safeTarget });
     saveLastPlayed(true);
     syncNowPlaying();
@@ -5828,11 +6162,13 @@
     if (roomBufScheduled) return;
     if (audioEl && audioEl.seeking) return;
     if (syncRoom.play_at_ts && estServerNowSec() < Number(syncRoom.play_at_ts) + 0.35) return;
+    if (roomBufActive && isPlaying) return;
     sendSyncMsg({
       type: 'room_heartbeat',
       is_playing: Boolean(isPlaying),
       position_sec: getCanonicalAudioPos(),
-      client_server_ts: estServerNowSec()
+      client_server_ts: estServerNowSec(),
+      engine: roomBufActive ? 'webaudio' : 'stream'
     });
   }
 
@@ -5849,6 +6185,8 @@
     syncDriftTicks = 0;
     syncRateHoldUntil = 0;
     roomBufDriftStreak = 0;
+    roomBufErrEma = null;
+    roomLastDriftMs = null;
   }
 
   function liveRoomCanonicalPosSecAt(serverSec) {
@@ -5886,7 +6224,7 @@
     }
     if (syncPingTimer) clearInterval(syncPingTimer);
     syncPingTimer = setInterval(function () {
-      sendSyncMsg({ type: 'ping', t0: Date.now() });
+      sendSyncMsg({ type: 'ping', t0: monoNowMs() });
     }, 10000);
     burstSyncClockPings();
     if (isRoomHost()) {
@@ -5905,16 +6243,20 @@
           if (syncRoom.play_at_ts && estServerNowSec() < Number(syncRoom.play_at_ts) + 0.5) return;
           if (roomBufActive) {
             if (!roomBufPlaying || roomBufScheduled || !roomBufSource) return;
-            var bufErr = (liveRoomCanonicalPosSecAt(estServerNowSec()) + getDeviceOffsetSec()) - getRoomBufCurrentPos();
-            if (Math.abs(bufErr) > 0.35) {
+            var rawBufErr = (liveRoomCanonicalPosSecAt(estServerNowSec()) + getDeviceOffsetSec()) - getRoomBufCurrentPos();
+            roomLastDriftMs = Math.round(rawBufErr * 1000);
+            roomBufErrEma = (roomBufErrEma === null) ? rawBufErr : (roomBufErrEma * 0.6 + rawBufErr * 0.4);
+            if (Math.abs(roomBufErrEma) > 0.09) {
               roomBufDriftStreak++;
-              if (roomBufDriftStreak >= 3) {
+              if (roomBufDriftStreak >= 2 && Date.now() >= roomBufNextResyncAt) {
                 roomBufDriftStreak = 0;
+                roomBufErrEma = null;
+                roomBufNextResyncAt = Date.now() + 6000;
                 var curTrB = (curIdx >= 0 && TRACKS[curIdx]) ? TRACKS[curIdx] : null;
                 var curBuf = curTrB ? getCachedRoomBuffer(curTrB.path) : null;
                 if (curBuf) scheduleRoomBufAt(curBuf, 0, 0);
               }
-            } else {
+            } else if (Math.abs(roomBufErrEma) <= 0.06) {
               roomBufDriftStreak = 0;
             }
             return;
@@ -6017,6 +6359,7 @@
       return;
     }
     var done = false;
+    var sawSeeked = !didSeek;
     var finish = function () {
       if (done) return;
       done = true;
@@ -6024,6 +6367,10 @@
       cb();
     };
     var check = function () {
+      if (sawSeeked && !ae.seeking && ae.readyState >= (didSeek ? 3 : 2)) finish();
+    };
+    var onSeeked = function () {
+      sawSeeked = true;
       if (!ae.seeking && ae.readyState >= 2) finish();
     };
     var tmo = setTimeout(function () {
@@ -6035,14 +6382,16 @@
         if (syncCanPlayCleanup) { syncCanPlayCleanup(); syncCanPlayCleanup = null; }
       }
     }, timeoutMs);
-    var quickChk = didSeek ? setTimeout(check, 70) : null;
-    ae.addEventListener('seeked', check);
+    var safetyChk = didSeek ? setTimeout(function () {
+      if (!done && !ae.seeking && ae.readyState >= 3) finish();
+    }, 450) : null;
+    ae.addEventListener('seeked', onSeeked);
     ae.addEventListener('canplay', check);
     ae.addEventListener('loadeddata', check);
     syncCanPlayCleanup = function () {
       clearTimeout(tmo);
-      if (quickChk) clearTimeout(quickChk);
-      ae.removeEventListener('seeked', check);
+      if (safetyChk) clearTimeout(safetyChk);
+      ae.removeEventListener('seeked', onSeeked);
       ae.removeEventListener('canplay', check);
       ae.removeEventListener('loadeddata', check);
     };
@@ -6131,6 +6480,15 @@
     if (!ae) return;
     var firePlay = function () {
       syncPlayTimer = null;
+      var curT = (curIdx >= 0 && TRACKS[curIdx]) ? TRACKS[curIdx] : null;
+      if (curT && curT.streamUrl && ae.src !== curT.streamUrl) {
+        ae.src = curT.streamUrl;
+        ae.load();
+        if (isRoomMode && syncRoom && syncRoom.is_playing) {
+          startPreRollCatchUp();
+          return;
+        }
+      }
       var livePos = isRoomMode && syncRoom ? liveRoomTargetPosSec() : (Number(ae.currentTime) || curTime || 0);
       if (!ae.seeking && ae.readyState >= 2 && Math.abs((ae.currentTime || 0) - livePos) <= 0.35) {
         ae.playbackRate = playbackSpeed;
@@ -6190,6 +6548,7 @@
         if (ae) {
           try { ae.pause(); } catch (_) {}
         }
+        clearStaleAudioElForTrack(t);
         curIdx = idx;
         curDuration = Number(t.duration) || 0;
         var fallbackToElement = function () {
@@ -6242,15 +6601,25 @@
           isPlaying = false;
           syncNowPlaying();
           updatePlayingRowState();
+          roomBufLoadingPath = t.path;
           loadRoomAudioBuffer(t, t.streamUrl, myToken).then(function (buf) {
+            if (roomBufLoadingPath === t.path) roomBufLoadingPath = '';
             if (myToken !== roomBufLoadToken || !syncRoom || !syncRoom.code) return;
             if (buf) {
               roomBufActive = true;
               roomBufTrackPath = t.path;
               roomBufDuration = buf.duration;
-              roomBufOffset = safeCanonicalPos;
-              syncLastReadyRev = readyRev;
-              sendSyncMsg({ type: 'room_ready', ready_rev: readyRev });
+              if (syncRoom.awaiting_ready && syncRoom.ready_rev === readyRev) {
+                roomBufOffset = safeCanonicalPos;
+                syncLastReadyRev = readyRev;
+                sendSyncMsg({ type: 'room_ready', ready_rev: readyRev });
+              } else if (!syncRoom.awaiting_ready && syncRoom.is_playing) {
+                scheduleRoomBufAt(buf, syncRoom.position_sec, syncRoom.play_at_ts || 0);
+              } else {
+                roomBufOffset = Math.max(0, Number(syncRoom.position_sec) || safeCanonicalPos);
+                curTime = roomBufOffset;
+                syncNowPlaying();
+              }
             } else {
               fallbackToElement();
             }
@@ -6263,7 +6632,7 @@
               if (cBuf && roomBufActive) scheduleRoomBufAt(cBuf, safeCanonicalPos, 0);
               else startSyncPlaybackAt(0, true);
             }
-          }, 11500);
+          }, 6000);
           return;
         }
 
@@ -6271,7 +6640,9 @@
           stopRoomBufSource(false);
           curTime = safeCanonicalPos;
           syncNowPlaying();
+          roomBufLoadingPath = t.path;
           loadRoomAudioBuffer(t, t.streamUrl, myToken).then(function (buf) {
+            if (roomBufLoadingPath === t.path) roomBufLoadingPath = '';
             if (myToken !== roomBufLoadToken || !syncRoom || !syncRoom.code || !syncRoom.is_playing || syncRoom.awaiting_ready) return;
             if (buf) {
               scheduleRoomBufAt(buf, safeCanonicalPos, Number(playAtSec) || 0);
@@ -6440,8 +6811,146 @@
     return null;
   }
 
+  function stopRemoteUiTicker() {
+    if (remoteUiTicker) {
+      clearInterval(remoteUiTicker);
+      remoteUiTicker = null;
+    }
+  }
+
+  function startRemoteUiTicker() {
+    if (remoteUiTicker) return;
+    remoteUiTicker = setInterval(function () {
+      if (remoteDeviceId === 'phone' || !isPlaying) {
+        stopRemoteUiTicker();
+        return;
+      }
+      if (isSeeking) return;
+      var dur = (curIdx >= 0 && TRACKS[curIdx] ? Number(TRACKS[curIdx].duration) || 0 : 0) || curDuration || 0;
+      var nextPos = remoteMirrorAnchorPos + (monoNowMs() - remoteMirrorAnchorMonoMs) / 1000;
+      curTime = dur > 0 ? Math.max(0, Math.min(dur, nextPos)) : Math.max(0, nextPos);
+      syncNowPlaying();
+    }, 500);
+  }
+
+  function applyRemoteDeviceMirror() {
+    if (remoteDeviceId === 'phone') return;
+    var rem = syncOwnDevices.find(function (d) { return d.device_id === remoteDeviceId; });
+    if (!rem) return;
+    var prevPath = (curIdx >= 0 && TRACKS[curIdx]) ? TRACKS[curIdx].path : '';
+    if (rem.track && rem.track.path) {
+      var rIdx = ensureTrackForSync(rem.track, '');
+      if (rIdx >= 0) {
+        curIdx = rIdx;
+        if (Number(rem.duration_sec) > 0) {
+          TRACKS[rIdx].duration = Number(rem.duration_sec);
+          curDuration = Number(rem.duration_sec);
+        } else if (Number(rem.track.duration) > 0) {
+          curDuration = Number(rem.track.duration);
+        }
+      }
+    }
+    var trackSwitched = Boolean(rem.track && rem.track.path && rem.track.path !== prevPath);
+    if (trackSwitched || Date.now() >= remoteCmdGuardUntil) {
+      var rPos = Math.max(0, Number(rem.position_sec) || 0);
+      if (rem.is_playing && Number(rem.updated_at) > 0) {
+        rPos += Math.max(0, Math.min(8, estServerNowSec() - Number(rem.updated_at)));
+      }
+      if (curDuration > 0) rPos = Math.min(curDuration, rPos);
+      if (!isSeeking) curTime = rPos;
+      isPlaying = Boolean(rem.is_playing);
+      remoteMirrorAnchorPos = rPos;
+      remoteMirrorAnchorMonoMs = monoNowMs();
+      if (isPlaying) startRemoteUiTicker();
+      else stopRemoteUiTicker();
+    }
+    if (typeof rem.volume === 'number' && !isNaN(rem.volume)) {
+      var volPct = Math.round(Math.max(0, Math.min(1, rem.volume)) * 100);
+      if ($('msCastVolSlider')) $('msCastVolSlider').value = String(volPct);
+      if ($('msCastVolVal')) $('msCastVolVal').textContent = volPct + '%';
+    }
+    syncNowPlaying();
+    updatePlayingRowState();
+  }
+
+  function returnAudioToLocal(opts) {
+    var oldRemId = remoteDeviceId;
+    var pauseRemote = !(opts && opts.remoteDisconnected);
+    var remDev = oldRemId !== 'phone'
+      ? syncOwnDevices.find(function (d) { return d.device_id === oldRemId; })
+      : null;
+    stopRemoteUiTicker();
+    if (pauseRemote && oldRemId !== 'phone') {
+      sendSyncMsg({ type: 'remote_cmd', target_device_id: oldRemId, action: 'pause' });
+    }
+    remoteDeviceId = 'phone';
+    remoteCmdGuardUntil = 0;
+    var targetPos = curTime || 0;
+    var wantResume = false;
+    if (remDev) {
+      if (remDev.track && remDev.track.path) {
+        var retIdx = ensureTrackForSync(remDev.track, '');
+        if (retIdx >= 0) {
+          curIdx = retIdx;
+          if (Number(remDev.duration_sec) > 0) {
+            TRACKS[retIdx].duration = Number(remDev.duration_sec);
+            curDuration = Number(remDev.duration_sec);
+          } else if (Number(remDev.track.duration) > 0) {
+            curDuration = Number(remDev.track.duration);
+          }
+        }
+      }
+      targetPos = Math.max(0, Number(remDev.position_sec) || 0);
+      if (remDev.is_playing && Number(remDev.updated_at) > 0) {
+        targetPos += Math.max(0, Math.min(8, estServerNowSec() - Number(remDev.updated_at)));
+      }
+      if (curDuration > 0) targetPos = Math.min(curDuration, targetPos);
+      wantResume = Boolean(remDev.is_playing && pauseRemote);
+    }
+    scheduleBuffering(false);
+    var ae = ensureAudioEl();
+    if (ae && curIdx >= 0 && TRACKS[curIdx] && TRACKS[curIdx].streamUrl) {
+      var tLocal = TRACKS[curIdx];
+      curDuration = Number(tLocal.duration) || (remDev ? Number(remDev.duration_sec) || 0 : 0) || curDuration;
+      curTime = Math.max(0, targetPos);
+      crossOriginRetryKey = '';
+      try { ae.pause(); } catch (_) {}
+      pendingResumeSeek = curTime;
+      ae.src = tLocal.streamUrl;
+      ae.load();
+      ae.playbackRate = playbackSpeed;
+      if (wantResume) {
+        if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume().catch(function () {});
+        ae.play().catch(function () {
+          isPlaying = false;
+          syncNowPlaying();
+        });
+      } else {
+        isPlaying = false;
+      }
+    } else {
+      isPlaying = false;
+    }
+    syncNowPlaying();
+    updatePlayingRowState();
+    renderCastSheet();
+    pushSyncPlaybackStatusNow(true);
+  }
+
+  function pushSyncPlaybackStatusNow(force) {
+    if (remoteDeviceId !== 'phone') return;
+    var now = monoNowMs();
+    if (!force && now - lastStatusPushMonoMs < 150) return;
+    lastStatusPushMonoMs = now;
+    sendSyncPlaybackStatus();
+  }
+
   function handleSyncMessage(msg) {
     if (!msg || !msg.type) return;
+    if (msg.type === 'srv_ping') {
+      sendSyncMsg({ type: 'srv_pong', ts: msg.ts });
+      return;
+    }
     if (msg.type === 'pong') {
       recordSyncPong(msg.t0, msg.server_ms);
       return;
@@ -6453,9 +6962,13 @@
         mergeSavedRoomsOffsets(syncSavedRooms);
       }
       syncPingSamples = [];
-      if (msg.server_ms != null) syncClockOffsetMs = Number(msg.server_ms) - Date.now();
-      [0, 120, 260, 420, 620].forEach(function (d) {
-        setTimeout(function () { sendSyncMsg({ type: 'ping', t0: Date.now() }); }, d);
+      syncMinRttMs = Infinity;
+      if (!syncClockReady && msg.server_ms != null) {
+        syncClockMonoOffsetMs = Number(msg.server_ms) - monoNowMs();
+        syncClockOffsetMs = syncClockMonoOffsetMs;
+      }
+      [0, 90, 200, 340, 520, 750].forEach(function (d) {
+        setTimeout(function () { sendSyncMsg({ type: 'ping', t0: monoNowMs() }); }, d);
       });
       updateSyncStatusPill();
       renderCastSheet();
@@ -6477,25 +6990,40 @@
     if (msg.type === 'devices_update') {
       syncOwnDevices = Array.isArray(msg.devices) ? msg.devices : [];
       if (remoteDeviceId !== 'phone' && !syncOwnDevices.some(function (d) { return d.device_id === remoteDeviceId; })) {
-        remoteDeviceId = 'phone';
+        returnAudioToLocal({ remoteDisconnected: true });
         msToast('Remote device disconnected');
+        return;
+      }
+      if (remoteDeviceId !== 'phone') {
+        applyRemoteDeviceMirror();
       }
       renderCastSheet();
       return;
     }
     if (msg.type === 'handoff_sent') {
+      var wasPlayingH = Boolean(isPlaying);
       remoteDeviceId = msg.target_device_id || 'phone';
-      var aeSent = ensureAudioEl();
-      if (aeSent) aeSent.pause();
+      scheduleBuffering(false);
+      clearStaleAudioElForTrack(null);
+      isPlaying = wasPlayingH;
+      remoteMirrorAnchorPos = Math.max(0, Number(curTime) || 0);
+      remoteMirrorAnchorMonoMs = monoNowMs();
+      remoteCmdGuardUntil = Date.now() + 1200;
+      if (isPlaying) startRemoteUiTicker();
+      else stopRemoteUiTicker();
+      syncNowPlaying();
       renderCastSheet();
       msToast('Playing on ' + (msg.target_device_name || 'device'));
       return;
     }
     if (msg.type === 'handoff_receive') {
+      stopRemoteUiTicker();
       remoteDeviceId = 'phone';
+      remoteCmdGuardUntil = 0;
       var volIn = Number(msg.volume);
       if (!isNaN(volIn) && audioEl) audioEl.volume = Math.max(0, Math.min(1, volIn));
       applySyncedPlayback(msg.track, '', Boolean(msg.is_playing), Number(msg.position_sec) || 0, 0);
+      pushSyncPlaybackStatusNow(true);
       renderCastSheet();
       msToast('Handed off from ' + (msg.from_device_name || 'device'));
       if (curPhoneId !== 'p2' && msg.track) focusPhone('p2');
@@ -6507,7 +7035,9 @@
       else if (act === 'pause') setPlaying(false);
       else if (act === 'next') nextTrack();
       else if (act === 'prev') prevTrack();
-      else if (act === 'seek' && audioEl) {
+      else if (act === 'play_track' && msg.track) {
+        applySyncedPlayback(msg.track, '', Boolean(msg.is_playing !== false), Number(msg.position_sec) || 0, 0);
+      } else if (act === 'seek' && audioEl) {
         var sv = Math.max(0, Number(msg.value) || 0);
         try { audioEl.currentTime = sv; } catch (_) {}
         curTime = sv;
@@ -6517,7 +7047,7 @@
         audioEl.volume = vv;
         if (roomGainNode) roomGainNode.gain.value = vv;
       }
-      sendSyncPlaybackStatus();
+      pushSyncPlaybackStatusNow(true);
       return;
     }
     if (msg.type === 'room_ping_host') {
@@ -6536,6 +7066,7 @@
         syncRoom.host_device_id = msg.host_device_id;
         if (msg.room_name !== undefined) syncRoom.room_name = msg.room_name;
         syncRoom.state_rev = msg.state_rev;
+        if (msg.notice) msToast(msg.notice);
         renderCastSheet();
         return;
       }
@@ -6544,6 +7075,8 @@
         applyRoomOffsetForCode(incomingCode);
       }
       syncRoom = msg;
+      if (msg.notice) msToast(msg.notice);
+      startRoomAudioKeepalive();
       ensureSyncLoops();
       var myId = ensureSyncDeviceId();
       var hostFlag = isRoomHost();
@@ -6551,9 +7084,11 @@
         msg.track && (
           !hostFlag
           || msg.awaiting_ready
+          || roomAwaitingLocalEcho
           || (msg.actor_device_id && msg.actor_device_id !== myId)
         )
       );
+      roomAwaitingLocalEcho = false;
       if (shouldApply) {
         applySyncedPlayback(
           msg.track,
@@ -6582,6 +7117,8 @@
           var goBuf = goTr ? getCachedRoomBuffer(goTr.path) : null;
           if (roomBufActive && goBuf) {
             scheduleRoomBufAt(goBuf, syncRoom.position_sec, syncRoom.play_at_ts);
+          } else if (goTr && roomBufLoadingPath === goTr.path) {
+            // In-flight loadRoomAudioBuffer will schedule directly on decode completion.
           } else {
             startSyncPlaybackAt(syncRoom.play_at_ts, true);
           }
@@ -6605,7 +7142,8 @@
       return;
     }
     if (msg.type === 'room_ended') {
-      exitRoomWebAudioToElement(false);
+      var wasPlayingEnded = Boolean(isPlaying);
+      exitRoomWebAudioToElement(Boolean(msg.continue_local && wasPlayingEnded));
       syncRoom = null;
       lastAppliedOffsetRoomCode = '';
       syncAutoplayBlocked = false;
@@ -6621,6 +7159,7 @@
   }
 
   function sendSyncPlaybackStatus() {
+    if (remoteDeviceId !== 'phone') return;
     if (!syncWs || syncWs.readyState !== 1) return;
     var t = (curIdx >= 0 && TRACKS[curIdx]) ? TRACKS[curIdx] : null;
     sendSyncMsg({
@@ -6655,12 +7194,12 @@
       }
       if (syncPingTimer) clearInterval(syncPingTimer);
       syncPingTimer = setInterval(function () {
-        sendSyncMsg({ type: 'ping', t0: Date.now() });
+        sendSyncMsg({ type: 'ping', t0: monoNowMs() });
       }, 20000);
       if (syncStatusTimer) clearInterval(syncStatusTimer);
       syncStatusTimer = setInterval(function () {
-        if (isPlaying || remoteDeviceId === 'phone') sendSyncPlaybackStatus();
-      }, 5000);
+        if (remoteDeviceId === 'phone') sendSyncPlaybackStatus();
+      }, 3000);
     };
     syncWs.onmessage = function (ev) {
       try {
@@ -6775,8 +7314,17 @@
       if (mList) {
         mList.innerHTML = members.map(function (m) {
           var label = (m.display_name || m.username || 'User') + (m.device_name ? (' \u00B7 ' + m.device_name) : '');
+          var sub = '@' + (m.username || '');
+          if (m.device_id === myId) {
+            var eng = roomBufActive ? 'WebAudio' : 'Stream';
+            var rttTxt = (Number.isFinite(syncMinRttMs) && syncMinRttMs < 9999) ? (Math.round(syncMinRttMs) + 'ms') : '--';
+            var driftTxt = (!isRoomHost() && isPlaying && roomLastDriftMs !== null) ? (' \u00B7 ' + (roomLastDriftMs > 0 ? '+' : '') + roomLastDriftMs + 'ms') : '';
+            sub += ' \u00B7 ' + eng + ' \u00B7 RTT ' + rttTxt + driftTxt;
+          } else if (m.asleep) {
+            sub += ' \u00B7 Sleeping';
+          }
           return '<div class="ms-menu-row">' +
-            '<span><div class="ms-row-title">' + escapeHtml(label) + '</div><div class="ms-row-sub">@' + escapeHtml(m.username || '') + '</div></span>' +
+            '<span><div class="ms-row-title">' + escapeHtml(label) + '</div><div class="ms-row-sub">' + escapeHtml(sub) + '</div></span>' +
             (m.is_host ? '<span class="ms-menu-badge">Host</span>' : '') +
           '</div>';
         }).join('');
@@ -7395,8 +7943,7 @@
       if (c) {
         var picked = c.dataset.msCast;
         if (picked === 'phone') {
-          remoteDeviceId = 'phone';
-          renderCastSheet();
+          returnAudioToLocal();
           msToast('Output: ' + CAST_DEVICES[0].name);
           return;
         }
@@ -7427,6 +7974,7 @@
           savePlaylists();
         }
         renderPlaylistsSheet();
+        renderHomePlaylists();
         if (pl) msToast(curTrack ? ('Added to ' + pl.name) : 'Select a track first');
         return;
       }
@@ -7453,6 +8001,7 @@
         msPlaylists.splice(Number(pd.dataset.msPlDel), 1);
         savePlaylists();
         renderPlaylistsSheet();
+        renderHomePlaylists();
         msToast('Playlist deleted');
         return;
       }
@@ -7605,6 +8154,17 @@
         focusPhone('p3');
       });
     }
+    if ($('btnP1PlaylistsSeeAll')) {
+      $('btnP1PlaylistsSeeAll').addEventListener('click', function () {
+        p3Filter = 'Playlists';
+        overlayEl.querySelectorAll('[data-p3-chip]').forEach(function (c) {
+          c.classList.toggle('is-lime', c.dataset.p3Chip === 'Playlists');
+          c.setAttribute('aria-selected', String(c.dataset.p3Chip === 'Playlists'));
+        });
+        renderLists();
+        focusPhone('p3');
+      });
+    }
     var p2SeekEl = $('p2SeekRange');
     if (p2SeekEl) {
       var beginSeek = function () {
@@ -7629,6 +8189,16 @@
           sendUnifiedRoomSeek(targetSec);
           return;
         }
+        if (!applyingRemoteSync && remoteDeviceId !== 'phone') {
+          seekCommitGuardUntil = nowMs + 1800;
+          remoteCmdGuardUntil = nowMs + 1200;
+          curTime = targetSec;
+          remoteMirrorAnchorPos = targetSec;
+          remoteMirrorAnchorMonoMs = monoNowMs();
+          sendSyncMsg({ type: 'remote_cmd', target_device_id: remoteDeviceId, action: 'seek', value: targetSec });
+          syncNowPlaying();
+          return;
+        }
         if (audioEl && curIdx >= 0) {
           if (audioEl.readyState >= 1) {
             try { audioEl.currentTime = targetSec; } catch (_) { pendingResumeSeek = targetSec; }
@@ -7638,9 +8208,6 @@
         }
         seekCommitGuardUntil = nowMs + 1800;
         curTime = targetSec;
-        if (!applyingRemoteSync && remoteDeviceId !== 'phone') {
-          sendSyncMsg({ type: 'remote_cmd', target_device_id: remoteDeviceId, action: 'seek', value: targetSec });
-        }
         saveLastPlayed(true);
         syncNowPlaying();
         syncNativeMusicNotification(true);
@@ -7975,8 +8542,7 @@
     }
     if ($('btnMsCastDisconnect')) {
       $('btnMsCastDisconnect').addEventListener('click', function () {
-        remoteDeviceId = 'phone';
-        renderCastSheet();
+        returnAudioToLocal();
         msToast('Back to ' + CAST_DEVICES[0].name);
       });
     }
@@ -8224,8 +8790,9 @@
     if ($('btnMsRoomLeave')) {
       $('btnMsRoomLeave').addEventListener('click', function () {
         if (!syncRoom) return;
+        var wasPlayingLeave = Boolean(isPlaying);
         sendSyncMsg({ type: isRoomHost() ? 'room_end' : 'room_leave' });
-        exitRoomWebAudioToElement(false);
+        exitRoomWebAudioToElement(wasPlayingLeave);
         syncRoom = null;
         lastAppliedOffsetRoomCode = '';
         syncAutoplayBlocked = false;
@@ -8244,6 +8811,7 @@
         savePlaylists();
         inp.value = '';
         renderPlaylistsSheet();
+        renderHomePlaylists();
         msToast('Playlist created');
       });
     }
@@ -8445,6 +9013,12 @@
         kickMgGl(100);
       }, { passive: true });
     }
+    var p1PlRail = $('p1PlaylistsRail');
+    if (p1PlRail) {
+      p1PlRail.addEventListener('scroll', function () {
+        kickMgGl(100);
+      }, { passive: true });
+    }
     overlayEl.addEventListener('pointerdown', function (ev) {
       if (syncRoom && syncRoom.code) unlockRoomAudioCtx();
       if (controlTheme !== 'materialglass') return;
@@ -8513,11 +9087,47 @@
       syncDockPill();
       kickMgGl(180);
     });
+    if (IS_IOS_SAFARI) {
+      window.addEventListener('pagehide', function () {
+        if (syncRoom && syncRoom.code) {
+          sendSyncMsg({ type: 'device_state', asleep: true });
+        }
+      });
+    }
     document.addEventListener('visibilitychange', function () {
-      if (!isOverlayOpen) return;
-      setAmbientPaused(document.hidden);
-      if (!document.hidden) kickMgGl(180);
-      else if (mgGlRafId) { cancelAnimationFrame(mgGlRafId); mgGlRafId = 0; }
+      if (isOverlayOpen) {
+        setAmbientPaused(document.hidden);
+        if (!document.hidden) kickMgGl(180);
+        else if (mgGlRafId) { cancelAnimationFrame(mgGlRafId); mgGlRafId = 0; }
+      }
+      if (document.hidden) {
+        if (IS_IOS_SAFARI && syncRoom && syncRoom.code) {
+          sendSyncMsg({ type: 'device_state', asleep: true });
+        }
+        return;
+      }
+      if (syncRoom && syncRoom.code) {
+        sendSyncMsg({ type: 'device_state', asleep: false }, true);
+        sendSyncMsg({ type: 'room_resync' }, true);
+        burstSyncClockPings(true);
+        if (!syncWs || syncWs.readyState !== 1) connectMusicSyncWs();
+        if (roomAudioCtx && roomAudioCtx.state !== 'running' && syncRoom.is_playing) {
+          try {
+            var vp = roomAudioCtx.resume();
+            if (vp && typeof vp.catch === 'function') vp.catch(function () {});
+          } catch (_) {}
+        }
+        setTimeout(function () {
+          if (!syncRoom || !syncRoom.code || !syncRoom.is_playing || syncRoom.awaiting_ready) return;
+          if (!roomBufActive || !roomBufPlaying || roomBufScheduled) return;
+          var drift = Math.abs((liveRoomCanonicalPosSecAt(estServerNowSec()) + getDeviceOffsetSec()) - getRoomBufCurrentPos());
+          if (drift > 0.08) {
+            var vTr = (curIdx >= 0 && TRACKS[curIdx]) ? TRACKS[curIdx] : null;
+            var vBuf = vTr ? getCachedRoomBuffer(vTr.path) : null;
+            if (vBuf) scheduleRoomBufAt(vBuf, 0, 0);
+          }
+        }, 400);
+      }
     });
     window.addEventListener('keydown', function (e) {
       if (e.key === 'Escape' && isOverlayOpen) {

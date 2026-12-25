@@ -403,6 +403,187 @@ class MusicSyncTests(unittest.TestCase):
             ws_host.send_json({"type": "room_end"})
             recv_until(ws_ipad, "room_ended")
 
+    def test_ping_float_precision_and_heartbeat_webaudio_protection(self):
+        import time
+
+        track = {"source": "server", "path": "Music/demo.mp3", "title": "Demo 1", "artist": "Artist", "duration": 180}
+
+        def recv_until(ws, expected):
+            for _ in range(16):
+                m = ws.receive_json()
+                if m.get("type") == expected:
+                    return m
+            self.fail(f"Did not receive {expected}")
+
+        with self.client.websocket_connect(
+            f"/api/v1/music-sync/ws?token={self.alice_tok}&device_id=hb_host&device_name=Host&platform=android"
+        ) as ws_host, self.client.websocket_connect(
+            f"/api/v1/music-sync/ws?token={self.alice_tok}&device_id=hb_guest&device_name=Guest&platform=web"
+        ) as ws_guest:
+            ack = recv_until(ws_host, "hello_ack")
+            self.assertIsInstance(ack["server_ms"], float)
+            recv_until(ws_guest, "hello_ack")
+
+            ws_host.send_json({"type": "ping", "t0": 1234.56})
+            pong = recv_until(ws_host, "pong")
+            self.assertEqual(pong["t0"], 1234.56)
+            self.assertIsInstance(pong["server_ms"], float)
+
+            ws_host.send_json({"type": "room_create", "track": track, "is_playing": True, "position_sec": 10.0})
+            rs = recv_until(ws_host, "room_state")
+            code = rs["code"]
+            ws_guest.send_json({"type": "room_join", "code": code})
+            recv_until(ws_guest, "room_state")
+
+            room = music_sync._ROOMS[code]
+            room.awaiting_ready = False
+            room.play_at_ts = 0.0
+            base_pos = music_sync._current_room_pos(room)
+            base_ts = room.server_ts
+
+            # Small WebAudio heartbeat must NOT overwrite immutable room timeline
+            ws_host.send_json({
+                "type": "room_heartbeat",
+                "is_playing": True,
+                "position_sec": base_pos + 0.05,
+                "client_server_ts": time.time(),
+                "engine": "webaudio",
+            })
+            # Send a stream heartbeat right after with slightly fast Host clock to prove symmetric clamp & delivery
+            ws_host.send_json({
+                "type": "room_heartbeat",
+                "is_playing": True,
+                "position_sec": 42.0,
+                "client_server_ts": time.time() + 0.15,
+                "engine": "stream",
+            })
+            anchor = recv_until(ws_guest, "room_anchor")
+            self.assertAlmostEqual(anchor["position_sec"], 41.85, delta=0.08)
+            self.assertNotEqual(room.server_ts, base_ts)
+
+            ws_host.send_json({"type": "room_end"})
+            recv_until(ws_guest, "room_ended")
+
+    def test_sleep_exclusion_host_handover_and_resync(self):
+        track = {"source": "server", "path": "Music/demo.mp3", "title": "Demo 1", "artist": "Artist", "duration": 180}
+
+        def recv_until(ws, expected):
+            for _ in range(16):
+                m = ws.receive_json()
+                if m.get("type") == expected:
+                    return m
+            self.fail(f"Did not receive {expected}")
+
+        with self.client.websocket_connect(
+            f"/api/v1/music-sync/ws?token={self.alice_tok}&device_id=h_android&device_name=Android&platform=android"
+        ) as ws_host, self.client.websocket_connect(
+            f"/api/v1/music-sync/ws?token={self.alice_tok}&device_id=g_ipad&device_name=iPad&platform=web"
+        ) as ws_ipad:
+            recv_until(ws_host, "hello_ack")
+            recv_until(ws_ipad, "hello_ack")
+
+            ws_host.send_json({"type": "room_create", "track": track, "is_playing": False, "position_sec": 0})
+            code = recv_until(ws_host, "room_state")["code"]
+            ws_ipad.send_json({"type": "room_join", "code": code})
+            recv_until(ws_ipad, "room_state")
+
+            # iPad reports sleeping; Host switches track -> must skip barrier (instant start)
+            ws_ipad.send_json({"type": "device_state", "asleep": True})
+            rs_sleep = recv_until(ws_host, "room_state")
+            ipad_entry = [m for m in rs_sleep["members"] if m["device_id"] == "g_ipad"][0]
+            self.assertTrue(ipad_entry["asleep"])
+
+            ws_host.send_json({"type": "room_sync", "action": "play", "is_playing": True, "position_sec": 5.0})
+            rs_play = recv_until(ws_host, "room_state")
+            self.assertFalse(rs_play["awaiting_ready"])
+            self.assertTrue(rs_play["is_playing"])
+
+            # srv_pong and room_resync on wake
+            ws_ipad.send_json({"type": "srv_pong", "ts": 1.0})
+            ws_ipad.send_json({"type": "device_state", "asleep": False})
+            rs_wake = recv_until(ws_ipad, "room_state")
+            self.assertFalse(rs_wake["meta_only"])
+            self.assertTrue(rs_wake["is_playing"])
+
+            ws_ipad.send_json({"type": "room_resync"})
+            rs_resync = recv_until(ws_ipad, "room_state")
+            self.assertEqual(rs_resync["code"], code)
+
+        # ws_host exited context unexpectedly while ws_ipad awake in a fresh block: verify promotion
+        with self.client.websocket_connect(
+            f"/api/v1/music-sync/ws?token={self.alice_tok}&device_id=promo_pc&device_name=PC&platform=web"
+        ) as ws_pc:
+            recv_until(ws_pc, "hello_ack")
+            with self.client.websocket_connect(
+                f"/api/v1/music-sync/ws?token={self.alice_tok}&device_id=drop_host&device_name=DropHost&platform=android"
+            ) as ws_drop:
+                recv_until(ws_drop, "hello_ack")
+                ws_drop.send_json({"type": "room_create", "track": track, "is_playing": True, "position_sec": 12.0})
+                code2 = recv_until(ws_drop, "room_state")["code"]
+                ws_pc.send_json({"type": "room_join", "code": code2})
+                recv_until(ws_pc, "room_state")
+            rs_promo = recv_until(ws_pc, "room_state")
+            self.assertEqual(rs_promo["host_device_id"], "promo_pc")
+            self.assertTrue(rs_promo["is_playing"])
+            self.assertIn("Host moved to PC", rs_promo.get("notice", ""))
+            ws_pc.send_json({"type": "room_end"})
+
+    def test_playback_status_updated_at_and_remote_play_track(self):
+        track = {"source": "server", "path": "Music/demo.mp3", "title": "Demo B", "artist": "Artist", "duration": 210}
+
+        def recv_until(ws, expected):
+            for _ in range(16):
+                m = ws.receive_json()
+                if m.get("type") == expected:
+                    return m
+            self.fail(f"Did not receive {expected}")
+
+        with self.client.websocket_connect(
+            f"/api/v1/music-sync/ws?token={self.alice_tok}&device_id=ctrl_dev&device_name=Phone&platform=android"
+        ) as ws_ctrl, self.client.websocket_connect(
+            f"/api/v1/music-sync/ws?token={self.alice_tok}&device_id=out_dev&device_name=PC&platform=web"
+        ) as ws_out:
+            recv_until(ws_ctrl, "hello_ack")
+            recv_until(ws_out, "hello_ack")
+
+            ws_out.send_json({
+                "type": "playback_status",
+                "track": track,
+                "is_playing": True,
+                "position_sec": 33.5,
+                "duration": 210,
+                "volume": 0.75,
+            })
+            du = recv_until(ws_ctrl, "devices_update")
+            out_entry = [d for d in du["devices"] if d["device_id"] == "out_dev"][0]
+            self.assertIn("updated_at", out_entry)
+            self.assertGreater(out_entry["updated_at"], 0)
+            self.assertEqual(out_entry["track"]["path"], "Music/demo.mp3")
+
+            ws_ctrl.send_json({
+                "type": "remote_cmd",
+                "target_device_id": "out_dev",
+                "action": "play_track",
+                "track": track,
+                "position_sec": 12.0,
+                "is_playing": True,
+            })
+            rc = recv_until(ws_out, "remote_cmd")
+            self.assertEqual(rc["action"], "play_track")
+            self.assertEqual(rc["track"]["path"], "Music/demo.mp3")
+            self.assertAlmostEqual(rc["position_sec"], 12.0, places=1)
+            self.assertTrue(rc["is_playing"])
+
+            # Local phone track rejected for play_track
+            ws_ctrl.send_json({
+                "type": "remote_cmd",
+                "target_device_id": "out_dev",
+                "action": "play_track",
+                "track": {"source": "phone", "path": "/sdcard/x.mp3"},
+            })
+            err = recv_until(ws_ctrl, "error")
+            self.assertEqual(err["code"], "server_only")
+
 
 if __name__ == "__main__":
     unittest.main()
