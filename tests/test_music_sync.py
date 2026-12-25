@@ -584,6 +584,165 @@ class MusicSyncTests(unittest.TestCase):
             err = recv_until(ws_ctrl, "error")
             self.assertEqual(err["code"], "server_only")
 
+    def test_rejoin_after_sleep_disconnect_clears_asleep_and_sets_force_apply(self):
+        track = {"source": "server", "path": "Music/demo.mp3", "title": "Demo 1", "artist": "Artist", "duration": 180}
+
+        def recv_until(ws, expected):
+            for _ in range(16):
+                m = ws.receive_json()
+                if m.get("type") == expected:
+                    return m
+            self.fail(f"Did not receive {expected}")
+
+        with self.client.websocket_connect(
+            f"/api/v1/music-sync/ws?token={self.alice_tok}&device_id=rj_host&device_name=Host&platform=android"
+        ) as ws_host:
+            recv_until(ws_host, "hello_ack")
+            ws_host.send_json({"type": "room_create", "track": track, "is_playing": True, "position_sec": 8.0})
+            rs_init = recv_until(ws_host, "room_state")
+            code = rs_init["code"]
+
+            # Simulate iPad joining, going asleep, then disconnecting (evicted from room)
+            with self.client.websocket_connect(
+                f"/api/v1/music-sync/ws?token={self.alice_tok}&device_id=rj_ipad&device_name=iPad&platform=web"
+            ) as ws_ipad1:
+                ack1 = recv_until(ws_ipad1, "hello_ack")
+                self.assertEqual(ack1.get("room_code"), "")
+                ws_ipad1.send_json({"type": "room_join", "code": code})
+                rs_join1 = recv_until(ws_ipad1, "room_state")
+                self.assertTrue(rs_join1.get("force_apply"))
+                self.assertGreater(rs_join1["state_rev"], rs_init["state_rev"])
+                ws_ipad1.send_json({"type": "device_state", "asleep": True})
+                recv_until(ws_host, "room_state")
+
+            # After disconnect, reconnecting iPad gets room_code="" in hello_ack
+            with self.client.websocket_connect(
+                f"/api/v1/music-sync/ws?token={self.alice_tok}&device_id=rj_ipad&device_name=iPad&platform=web"
+            ) as ws_ipad2:
+                ack2 = recv_until(ws_ipad2, "hello_ack")
+                self.assertEqual(ack2.get("room_code"), "")
+
+                # Rejoin must clear asleep, bump state_rev, and set force_apply=True
+                prev_rev = music_sync._ROOMS[code].state_rev
+                ws_ipad2.send_json({"type": "room_join", "code": code})
+                rs_rejoin = recv_until(ws_ipad2, "room_state")
+                self.assertTrue(rs_rejoin.get("force_apply"))
+                self.assertGreater(rs_rejoin["state_rev"], prev_rev)
+                ipad_entry = [m for m in rs_rejoin["members"] if m["device_id"] == "rj_ipad"][0]
+                self.assertFalse(ipad_entry["asleep"])
+
+                # device_state(asleep=False) and room_resync both return force_apply=True
+                ws_ipad2.send_json({"type": "device_state", "asleep": False})
+                rs_awake = recv_until(ws_ipad2, "room_state")
+                self.assertTrue(rs_awake.get("force_apply"))
+
+                ws_ipad2.send_json({"type": "room_resync"})
+                rs_resync = recv_until(ws_ipad2, "room_state")
+                self.assertTrue(rs_resync.get("force_apply"))
+
+                # Subsequent room_sync includes the rejoined awake iPad in the barrier
+                ws_host.send_json({"type": "room_sync", "action": "seek", "position_sec": 30.0})
+                rs_seek = recv_until(ws_host, "room_state")
+                self.assertTrue(rs_seek["awaiting_ready"])
+                self.assertIn("rj_ipad", music_sync._ROOMS[code].expected_ready_devices)
+
+            ws_host.send_json({"type": "room_end"})
+
+    def test_acoustic_calibration_protocol_and_saved_room_persistence(self):
+        track = {"source": "server", "path": "Music/demo.mp3", "title": "Demo 1", "artist": "Artist", "duration": 180}
+
+        def recv_until(ws, expected):
+            for _ in range(18):
+                m = ws.receive_json()
+                if m.get("type") == expected:
+                    return m
+            self.fail(f"Did not receive {expected}")
+
+        with self.client.websocket_connect(
+            f"/api/v1/music-sync/ws?token={self.alice_tok}&device_id=cal_phone&device_name=Phone&platform=android"
+        ) as ws_phone, self.client.websocket_connect(
+            f"/api/v1/music-sync/ws?token={self.alice_tok}&device_id=cal_pc&device_name=PC&platform=web"
+        ) as ws_pc, self.client.websocket_connect(
+            f"/api/v1/music-sync/ws?token={self.alice_tok}&device_id=cal_ipad&device_name=iPad&platform=web"
+        ) as ws_ipad:
+            recv_until(ws_phone, "hello_ack")
+            recv_until(ws_pc, "hello_ack")
+            recv_until(ws_ipad, "hello_ack")
+
+            # Save a room so calibrated offsets persist to DB
+            ws_phone.send_json({"type": "room_save", "create_new": True, "name": "Studio", "offset_ms": 0})
+            saved_code = recv_until(ws_phone, "room_saved_ack")["code"]
+            ws_phone.send_json({
+                "type": "room_create",
+                "code": saved_code,
+                "room_name": "Studio",
+                "track": track,
+                "is_playing": True,
+                "position_sec": 15.0,
+            })
+            recv_until(ws_phone, "room_state")
+
+            # Solo device -> need_two_devices error
+            ws_phone.send_json({"type": "room_calibrate_start"})
+            err = recv_until(ws_phone, "error")
+            self.assertEqual(err["code"], "need_two_devices")
+
+            # Join PC & iPad
+            ws_pc.send_json({"type": "room_join", "code": saved_code})
+            recv_until(ws_pc, "room_state")
+            ws_ipad.send_json({"type": "room_join", "code": saved_code})
+            recv_until(ws_ipad, "room_state")
+
+            # Start calibration from Phone
+            ws_phone.send_json({"type": "room_calibrate_start"})
+            plan_p = recv_until(ws_phone, "room_calibrate_plan")
+            plan_c = recv_until(ws_pc, "room_calibrate_plan")
+            self.assertEqual(plan_p["cal_id"], plan_c["cal_id"])
+            self.assertEqual(plan_p["listener_device_id"], "cal_phone")
+            self.assertEqual(len(plan_p["slots"]), 3)
+            self.assertEqual(plan_p["slots"][0]["device_id"], "cal_phone")
+            self.assertGreater(plan_p["slots"][1]["chirp_ts"], plan_p["slots"][0]["chirp_ts"])
+            self.assertGreater(plan_p["slots"][2]["chirp_ts"], plan_p["slots"][1]["chirp_ts"])
+
+            cal_id = plan_p["cal_id"]
+            # Non-listener result must be ignored
+            ws_pc.send_json({"type": "room_calibrate_result", "cal_id": cal_id, "offsets": {"cal_phone": 999}})
+            self.assertEqual(music_sync._ROOMS[saved_code].cal_id, cal_id)
+
+            # Listener submits calibrated offsets (with out-of-range clamp check)
+            ws_phone.send_json({
+                "type": "room_calibrate_result",
+                "cal_id": cal_id,
+                "offsets": {"cal_phone": 0, "cal_pc": 15, "cal_ipad": 999},
+                "missing": [],
+            })
+            applied = recv_until(ws_pc, "room_calibrate_applied")
+            self.assertEqual(applied["offsets"]["cal_phone"], 0)
+            self.assertEqual(applied["offsets"]["cal_pc"], 15)
+            self.assertEqual(applied["offsets"]["cal_ipad"], 500)
+
+            # Automatic resume broadcast after calibration finishes
+            rs_resume = recv_until(ws_pc, "room_state")
+            self.assertTrue(rs_resume["is_playing"])
+            self.assertTrue(rs_resume["force_apply"])
+
+            # Verify Saved Room DB persisted per-device offsets
+            saved_rows = list_music_saved_rooms(self.alice["id"], db_path=self.db_path)
+            studio = [r for r in saved_rows if r["room_code"] == saved_code][0]
+            self.assertEqual(studio["device_offsets"]["cal_pc"], 15)
+            self.assertEqual(studio["device_offsets"]["cal_ipad"], 500)
+
+            # Cancel flow also resumes playback cleanly
+            ws_phone.send_json({"type": "room_calibrate_start"})
+            plan2 = recv_until(ws_phone, "room_calibrate_plan")
+            ws_phone.send_json({"type": "room_calibrate_cancel", "cal_id": plan2["cal_id"], "reason": "Test cancel"})
+            cancelled = recv_until(ws_pc, "room_calibrate_cancelled")
+            self.assertEqual(cancelled["reason"], "Test cancel")
+            rs_resume2 = recv_until(ws_pc, "room_state")
+            self.assertTrue(rs_resume2["is_playing"])
+
+            ws_phone.send_json({"type": "room_end"})
+
 
 if __name__ == "__main__":
     unittest.main()

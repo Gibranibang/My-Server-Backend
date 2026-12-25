@@ -40,6 +40,11 @@ _WS_PING_INTERVAL_SEC = 15.0
 _WS_DEAD_TIMEOUT_SEC = 30.0
 _BARRIER_STALE_SEC = 18.0
 _MAX_QUEUE_ITEMS = 50
+_CAL_SLOT_SPACING_SEC = 1.15
+_CAL_PREP_SEC = 1.1
+_CAL_TAIL_SEC = 0.65
+_CAL_TIMEOUT_SEC = 20.0
+_CAL_MAX_DEVICES = 6
 
 
 @dataclass
@@ -96,6 +101,12 @@ class _RoomState:
     queue: List[Dict[str, Any]] = field(default_factory=list)
     members: Set[str] = field(default_factory=set)
     host_grace_task: Optional[asyncio.Task] = None
+    cal_id: str = ""
+    cal_listener_id: str = ""
+    cal_started_at: float = 0.0
+    cal_was_playing: bool = False
+    cal_resume_pos: float = 0.0
+    cal_slots: List[Dict[str, Any]] = field(default_factory=list)
 
 
 _LOCK = asyncio.Lock()
@@ -249,6 +260,7 @@ def _serialize_room_state(
     meta_only: bool = False,
     actor_device_id: str = "",
     notice: str = "",
+    force_apply: bool = False,
 ) -> Dict[str, Any]:
     _ensure_room_stream_token(room)
     members_out = []
@@ -278,6 +290,7 @@ def _serialize_room_state(
         "allow_guest_control": room.allow_guest_control,
         "state_rev": room.state_rev,
         "meta_only": bool(meta_only),
+        "force_apply": bool(force_apply),
         "actor_device_id": actor_device_id,
         "notice": _clean_text(notice, 120) if notice else "",
         "track": room.track,
@@ -439,6 +452,25 @@ async def _ready_barrier_timeout(room_code: str, target_rev: int) -> None:
         await _release_room_start_locked(room)
 
 
+async def _finish_calibration_resume_locked(room: _RoomState, now: float) -> None:
+    was_playing = bool(room.cal_was_playing)
+    resume_pos = max(0.0, float(room.cal_resume_pos or 0.0))
+    room.cal_id = ""
+    room.cal_listener_id = ""
+    room.cal_started_at = 0.0
+    room.cal_was_playing = False
+    room.cal_resume_pos = 0.0
+    room.cal_slots = []
+    if was_playing and room.track:
+        room.is_playing = True
+        room.position_sec = resume_pos
+        room.server_ts = now
+        room.play_at_ts = now + _PLAY_LEAD_SEC
+        room.awaiting_ready = False
+        room.state_rev += 1
+        await _broadcast_room_state(room, meta_only=False, force_apply=True)
+
+
 async def _end_room(room_code: str, reason: str = "Host ended the room", continue_local: bool = False) -> None:
     room = _ROOMS.pop(room_code, None)
     if not room:
@@ -448,6 +480,18 @@ async def _end_room(room_code: str, reason: str = "Host ended the room", continu
     _cancel_ready_task(room)
     if room.host_grace_task and not room.host_grace_task.done():
         room.host_grace_task.cancel()
+    if room.cal_id:
+        cal_msg = {
+            "type": "room_calibrate_cancelled",
+            "code": room_code,
+            "cal_id": room.cal_id,
+            "reason": "Room ended",
+        }
+        for dev_id in list(room.members):
+            d = _DEVICES.get(dev_id)
+            if d:
+                await _safe_send(d.ws, cal_msg)
+        room.cal_id = ""
     msg = {
         "type": "room_ended",
         "code": room_code,
@@ -490,6 +534,18 @@ async def _remove_device_from_room(dev: _DeviceConn, explicit_leave: bool = Fals
     if not room.members:
         await _end_room(code, reason="Room is empty")
         return
+    if room.cal_id and dev.device_id == room.cal_listener_id:
+        cal_msg = {
+            "type": "room_calibrate_cancelled",
+            "code": code,
+            "cal_id": room.cal_id,
+            "reason": f"{dev.device_name} disconnected during calibration",
+        }
+        for mid in list(room.members):
+            md = _DEVICES.get(mid)
+            if md:
+                await _safe_send(md.ws, cal_msg)
+        await _finish_calibration_resume_locked(room, time.time())
     if dev.device_id == room.host_device_id:
         if explicit_leave:
             await _end_room(code, reason="Host left the room", continue_local=False)
@@ -591,6 +647,7 @@ async def music_sync_ws(ws: WebSocket) -> None:
             "username": username,
             "display_name": display_name,
             "server_ms": round(time.time() * 1000.0, 2),
+            "room_code": dev.room_code,
             "devices": _serialize_own_devices(username),
             "saved_rooms": _serialize_saved_rooms(user_id, device_id),
         },
@@ -598,7 +655,7 @@ async def music_sync_ws(ws: WebSocket) -> None:
     async with _LOCK:
         await _broadcast_own_devices(username)
         if dev.room_code and dev.room_code in _ROOMS:
-            await _safe_send(ws, _serialize_room_state(_ROOMS[dev.room_code], meta_only=False))
+            await _safe_send(ws, _serialize_room_state(_ROOMS[dev.room_code], meta_only=False, force_apply=True))
 
     try:
         while True:
@@ -652,7 +709,7 @@ async def music_sync_ws(ws: WebSocket) -> None:
                                 actor_device_id=dev.device_id,
                                 exclude_device_id=dev.device_id,
                             )
-                            await _safe_send(ws, _serialize_room_state(room, meta_only=False, actor_device_id=dev.device_id))
+                            await _safe_send(ws, _serialize_room_state(room, meta_only=False, actor_device_id=dev.device_id, force_apply=True))
                 continue
 
             if mtype == "room_resync":
@@ -660,7 +717,7 @@ async def music_sync_ws(ws: WebSocket) -> None:
                     room = _ROOMS.get(dev.room_code) if dev.room_code else None
                     if room:
                         dev.asleep = False
-                        await _safe_send(ws, _serialize_room_state(room, meta_only=False))
+                        await _safe_send(ws, _serialize_room_state(room, meta_only=False, force_apply=True))
                 continue
 
             if mtype == "ping":
@@ -798,7 +855,10 @@ async def music_sync_ws(ws: WebSocket) -> None:
                                 live_room.host_grace_task.cancel()
                         live_room.members.add(dev.device_id)
                         dev.room_code = preferred_code
-                        await _safe_send(ws, _serialize_room_state(live_room, meta_only=False, actor_device_id=dev.device_id))
+                        dev.asleep = False
+                        dev.last_seen = time.time()
+                        live_room.state_rev += 1
+                        await _safe_send(ws, _serialize_room_state(live_room, meta_only=False, actor_device_id=dev.device_id, force_apply=True))
                         await _broadcast_room_state(live_room, meta_only=True, actor_device_id=dev.device_id, exclude_device_id=dev.device_id)
                         if live_room.is_playing and not live_room.awaiting_ready:
                             host_dev = _DEVICES.get(live_room.host_device_id)
@@ -870,7 +930,10 @@ async def music_sync_ws(ws: WebSocket) -> None:
                             room.host_grace_task.cancel()
                     room.members.add(dev.device_id)
                     dev.room_code = code
-                    await _safe_send(ws, _serialize_room_state(room, meta_only=False, actor_device_id=dev.device_id))
+                    dev.asleep = False
+                    dev.last_seen = time.time()
+                    room.state_rev += 1
+                    await _safe_send(ws, _serialize_room_state(room, meta_only=False, actor_device_id=dev.device_id, force_apply=True))
                     await _broadcast_room_state(room, meta_only=True, actor_device_id=dev.device_id, exclude_device_id=dev.device_id)
                     if room.is_playing and not room.awaiting_ready:
                         host_dev = _DEVICES.get(room.host_device_id)
@@ -1171,6 +1234,137 @@ async def music_sync_ws(ws: WebSocket) -> None:
                         md = _DEVICES.get(mid)
                         if md:
                             await _safe_send(md.ws, anchor)
+                continue
+
+            if mtype == "room_calibrate_start":
+                async with _LOCK:
+                    room = _ROOMS.get(dev.room_code) if dev.room_code else None
+                    if not room:
+                        await _safe_send(ws, {"type": "error", "code": "room_not_found", "message": "Join a room first"})
+                        continue
+                    now = time.time()
+                    if room.cal_id and (now - room.cal_started_at) < _CAL_TIMEOUT_SEC:
+                        await _safe_send(ws, {"type": "error", "code": "cal_in_progress", "message": "Calibration already in progress"})
+                        continue
+                    eligible = {m for m in _barrier_eligible_members(room, now) if m in room.members}
+                    if dev.device_id in room.members:
+                        eligible.add(dev.device_id)
+                    if len(eligible) < 2:
+                        await _safe_send(ws, {"type": "error", "code": "need_two_devices", "message": "Need at least 2 awake devices in the room"})
+                        continue
+                    others = sorted(m for m in eligible if m != dev.device_id)
+                    ordered = [dev.device_id] + others[: max(0, _CAL_MAX_DEVICES - 1)]
+                    room.cal_was_playing = bool(room.is_playing and room.track)
+                    room.cal_resume_pos = _current_room_pos(room)
+                    _cancel_ready_task(room)
+                    room.awaiting_ready = False
+                    room.cal_id = "cal_" + secrets.token_hex(4)
+                    room.cal_listener_id = dev.device_id
+                    room.cal_started_at = now
+                    start_ts = round(now + _CAL_PREP_SEC, 4)
+                    slots: List[Dict[str, Any]] = []
+                    for idx, mid in enumerate(ordered):
+                        md = _DEVICES.get(mid)
+                        slots.append({
+                            "device_id": mid,
+                            "device_name": md.device_name if md else "Device",
+                            "chirp_ts": round(start_ts + idx * _CAL_SLOT_SPACING_SEC, 4),
+                        })
+                    end_ts = round(start_ts + len(ordered) * _CAL_SLOT_SPACING_SEC + _CAL_TAIL_SEC, 4)
+                    room.cal_slots = slots
+                    plan_msg = {
+                        "type": "room_calibrate_plan",
+                        "code": room.code,
+                        "cal_id": room.cal_id,
+                        "listener_device_id": dev.device_id,
+                        "listener_device_name": dev.device_name,
+                        "was_playing": room.cal_was_playing,
+                        "slots": slots,
+                        "start_ts": start_ts,
+                        "end_ts": end_ts,
+                    }
+                    for mid in list(room.members):
+                        md = _DEVICES.get(mid)
+                        if md:
+                            await _safe_send(md.ws, plan_msg)
+                continue
+
+            if mtype == "room_calibrate_result":
+                async with _LOCK:
+                    room = _ROOMS.get(dev.room_code) if dev.room_code else None
+                    if not room or not room.cal_id:
+                        continue
+                    if str(msg.get("cal_id") or "") != room.cal_id:
+                        continue
+                    if dev.device_id != room.cal_listener_id:
+                        continue
+                    raw_offsets = msg.get("offsets")
+                    clean_offsets: Dict[str, int] = {}
+                    if isinstance(raw_offsets, dict):
+                        for target_id, raw_val in raw_offsets.items():
+                            tid = _clean_device_id(target_id)
+                            if tid not in room.members:
+                                continue
+                            try:
+                                clamped = max(-500, min(500, int(round(float(raw_val)))))
+                            except (TypeError, ValueError):
+                                continue
+                            clean_offsets[tid] = clamped
+                    raw_missing = msg.get("missing")
+                    clean_missing: List[str] = []
+                    if isinstance(raw_missing, list):
+                        clean_missing = [_clean_text(x, 60) for x in raw_missing[:8] if _clean_text(x, 60)]
+                    affected_users: Dict[int, str] = {}
+                    for tid, off_ms in clean_offsets.items():
+                        td = _DEVICES.get(tid)
+                        if td:
+                            try:
+                                update_music_saved_room_device_offset(td.user_id, room.code, tid, off_ms)
+                            except Exception:
+                                pass
+                            affected_users[td.user_id] = td.username
+                    applied_msg = {
+                        "type": "room_calibrate_applied",
+                        "code": room.code,
+                        "cal_id": room.cal_id,
+                        "offsets": clean_offsets,
+                        "missing": clean_missing,
+                        "listener_device_name": dev.device_name,
+                    }
+                    for mid in list(room.members):
+                        md = _DEVICES.get(mid)
+                        if md:
+                            await _safe_send(md.ws, applied_msg)
+                    if affected_users:
+                        for uid, uname in affected_users.items():
+                            await _broadcast_saved_rooms(uid, uname)
+                    else:
+                        await _broadcast_saved_rooms(room.host_user_id, room.host_username)
+                    await _finish_calibration_resume_locked(room, time.time())
+                continue
+
+            if mtype == "room_calibrate_cancel":
+                async with _LOCK:
+                    room = _ROOMS.get(dev.room_code) if dev.room_code else None
+                    if not room or not room.cal_id:
+                        continue
+                    req_cal_id = str(msg.get("cal_id") or "")
+                    if req_cal_id and req_cal_id != room.cal_id:
+                        continue
+                    if dev.device_id not in (room.cal_listener_id, room.host_device_id):
+                        continue
+                    reason = _clean_text(msg.get("reason") or "Calibration cancelled", 120)
+                    cancel_msg = {
+                        "type": "room_calibrate_cancelled",
+                        "code": room.code,
+                        "cal_id": room.cal_id,
+                        "reason": reason,
+                    }
+                    for mid in list(room.members):
+                        md = _DEVICES.get(mid)
+                        if md:
+                            await _safe_send(md.ws, cancel_msg)
+                    await _finish_calibration_resume_locked(room, time.time())
                 continue
 
     except (WebSocketDisconnect, RuntimeError):

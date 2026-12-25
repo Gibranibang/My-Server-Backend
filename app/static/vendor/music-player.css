@@ -1690,8 +1690,8 @@ html[data-theme="dark"] #musicPlayerOverlay .mp-search-results {
   aspect-ratio: 1 / 1;
   border-radius: 24px;
   overflow: hidden;
-  background: #15191D;
-  box-shadow: 0 22px 50px rgba(0, 0, 0, 0.42), 0 0 0 1px rgba(255, 255, 255, 0.10);
+  background: #1C1F24;
+  box-shadow: 0 24px 54px rgba(0, 0, 0, 0.44), 0 0 0 1px rgba(255, 255, 255, 0.07);
   transition: transform 420ms cubic-bezier(0.22, 1, 0.36, 1), opacity 260ms ease;
 }
 #musicPlayerOverlay #phone-p2 .p2-art-card.is-paused {
@@ -1713,23 +1713,12 @@ html[data-theme="dark"] #musicPlayerOverlay .mp-search-results {
   display: flex;
   align-items: center;
   justify-content: center;
-  background:
-    radial-gradient(circle at 26% 22%, rgba(166, 217, 87, 0.16) 0%, transparent 58%),
-    radial-gradient(circle at 78% 82%, rgba(255, 255, 255, 0.06) 0%, transparent 52%),
-    linear-gradient(155deg, #1E2328 0%, #15191D 54%, #0F1215 100%);
-  color: rgba(244, 246, 248, 0.88);
-}
-@supports (background: color-mix(in srgb, red 10%, transparent)) {
-  #musicPlayerOverlay #phone-p2 .p2-art-card .mp-art-fallback {
-    background:
-      radial-gradient(circle at 26% 22%, color-mix(in srgb, var(--brand-lime, #A6D957) 18%, transparent) 0%, transparent 58%),
-      radial-gradient(circle at 78% 82%, color-mix(in srgb, var(--brand-lime, #A6D957) 7%, transparent) 0%, transparent 52%),
-      linear-gradient(155deg, #1E2328 0%, #15191D 54%, #0F1215 100%);
-  }
+  background: linear-gradient(180deg, #252930 0%, #1B1E24 100%);
+  color: rgba(255, 255, 255, 0.28);
 }
 #musicPlayerOverlay #phone-p2 .p2-art-card .mp-art-fallback svg {
-  width: 54%;
-  height: 54%;
+  width: 38%;
+  height: 38%;
   display: block;
 }
 #musicPlayerOverlay #phone-p2 .p2-art-card .mp-art-fallback[hidden] {
@@ -4389,6 +4378,7 @@ html[data-theme="dark"] #musicPlayerOverlay .ms-room-card {
 }
 #musicPlayerOverlay .ms-room-card[hidden],
 #musicPlayerOverlay .ms-room-autoplay[hidden],
+#musicPlayerOverlay .ms-room-cal-status[hidden],
 #musicPlayerOverlay .ms-cast-note[hidden],
 #musicPlayerOverlay .ms-room-count-pill[hidden],
 #musicPlayerOverlay .ms-btn-row[hidden],
@@ -4519,6 +4509,57 @@ html[data-theme="dark"] #musicPlayerOverlay .ms-room-code-row {
   background: var(--accent-card);
   color: var(--accent-card-ink);
   cursor: pointer;
+}
+#musicPlayerOverlay .ms-room-cal-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 6px;
+}
+#musicPlayerOverlay .ms-room-cal-row .ms-row-sub {
+  margin: 0;
+  min-width: 0;
+  flex: 1;
+}
+#musicPlayerOverlay .ms-cal-btn {
+  height: 32px;
+  padding: 0 12px;
+  font-size: 12px;
+  font-weight: 600;
+  border-radius: 999px;
+  flex-shrink: 0;
+  background: var(--card-alt);
+  color: var(--ink);
+  box-shadow: none;
+}
+#musicPlayerOverlay .ms-cal-btn.is-busy {
+  opacity: 0.65;
+  pointer-events: none;
+}
+#musicPlayerOverlay .ms-room-cal-status {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 8px;
+  padding: 9px 12px;
+  border-radius: 14px;
+  background: var(--accent-card);
+  color: var(--accent-card-ink);
+  font-size: 12px;
+  font-weight: 600;
+}
+#musicPlayerOverlay .ms-cal-cancel-btn {
+  border: none;
+  background: transparent;
+  color: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 2px 6px;
+  cursor: pointer;
+  text-decoration: underline;
+  flex-shrink: 0;
 }
 #musicPlayerOverlay .ms-room-autoplay {
   display: flex;
