@@ -861,6 +861,8 @@ html[data-theme="dark"] #musicPlayerOverlay .discover-card.is-tone-blue {
   display: flex;
   align-items: center;
   gap: 12px;
+  content-visibility: auto;
+  contain-intrinsic-size: 72px;
 }
 #musicPlayerOverlay .track-hit {
   flex: 1;
@@ -2344,6 +2346,8 @@ html[data-theme="light"] #musicPlayerOverlay .ms-action-btn.is-danger-soft { col
   gap: 10px;
   padding: 6px 4px;
   border-bottom: 1px solid rgba(128, 134, 140, 0.12);
+  content-visibility: auto;
+  contain-intrinsic-size: 56px;
 }
 #musicPlayerOverlay .ms-queue-row.is-drop { outline: 1.5px dashed var(--brand-green); border-radius: 12px; }
 #musicPlayerOverlay .ms-drag-handle {
@@ -3223,6 +3227,7 @@ html[data-theme="light"] #musicPlayerOverlay .mp-skel-circle {
 #musicPlayerOverlay .dc-portrait[hidden],
 #musicPlayerOverlay #p2ArtImg[hidden],
 #musicPlayerOverlay .ms-album-hero-art img[hidden],
+#musicPlayerOverlay .ms-q-thumb img[hidden],
 #musicPlayerOverlay .track-thumb img[hidden] {
   display: none !important;
 }

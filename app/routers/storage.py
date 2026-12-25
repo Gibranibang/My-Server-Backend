@@ -1224,6 +1224,8 @@ def stream_file_range(
         "Last-Modified": last_modified,
         **sec_headers,
     }
+    if mime_type.startswith("audio/") and "Cache-Control" not in base_cache_headers:
+        base_cache_headers["Cache-Control"] = "private, max-age=300"
     head_only = str(method or "GET").strip().upper() == "HEAD"
 
     def _hdr_get(name: str) -> Optional[str]:

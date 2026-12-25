@@ -27,7 +27,8 @@ _ROOM_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 _STREAM_TOKEN_TTL_SEC = 1800
 _STREAM_TOKEN_REFRESH_MARGIN_SEC = 300
 _HOST_GRACE_SEC = 60.0
-_PLAY_LEAD_SEC = 0.35
+_PLAY_LEAD_SEC = 0.55
+_READY_BARRIER_MAX_SEC = 1.6
 _MAX_QUEUE_ITEMS = 50
 
 
@@ -69,6 +70,10 @@ class _RoomState:
     position_sec: float = 0.0
     server_ts: float = field(default_factory=time.time)
     play_at_ts: float = 0.0
+    awaiting_ready: bool = False
+    ready_rev: int = 0
+    ready_devices: Set[str] = field(default_factory=set)
+    ready_task: Optional[asyncio.Task] = None
     queue: List[Dict[str, Any]] = field(default_factory=list)
     members: Set[str] = field(default_factory=set)
     host_grace_task: Optional[asyncio.Task] = None
@@ -220,6 +225,8 @@ def _serialize_room_state(room: _RoomState) -> Dict[str, Any]:
         "position_sec": round(_current_room_pos(room), 3),
         "server_ts": time.time(),
         "play_at_ts": room.play_at_ts,
+        "awaiting_ready": room.awaiting_ready,
+        "ready_rev": room.ready_rev,
         "queue": room.queue[:_MAX_QUEUE_ITEMS],
         "members": members_out,
     }
@@ -274,10 +281,56 @@ async def _broadcast_room_state(room: _RoomState) -> None:
             await _safe_send(d.ws, payload)
 
 
+def _cancel_ready_task(room: _RoomState) -> None:
+    if room.ready_task and not room.ready_task.done():
+        room.ready_task.cancel()
+    room.ready_task = None
+
+
+async def _release_room_start_locked(room: _RoomState) -> None:
+    if not room.awaiting_ready:
+        return
+    _cancel_ready_task(room)
+    room.awaiting_ready = False
+    if not room.is_playing or not room.track:
+        return
+    now = time.time()
+    room.server_ts = now
+    room.play_at_ts = now + _PLAY_LEAD_SEC
+    room.state_rev += 1
+    go_payload = {
+        "type": "room_go",
+        "code": room.code,
+        "state_rev": room.state_rev,
+        "ready_rev": room.ready_rev,
+        "is_playing": True,
+        "position_sec": round(room.position_sec, 3),
+        "server_ts": now,
+        "play_at_ts": room.play_at_ts,
+    }
+    for dev_id in list(room.members):
+        d = _DEVICES.get(dev_id)
+        if d:
+            await _safe_send(d.ws, go_payload)
+
+
+async def _ready_barrier_timeout(room_code: str, target_rev: int) -> None:
+    try:
+        await asyncio.sleep(_READY_BARRIER_MAX_SEC)
+    except asyncio.CancelledError:
+        return
+    async with _LOCK:
+        room = _ROOMS.get(room_code)
+        if not room or not room.awaiting_ready or room.ready_rev != target_rev:
+            return
+        await _release_room_start_locked(room)
+
+
 async def _end_room(room_code: str, reason: str = "Host ended the room") -> None:
     room = _ROOMS.pop(room_code, None)
     if not room:
         return
+    _cancel_ready_task(room)
     if room.host_grace_task and not room.host_grace_task.done():
         room.host_grace_task.cancel()
     msg = {"type": "room_ended", "code": room_code, "reason": reason}
@@ -311,6 +364,7 @@ async def _remove_device_from_room(dev: _DeviceConn, explicit_leave: bool = Fals
     if not room:
         return
     room.members.discard(dev.device_id)
+    room.ready_devices.discard(dev.device_id)
     if not room.members:
         await _end_room(code, reason="Room is empty")
         return
@@ -318,6 +372,8 @@ async def _remove_device_from_room(dev: _DeviceConn, explicit_leave: bool = Fals
         if explicit_leave:
             await _end_room(code, reason="Host left the room")
             return
+        _cancel_ready_task(room)
+        room.awaiting_ready = False
         room.is_playing = False
         room.position_sec = _current_room_pos(room)
         room.server_ts = time.time()
@@ -326,6 +382,8 @@ async def _remove_device_from_room(dev: _DeviceConn, explicit_leave: bool = Fals
         if room.host_grace_task and not room.host_grace_task.done():
             room.host_grace_task.cancel()
         room.host_grace_task = asyncio.create_task(_host_disconnect_grace(code, dev.device_id))
+    elif room.awaiting_ready and room.members.issubset(room.ready_devices):
+        await _release_room_start_locked(room)
     await _broadcast_room_state(room)
 
 
@@ -588,6 +646,23 @@ async def music_sync_ws(ws: WebSocket) -> None:
                     await _broadcast_room_state(room)
                 continue
 
+            if mtype == "room_ready":
+                async with _LOCK:
+                    room = _ROOMS.get(dev.room_code) if dev.room_code else None
+                    if not room or not room.awaiting_ready:
+                        continue
+                    try:
+                        rrev = int(msg.get("ready_rev") or 0)
+                    except (TypeError, ValueError):
+                        continue
+                    if rrev != room.ready_rev:
+                        continue
+                    dev.audio_ready = True
+                    room.ready_devices.add(dev.device_id)
+                    if room.members.issubset(room.ready_devices):
+                        await _release_room_start_locked(room)
+                continue
+
             if mtype == "room_sync":
                 async with _LOCK:
                     room = _ROOMS.get(dev.room_code) if dev.room_code else None
@@ -597,6 +672,8 @@ async def music_sync_ws(ws: WebSocket) -> None:
                     if not is_host and not room.allow_guest_control:
                         await _safe_send(ws, {"type": "error", "code": "forbidden", "message": "Only host can control playback"})
                         continue
+                    was_playing = room.is_playing
+                    track_changed = False
                     raw_track = msg.get("track")
                     if raw_track is not None:
                         clean_track = _sanitize_server_track(raw_track)
@@ -612,6 +689,7 @@ async def music_sync_ws(ws: WebSocket) -> None:
                                 await _safe_send(ws, {"type": "error", "code": "not_found", "message": "Track not found on server"})
                                 continue
                             room.track = clean_track
+                            track_changed = True
                     now = time.time()
                     if "is_playing" in msg:
                         room.is_playing = bool(msg.get("is_playing")) and room.track is not None
@@ -620,7 +698,26 @@ async def music_sync_ws(ws: WebSocket) -> None:
                     else:
                         room.position_sec = _current_room_pos(room)
                     room.server_ts = now
-                    room.play_at_ts = (now + _PLAY_LEAD_SEC) if room.is_playing else 0.0
+                    use_barrier = bool(
+                        room.is_playing
+                        and len(room.members) > 1
+                        and (track_changed or not was_playing)
+                    )
+                    _cancel_ready_task(room)
+                    if use_barrier:
+                        room.awaiting_ready = True
+                        room.ready_rev += 1
+                        room.ready_devices.clear()
+                        room.play_at_ts = 0.0
+                        for mid in list(room.members):
+                            md = _DEVICES.get(mid)
+                            if md:
+                                md.audio_ready = False
+                        room.ready_task = asyncio.create_task(_ready_barrier_timeout(room.code, room.ready_rev))
+                    else:
+                        room.awaiting_ready = False
+                        room.ready_devices.clear()
+                        room.play_at_ts = (now + _PLAY_LEAD_SEC) if room.is_playing else 0.0
                     room.state_rev += 1
                     await _broadcast_room_state(room)
                 continue
@@ -628,7 +725,7 @@ async def music_sync_ws(ws: WebSocket) -> None:
             if mtype == "room_heartbeat":
                 async with _LOCK:
                     room = _ROOMS.get(dev.room_code) if dev.room_code else None
-                    if not room or dev.device_id != room.host_device_id:
+                    if not room or dev.device_id != room.host_device_id or room.awaiting_ready:
                         continue
                     now = time.time()
                     if "is_playing" in msg:
