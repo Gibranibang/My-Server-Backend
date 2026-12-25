@@ -3388,7 +3388,13 @@ def get_file_thumbnail(
     if not canonical_rel:
         raise HTTPException(status_code=400, detail="Path tidak boleh kosong")
 
-    eff_user, allowed_list, is_admin = _resolve_authenticated_acl(current_user, username, allowed_disks)
+    eff_user, allowed_list, is_admin = _resolve_authenticated_acl(
+        current_user,
+        username,
+        allowed_disks,
+        allow_stream_scope=True,
+        target_path=canonical_rel,
+    )
     if not _resolve_thumb_permission_cached(canonical_rel, eff_user, allowed_list, is_admin, current_user):
         raise HTTPException(status_code=403, detail="Tidak diizinkan mengakses berkas.")
 

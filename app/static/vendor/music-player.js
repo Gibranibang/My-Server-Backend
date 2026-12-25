@@ -103,7 +103,15 @@
   var DEF_SEARCH_ICO = '<svg class="mp-dock-search-ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.35-4.35"/></svg>';
   var MG_SEARCH_ICO = '<svg class="mp-dock-search-ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>';
   var CONTROL_THEME_KEY = 'myserver_music_control_theme';
+  var MG_COLOR_MODE_KEY = 'myserver_mg_color_mode';
+  var MG_CUSTOM_HEX_KEY = 'myserver_mg_custom_hex';
+  var MG_PILL_MODE_KEY = 'myserver_mg_pill_mode';
+  var MG_PILL_HEX_KEY = 'myserver_mg_pill_hex';
   var controlTheme = 'default';
+  var mgColorMode = 'default';
+  var mgCustomHex = '#A6D957';
+  var mgPillMode = 'match';
+  var mgPillHex = '#A6D957';
   var mgWaveRafId = 0;
   var mgWaveAmp = 0;
   var mgWavePhase = 0;
@@ -288,6 +296,20 @@
   var clearQueueTimer = null;
   var activeDockIdx = 0;
   var remoteDeviceId = 'phone';
+  var SYNC_DEVICE_ID_KEY = 'myserver_music_device_id';
+  var syncDeviceId = '';
+  var syncWs = null;
+  var syncReconnectTimer = null;
+  var syncReconnectAttempt = 0;
+  var syncPingTimer = null;
+  var syncStatusTimer = null;
+  var syncClockOffsetMs = 0;
+  var syncPingSamples = [];
+  var syncOwnDevices = [];
+  var syncRoom = null;
+  var syncPlayTimer = null;
+  var syncAutoplayBlocked = false;
+  var applyingRemoteSync = false;
   var lyricsVisible = true;
   var qualityModes = ['Original', '320k', '128k'];
   var qualityIdx = 0;
@@ -1093,25 +1115,178 @@
       : 'translate3d(' + (activeDockIdx * stride) + 'px, 0, 0)';
   }
 
+  function mgParseHexRgb(hex, fallback) {
+    var m = /^#?([0-9a-fA-F]{6})$/.exec(String(hex || '').trim());
+    if (!m) return fallback;
+    var n = parseInt(m[1], 16);
+    return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  }
+
+  function mgContrastInk(rgb) {
+    var l = wcagLum(rgb);
+    var crDark = (Math.max(l, 0.0067) + 0.05) / (Math.min(l, 0.0067) + 0.05);
+    var crLight = (Math.max(l, 1.0) + 0.05) / (Math.min(l, 1.0) + 0.05);
+    return crDark >= crLight ? '#0F1418' : '#FFFFFF';
+  }
+
+  function readMaterialYouPalette() {
+    try {
+      if (window.MyServerNativeAndroid && typeof window.MyServerNativeAndroid.getMaterialYouColors === 'function') {
+        var raw = JSON.parse(window.MyServerNativeAndroid.getMaterialYouColors() || '{}');
+        if (raw && raw.supported && raw.darkPri && raw.lightPri) return raw;
+      }
+    } catch (_) {}
+    return null;
+  }
+
   function mgBasePalette() {
-    if (currentTheme === 'light') {
-      return { pC: [0.85, 0.94, 0.69], pri: [0.306, 0.478, 0.071], hex: '#4E7A12' };
+    var isLight = currentTheme === 'light';
+    if (mgColorMode === 'clear') {
+      return {
+        pC: isLight ? [1.0, 1.0, 1.0] : [0.92, 0.96, 1.0],
+        pri: isLight ? [0.12, 0.14, 0.16] : [0.92, 0.94, 0.96],
+        pcRgb255: isLight ? [255, 255, 255] : [235, 245, 255],
+        priRgb255: isLight ? [31, 36, 41] : [235, 240, 245],
+        hex: isLight ? 'rgba(20, 24, 28, 0.14)' : 'rgba(255, 255, 255, 0.20)',
+        onPri: isLight ? '#141619' : '#FFFFFF',
+        onPc: isLight ? '#141619' : '#F4F6F8',
+        tintA: isLight ? 0.14 : 0.09,
+        pcCss: isLight ? 'rgba(255, 255, 255, 0.26)' : 'rgba(255, 255, 255, 0.10)',
+        isClear: true
+      };
     }
-    return { pC: [0.22, 0.31, 0.11], pri: [0.651, 0.851, 0.341], hex: '#A6D957' };
+    var priHex = isLight ? '#4E7A12' : '#A6D957';
+    var pcRgb = isLight ? [217, 240, 176] : [56, 79, 28];
+    if (mgColorMode === 'material') {
+      var my = readMaterialYouPalette();
+      if (my) {
+        priHex = isLight ? my.lightPri : my.darkPri;
+        pcRgb = mgParseHexRgb(isLight ? my.lightPc : my.darkPc, pcRgb);
+      }
+    } else if (mgColorMode === 'custom') {
+      var cRgb = mgParseHexRgb(mgCustomHex, [166, 217, 87]);
+      var cHsl = rgbToHsl(cRgb[0], cRgb[1], cRgb[2]);
+      priHex = isLight ? rgbHex(hslToRgb255(cHsl[0], Math.max(0.45, Math.min(0.85, cHsl[1])), 0.34)) : rgbHex(cRgb);
+      pcRgb = isLight
+        ? hslToRgb255(cHsl[0], Math.max(0.28, Math.min(0.70, cHsl[1])), 0.86)
+        : hslToRgb255(cHsl[0], Math.max(0.26, Math.min(0.55, cHsl[1])), 0.24);
+    }
+    var priRgb = mgParseHexRgb(priHex, isLight ? [78, 122, 18] : [166, 217, 87]);
+    var onPri = mgContrastInk(priRgb);
+    var onPc = mgContrastInk(pcRgb);
+    return {
+      pC: [pcRgb[0] / 255, pcRgb[1] / 255, pcRgb[2] / 255],
+      pri: [priRgb[0] / 255, priRgb[1] / 255, priRgb[2] / 255],
+      pcRgb255: pcRgb,
+      priRgb255: priRgb,
+      hex: rgbHex(priRgb),
+      onPri: onPri,
+      onPc: onPc,
+      tintA: 0.75,
+      pcCss: 'rgba(' + pcRgb[0] + ', ' + pcRgb[1] + ', ' + pcRgb[2] + ', ' + (isLight ? '0.80' : '0.76') + ')',
+      isClear: false
+    };
+  }
+
+  function mgPillPalette() {
+    var bp = mgBasePalette();
+    if (mgPillMode === 'custom') {
+      var pRgb = mgParseHexRgb(mgPillHex, [166, 217, 87]);
+      var pHex = rgbHex(pRgb);
+      return {
+        rgb: [pRgb[0] / 255, pRgb[1] / 255, pRgb[2] / 255],
+        bg: pHex,
+        onPill: mgContrastInk(pRgb),
+        tintA: 0.88
+      };
+    }
+    return {
+      rgb: bp.pri,
+      bg: bp.hex,
+      onPill: bp.onPri,
+      tintA: bp.isClear ? 0.14 : 0.75
+    };
+  }
+
+  function applyMgColorCssVars() {
+    if (!overlayEl) return;
+    var bp = mgBasePalette();
+    var pp = mgPillPalette();
+    overlayEl.classList.toggle('is-mg-clear', Boolean(bp.isClear));
+    overlayEl.style.setProperty('--mg-pri', bp.hex);
+    overlayEl.style.setProperty('--mg-on-pri', bp.onPri);
+    overlayEl.style.setProperty('--mg-pc-css', bp.pcCss);
+    overlayEl.style.setProperty('--mg-on-pc', bp.onPc);
+    overlayEl.style.setProperty('--mg-pill-bg', pp.bg);
+    overlayEl.style.setProperty('--mg-on-pill', pp.onPill);
+    var sec = $('profileMgColorSection');
+    if (sec) sec.hidden = controlTheme !== 'materialglass';
+    var badge = $('profileMgColorBadge');
+    if (badge) {
+      var lblMap = { default: 'Default', material: 'Material', custom: mgCustomHex.toUpperCase(), clear: 'Clear Glass' };
+      badge.textContent = lblMap[mgColorMode] || 'Default';
+    }
+    var customRow = $('profileMgCustomRow');
+    if (customRow) customRow.hidden = mgColorMode !== 'custom';
+    var customInp = $('profileMgCustomColor');
+    if (customInp) customInp.value = mgCustomHex;
+    var modeSeg = $('profileMgColorModeSeg');
+    if (modeSeg) {
+      modeSeg.querySelectorAll('[data-mg-color-mode]').forEach(function (b) {
+        var act = b.dataset.mgColorMode === mgColorMode;
+        b.classList.toggle('is-active', act);
+        b.setAttribute('aria-selected', String(act));
+      });
+    }
+    var pillBadge = $('profileMgPillBadge');
+    if (pillBadge) pillBadge.textContent = mgPillMode === 'custom' ? mgPillHex.toUpperCase() : 'Match';
+    var pillRow = $('profileMgPillRow');
+    if (pillRow) pillRow.hidden = mgPillMode !== 'custom';
+    var pillInp = $('profileMgPillColor');
+    if (pillInp) pillInp.value = mgPillHex;
+    var pillSeg = $('profileMgPillModeSeg');
+    if (pillSeg) {
+      pillSeg.querySelectorAll('[data-mg-pill-mode]').forEach(function (b) {
+        var act = b.dataset.mgPillMode === mgPillMode;
+        b.classList.toggle('is-active', act);
+        b.setAttribute('aria-selected', String(act));
+      });
+    }
+    overlayEl.querySelectorAll('.ms-mg-swatches').forEach(function (grp) {
+      var tgt = grp.dataset.mgSwatchTarget === 'pill' ? mgPillHex.toUpperCase() : mgCustomHex.toUpperCase();
+      grp.querySelectorAll('.ms-mg-swatch').forEach(function (sw) {
+        sw.classList.toggle('is-active', String(sw.dataset.mgHex || '').toUpperCase() === tgt);
+      });
+    });
+    syncMgPaletteTargets();
+    kickMgGl(380);
   }
 
   function syncMgPaletteTargets() {
     var bp = mgBasePalette();
+    var pp = mgPillPalette();
     mgPcR.t = bp.pC[0]; mgPcG.t = bp.pC[1]; mgPcB.t = bp.pC[2];
-    mgPrR.t = bp.pri[0]; mgPrG.t = bp.pri[1]; mgPrB.t = bp.pri[2];
+    mgPrR.t = pp.rgb[0]; mgPrG.t = pp.rgb[1]; mgPrB.t = pp.rgb[2];
     var playCol = isPlaying ? bp.pri : bp.pC;
     mgPtR.t = playCol[0]; mgPtG.t = playCol[1]; mgPtB.t = playCol[2];
-    var npPC = mgNpPalette.hasDynamic ? mgNpPalette.pC : [0.22, 0.31, 0.11];
-    var npPri = mgNpPalette.hasDynamic ? mgNpPalette.pri : [0.651, 0.851, 0.341];
-    mgNpPcR.t = npPC[0]; mgNpPcG.t = npPC[1]; mgNpPcB.t = npPC[2];
-    mgNpPrR.t = npPri[0]; mgNpPrG.t = npPri[1]; mgNpPrB.t = npPri[2];
-    var npPlayCol = isPlaying ? npPri : npPC;
-    mgNpPtR.t = npPlayCol[0]; mgNpPtG.t = npPlayCol[1]; mgNpPtB.t = npPlayCol[2];
+    if (mgColorMode === 'clear') {
+      mgNpPcR.t = 0.92; mgNpPcG.t = 0.96; mgNpPcB.t = 1.0;
+      mgNpPrR.t = 0.92; mgNpPrG.t = 0.96; mgNpPrB.t = 1.0;
+      mgNpPtR.t = 0.95; mgNpPtG.t = 0.98; mgNpPtB.t = 1.0;
+    } else if (mgColorMode === 'custom' || mgColorMode === 'material') {
+      mgNpPcR.t = bp.pC[0]; mgNpPcG.t = bp.pC[1]; mgNpPcB.t = bp.pC[2];
+      mgNpPrR.t = bp.pri[0]; mgNpPrG.t = bp.pri[1]; mgNpPrB.t = bp.pri[2];
+      mgNpPtR.t = isPlaying ? bp.pri[0] : bp.pC[0];
+      mgNpPtG.t = isPlaying ? bp.pri[1] : bp.pC[1];
+      mgNpPtB.t = isPlaying ? bp.pri[2] : bp.pC[2];
+    } else {
+      var npPC = mgNpPalette.hasDynamic ? mgNpPalette.pC : [0.22, 0.31, 0.11];
+      var npPri = mgNpPalette.hasDynamic ? mgNpPalette.pri : [0.651, 0.851, 0.341];
+      mgNpPcR.t = npPC[0]; mgNpPcG.t = npPC[1]; mgNpPcB.t = npPC[2];
+      mgNpPrR.t = npPri[0]; mgNpPrG.t = npPri[1]; mgNpPrB.t = npPri[2];
+      var npPlayCol = isPlaying ? npPri : npPC;
+      mgNpPtR.t = npPlayCol[0]; mgNpPtG.t = npPlayCol[1]; mgNpPtB.t = npPlayCol[2];
+    }
   }
 
   function createMgRenderer(canvas) {
@@ -1252,10 +1427,9 @@
 
   function ensureMgRenderers() {
     if (!mgGlSupported || !overlayEl) return false;
-    if (!mgGlR.p1) mgGlR.p1 = createMgRenderer($('mgGlCanvasP1'));
     if (!mgGlR.p2) mgGlR.p2 = createMgRenderer($('mgGlCanvasP2'));
     if (!mgGlR.chrome) mgGlR.chrome = createMgRenderer($('mgGlCanvasChrome'));
-    if (!mgGlR.p1 || !mgGlR.p2 || !mgGlR.chrome) {
+    if (!mgGlR.p2 || !mgGlR.chrome) {
       mgGlSupported = false;
       overlayEl.classList.add('mg-no-webgl');
       return false;
@@ -1347,8 +1521,8 @@
     }
 
     c.save();
-    c.strokeStyle = mgNpPalette.accent || (isLight ? '#4E7A12' : '#A6D957');
-    c.globalAlpha = isLight ? 0.30 : 0.28;
+    c.strokeStyle = mgNpPalette.accent || '#A6D957';
+    c.globalAlpha = 0.28;
     c.lineWidth = 3 * dpr;
     var ringCy = (mcCyCss > 0 ? mcCyCss : cssH - 118) * dpr;
     for (var i = 1; i <= 9; i++) {
@@ -1456,106 +1630,15 @@
     syncMgPaletteTargets();
     var stepRes = stepMgSprings(reduced ? 0.032 : dt);
     var dpr = Math.min(window.devicePixelRatio || 1, 2);
-    var TA = 0.75;
+    var bpNow = mgBasePalette();
+    var ppNow = mgPillPalette();
+    var TA = bpNow.tintA;
+    var npTA = mgColorMode === 'clear' ? 0.11 : 0.75;
     var pcT = [mgPcR.x, mgPcG.x, mgPcB.x, TA];
-    var prT = [mgPrR.x, mgPrG.x, mgPrB.x, TA];
+    var prT = [mgPrR.x, mgPrG.x, mgPrB.x, ppNow.tintA];
+    var npPcT = [mgNpPcR.x, mgNpPcG.x, mgNpPcB.x, npTA];
 
-    // ---------- 1. #phone-p1 scrollable GlassButtonGroups + Narrow row-play ----------
-    var p1El = $('phone-p1');
-    var showP1 = p1El && (curPhoneId === 'p1' || p1El.classList.contains('is-under-p2'));
-    if (showP1 && mgGlR.p1) {
-      var r1 = mgGlR.p1;
-      r1.count = 0;
-      var p1Rect = p1El.getBoundingClientRect();
-      var p1W = Math.max(1, Math.round(p1Rect.width));
-      var p1H = Math.max(1, Math.round(p1Rect.height));
-      var p1ScrollerEl = p1El.querySelector('.p1-scroll');
-      var scY = p1ScrollerEl ? p1ScrollerEl.scrollTop : 0;
-
-      var drawDomGroup = function (prefix, btns, chkArr) {
-        if (!btns || !btns.length) return;
-        var n = btns.length;
-        var rects = [];
-        var baseWs = [];
-        var cy = 0, hB = 40, rx0 = 0;
-        for (var i = 0; i < n; i++) {
-          var br = btns[i].getBoundingClientRect();
-          rects.push(br);
-          baseWs.push(br.width);
-          if (i === 0) { rx0 = br.left - p1Rect.left; cy = (br.top - p1Rect.top) + br.height / 2; hB = br.height; }
-        }
-        if (cy < -36 || cy > p1H + 20) return;
-        var ws = baseWs.slice();
-        for (var i2 = 0; i2 < n; i2++) {
-          var t = Math.max(0, mgGetPress(prefix + '_' + i2).x);
-          if (!t || n <= 1) continue;
-          if (i2 === 0) { var g0 = t * baseWs[0] * 0.12; ws[0] += g0; ws[1] -= g0; }
-          else if (i2 === n - 1) { var gN = t * baseWs[n - 1] * 0.12; ws[n - 1] += gN; ws[n - 2] -= gN; }
-          else { var gM = (t * baseWs[i2] * 0.12) / 2; ws[i2 - 1] -= gM; ws[i2 + 1] -= gM; ws[i2] += gM * 2; }
-        }
-        var gap = 2, rx = rx0, outC = hB / 2, inC = 6, prC = 12;
-        for (var j = 0; j < n; j++) {
-          var pv = Math.max(0, mgGetPress(prefix + '_' + j).x);
-          var w = Math.max(4, ws[j]);
-          var h = hB * (1 + pv * 0.12);
-          var cx = rx + w / 2;
-          rx += w + gap;
-          var c = Math.max(0, Math.min(1, chkArr[j] ? chkArr[j].x : 0));
-          var sq = mgSq[prefix + '_' + j] ? mgSq[prefix + '_' + j].x : 0;
-          var inR = inC + (outC - inC) * c;
-          var tl = (j === 0 ? outC : inR) * (1 - sq) + prC * sq;
-          var tr = (j === n - 1 ? outC : inR) * (1 - sq) + prC * sq;
-          var tint = [
-            mgPcR.x + (mgPrR.x - mgPcR.x) * c,
-            mgPcG.x + (mgPrG.x - mgPcG.x) * c,
-            mgPcB.x + (mgPrB.x - mgPcB.x) * c,
-            TA
-          ];
-          r1.push(cx, cy, w, h, [tl, tr, tr, tl], tint, 0, 8, 3, dpr);
-        }
-      };
-
-      var srcBtns = p1El.querySelectorAll('#p1SourceSegBar .ms-seg-tab');
-      if (srcBtns.length === 2) drawDomGroup('src', srcBtns, mgSrcChk);
-      var chipBtns = p1El.querySelectorAll('.chip-row .chip');
-      if (chipBtns.length === 4) drawDomGroup('ch', chipBtns, mgChipChk);
-
-      var rpBtns = p1El.querySelectorAll('#p1TrackList .row-play-btn');
-      for (var ri = 0; ri < rpBtns.length && r1.count < MG_MAX_SHAPES; ri++) {
-        var rbr = rpBtns[ri].getBoundingClientRect();
-        var rcy = (rbr.top - p1Rect.top) + rbr.height / 2;
-        if (rcy < -28 || rcy > p1H - 60) continue;
-        var rcx = (rbr.left - p1Rect.left) + rbr.width / 2;
-        var rid = 'rp_' + ri;
-        var rpv = Math.max(0, mgGetPress(rid).x);
-        var rsq = mgSq[rid] ? mgSq[rid].x : 0;
-        var rsc = 1 + rpv * 0.12;
-        var rc = 18 * (1 - rsq) + 11 * rsq;
-        var rowEl = rpBtns[ri].closest('.track-row');
-        var isCurRow = Boolean(rowEl && rowEl.classList.contains('is-playing'));
-        r1.push(rcx, rcy, 36 * rsc, 40 * rsc, [rc, rc, rc, rc], isCurRow ? prT : pcT, 0, 8, 3, dpr);
-      }
-
-      var railEl = $('p1CuratedRail');
-      var railRect = null;
-      if (railEl) {
-        var rr = railEl.getBoundingClientRect();
-        railRect = { left: rr.left - p1Rect.left, top: rr.top - p1Rect.top, width: rr.width, height: rr.height };
-      }
-      var miniEl = $('p1MiniBar');
-      var miniRect = null;
-      if (miniEl && !miniEl.hidden) {
-        var mr = miniEl.getBoundingClientRect();
-        miniRect = { left: mr.left - p1Rect.left, top: mr.top - p1Rect.top, width: mr.width, height: mr.height };
-      }
-      var bgKey1 = 'p1_' + (currentTheme === 'light' ? 1 : 0) + '_' + Math.round(scY) + '_' + p1W + 'x' + p1H + '_' + (miniRect ? Math.round(miniRect.top) : -1);
-      r1.flush(p1W, p1H, dpr, 80, 20, false, bgKey1, function (c, cw, ch, bw, bh, bd) {
-        drawMgHomeBackdrop(c, cw, ch, bw, bh, bd, scY, railRect, miniRect);
-      });
-    } else if (mgGlR.p1) {
-      mgGlR.p1.count = 0;
-      mgGlR.p1.flush(1, 1, 1, 80, 20, false, 'empty', function () {});
-    }
+    // ---------- 1. #mgGlCanvasP1 removed: scrollable controls use zero-lag CSS liquid glass ----------
 
     // ---------- 2. #phone-p2 Wide 52x40 header + 64x96 | 128x96 | 64x96 GlassMediaControls ----------
     var p2El = $('phone-p2');
@@ -1567,7 +1650,6 @@
       var p2W = Math.max(1, Math.round(p2Rect.width));
       var p2H = Math.max(1, Math.round(p2Rect.height));
 
-      var npPcT = [mgNpPcR.x, mgNpPcG.x, mgNpPcB.x, TA];
       var drawNpBtn = function (id, el) {
         if (!el) return;
         var br = el.getBoundingClientRect();
@@ -1615,7 +1697,7 @@
         var pressMerge = Math.max(rv, pl, fv) > 0.02 ? Math.max(mR, 18 * fit * Math.max(rv, pl, fv)) : mR;
         r2.push(rCx, mcCy, rW, rH, [rc, rc, rc, rc], npPcT, pressMerge, 20 * fit, 6 * fit, dpr);
         r2.push(fCx, mcCy, fW, fH, [fc, fc, fc, fc], npPcT, pressMerge, 20 * fit, 6 * fit, dpr);
-        r2.push(pCx, mcCy, pW, pH, [pc, pc, pc, pc], [mgNpPtR.x, mgNpPtG.x, mgNpPtB.x, TA], pressMerge, 20 * fit, 6 * fit, dpr);
+        r2.push(pCx, mcCy, pW, pH, [pc, pc, pc, pc], [mgNpPtR.x, mgNpPtG.x, mgNpPtB.x, npTA], pressMerge, 20 * fit, 6 * fit, dpr);
         if (mcPrevEl) mcPrevEl.style.transform = 'translate3d(' + (rCx - (p2W / 2 - 104 * fit)).toFixed(2) + 'px,0,0)';
         if (mcPlayEl) mcPlayEl.style.transform = 'translate3d(' + (pCx - p2W / 2).toFixed(2) + 'px,0,0)';
         if (mcNextEl) mcNextEl.style.transform = 'translate3d(' + (fCx - (p2W / 2 + 104 * fit)).toFixed(2) + 'px,0,0)';
@@ -1765,6 +1847,14 @@
     try {
       var saved = localStorage.getItem(CONTROL_THEME_KEY);
       if (saved === 'materialglass' || saved === 'default') controlTheme = saved;
+      var savedMode = localStorage.getItem(MG_COLOR_MODE_KEY);
+      if (savedMode === 'default' || savedMode === 'material' || savedMode === 'custom' || savedMode === 'clear') mgColorMode = savedMode;
+      var savedHex = localStorage.getItem(MG_CUSTOM_HEX_KEY);
+      if (savedHex && /^#[0-9a-fA-F]{6}$/.test(savedHex)) mgCustomHex = savedHex.toUpperCase();
+      var savedPillMode = localStorage.getItem(MG_PILL_MODE_KEY);
+      if (savedPillMode === 'match' || savedPillMode === 'custom') mgPillMode = savedPillMode;
+      var savedPillHex = localStorage.getItem(MG_PILL_HEX_KEY);
+      if (savedPillHex && /^#[0-9a-fA-F]{6}$/.test(savedPillHex)) mgPillHex = savedPillHex.toUpperCase();
     } catch (_) {}
   }
 
@@ -1907,11 +1997,13 @@
 
     if (isMg) {
       ensureMgRenderers();
-      syncMgPaletteTargets();
+      applyMgColorCssVars();
     } else if (mgGlRafId) {
       cancelAnimationFrame(mgGlRafId);
       mgGlRafId = 0;
     }
+    var mgSec = $('profileMgColorSection');
+    if (mgSec) mgSec.hidden = !isMg;
     if (!isMg) {
       if ($('btnP2Prev')) $('btnP2Prev').style.transform = '';
       if ($('btnP2Play')) $('btnP2Play').style.transform = '';
@@ -3155,6 +3247,12 @@
   }
 
   function setPlaying(val) {
+    if (!applyingRemoteSync && remoteDeviceId !== 'phone') {
+      sendSyncMsg({ type: 'remote_cmd', target_device_id: remoteDeviceId, action: val ? 'play' : 'pause' });
+      isPlaying = Boolean(val);
+      syncNowPlaying();
+      return;
+    }
     if (!TRACKS.length) {
       msToast('No audio files loaded yet');
       return;
@@ -3163,10 +3261,28 @@
       selectTrack(0);
       return;
     }
+    var curT = TRACKS[curIdx];
+    if (!applyingRemoteSync && syncRoom && syncRoom.code) {
+      if (!canControlRoom()) {
+        msToast('Only host can control playback');
+        return;
+      }
+      if (curT && curT.source !== 'server') {
+        msToast('Server tracks only');
+        return;
+      }
+      sendSyncMsg({
+        type: 'room_sync',
+        action: val ? 'play' : 'pause',
+        is_playing: Boolean(val),
+        position_sec: Math.max(0, curTime || 0)
+      });
+    }
     var ae = ensureAudioEl();
     if (!ae) return;
     if (val) {
       notifDismissed = false;
+      syncAutoplayBlocked = false;
       if (audioCtx && audioCtx.state === 'suspended') {
         audioCtx.resume().catch(function () {});
       }
@@ -3254,12 +3370,28 @@
     syncNativeMusicNotification(true);
     emitMusicState(true);
     renderLists();
+    if (!applyingRemoteSync && syncRoom && syncRoom.code) {
+      var stTr = TRACKS[idx];
+      if (stTr && stTr.source === 'server' && isRoomHost()) {
+        sendSyncMsg({
+          type: 'room_sync',
+          action: 'track',
+          track: serializeSyncTrack(stTr),
+          is_playing: true,
+          position_sec: 0
+        });
+      }
+    }
     if (!skipFocus && curPhoneId !== 'p2') {
       focusPhone('p2');
     }
   }
 
   function nextTrack() {
+    if (!applyingRemoteSync && remoteDeviceId !== 'phone') {
+      sendSyncMsg({ type: 'remote_cmd', target_device_id: remoteDeviceId, action: 'next' });
+      return;
+    }
     var pool = getPlaybackPool();
     if (!pool.length) return;
     var pos = pool.indexOf(curIdx);
@@ -3282,6 +3414,10 @@
   }
 
   function prevTrack() {
+    if (!applyingRemoteSync && remoteDeviceId !== 'phone') {
+      sendSyncMsg({ type: 'remote_cmd', target_device_id: remoteDeviceId, action: 'prev' });
+      return;
+    }
     var pool = getPlaybackPool();
     if (!pool.length) return;
     if (curTime > 4 && audioEl) {
@@ -4201,9 +4337,13 @@
       if (timerBadge) timerBadge.textContent = sleepMode === 'countdown' ? fmt(sleepRemaining) : (sleepMode === 'eot' ? 'End' : playbackSpeed + 'x');
       var qBadge = $('menuQueueBadge');
       if (qBadge) qBadge.textContent = String(queueOrder.length);
-      var cDev = CAST_DEVICES.find(function (d) { return d.id === remoteDeviceId; }) || CAST_DEVICES[0];
+      var cDev = syncOwnDevices.find(function (d) { return d.device_id === remoteDeviceId; });
       var castBadge = $('menuCastBadge');
-      if (castBadge) castBadge.textContent = remoteDeviceId === 'phone' ? 'Local' : cDev.short;
+      if (castBadge) {
+        if (syncRoom && syncRoom.code) castBadge.textContent = syncRoom.code;
+        else if (remoteDeviceId === 'phone') castBadge.textContent = 'Local';
+        else castBadge.textContent = cDev ? cDev.device_name : 'Remote';
+      }
       var cacheBadge = $('menuCacheBadge');
       if (cacheBadge) cacheBadge.textContent = (t && (t.downloaded || t.source === 'phone')) ? 'Offline' : 'Cache';
       var plBadge = $('menuPlBadge');
@@ -4355,22 +4495,429 @@
     }
   }
 
+  function ensureSyncDeviceId() {
+    if (syncDeviceId) return syncDeviceId;
+    try {
+      var saved = localStorage.getItem(SYNC_DEVICE_ID_KEY);
+      if (saved && /^[a-zA-Z0-9_-]{6,48}$/.test(saved)) {
+        syncDeviceId = saved;
+        return syncDeviceId;
+      }
+    } catch (_) {}
+    syncDeviceId = 'dev_' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
+    try { localStorage.setItem(SYNC_DEVICE_ID_KEY, syncDeviceId); } catch (_) {}
+    return syncDeviceId;
+  }
+
+  function getSyncDeviceName() {
+    if (IS_ANDROID_HOST) {
+      return (window.matchMedia && window.matchMedia('(min-width: 880px)').matches) ? 'Android Tablet' : 'Android Phone';
+    }
+    var ua = String(navigator.userAgent || '');
+    if (/iPad/i.test(ua) || (/Macintosh/i.test(ua) && navigator.maxTouchPoints > 1)) return 'iPad Browser';
+    if (/iPhone/i.test(ua)) return 'iPhone Browser';
+    if (/Android/i.test(ua)) return 'Android Browser';
+    return 'Desktop Browser';
+  }
+
+  function getSyncAuthToken() {
+    try {
+      if (typeof authToken !== 'undefined' && authToken) return String(authToken);
+      if (window.authToken) return String(window.authToken);
+    } catch (_) {}
+    return '';
+  }
+
+  function getSyncWsUrl() {
+    var tok = getSyncAuthToken();
+    var origin = (typeof backendOrigin !== 'undefined' && backendOrigin) ? String(backendOrigin) : String(window.location.origin || '');
+    if (!tok || !origin) return '';
+    var wsOrigin = origin.replace(/^http:\/\//i, 'ws://').replace(/^https:\/\//i, 'wss://').replace(/\/+$/, '');
+    var q = [
+      'token=' + encodeURIComponent(tok),
+      'device_id=' + encodeURIComponent(ensureSyncDeviceId()),
+      'device_name=' + encodeURIComponent(getSyncDeviceName()),
+      'platform=' + encodeURIComponent(IS_ANDROID_HOST ? 'android' : 'web')
+    ].join('&');
+    return wsOrigin + '/api/v1/music-sync/ws?' + q;
+  }
+
+  function estServerNowSec() {
+    return (Date.now() + syncClockOffsetMs) / 1000;
+  }
+
+  function isRoomHost() {
+    return Boolean(syncRoom && syncRoom.host_device_id === ensureSyncDeviceId());
+  }
+
+  function canControlRoom() {
+    if (!syncRoom || !syncRoom.code) return true;
+    return isRoomHost() || Boolean(syncRoom.allow_guest_control);
+  }
+
+  function serializeSyncTrack(t) {
+    if (!t || t.source !== 'server' || !t.path) return null;
+    return {
+      key: t.key || ('server:' + t.path),
+      title: t.title || 'Track',
+      artist: t.artist || 'Server Library',
+      format: t.format || '',
+      folder: t.folder || 'Server',
+      path: t.path,
+      mtime: Number(t.mtime) || 0,
+      duration: Number(t.duration) || curDuration || 0,
+      size: Number(t.size) || 0,
+      source: 'server'
+    };
+  }
+
+  function sendSyncMsg(obj) {
+    if (!syncWs || syncWs.readyState !== 1) return false;
+    try {
+      syncWs.send(JSON.stringify(obj));
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function recordSyncPong(t0, serverMs) {
+    var now = Date.now();
+    var rtt = Math.max(0, now - Number(t0 || now));
+    var offset = Number(serverMs) - (Number(t0 || now) + rtt / 2);
+    syncPingSamples.push(offset);
+    if (syncPingSamples.length > 5) syncPingSamples.shift();
+    var sorted = syncPingSamples.slice().sort(function (a, b) { return a - b; });
+    syncClockOffsetMs = sorted[Math.floor(sorted.length / 2)] || 0;
+  }
+
+  function ensureTrackForSync(raw, streamToken) {
+    if (!raw || !raw.path) return -1;
+    var relPath = String(raw.path);
+    var origin = (typeof backendOrigin !== 'undefined' && backendOrigin) ? String(backendOrigin) : '';
+    var tok = streamToken ? String(streamToken) : '';
+    var buildUrl = function (endpoint, extra) {
+      if (!origin) return '';
+      var u = origin + endpoint + '?path=' + encodeURIComponent(relPath) + (extra || '');
+      if (tok) return u + '&token=' + encodeURIComponent(tok);
+      return typeof withAuthToken === 'function' ? withAuthToken(u) : u;
+    };
+    var streamUrl = buildUrl('/api/v1/storage/stream', '');
+    var mParam = Number(raw.mtime) > 0 ? ('&m=' + encodeURIComponent(String(Math.floor(Number(raw.mtime))))) : '';
+    var coverUrl = buildUrl('/api/v1/storage/thumbnail', '&size=512' + mParam + '&v=4');
+
+    var idx = TRACKS.findIndex(function (t) { return t.source === 'server' && t.path === relPath; });
+    if (idx >= 0) {
+      if (tok) {
+        TRACKS[idx].streamUrl = streamUrl;
+        TRACKS[idx].coverUrl = coverUrl;
+      }
+      return idx;
+    }
+    var item = {
+      key: raw.key || ('server:' + relPath),
+      title: raw.title || relPath.split('/').pop() || 'Track',
+      artist: raw.artist || 'Server Library',
+      metaArtist: raw.artist || '',
+      format: raw.format || '',
+      folder: raw.folder || 'Server',
+      parentDir: getParentDir(relPath),
+      path: relPath,
+      size: Number(raw.size) || 0,
+      mtime: Number(raw.mtime) || 0,
+      source: 'server',
+      streamUrl: streamUrl,
+      coverUrl: coverUrl,
+      coverPath: '',
+      duration: Number(raw.duration) || 0,
+      liked: Boolean(likedSet[raw.key || ('server:' + relPath)]),
+      downloaded: false,
+      lyrics: []
+    };
+    TRACKS.push(item);
+    return TRACKS.length - 1;
+  }
+
+  function applySyncedPlayback(rawTrack, streamToken, wantPlay, targetPos, playAtSec) {
+    if (syncPlayTimer) { clearTimeout(syncPlayTimer); syncPlayTimer = null; }
+    if (!rawTrack || !rawTrack.path) return;
+    var idx = ensureTrackForSync(rawTrack, streamToken);
+    if (idx < 0) return;
+    applyingRemoteSync = true;
+    try {
+      var ae = ensureAudioEl();
+      var trackChanged = idx !== curIdx;
+      var t = TRACKS[idx];
+      if (trackChanged) {
+        curIdx = idx;
+        curDuration = Number(t.duration) || 0;
+        if (ae && t.streamUrl) {
+          crossOriginRetryKey = '';
+          ae.src = t.streamUrl;
+        }
+      } else if (ae && t.streamUrl && streamToken && ae.src.indexOf(encodeURIComponent(streamToken)) === -1) {
+        ae.src = t.streamUrl;
+      }
+      var safePos = Math.max(0, Number(targetPos) || 0);
+      if (ae && (trackChanged || Math.abs((ae.currentTime || 0) - safePos) > 0.35)) {
+        if (ae.readyState >= 1) {
+          try { ae.currentTime = safePos; } catch (_) { pendingResumeSeek = safePos; }
+        } else {
+          pendingResumeSeek = safePos;
+        }
+      }
+      curTime = safePos;
+      if (wantPlay && ae) {
+        var runPlay = function () {
+          if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume().catch(function () {});
+          ae.play().then(function () {
+            syncAutoplayBlocked = false;
+            renderCastSheet();
+          }).catch(function () {
+            syncAutoplayBlocked = true;
+            isPlaying = false;
+            syncNowPlaying();
+            renderCastSheet();
+          });
+        };
+        var delayMs = (Number(playAtSec) > 0) ? Math.round((Number(playAtSec) - estServerNowSec()) * 1000) : 0;
+        if (delayMs > 40 && delayMs <= 2000) {
+          syncPlayTimer = setTimeout(runPlay, delayMs);
+        } else {
+          runPlay();
+        }
+      } else if (ae) {
+        ae.pause();
+      }
+      syncNowPlaying();
+    } finally {
+      applyingRemoteSync = false;
+    }
+  }
+
+  function handleSyncMessage(msg) {
+    if (!msg || !msg.type) return;
+    if (msg.type === 'pong') {
+      recordSyncPong(msg.t0, msg.server_ms);
+      return;
+    }
+    if (msg.type === 'hello_ack') {
+      if (Array.isArray(msg.devices)) syncOwnDevices = msg.devices;
+      recordSyncPong(Date.now(), msg.server_ms);
+      sendSyncMsg({ type: 'ping', t0: Date.now() });
+      setTimeout(function () { sendSyncMsg({ type: 'ping', t0: Date.now() }); }, 180);
+      setTimeout(function () { sendSyncMsg({ type: 'ping', t0: Date.now() }); }, 420);
+      renderCastSheet();
+      return;
+    }
+    if (msg.type === 'devices_update') {
+      syncOwnDevices = Array.isArray(msg.devices) ? msg.devices : [];
+      if (remoteDeviceId !== 'phone' && !syncOwnDevices.some(function (d) { return d.device_id === remoteDeviceId; })) {
+        remoteDeviceId = 'phone';
+        msToast('Remote device disconnected');
+      }
+      renderCastSheet();
+      return;
+    }
+    if (msg.type === 'handoff_sent') {
+      remoteDeviceId = msg.target_device_id || 'phone';
+      var aeSent = ensureAudioEl();
+      if (aeSent) aeSent.pause();
+      renderCastSheet();
+      msToast('Playing on ' + (msg.target_device_name || 'device'));
+      return;
+    }
+    if (msg.type === 'handoff_receive') {
+      remoteDeviceId = 'phone';
+      var volIn = Number(msg.volume);
+      if (!isNaN(volIn) && audioEl) audioEl.volume = Math.max(0, Math.min(1, volIn));
+      applySyncedPlayback(msg.track, '', Boolean(msg.is_playing), Number(msg.position_sec) || 0, 0);
+      renderCastSheet();
+      msToast('Handed off from ' + (msg.from_device_name || 'device'));
+      if (curPhoneId !== 'p2' && msg.track) focusPhone('p2');
+      return;
+    }
+    if (msg.type === 'remote_cmd') {
+      var act = msg.action;
+      if (act === 'play') setPlaying(true);
+      else if (act === 'pause') setPlaying(false);
+      else if (act === 'next') nextTrack();
+      else if (act === 'prev') prevTrack();
+      else if (act === 'seek' && audioEl) {
+        var sv = Math.max(0, Number(msg.value) || 0);
+        try { audioEl.currentTime = sv; } catch (_) {}
+        curTime = sv;
+        syncNowPlaying();
+      } else if (act === 'volume' && audioEl) {
+        var vv = Math.max(0, Math.min(1, Number(msg.value) / 100));
+        audioEl.volume = vv;
+      }
+      sendSyncPlaybackStatus();
+      return;
+    }
+    if (msg.type === 'room_state') {
+      syncRoom = msg;
+      if (msg.track && !isRoomHost()) {
+        var tPos = Number(msg.position_sec || 0) + (msg.is_playing ? Math.max(0, estServerNowSec() - Number(msg.server_ts || estServerNowSec())) : 0);
+        applySyncedPlayback(msg.track, msg.stream_token || '', Boolean(msg.is_playing), tPos, Number(msg.play_at_ts) || 0);
+      }
+      renderCastSheet();
+      return;
+    }
+    if (msg.type === 'room_ended') {
+      syncRoom = null;
+      syncAutoplayBlocked = false;
+      if (syncPlayTimer) { clearTimeout(syncPlayTimer); syncPlayTimer = null; }
+      renderCastSheet();
+      msToast(msg.reason || 'Room ended');
+      return;
+    }
+    if (msg.type === 'error') {
+      msToast(msg.message || 'Sync error');
+    }
+  }
+
+  function sendSyncPlaybackStatus() {
+    if (!syncWs || syncWs.readyState !== 1) return;
+    var t = (curIdx >= 0 && TRACKS[curIdx]) ? TRACKS[curIdx] : null;
+    sendSyncMsg({
+      type: 'playback_status',
+      track: serializeSyncTrack(t),
+      is_playing: Boolean(isPlaying),
+      position_sec: Math.max(0, curTime || 0),
+      duration: t ? (Number(t.duration) || curDuration || 0) : 0,
+      volume: audioEl ? Number(audioEl.volume) : 1
+    });
+  }
+
+  function connectMusicSyncWs() {
+    var wsUrl = getSyncWsUrl();
+    if (!wsUrl) return;
+    if (syncWs && (syncWs.readyState === 0 || syncWs.readyState === 1)) return;
+    if (syncReconnectTimer) { clearTimeout(syncReconnectTimer); syncReconnectTimer = null; }
+    try {
+      syncWs = new WebSocket(wsUrl);
+    } catch (_) {
+      syncWs = null;
+      return;
+    }
+    syncWs.onopen = function () {
+      syncReconnectAttempt = 0;
+      sendSyncPlaybackStatus();
+      if (syncPingTimer) clearInterval(syncPingTimer);
+      syncPingTimer = setInterval(function () {
+        sendSyncMsg({ type: 'ping', t0: Date.now() });
+      }, 25000);
+      if (syncStatusTimer) clearInterval(syncStatusTimer);
+      syncStatusTimer = setInterval(function () {
+        if (isPlaying || remoteDeviceId === 'phone') sendSyncPlaybackStatus();
+      }, 5000);
+    };
+    syncWs.onmessage = function (ev) {
+      try {
+        handleSyncMessage(JSON.parse(ev.data));
+      } catch (_) {}
+    };
+    syncWs.onclose = function () {
+      syncWs = null;
+      if (syncPingTimer) { clearInterval(syncPingTimer); syncPingTimer = null; }
+      if (syncStatusTimer) { clearInterval(syncStatusTimer); syncStatusTimer = null; }
+      if (isOverlayOpen || (syncRoom && syncRoom.code) || remoteDeviceId !== 'phone') {
+        var delays = [2000, 5000, 10000, 20000];
+        var d = delays[Math.min(syncReconnectAttempt++, delays.length - 1)];
+        syncReconnectTimer = setTimeout(connectMusicSyncWs, d);
+      }
+    };
+    syncWs.onerror = function () {};
+  }
+
+  function disconnectMusicSyncWsIfIdle() {
+    if ((syncRoom && syncRoom.code) || remoteDeviceId !== 'phone') return;
+    if (syncReconnectTimer) { clearTimeout(syncReconnectTimer); syncReconnectTimer = null; }
+    if (syncPingTimer) { clearInterval(syncPingTimer); syncPingTimer = null; }
+    if (syncStatusTimer) { clearInterval(syncStatusTimer); syncStatusTimer = null; }
+    if (syncWs) {
+      try { syncWs.close(); } catch (_) {}
+      syncWs = null;
+    }
+  }
+
   function renderCastSheet() {
+    var curT = (curIdx >= 0 && TRACKS[curIdx]) ? TRACKS[curIdx] : null;
+    var isLocalPhoneTrack = Boolean(curT && curT.source === 'phone');
+    var localNote = $('msCastLocalNote');
+    if (localNote) localNote.hidden = !isLocalPhoneTrack;
+
+    var myId = ensureSyncDeviceId();
     var list = $('msCastList');
     if (list) {
-      list.innerHTML = CAST_DEVICES.map(function (d) {
-        var act = d.id === remoteDeviceId;
-        return '<button type="button" class="ms-menu-row" data-ms-cast="' + d.id + '">' +
-          '<span><div class="ms-row-title">' + escapeHtml(d.name) + '</div><div class="ms-row-sub">' + escapeHtml(d.sub) + '</div></span>' +
-          (act ? '<span class="ms-menu-badge">Active</span>' : '') +
-        '</button>';
-      }).join('');
+      var rows = [];
+      var localActive = remoteDeviceId === 'phone';
+      rows.push(
+        '<button type="button" class="ms-menu-row" data-ms-cast="phone">' +
+          '<span><div class="ms-row-title">' + escapeHtml(CAST_DEVICES[0].name) + '</div><div class="ms-row-sub">' + escapeHtml(CAST_DEVICES[0].sub) + '</div></span>' +
+          (localActive ? '<span class="ms-menu-badge">Output</span>' : '') +
+        '</button>'
+      );
+      syncOwnDevices.forEach(function (d) {
+        if (d.device_id === myId) return;
+        var act = d.device_id === remoteDeviceId;
+        var sub = (d.platform === 'android' ? 'Android' : 'Browser') + (d.is_playing && d.track ? (' \u00B7 ' + d.track.title) : ' \u00B7 Online');
+        rows.push(
+          '<button type="button" class="ms-menu-row' + (isLocalPhoneTrack ? ' is-disabled' : '') + '" data-ms-cast="' + escapeHtml(d.device_id) + '">' +
+            '<span><div class="ms-row-title">' + escapeHtml(d.device_name || 'Device') + '</div><div class="ms-row-sub">' + escapeHtml(sub) + '</div></span>' +
+            (act ? '<span class="ms-menu-badge">Output</span>' : '') +
+          '</button>'
+        );
+      });
+      list.innerHTML = rows.join('');
     }
     var isRem = remoteDeviceId !== 'phone';
     var volGroup = $('msCastVolGroup');
     var actGroup = $('msCastActions');
     if (volGroup) volGroup.hidden = !isRem;
     if (actGroup) actGroup.hidden = !isRem;
+
+    var roomIdle = $('msRoomIdle');
+    var roomActive = $('msRoomActive');
+    var countPill = $('msRoomCountPill');
+    var createBtn = $('btnMsRoomCreate');
+    if (createBtn) createBtn.classList.toggle('is-disabled', isLocalPhoneTrack);
+    if (syncRoom && syncRoom.code) {
+      if (roomIdle) roomIdle.hidden = true;
+      if (roomActive) roomActive.hidden = false;
+      var members = Array.isArray(syncRoom.members) ? syncRoom.members : [];
+      if (countPill) {
+        countPill.hidden = false;
+        countPill.textContent = String(members.length);
+      }
+      if ($('btnMsRoomCopyCode')) $('btnMsRoomCopyCode').textContent = syncRoom.code;
+      var hostFlag = isRoomHost();
+      if ($('msRoomRoleBadge')) $('msRoomRoleBadge').textContent = hostFlag ? 'Host' : 'Guest';
+      if ($('msRoomGuestCtrlRow')) $('msRoomGuestCtrlRow').hidden = !hostFlag;
+      var gcBtn = $('btnMsRoomGuestCtrl');
+      if (gcBtn) {
+        var on = Boolean(syncRoom.allow_guest_control);
+        gcBtn.classList.toggle('is-on', on);
+        gcBtn.setAttribute('aria-checked', String(on));
+      }
+      if ($('btnMsRoomLeave')) $('btnMsRoomLeave').textContent = hostFlag ? 'End Room' : 'Leave Room';
+      if ($('msRoomAutoplayBar')) $('msRoomAutoplayBar').hidden = !syncAutoplayBlocked;
+      var mList = $('msRoomMembers');
+      if (mList) {
+        mList.innerHTML = members.map(function (m) {
+          var label = (m.display_name || m.username || 'User') + (m.device_name ? (' \u00B7 ' + m.device_name) : '');
+          return '<div class="ms-menu-row">' +
+            '<span><div class="ms-row-title">' + escapeHtml(label) + '</div><div class="ms-row-sub">@' + escapeHtml(m.username || '') + '</div></span>' +
+            (m.is_host ? '<span class="ms-menu-badge">Host</span>' : '') +
+          '</div>';
+        }).join('');
+      }
+    } else {
+      if (roomIdle) roomIdle.hidden = false;
+      if (roomActive) roomActive.hidden = true;
+      if (countPill) countPill.hidden = true;
+    }
   }
 
   function renderDotBar(svg, pct) {
@@ -4502,8 +5049,7 @@
     updateAllAmbient({ colorMode: currentTheme });
     syncNativeBarsForMusic();
     kickMgWaveLoop();
-    syncMgPaletteTargets();
-    kickMgGl(320);
+    applyMgColorCssVars();
   }
 
   function bindEventsOnce() {
@@ -4583,6 +5129,48 @@
       if (ctrlThemeBtn) {
         applyControlTheme(ctrlThemeBtn.dataset.controlTheme, true);
         msToast('Icon theme: ' + (controlTheme === 'materialglass' ? 'MaterialGlass' : 'Default'));
+        return;
+      }
+
+      var mgModeBtn = target.closest('[data-mg-color-mode]');
+      if (mgModeBtn) {
+        mgColorMode = mgModeBtn.dataset.mgColorMode || 'default';
+        try { localStorage.setItem(MG_COLOR_MODE_KEY, mgColorMode); } catch (_) {}
+        if (mgColorMode === 'material' && !readMaterialYouPalette()) {
+          msToast('System Material You accent unavailable on this device');
+        }
+        applyMgColorCssVars();
+        return;
+      }
+
+      var mgPillModeBtn = target.closest('[data-mg-pill-mode]');
+      if (mgPillModeBtn) {
+        mgPillMode = mgPillModeBtn.dataset.mgPillMode === 'custom' ? 'custom' : 'match';
+        try { localStorage.setItem(MG_PILL_MODE_KEY, mgPillMode); } catch (_) {}
+        applyMgColorCssVars();
+        return;
+      }
+
+      var mgSwatch = target.closest('.ms-mg-swatch');
+      if (mgSwatch) {
+        var grp = mgSwatch.closest('.ms-mg-swatches');
+        var hexVal = String(mgSwatch.dataset.mgHex || '#A6D957').toUpperCase();
+        if (grp && grp.dataset.mgSwatchTarget === 'pill') {
+          mgPillMode = 'custom';
+          mgPillHex = hexVal;
+          try {
+            localStorage.setItem(MG_PILL_MODE_KEY, mgPillMode);
+            localStorage.setItem(MG_PILL_HEX_KEY, mgPillHex);
+          } catch (_) {}
+        } else {
+          mgColorMode = 'custom';
+          mgCustomHex = hexVal;
+          try {
+            localStorage.setItem(MG_COLOR_MODE_KEY, mgColorMode);
+            localStorage.setItem(MG_CUSTOM_HEX_KEY, mgCustomHex);
+          } catch (_) {}
+        }
+        applyMgColorCssVars();
         return;
       }
 
@@ -4840,10 +5428,29 @@
 
       var c = target.closest('[data-ms-cast]');
       if (c) {
-        remoteDeviceId = c.dataset.msCast;
-        renderCastSheet();
-        var dev = CAST_DEVICES.find(function (d) { return d.id === remoteDeviceId; });
-        msToast('Output: ' + (dev ? dev.name : remoteDeviceId));
+        var picked = c.dataset.msCast;
+        if (picked === 'phone') {
+          remoteDeviceId = 'phone';
+          renderCastSheet();
+          msToast('Output: ' + CAST_DEVICES[0].name);
+          return;
+        }
+        var curT = (curIdx >= 0 && TRACKS[curIdx]) ? TRACKS[curIdx] : null;
+        if (curT && curT.source === 'phone') {
+          msToast('Server tracks only');
+          return;
+        }
+        if (!sendSyncMsg({
+          type: 'handoff',
+          target_device_id: picked,
+          track: serializeSyncTrack(curT),
+          is_playing: Boolean(isPlaying),
+          position_sec: Math.max(0, curTime || 0),
+          volume: audioEl ? Number(audioEl.volume) : 1
+        })) {
+          msToast('Sync offline. Reconnecting...');
+          connectMusicSyncWs();
+        }
         return;
       }
 
@@ -5055,6 +5662,11 @@
         }
         seekCommitGuardUntil = Date.now() + 450;
         curTime = targetSec;
+        if (!applyingRemoteSync && remoteDeviceId !== 'phone') {
+          sendSyncMsg({ type: 'remote_cmd', target_device_id: remoteDeviceId, action: 'seek', value: targetSec });
+        } else if (!applyingRemoteSync && syncRoom && syncRoom.code && canControlRoom()) {
+          sendSyncMsg({ type: 'room_sync', action: 'seek', position_sec: targetSec });
+        }
         saveLastPlayed(true);
         syncNowPlaying();
         syncNativeMusicNotification(true);
@@ -5375,13 +5987,108 @@
     if ($('msCastVolSlider')) {
       $('msCastVolSlider').addEventListener('input', function (e) {
         if ($('msCastVolVal')) $('msCastVolVal').textContent = e.target.value + '%';
+        if (remoteDeviceId !== 'phone') {
+          sendSyncMsg({ type: 'remote_cmd', target_device_id: remoteDeviceId, action: 'volume', value: Number(e.target.value) });
+        }
       });
     }
     if ($('btnMsCastDisconnect')) {
       $('btnMsCastDisconnect').addEventListener('click', function () {
         remoteDeviceId = 'phone';
         renderCastSheet();
-        msToast('Back to This Phone');
+        msToast('Back to ' + CAST_DEVICES[0].name);
+      });
+    }
+    if ($('profileMgCustomColor')) {
+      $('profileMgCustomColor').addEventListener('input', function (e) {
+        mgColorMode = 'custom';
+        mgCustomHex = String(e.target.value || '#A6D957').toUpperCase();
+        try {
+          localStorage.setItem(MG_COLOR_MODE_KEY, mgColorMode);
+          localStorage.setItem(MG_CUSTOM_HEX_KEY, mgCustomHex);
+        } catch (_) {}
+        applyMgColorCssVars();
+      });
+    }
+    if ($('profileMgPillColor')) {
+      $('profileMgPillColor').addEventListener('input', function (e) {
+        mgPillMode = 'custom';
+        mgPillHex = String(e.target.value || '#A6D957').toUpperCase();
+        try {
+          localStorage.setItem(MG_PILL_MODE_KEY, mgPillMode);
+          localStorage.setItem(MG_PILL_HEX_KEY, mgPillHex);
+        } catch (_) {}
+        applyMgColorCssVars();
+      });
+    }
+    if ($('btnMsRoomCreate')) {
+      $('btnMsRoomCreate').addEventListener('click', function () {
+        var curT = (curIdx >= 0 && TRACKS[curIdx]) ? TRACKS[curIdx] : null;
+        if (curT && curT.source === 'phone') {
+          msToast('Server tracks only');
+          return;
+        }
+        connectMusicSyncWs();
+        if (!sendSyncMsg({
+          type: 'room_create',
+          track: serializeSyncTrack(curT),
+          is_playing: Boolean(isPlaying),
+          position_sec: Math.max(0, curTime || 0)
+        })) {
+          msToast('Connecting to server sync...');
+        }
+      });
+    }
+    var joinRoomAction = function () {
+      var inp = $('msRoomCodeInput');
+      var code = inp ? inp.value.replace(/[^a-zA-Z0-9]/g, '').toUpperCase().slice(0, 6) : '';
+      if (!code) { msToast('Enter a room code'); return; }
+      connectMusicSyncWs();
+      if (!sendSyncMsg({ type: 'room_join', code: code })) {
+        msToast('Connecting to server sync...');
+      }
+    };
+    if ($('btnMsRoomJoin')) $('btnMsRoomJoin').addEventListener('click', joinRoomAction);
+    if ($('msRoomCodeInput')) {
+      $('msRoomCodeInput').addEventListener('keydown', function (e) {
+        if (e.key === 'Enter') { e.preventDefault(); joinRoomAction(); }
+      });
+    }
+    if ($('btnMsRoomCopyCode')) {
+      $('btnMsRoomCopyCode').addEventListener('click', function () {
+        if (!syncRoom || !syncRoom.code) return;
+        try {
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(syncRoom.code).catch(function () {});
+          }
+        } catch (_) {}
+        msToast('Room code copied: ' + syncRoom.code);
+      });
+    }
+    if ($('btnMsRoomEnableAudio')) {
+      $('btnMsRoomEnableAudio').addEventListener('click', function () {
+        syncAutoplayBlocked = false;
+        sendSyncMsg({ type: 'device_meta', audio_ready: true });
+        if (syncRoom && syncRoom.track) {
+          var livePos = Number(syncRoom.position_sec || 0) + (syncRoom.is_playing ? Math.max(0, estServerNowSec() - Number(syncRoom.server_ts || estServerNowSec())) : 0);
+          applySyncedPlayback(syncRoom.track, syncRoom.stream_token || '', Boolean(syncRoom.is_playing), livePos, 0);
+        }
+        renderCastSheet();
+      });
+    }
+    if ($('btnMsRoomGuestCtrl')) {
+      $('btnMsRoomGuestCtrl').addEventListener('click', function () {
+        if (!syncRoom || !isRoomHost()) return;
+        sendSyncMsg({ type: 'room_settings', allow_guest_control: !syncRoom.allow_guest_control });
+      });
+    }
+    if ($('btnMsRoomLeave')) {
+      $('btnMsRoomLeave').addEventListener('click', function () {
+        if (!syncRoom) return;
+        sendSyncMsg({ type: isRoomHost() ? 'room_end' : 'room_leave' });
+        syncRoom = null;
+        syncAutoplayBlocked = false;
+        renderCastSheet();
       });
     }
     if ($('btnMsCreatePl')) {
@@ -5857,6 +6564,7 @@
     syncDockPill();
     updateP1TopScrim();
     syncNativeBarsForMusic();
+    connectMusicSyncWs();
     kickMgGl(460);
     if (!isReducedMotion()) {
       triggerScreenStagger('p1', true);
@@ -5954,6 +6662,7 @@
     overlayEl.hidden = true;
     document.documentElement.classList.remove('is-music-player-open');
     setAmbientPaused(true);
+    disconnectMusicSyncWsIfIdle();
     if (typeof window.syncOverlayScrollLock === 'function') window.syncOverlayScrollLock();
     try {
       if (typeof window.syncViewerBodyLock === 'function') window.syncViewerBodyLock();

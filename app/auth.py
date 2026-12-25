@@ -106,6 +106,7 @@ def create_stream_token(
     user_id: int,
     path: str,
     ttl_seconds: int = 300,
+    token_version: int = 1,
 ) -> str:
     """Membuat token streaming jangka pendek yang terikat ke satu berkas (scope='stream')."""
     header = {"alg": "HS256", "typ": "JWT"}
@@ -116,6 +117,7 @@ def create_stream_token(
         "uid": user_id,
         "scope": "stream",
         "path": clean_path,
+        "tv": max(1, int(token_version or 1)),
         "iat": now,
         "exp": now + max(1, int(ttl_seconds)),
     }

@@ -14587,7 +14587,7 @@
       }
     }
   </style>
-  <link rel="stylesheet" href="/static/vendor/music-player.css?v=3.1.13">
+  <link rel="stylesheet" href="/static/vendor/music-player.css?v=3.1.14">
 </head>
 <body>
   <canvas id="myserverAmbientBgCanvas" aria-hidden="true"></canvas>
@@ -41607,6 +41607,46 @@
                 <button type="button" role="tab" aria-selected="false" class="ms-seg-tab" data-control-theme="materialglass">MaterialGlass</button>
               </div>
             </div>
+            <div class="ms-mg-color-section" id="profileMgColorSection" hidden>
+              <div class="ms-slider-group">
+                <div class="ms-slider-head"><span>Glass Tint Color</span><span class="ms-val" id="profileMgColorBadge">Default</span></div>
+                <div class="ms-mg-mode-grid" id="profileMgColorModeSeg" role="tablist" aria-label="MaterialGlass tint mode">
+                  <button type="button" role="tab" aria-selected="true" class="ms-mg-mode-btn is-active" data-mg-color-mode="default">Default</button>
+                  <button type="button" role="tab" aria-selected="false" class="ms-mg-mode-btn" data-mg-color-mode="material">Material</button>
+                  <button type="button" role="tab" aria-selected="false" class="ms-mg-mode-btn" data-mg-color-mode="custom">Custom</button>
+                  <button type="button" role="tab" aria-selected="false" class="ms-mg-mode-btn" data-mg-color-mode="clear">Clear</button>
+                </div>
+                <div class="ms-mg-picker-row" id="profileMgCustomRow" hidden>
+                  <div class="ms-mg-swatches" data-mg-swatch-target="glass">
+                    <button type="button" class="ms-mg-swatch" data-mg-hex="#A6D957" style="background:#A6D957" aria-label="Lime"></button>
+                    <button type="button" class="ms-mg-swatch" data-mg-hex="#58A6D8" style="background:#58A6D8" aria-label="Ocean"></button>
+                    <button type="button" class="ms-mg-swatch" data-mg-hex="#F28B82" style="background:#F28B82" aria-label="Coral"></button>
+                    <button type="button" class="ms-mg-swatch" data-mg-hex="#B39DDB" style="background:#B39DDB" aria-label="Violet"></button>
+                    <button type="button" class="ms-mg-swatch" data-mg-hex="#F4B860" style="background:#F4B860" aria-label="Amber"></button>
+                    <button type="button" class="ms-mg-swatch" data-mg-hex="#64D2C4" style="background:#64D2C4" aria-label="Teal"></button>
+                  </div>
+                  <input type="color" class="ms-mg-color-input" id="profileMgCustomColor" value="#A6D957" aria-label="Custom glass color" />
+                </div>
+              </div>
+              <div class="ms-slider-group">
+                <div class="ms-slider-head"><span>Active Pill Color</span><span class="ms-val" id="profileMgPillBadge">Match</span></div>
+                <div class="ms-mg-mode-grid ms-mg-pill-grid" id="profileMgPillModeSeg" role="tablist" aria-label="Active pill color mode">
+                  <button type="button" role="tab" aria-selected="true" class="ms-mg-mode-btn is-active" data-mg-pill-mode="match">Match Glass</button>
+                  <button type="button" role="tab" aria-selected="false" class="ms-mg-mode-btn" data-mg-pill-mode="custom">Custom Pill</button>
+                </div>
+                <div class="ms-mg-picker-row" id="profileMgPillRow" hidden>
+                  <div class="ms-mg-swatches" data-mg-swatch-target="pill">
+                    <button type="button" class="ms-mg-swatch" data-mg-hex="#A6D957" style="background:#A6D957" aria-label="Lime"></button>
+                    <button type="button" class="ms-mg-swatch" data-mg-hex="#58A6D8" style="background:#58A6D8" aria-label="Ocean"></button>
+                    <button type="button" class="ms-mg-swatch" data-mg-hex="#F28B82" style="background:#F28B82" aria-label="Coral"></button>
+                    <button type="button" class="ms-mg-swatch" data-mg-hex="#B39DDB" style="background:#B39DDB" aria-label="Violet"></button>
+                    <button type="button" class="ms-mg-swatch" data-mg-hex="#F4B860" style="background:#F4B860" aria-label="Amber"></button>
+                    <button type="button" class="ms-mg-swatch" data-mg-hex="#64D2C4" style="background:#64D2C4" aria-label="Teal"></button>
+                  </div>
+                  <input type="color" class="ms-mg-color-input" id="profileMgPillColor" value="#A6D957" aria-label="Custom pill color" />
+                </div>
+              </div>
+            </div>
             <div class="ms-slider-group">
               <div class="ms-slider-head"><span>Ambient Background</span><span class="ms-val" id="profileBgBadge">Aurora</span></div>
               <select class="ms-text-input" id="profileBgSelect" style="width:100%" aria-label="Ambient background theme">
@@ -42000,22 +42040,59 @@
     </section>
 
     <!-- OPEN ON DESKTOP / CAST SHEET -->
-    <section class="ms-sheet" id="msCastSheet" role="dialog" aria-modal="true" aria-label="Open on Desktop and Cast" hidden>
+    <section class="ms-sheet ms-sheet-tall" id="msCastSheet" role="dialog" aria-modal="true" aria-label="Devices and Listen Together" hidden>
       <div class="ms-sheet-handle" aria-hidden="true"><span></span></div>
       <div class="ms-sheet-head">
         <div>
-          <h3 class="ms-sheet-title">Open on Desktop &amp; Cast</h3>
-          <p class="ms-sheet-sub">Stream audio to another My-Server device</p>
+          <h3 class="ms-sheet-title">Devices &amp; Listen Together</h3>
+          <p class="ms-sheet-sub" id="msCastSub">Handoff or listen together in sync</p>
         </div>
         <button type="button" class="ms-sheet-close" data-close-ms="msCastSheet" aria-label="Close">&times;</button>
       </div>
+      <div class="ms-cast-note" id="msCastLocalNote" hidden>Server tracks only. Switch to a Server track to hand off or start a room.</div>
+      <div class="ms-cast-sec-label">Your Devices</div>
       <div class="ms-menu-list" id="msCastList"></div>
       <div class="ms-slider-group no-line" id="msCastVolGroup" hidden>
         <div class="ms-slider-head"><span>Device Volume</span><span class="ms-val" id="msCastVolVal">72%</span></div>
         <input type="range" class="ms-range" id="msCastVolSlider" min="0" max="100" value="72" aria-label="Device Volume" />
       </div>
       <div class="ms-btn-row" id="msCastActions" hidden>
-        <button type="button" class="ms-action-btn is-danger-soft" id="btnMsCastDisconnect">Disconnect</button>
+        <button type="button" class="ms-action-btn is-danger-soft" id="btnMsCastDisconnect">Back to This Device</button>
+      </div>
+      <div class="ms-cast-sec-label ms-cast-room-head">
+        <span>Listen Together Room</span>
+        <span class="ms-room-count-pill" id="msRoomCountPill" hidden>0</span>
+      </div>
+      <div class="ms-room-card" id="msRoomIdle">
+        <button type="button" class="ms-action-btn is-primary" id="btnMsRoomCreate">Start Room</button>
+        <div class="ms-room-join-row">
+          <input type="text" class="ms-text-input ms-room-code-input" id="msRoomCodeInput" maxlength="6" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" placeholder="ROOM CODE" aria-label="Room code" />
+          <button type="button" class="ms-action-btn" id="btnMsRoomJoin">Join</button>
+        </div>
+      </div>
+      <div class="ms-room-card" id="msRoomActive" hidden>
+        <div class="ms-room-code-row">
+          <div>
+            <div class="ms-room-code-lbl">Room Code</div>
+            <button type="button" class="ms-room-code-btn" id="btnMsRoomCopyCode" title="Tap to copy code">------</button>
+          </div>
+          <span class="ms-menu-badge" id="msRoomRoleBadge">Host</span>
+        </div>
+        <div class="ms-room-autoplay" id="msRoomAutoplayBar" hidden>
+          <span>Audio paused by browser policy.</span>
+          <button type="button" class="ms-action-btn is-primary" id="btnMsRoomEnableAudio">Enable Audio</button>
+        </div>
+        <div class="ms-switch-row" id="msRoomGuestCtrlRow" hidden>
+          <span>
+            <div class="ms-row-title">Allow Guests Control</div>
+            <div class="ms-row-sub">Let joined users Play, Pause &amp; Seek</div>
+          </span>
+          <button type="button" class="ms-switch" id="btnMsRoomGuestCtrl" role="switch" aria-checked="false" aria-label="Allow Guests Control"></button>
+        </div>
+        <div class="ms-menu-list" id="msRoomMembers"></div>
+        <div class="ms-btn-row">
+          <button type="button" class="ms-action-btn is-danger-soft" id="btnMsRoomLeave">Leave Room</button>
+        </div>
       </div>
     </section>
 
@@ -42214,6 +42291,6 @@
 
     <div class="ms-toast-box" id="msToastBox" aria-live="polite"></div>
   </div>
-  <script src="/static/vendor/music-player.js?v=3.1.13"></script>
+  <script src="/static/vendor/music-player.js?v=3.1.14"></script>
 </body>
 </html>
