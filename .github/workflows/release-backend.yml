@@ -31,7 +31,7 @@ jobs:
 
       - name: Run unit tests
         run: |
-          python -m unittest tests/test_system_ota.py tests/test_config_security.py tests/test_v228_devices_and_gallery_ui.py tests/test_phase45_unified_ecosystem.py
+          python -m unittest tests/test_system_ota.py tests/test_config_security.py tests/test_v228_devices_and_gallery_ui.py tests/test_phase45_unified_ecosystem.py tests/test_music_sync.py
 
       - name: Extract version and build ZimaOS archives
         id: meta

@@ -344,6 +344,7 @@
   var syncClockReady = false;
   var syncClockMonoOffsetMs = 0;
   var syncPingSamples = [];
+  var syncRecentRtts = [];
   var syncLastBestRtt = Infinity;
   var syncMinRttMs = Infinity;
   var syncLastGoodPingMonoMs = 0;
@@ -393,9 +394,10 @@
   var syncPlayTimer = null;
   var syncAutoplayBlocked = false;
   var applyingRemoteSync = false;
-  var ROOM_WEBAUDIO_MAX_BYTES = 45 * 1024 * 1024;
+  var ROOM_WEBAUDIO_MAX_BYTES = IS_IOS_SAFARI ? (45 * 1024 * 1024) : (70 * 1024 * 1024);
   var roomAudioCtx = null;
   var roomGainNode = null;
+  var roomDacLatEma = null;
   var roomKeepaliveNode = null;
   var roomKeepaliveGain = null;
   var roomAndroidAnchorEl = null;
@@ -409,8 +411,10 @@
   var roomBufScheduled = false;
   var roomBufStartCtxTime = 0;
   var roomBufOffset = 0;
+  var roomBufActiveRate = 1;
   var roomBufDuration = 0;
   var roomBufTrackPath = '';
+  var roomStreamFallbackNotified = false;
   var roomBufCache = [];
   var roomBufFetchCtrl = null;
   var roomBufLoadToken = 0;
@@ -700,7 +704,7 @@
       try { audioEl.playbackRate = playbackSpeed; } catch (_) {}
     }
     if (roomBufSource && roomBufSource.playbackRate) {
-      try { roomBufSource.playbackRate.value = playbackSpeed; } catch (_) {}
+      setRoomBufRateAnchored(playbackSpeed);
     }
     syncEqNodes();
     syncMoreFxIndicator();
@@ -6629,6 +6633,7 @@
       }
       syncClockReady = false;
       syncPingSamples = [];
+      syncRecentRtts = [];
       syncMinRttMs = Infinity;
       syncClockResetMonoMs = nowMono;
       syncWakeRecalUntilMs = Date.now() + 3200;
@@ -6702,22 +6707,33 @@
     if (rtt > 2500 && syncClockReady) return;
     var sampleOffset = Number(serverMs) - (t0Num + rtt * 0.5);
     if (!Number.isFinite(sampleOffset)) return;
+    syncRecentRtts.push({ rtt: rtt, ts: t1 });
+    syncRecentRtts = syncRecentRtts.filter(function (s) { return (t1 - s.ts) <= 60000; });
+    if (syncRecentRtts.length > 16) syncRecentRtts = syncRecentRtts.slice(syncRecentRtts.length - 16);
+    var winMinRtt = rtt;
+    for (var ri = 0; ri < syncRecentRtts.length; ri++) {
+      if (syncRecentRtts[ri].rtt < winMinRtt) winMinRtt = syncRecentRtts[ri].rtt;
+    }
     if (!syncClockReady || rtt < syncMinRttMs) {
       syncMinRttMs = rtt;
-    } else if (t1 - syncLastGoodPingMonoMs > 90000) {
-      syncMinRttMs = Math.min(rtt, syncMinRttMs * 1.25 + 15);
+    } else if (t1 - syncLastGoodPingMonoMs > 25000) {
+      syncMinRttMs = Math.min(rtt, Math.max(winMinRtt, syncMinRttMs * 1.25 + 12));
+    } else if (syncRecentRtts.length >= 4 && winMinRtt > syncMinRttMs + 8) {
+      syncMinRttMs = syncMinRttMs * 0.85 + winMinRtt * 0.15;
     }
     var maxAllowedRtt = Math.max(syncMinRttMs * 1.6 + 25, syncMinRttMs + 40);
     if (syncClockReady && rtt > maxAllowedRtt) return;
     syncPingSamples.push({ rtt: rtt, offset: sampleOffset, ts: t1 });
-    syncPingSamples = syncPingSamples.filter(function (s) { return (t1 - s.ts) <= 300000; });
+    syncPingSamples = syncPingSamples.filter(function (s) { return (t1 - s.ts) <= 120000; });
     if (syncPingSamples.length > 16) syncPingSamples = syncPingSamples.slice(syncPingSamples.length - 16);
     syncLastGoodPingMonoMs = t1;
     var sorted = syncPingSamples.slice().sort(function (a, b) { return a.rtt - b.rtt; });
-    var take = Math.min(3, sorted.length);
-    var sum = 0;
-    for (var i = 0; i < take; i++) sum += sorted[i].offset;
-    var targetOffset = take > 0 ? (sum / take) : sampleOffset;
+    var topK = sorted.slice(0, Math.min(5, sorted.length));
+    var topOffsets = topK.map(function (s) { return s.offset; }).sort(function (a, b) { return a - b; });
+    var mid = Math.floor(topOffsets.length / 2);
+    var targetOffset = topOffsets.length === 0
+      ? sampleOffset
+      : (topOffsets.length % 2 === 1 ? topOffsets[mid] : (topOffsets[mid - 1] + topOffsets[mid]) * 0.5);
     if (!syncClockReady) {
       syncClockMonoOffsetMs = targetOffset;
       syncClockReady = true;
@@ -6808,6 +6824,10 @@
       var sr = Math.max(8000, Math.min(96000, Number(ctx.sampleRate) || 44100));
       var len = Math.max(1024, Math.min(48000, sr));
       var silentBuf = ctx.createBuffer(1, len, sr);
+      var ch0 = silentBuf.getChannelData(0);
+      for (var ki = 0; ki < len; ki += 64) {
+        ch0[ki] = ((ki & 64) ? 1e-5 : -1e-5);
+      }
       var node = ctx.createBufferSource();
       var gain = ctx.createGain();
       gain.gain.value = 1;
@@ -6847,7 +6867,9 @@
           if (Math.abs(perfDiff) < 1500) {
             var est = Number(ts.contextTime) + perfDiff / 1000;
             if (Number.isFinite(est) && est <= renderNow + 0.05 && est >= renderNow - 0.6) {
-              return Math.max(0, est);
+              var rawLat = Math.max(0, Math.min(0.6, renderNow - est));
+              roomDacLatEma = (roomDacLatEma === null) ? rawLat : (roomDacLatEma * 0.85 + rawLat * 0.15);
+              return Math.max(0, renderNow - roomDacLatEma);
             }
           }
         }
@@ -6857,7 +6879,8 @@
     var baseLat = Number(ctx.baseLatency) || 0;
     var totalLat = outLat + baseLat;
     if (Number.isFinite(totalLat) && totalLat >= 0 && totalLat <= 0.6) {
-      return Math.max(0, renderNow - totalLat);
+      roomDacLatEma = (roomDacLatEma === null) ? totalLat : (roomDacLatEma * 0.85 + totalLat * 0.15);
+      return Math.max(0, renderNow - roomDacLatEma);
     }
     return Math.max(0, renderNow);
   }
@@ -6868,6 +6891,7 @@
     var oldCtx = roomAudioCtx;
     roomAudioCtx = null;
     roomGainNode = null;
+    roomDacLatEma = null;
     roomAudioWasInterrupted = false;
     roomAudioNeedsRecreate = false;
     roomBufCache = [];
@@ -7100,6 +7124,7 @@
     }
     roomBufPlaying = false;
     roomBufScheduled = false;
+    roomBufActiveRate = playbackSpeed || 1;
   }
 
   function startRoomUiTicker() {
@@ -7145,6 +7170,7 @@
     stopRoomBufSource();
     roomBufActive = false;
     roomBufTrackPath = '';
+    roomStreamFallbackNotified = false;
     roomLastDriftMs = null;
     curTime = pos;
     if (audioEl && curIdx >= 0 && TRACKS[curIdx] && TRACKS[curIdx].streamUrl) {
@@ -7169,10 +7195,31 @@
     updatePlayingRowState();
   }
 
+  function setRoomBufRateAnchored(newRate) {
+    if (!roomBufSource || !roomAudioCtx || !roomBufPlaying || roomBufScheduled) return;
+    var safeRate = Math.max(0.25, Math.min(3.0, Number(newRate) || (playbackSpeed || 1)));
+    if (Math.abs(safeRate - roomBufActiveRate) < 0.00015) return;
+    var renderNow = Number(roomAudioCtx.currentTime) || 0;
+    if (renderNow > roomBufStartCtxTime) {
+      roomBufOffset = roomBufOffset + (renderNow - roomBufStartCtxTime) * roomBufActiveRate;
+      roomBufStartCtxTime = renderNow;
+    }
+    roomBufActiveRate = safeRate;
+    try {
+      if (roomBufSource.playbackRate && typeof roomBufSource.playbackRate.setValueAtTime === 'function') {
+        roomBufSource.playbackRate.setValueAtTime(safeRate, renderNow);
+      } else if (roomBufSource.playbackRate) {
+        roomBufSource.playbackRate.value = safeRate;
+      }
+    } catch (_) {
+      try { roomBufSource.playbackRate.value = safeRate; } catch (_2) {}
+    }
+  }
+
   function getRoomBufRawPosSigned() {
     if (!roomBufActive) return curTime || 0;
     if (roomBufPlaying && roomAudioCtx) {
-      return roomBufOffset + (getRoomDacCtxNow(roomAudioCtx) - roomBufStartCtxTime) * (playbackSpeed || 1);
+      return roomBufOffset + (getRoomDacCtxNow(roomAudioCtx) - roomBufStartCtxTime) * (roomBufActiveRate || playbackSpeed || 1);
     }
     return roomBufOffset;
   }
@@ -7338,9 +7385,11 @@
         roomBufScheduled = startCtxTime > dacNow + 0.02;
         roomBufStartCtxTime = startCtxTime;
         roomBufOffset = startOffset;
+        roomBufActiveRate = rate;
         roomBufDuration = buffer.duration;
         roomBufErrEma = null;
         roomBufDriftStreak = 0;
+        roomStreamFallbackNotified = false;
         isPlaying = true;
         syncAutoplayBlocked = false;
         curTime = Math.max(0, startOffset);
@@ -7539,6 +7588,26 @@
     }
   }
 
+  function computeWebAudioPllAction(errEma, baseSpeed, absStreak) {
+    var err = Number(errEma) || 0;
+    var absErr = Math.abs(err);
+    var safeBase = Number(baseSpeed) || 1;
+    var streak = Number(absStreak) || 0;
+    if (absErr > 0.12) {
+      streak++;
+      return { action: streak >= 2 ? 'resync' : 'hold_resync', rate: safeBase, streak: streak };
+    }
+    if (absErr <= 0.08) streak = 0;
+    if (absErr > 0.012) {
+      var mag = Math.max(0.0012, Math.min(0.0045, absErr * 0.08));
+      return { action: 'nudge', rate: safeBase * (1 + (err > 0 ? mag : -mag)), streak: streak };
+    }
+    if (absErr <= 0.006) {
+      return { action: 'lock', rate: safeBase, streak: streak };
+    }
+    return { action: 'keep', rate: null, streak: streak };
+  }
+
   function ensureSyncLoops() {
     syncAudioPreloadMode();
     if (!syncRoom || !syncRoom.code) {
@@ -7548,75 +7617,79 @@
     if (syncPingTimer) clearInterval(syncPingTimer);
     syncPingTimer = setInterval(function () {
       sendSyncMsg({ type: 'ping', t0: monoNowMs() });
-    }, 10000);
+    }, 8000);
     burstSyncClockPings();
     if (isRoomHost()) {
-      if (syncDriftTimer) { clearInterval(syncDriftTimer); syncDriftTimer = null; }
       if (!syncHostBeatTimer) {
         syncHostBeatTimer = setInterval(function () {
           sendFreshHostHeartbeat();
         }, 3000);
       }
-    } else {
-      if (syncHostBeatTimer) { clearInterval(syncHostBeatTimer); syncHostBeatTimer = null; }
-      if (!syncDriftTimer) {
-        syncDriftTimer = setInterval(function () {
-          if (!syncRoom || !syncRoom.code || isRoomHost() || !syncRoom.is_playing || syncAutoplayBlocked) return;
-          if (syncRoom.awaiting_ready || syncCatchUpInFlight || isSeeking || Date.now() < seekCommitGuardUntil) return;
-          if (syncRoom.play_at_ts && estServerNowSec() < Number(syncRoom.play_at_ts) + 0.5) return;
-          if (roomBufActive) {
-            if (!roomBufPlaying || roomBufScheduled || !roomBufSource) return;
-            var rawBufErr = (liveRoomCanonicalPosSecAt(estServerNowSec()) + getDeviceOffsetSec()) - getRoomBufCurrentPos();
-            roomLastDriftMs = Math.round(rawBufErr * 1000);
-            roomBufErrEma = (roomBufErrEma === null) ? rawBufErr : (roomBufErrEma * 0.6 + rawBufErr * 0.4);
-            if (Math.abs(roomBufErrEma) > 0.09) {
-              roomBufDriftStreak++;
-              if (roomBufDriftStreak >= 2 && Date.now() >= roomBufNextResyncAt) {
-                roomBufDriftStreak = 0;
-                roomBufErrEma = null;
-                roomBufNextResyncAt = Date.now() + 6000;
-                var curTrB = (curIdx >= 0 && TRACKS[curIdx]) ? TRACKS[curIdx] : null;
-                var curBuf = curTrB ? getCachedRoomBuffer(curTrB.path) : null;
-                if (curBuf) scheduleRoomBufAt(curBuf, 0, 0);
-              }
-            } else if (Math.abs(roomBufErrEma) <= 0.06) {
+    } else if (syncHostBeatTimer) {
+      clearInterval(syncHostBeatTimer);
+      syncHostBeatTimer = null;
+    }
+    if (!syncDriftTimer) {
+      syncDriftTimer = setInterval(function () {
+        if (!syncRoom || !syncRoom.code || !syncRoom.is_playing || syncAutoplayBlocked) return;
+        if (syncRoom.awaiting_ready || syncCatchUpInFlight || isSeeking || Date.now() < seekCommitGuardUntil) return;
+        if (syncRoom.play_at_ts && estServerNowSec() < Number(syncRoom.play_at_ts) + 0.5) return;
+        if (roomBufActive) {
+          if (!roomBufPlaying || roomBufScheduled || !roomBufSource) return;
+          var rawBufErr = (liveRoomCanonicalPosSecAt(estServerNowSec()) + getDeviceOffsetSec()) - getRoomBufCurrentPos();
+          roomLastDriftMs = Math.round(rawBufErr * 1000);
+          roomBufErrEma = (roomBufErrEma === null) ? rawBufErr : (roomBufErrEma * 0.55 + rawBufErr * 0.45);
+          var pll = computeWebAudioPllAction(roomBufErrEma, playbackSpeed || 1, roomBufDriftStreak);
+          roomBufDriftStreak = pll.streak;
+          if (pll.action === 'resync') {
+            if (Date.now() >= roomBufNextResyncAt) {
               roomBufDriftStreak = 0;
+              roomBufErrEma = null;
+              roomBufNextResyncAt = Date.now() + 6000;
+              var curTrB = (curIdx >= 0 && TRACKS[curIdx]) ? TRACKS[curIdx] : null;
+              var curBuf = curTrB ? getCachedRoomBuffer(curTrB.path) : null;
+              if (curBuf) scheduleRoomBufAt(curBuf, 0, 0);
             }
             return;
           }
-          if (!audioEl || audioEl.paused || audioEl.seeking || audioEl.readyState < 2) return;
-          var rawErr = liveRoomTargetPosSec() - (Number(audioEl.currentTime) || 0);
-          syncDriftEma = (syncDriftEma === null) ? rawErr : (syncDriftEma * 0.55 + rawErr * 0.45);
-          syncDriftTicks++;
-          if (syncDriftTicks < 2) return;
-          try {
-            audioEl.preservesPitch = true;
-            if ('webkitPreservesPitch' in audioEl) audioEl.webkitPreservesPitch = true;
-          } catch (_) {}
-          var hardThresh = IS_IOS_SAFARI ? 0.85 : 0.65;
-          var nowMs = Date.now();
-          if (Math.abs(syncDriftEma) > hardThresh && nowMs >= syncNextCatchUpAllowedAt) {
-            startPreRollCatchUp();
-            return;
+          if ((pll.action === 'nudge' || pll.action === 'lock') && pll.rate !== null) {
+            setRoomBufRateAnchored(pll.rate);
           }
-          var enterThresh = IS_IOS_SAFARI ? 0.18 : 0.10;
-          var exitThresh = IS_IOS_SAFARI ? 0.06 : 0.04;
-          var curDelta = (audioEl.playbackRate || playbackSpeed) - playbackSpeed;
-          if (Math.abs(syncDriftEma) > enterThresh) {
-            var dir = syncDriftEma > 0 ? 1 : -1;
-            var step = IS_IOS_SAFARI ? 0.02 : Math.min(0.03, Math.max(0.015, Math.abs(syncDriftEma) * 0.08));
-            if (!IS_IOS_SAFARI || nowMs >= syncRateHoldUntil || Math.abs(curDelta) <= 0.004) {
-              audioEl.playbackRate = Math.max(0.92, Math.min(1.08, playbackSpeed + dir * step));
-              if (IS_IOS_SAFARI) syncRateHoldUntil = nowMs + 2500;
-            }
-          } else if (Math.abs(syncDriftEma) < exitThresh && Math.abs(curDelta) > 0.004) {
-            if (!IS_IOS_SAFARI || nowMs >= syncRateHoldUntil) {
-              audioEl.playbackRate = playbackSpeed;
-              if (IS_IOS_SAFARI) syncRateHoldUntil = nowMs + 1500;
-            }
+          return;
+        }
+        if (isRoomHost()) return;
+        if (!audioEl || audioEl.paused || audioEl.seeking || audioEl.readyState < 2) return;
+        var rawErr = liveRoomTargetPosSec() - (Number(audioEl.currentTime) || 0);
+        syncDriftEma = (syncDriftEma === null) ? rawErr : (syncDriftEma * 0.55 + rawErr * 0.45);
+        syncDriftTicks++;
+        if (syncDriftTicks < 2) return;
+        try {
+          audioEl.preservesPitch = true;
+          if ('webkitPreservesPitch' in audioEl) audioEl.webkitPreservesPitch = true;
+        } catch (_) {}
+        var hardThresh = IS_IOS_SAFARI ? 0.85 : 0.65;
+        var nowMs = Date.now();
+        if (Math.abs(syncDriftEma) > hardThresh && nowMs >= syncNextCatchUpAllowedAt) {
+          startPreRollCatchUp();
+          return;
+        }
+        var enterThresh = IS_IOS_SAFARI ? 0.18 : 0.06;
+        var exitThresh = IS_IOS_SAFARI ? 0.06 : 0.025;
+        var curDelta = (audioEl.playbackRate || playbackSpeed) - playbackSpeed;
+        if (Math.abs(syncDriftEma) > enterThresh) {
+          var dir = syncDriftEma > 0 ? 1 : -1;
+          var step = IS_IOS_SAFARI ? 0.02 : Math.min(0.03, Math.max(0.015, Math.abs(syncDriftEma) * 0.08));
+          if (!IS_IOS_SAFARI || nowMs >= syncRateHoldUntil || Math.abs(curDelta) <= 0.004) {
+            audioEl.playbackRate = Math.max(0.92, Math.min(1.08, playbackSpeed + dir * step));
+            if (IS_IOS_SAFARI) syncRateHoldUntil = nowMs + 2500;
           }
-        }, 1500);
-      }
+        } else if (Math.abs(syncDriftEma) < exitThresh && Math.abs(curDelta) > 0.004) {
+          if (!IS_IOS_SAFARI || nowMs >= syncRateHoldUntil) {
+            audioEl.playbackRate = playbackSpeed;
+            if (IS_IOS_SAFARI) syncRateHoldUntil = nowMs + 1500;
+          }
+        }
+      }, 1000);
     }
   }
 
@@ -7878,6 +7951,10 @@
           if (myToken !== roomBufLoadToken || !syncRoom || !syncRoom.code) return;
           roomBufActive = false;
           stopRoomUiTicker();
+          if (!roomStreamFallbackNotified) {
+            roomStreamFallbackNotified = true;
+            msToast('Large track: using stream sync mode');
+          }
           if (ae && t.streamUrl && (trackChanged || !isSameAudioSrc(ae, t.streamUrl))) {
             crossOriginRetryKey = '';
             ae.src = t.streamUrl;
@@ -8632,6 +8709,43 @@
     });
   }
 
+  function combineMultiPassChirpDetections(passResults) {
+    var arr = Array.isArray(passResults) ? passResults : [];
+    var det = arr.filter(function (r) { return r && r.detected && Number.isFinite(r.deltaMs); });
+    if (!det.length) {
+      var bestMiss = null;
+      for (var mi = 0; mi < arr.length; mi++) {
+        var mr = arr[mi];
+        if (mr && (!bestMiss || (Number(mr.snr) || 0) > (Number(bestMiss.snr) || 0))) bestMiss = mr;
+      }
+      return bestMiss || { detected: false, arrivalSec: 0, deltaMs: 0, peakVal: 0, snr: 0 };
+    }
+    if (det.length === 1) return det[0];
+    det.sort(function (a, b) { return (Number(b.snr) || 0) - (Number(a.snr) || 0); });
+    if (det.length === 2) {
+      if (Math.abs(det[0].deltaMs - det[1].deltaMs) <= 45) {
+        return {
+          detected: true,
+          arrivalSec: (Number(det[0].arrivalSec) + Number(det[1].arrivalSec)) * 0.5,
+          deltaMs: (det[0].deltaMs + det[1].deltaMs) * 0.5,
+          peakVal: ((Number(det[0].peakVal) || 0) + (Number(det[1].peakVal) || 0)) * 0.5,
+          snr: ((Number(det[0].snr) || 0) + (Number(det[1].snr) || 0)) * 0.5
+        };
+      }
+      return det[0];
+    }
+    var deltas = det.map(function (r) { return r.deltaMs; }).sort(function (a, b) { return a - b; });
+    var mIdx = Math.floor(deltas.length / 2);
+    var medDelta = deltas.length % 2 === 1 ? deltas[mIdx] : (deltas[mIdx - 1] + deltas[mIdx]) * 0.5;
+    return {
+      detected: true,
+      arrivalSec: det[0].arrivalSec,
+      deltaMs: medDelta,
+      peakVal: det[0].peakVal,
+      snr: det[0].snr
+    };
+  }
+
   function finishCalibrationAnalysis(calId, slotList, pcm, sampleRate, recStartServerSec) {
     if (!pcm || !pcm.length) {
       sendSyncMsg({ type: 'room_calibrate_cancel', cal_id: calId, reason: 'No microphone audio captured' });
@@ -8639,7 +8753,11 @@
     }
     var precomp = prepareCalibrationSignal(pcm, sampleRate);
     var measurements = slotList.map(function (sl) {
-      var det = detectChirpArrivalSec(null, sampleRate, recStartServerSec, Number(sl.chirp_ts), precomp);
+      var tsList = (Array.isArray(sl.chirp_ts_list) && sl.chirp_ts_list.length) ? sl.chirp_ts_list : [sl.chirp_ts];
+      var passResults = tsList.map(function (cts) {
+        return detectChirpArrivalSec(null, sampleRate, recStartServerSec, Number(cts), precomp);
+      });
+      var det = combineMultiPassChirpDetections(passResults);
       return {
         device_id: sl.device_id,
         device_name: sl.device_name,
@@ -8848,13 +8966,33 @@
       chirpSources: []
     };
     syncCalState = calState;
-    updateCalUi(true, 'Calibrating... (0/' + slots.length + ')');
+    syncPingSamples = [];
+    syncRecentRtts = [];
+    syncMinRttMs = Infinity;
+    syncClockResetMonoMs = monoNowMs();
+    syncWakeRecalUntilMs = Date.now() + 2600;
+    [0, 110, 230, 370, 540].forEach(function (d) {
+      calState.timerIds.push(setTimeout(function () {
+        if (syncCalState === calState) sendSyncMsg({ type: 'ping', t0: monoNowMs() });
+      }, d));
+    });
 
+    var progressEvents = [];
     slots.forEach(function (sl, idx) {
-      var waitProgressMs = Math.max(0, Math.round((Number(sl.chirp_ts) - estServerNowSec()) * 1000));
+      var tsList = (Array.isArray(sl.chirp_ts_list) && sl.chirp_ts_list.length) ? sl.chirp_ts_list : [sl.chirp_ts];
+      tsList.forEach(function (cts, pIdx) {
+        progressEvents.push({ ts: Number(cts), order: pIdx * slots.length + idx + 1 });
+      });
+    });
+    progressEvents.sort(function (a, b) { return a.ts - b.ts; });
+    var totalChirps = progressEvents.length || slots.length;
+    updateCalUi(true, 'Syncing clock... (0/' + totalChirps + ')');
+
+    progressEvents.forEach(function (pe, peIdx) {
+      var waitProgressMs = Math.max(0, Math.round((pe.ts - estServerNowSec()) * 1000));
       calState.timerIds.push(setTimeout(function () {
         if (syncCalState !== calState) return;
-        updateCalUi(true, 'Calibrating... (' + (idx + 1) + '/' + slots.length + ')');
+        updateCalUi(true, 'Calibrating... (' + (peIdx + 1) + '/' + totalChirps + ')');
       }, waitProgressMs));
     });
 
@@ -8870,21 +9008,33 @@
         if (slots[si] && slots[si].device_id === myId) { ownSlot = slots[si]; break; }
       }
       if (ownSlot) {
+        var tplPlay = null;
         try {
-          var tplPlay = buildCalibrationChirpTemplates(ctx.sampleRate);
-          var cBuf = ctx.createBuffer(1, tplPlay.length, tplPlay.sampleRate);
-          cBuf.getChannelData(0).set(tplPlay.play);
-          var cSrc = ctx.createBufferSource();
-          var cGain = ctx.createGain();
-          cGain.gain.value = 1;
-          cSrc.buffer = cBuf;
-          cSrc.connect(cGain);
-          cGain.connect(ctx.destination);
-          var dacNow = getRoomDacCtxNow(ctx);
-          var whenCtx = Math.max(Number(ctx.currentTime) + 0.04, dacNow + (Number(ownSlot.chirp_ts) - estServerNowSec()));
-          cSrc.start(whenCtx);
-          calState.chirpSources.push(cSrc);
+          tplPlay = buildCalibrationChirpTemplates(ctx.sampleRate);
         } catch (_) {}
+        var ownTsList = (Array.isArray(ownSlot.chirp_ts_list) && ownSlot.chirp_ts_list.length) ? ownSlot.chirp_ts_list : [ownSlot.chirp_ts];
+        if (tplPlay) {
+          ownTsList.forEach(function (cts) {
+            var schedDelayMs = Math.max(0, Math.round((Number(cts) - estServerNowSec() - 0.30) * 1000));
+            calState.timerIds.push(setTimeout(function () {
+              if (syncCalState !== calState) return;
+              try {
+                var cBuf = ctx.createBuffer(1, tplPlay.length, tplPlay.sampleRate);
+                cBuf.getChannelData(0).set(tplPlay.play);
+                var cSrc = ctx.createBufferSource();
+                var cGain = ctx.createGain();
+                cGain.gain.value = 1;
+                cSrc.buffer = cBuf;
+                cSrc.connect(cGain);
+                cGain.connect(ctx.destination);
+                var dacNow = getRoomDacCtxNow(ctx);
+                var whenCtx = Math.max(Number(ctx.currentTime) + 0.04, dacNow + (Number(cts) - estServerNowSec()));
+                cSrc.start(whenCtx);
+                calState.chirpSources.push(cSrc);
+              } catch (_) {}
+            }, schedDelayMs));
+          });
+        }
       }
 
       if (isListener && !useNativeMic && preStream && typeof ctx.createMediaStreamSource === 'function' && typeof ctx.createScriptProcessor === 'function') {
@@ -8900,7 +9050,11 @@
             copy.set(inp);
             calState.chunks.push(copy);
             calState.totalSamples += copy.length;
-            calState.startEstimates.push(estServerNowSec() - (calState.totalSamples / calState.sampleRate));
+            var srvNow = estServerNowSec();
+            calState.startEstimates.push({
+              est: srvNow - (calState.totalSamples / calState.sampleRate),
+              srvNow: srvNow
+            });
           };
           srcNode.connect(procNode);
           procNode.connect(muteGain);
@@ -8942,7 +9096,11 @@
         var chunks = calState.chunks;
         var total = calState.totalSamples;
         var sr = calState.sampleRate;
-        var ests = calState.startEstimates.slice().sort(function (a, b) { return a - b; });
+        var rawEsts = calState.startEstimates.slice();
+        var postBurst = rawEsts.filter(function (x) { return x && x.srvNow >= calState.startTs - 0.35; });
+        var ests = (postBurst.length ? postBurst : rawEsts).map(function (x) {
+          return (x && typeof x === 'object') ? x.est : Number(x);
+        }).sort(function (a, b) { return a - b; });
         var calId = calState.calId;
         var slotList = calState.slots;
         cleanupCalibration();
@@ -9185,6 +9343,7 @@
       }
       detectClockSleepJump(false);
       syncPingSamples = [];
+      syncRecentRtts = [];
       syncMinRttMs = Infinity;
       if (msg.server_ms != null) {
         var approxOffset = Number(msg.server_ms) - monoNowMs();
@@ -9679,7 +9838,7 @@
           if (m.device_id === myId) {
             var eng = roomBufActive ? 'WebAudio' : 'Stream';
             var rttTxt = (Number.isFinite(syncMinRttMs) && syncMinRttMs < 9999) ? (Math.round(syncMinRttMs) + 'ms') : '--';
-            var driftTxt = (!isRoomHost() && isPlaying && roomLastDriftMs !== null) ? (' \u00B7 ' + (roomLastDriftMs > 0 ? '+' : '') + roomLastDriftMs + 'ms') : '';
+            var driftTxt = (isPlaying && roomLastDriftMs !== null) ? (' \u00B7 ' + (roomLastDriftMs > 0 ? '+' : '') + roomLastDriftMs + 'ms') : '';
             sub += ' \u00B7 ' + eng + ' \u00B7 RTT ' + rttTxt + driftTxt;
           } else if (m.asleep) {
             sub += ' \u00B7 Sleeping';
@@ -10396,15 +10555,11 @@
 
       var sp = target.closest('[data-speed]');
       if (sp) {
-        if (roomBufActive && roomBufPlaying && roomAudioCtx) {
-          roomBufOffset = getRoomBufCurrentPos();
-          roomBufStartCtxTime = roomAudioCtx.currentTime;
-        }
         playbackSpeed = Number(sp.dataset.speed);
         overlayEl.querySelectorAll('[data-speed]').forEach(function (b) { b.classList.toggle('is-lime', b === sp); });
         if ($('msSpeedVal')) $('msSpeedVal').textContent = playbackSpeed + 'x';
         if (audioEl) audioEl.playbackRate = playbackSpeed;
-        if (roomBufSource) roomBufSource.playbackRate.value = playbackSpeed;
+        if (roomBufSource) setRoomBufRateAnchored(playbackSpeed);
         syncMoreFxIndicator();
         saveAudioPrefs();
         return;
@@ -12392,7 +12547,35 @@
       prepareCalibrationSignal: prepareCalibrationSignal,
       decodeBase64Pcm16ToFloat32: decodeBase64Pcm16ToFloat32,
       detectChirpArrivalSec: detectChirpArrivalSec,
+      combineMultiPassChirpDetections: combineMultiPassChirpDetections,
       computeRelativeCalibrationOffsets: computeRelativeCalibrationOffsets
+    },
+    _syncDebug: {
+      recordSyncPong: recordSyncPong,
+      getClockState: function () {
+        return {
+          ready: syncClockReady,
+          offsetMs: syncClockMonoOffsetMs,
+          minRttMs: syncMinRttMs,
+          sampleCount: syncPingSamples.length,
+          recentRttCount: syncRecentRtts.length
+        };
+      },
+      resetClockForTest: function () {
+        syncClockReady = false;
+        syncClockMonoOffsetMs = 0;
+        syncClockOffsetMs = 0;
+        syncPingSamples = [];
+        syncRecentRtts = [];
+        syncMinRttMs = Infinity;
+        syncLastGoodPingMonoMs = 0;
+        syncClockResetMonoMs = 0;
+        syncWakeRecalUntilMs = 0;
+        syncLastWallMonoDeltaMs = null;
+      },
+      getRoomDacCtxNow: getRoomDacCtxNow,
+      resetDacLatEma: function () { roomDacLatEma = null; },
+      computeWebAudioPllAction: computeWebAudioPllAction
     },
     control: handleNativeMediaAction,
     getPlaybackState: getPlaybackState,

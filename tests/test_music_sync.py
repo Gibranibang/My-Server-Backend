@@ -699,10 +699,18 @@ class MusicSyncTests(unittest.TestCase):
             plan_c = recv_until(ws_pc, "room_calibrate_plan")
             self.assertEqual(plan_p["cal_id"], plan_c["cal_id"])
             self.assertEqual(plan_p["listener_device_id"], "cal_phone")
+            self.assertEqual(plan_p.get("passes"), 2)
             self.assertEqual(len(plan_p["slots"]), 3)
             self.assertEqual(plan_p["slots"][0]["device_id"], "cal_phone")
-            self.assertGreater(plan_p["slots"][1]["chirp_ts"], plan_p["slots"][0]["chirp_ts"])
-            self.assertGreater(plan_p["slots"][2]["chirp_ts"], plan_p["slots"][1]["chirp_ts"])
+            self.assertEqual(len(plan_p["slots"][0]["chirp_ts_list"]), 2)
+            all_ts = [
+                plan_p["slots"][idx]["chirp_ts_list"][p]
+                for p in range(2)
+                for idx in range(3)
+            ]
+            for i in range(1, len(all_ts)):
+                self.assertGreaterEqual(all_ts[i] - all_ts[i - 1], 1.0)
+            self.assertGreater(plan_p["end_ts"], all_ts[-1])
 
             cal_id = plan_p["cal_id"]
             # Non-listener result must be ignored
@@ -721,10 +729,13 @@ class MusicSyncTests(unittest.TestCase):
             self.assertEqual(applied["offsets"]["cal_pc"], 15)
             self.assertEqual(applied["offsets"]["cal_ipad"], 500)
 
-            # Automatic resume broadcast after calibration finishes
+            # Automatic resume broadcast after calibration finishes (must reach both guest AND listener)
             rs_resume = recv_until(ws_pc, "room_state")
             self.assertTrue(rs_resume["is_playing"])
             self.assertTrue(rs_resume["force_apply"])
+            rs_resume_phone = recv_until(ws_phone, "room_state")
+            self.assertTrue(rs_resume_phone["is_playing"])
+            self.assertTrue(rs_resume_phone["force_apply"])
 
             # Verify Saved Room DB persisted per-device offsets
             saved_rows = list_music_saved_rooms(self.alice["id"], db_path=self.db_path)

@@ -40,10 +40,10 @@ _WS_PING_INTERVAL_SEC = 15.0
 _WS_DEAD_TIMEOUT_SEC = 30.0
 _BARRIER_STALE_SEC = 18.0
 _MAX_QUEUE_ITEMS = 50
-_CAL_SLOT_SPACING_SEC = 1.15
-_CAL_PREP_SEC = 1.1
+_CAL_SLOT_SPACING_SEC = 1.05
+_CAL_PREP_SEC = 1.8
 _CAL_TAIL_SEC = 0.65
-_CAL_TIMEOUT_SEC = 20.0
+_CAL_TIMEOUT_SEC = 24.0
 _CAL_MAX_DEVICES = 6
 
 
@@ -403,8 +403,15 @@ async def _broadcast_room_state(
     actor_device_id: str = "",
     exclude_device_id: str = "",
     notice: str = "",
+    force_apply: bool = False,
 ) -> None:
-    payload = _serialize_room_state(room, meta_only=meta_only, actor_device_id=actor_device_id, notice=notice)
+    payload = _serialize_room_state(
+        room,
+        meta_only=meta_only,
+        actor_device_id=actor_device_id,
+        notice=notice,
+        force_apply=force_apply,
+    )
     for dev_id in list(room.members):
         if exclude_device_id and dev_id == exclude_device_id:
             continue
@@ -1268,15 +1275,21 @@ async def music_sync_ws(ws: WebSocket) -> None:
                     room.cal_listener_id = dev.device_id
                     room.cal_started_at = now
                     start_ts = round(now + _CAL_PREP_SEC, 4)
+                    passes = 2 if len(ordered) <= 4 else 1
                     slots: List[Dict[str, Any]] = []
                     for idx, mid in enumerate(ordered):
                         md = _DEVICES.get(mid)
+                        chirp_ts_list = [
+                            round(start_ts + (p * len(ordered) + idx) * _CAL_SLOT_SPACING_SEC, 4)
+                            for p in range(passes)
+                        ]
                         slots.append({
                             "device_id": mid,
                             "device_name": md.device_name if md else "Device",
-                            "chirp_ts": round(start_ts + idx * _CAL_SLOT_SPACING_SEC, 4),
+                            "chirp_ts": chirp_ts_list[0],
+                            "chirp_ts_list": chirp_ts_list,
                         })
-                    end_ts = round(start_ts + len(ordered) * _CAL_SLOT_SPACING_SEC + _CAL_TAIL_SEC, 4)
+                    end_ts = round(start_ts + passes * len(ordered) * _CAL_SLOT_SPACING_SEC + _CAL_TAIL_SEC, 4)
                     room.cal_slots = slots
                     plan_msg = {
                         "type": "room_calibrate_plan",
@@ -1285,6 +1298,7 @@ async def music_sync_ws(ws: WebSocket) -> None:
                         "listener_device_id": dev.device_id,
                         "listener_device_name": dev.device_name,
                         "was_playing": room.cal_was_playing,
+                        "passes": passes,
                         "slots": slots,
                         "start_ts": start_ts,
                         "end_ts": end_ts,
