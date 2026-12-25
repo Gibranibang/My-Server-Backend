@@ -3065,27 +3065,35 @@ html[data-theme="light"] #musicPlayerOverlay .p1-mini-bar {
     bottom: 0;
     left: 0;
     right: auto;
-    width: 56%;
+    width: 84%;
     height: 100%;
     border-radius: 0;
     box-shadow: none;
     overflow: hidden;
-    opacity: 0.96;
+    opacity: 0.94;
     transform: none;
     mask-image: linear-gradient(
       to right,
-      rgba(0, 0, 0, 1) 0%,
-      rgba(0, 0, 0, 0.96) 52%,
-      rgba(0, 0, 0, 0.72) 72%,
-      rgba(0, 0, 0, 0.30) 88%,
+      rgba(0, 0, 0, 0.96) 0%,
+      rgba(0, 0, 0, 0.92) 24%,
+      rgba(0, 0, 0, 0.78) 38%,
+      rgba(0, 0, 0, 0.56) 50%,
+      rgba(0, 0, 0, 0.34) 62%,
+      rgba(0, 0, 0, 0.16) 74%,
+      rgba(0, 0, 0, 0.055) 84%,
+      rgba(0, 0, 0, 0.012) 93%,
       transparent 100%
     );
     -webkit-mask-image: linear-gradient(
       to right,
-      rgba(0, 0, 0, 1) 0%,
-      rgba(0, 0, 0, 0.96) 52%,
-      rgba(0, 0, 0, 0.72) 72%,
-      rgba(0, 0, 0, 0.30) 88%,
+      rgba(0, 0, 0, 0.96) 0%,
+      rgba(0, 0, 0, 0.92) 24%,
+      rgba(0, 0, 0, 0.78) 38%,
+      rgba(0, 0, 0, 0.56) 50%,
+      rgba(0, 0, 0, 0.34) 62%,
+      rgba(0, 0, 0, 0.16) 74%,
+      rgba(0, 0, 0, 0.055) 84%,
+      rgba(0, 0, 0, 0.012) 93%,
       transparent 100%
     );
   }
@@ -3097,8 +3105,8 @@ html[data-theme="light"] #musicPlayerOverlay .p1-mini-bar {
     height: 100%;
     object-fit: cover;
     object-position: center;
-    filter: blur(34px) saturate(1.42);
-    transform: scale(1.16);
+    filter: blur(48px) saturate(1.36) brightness(0.86);
+    transform: scale(1.22);
   }
   #musicPlayerOverlay #phone-p2 .mp-hero-art-fallback {
     padding: 0;

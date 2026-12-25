@@ -321,6 +321,7 @@
   var syncStatusTimer = null;
   var syncClockOffsetMs = 0;
   var syncPingSamples = [];
+  var syncLastBestRtt = Infinity;
   var syncPendingQueue = [];
   var syncDriftTimer = null;
   var syncHostBeatTimer = null;
@@ -363,6 +364,7 @@
   var roomBufCache = [];
   var roomBufFetchCtrl = null;
   var roomBufLoadToken = 0;
+  var roomBufDriftStreak = 0;
   var roomUiTicker = null;
   var roomOffsetLiveTimer = null;
   var lyricsVisible = true;
@@ -1649,26 +1651,32 @@
       try {
         var ir = artImg.naturalWidth / artImg.naturalHeight;
         if (cssW >= 880) {
-          var bgW = w * 0.56;
+          var bgW = w * 0.84;
           var brD = bgW / h;
           var dwD = bgW, dhD = h, dxD = 0, dyD = 0;
           if (ir > brD) { dhD = h; dwD = h * ir; dxD = (bgW - dwD) / 2; }
           else { dwD = bgW; dhD = bgW / ir; dyD = (h - dhD) / 2; }
-          var bPadD = Math.round(48 * dpr);
+          var bPadD = Math.round(64 * dpr);
           c.save();
           c.beginPath();
           c.rect(0, 0, bgW, h);
           c.clip();
-          try { c.filter = 'blur(' + Math.round(34 * dpr) + 'px) saturate(1.42)'; } catch (_) {}
+          try { c.filter = 'blur(' + Math.round(48 * dpr) + 'px) saturate(1.36) brightness(0.86)'; } catch (_) {}
           c.globalAlpha = 0.94;
           c.drawImage(artImg, dxD - bPadD, dyD - bPadD, dwD + bPadD * 2, dhD + bPadD * 2);
           c.restore();
-          var hFade = c.createLinearGradient(w * 0.30, 0, w * 0.57, 0);
+          var hFade = c.createLinearGradient(w * 0.20, 0, w * 0.84, 0);
           hFade.addColorStop(0, 'rgba(0,0,0,0)');
-          hFade.addColorStop(0.55, mgNpPalette.low);
+          hFade.addColorStop(0.18, 'rgba(0,0,0,0.08)');
+          hFade.addColorStop(0.32, 'rgba(0,0,0,0.22)');
+          hFade.addColorStop(0.46, 'rgba(0,0,0,0.44)');
+          hFade.addColorStop(0.60, 'rgba(0,0,0,0.66)');
+          hFade.addColorStop(0.74, 'rgba(0,0,0,0.84)');
+          hFade.addColorStop(0.86, 'rgba(0,0,0,0.945)');
+          hFade.addColorStop(0.94, 'rgba(0,0,0,0.988)');
           hFade.addColorStop(1, mgNpPalette.mid);
           c.fillStyle = hFade;
-          c.fillRect(w * 0.28, 0, w * 0.32, h);
+          c.fillRect(w * 0.20, 0, w * 0.66, h);
         } else {
           var artH = h * 0.62;
           var br = w / artH;
@@ -3652,6 +3660,7 @@
       return;
     }
     var curT = TRACKS[curIdx];
+    var canonicalNow = getCanonicalAudioPos();
     var waitRoomBarrier = false;
     if (!applyingRemoteSync && syncRoom && syncRoom.code) {
       if (!canControlRoom()) {
@@ -3669,7 +3678,7 @@
         type: 'room_sync',
         action: val ? 'play' : 'pause',
         is_playing: Boolean(val),
-        position_sec: getCanonicalAudioPos()
+        position_sec: canonicalNow
       });
     }
     var ae = ensureAudioEl();
@@ -3686,7 +3695,14 @@
         if (!waitRoomBarrier) {
           var soloBuf = curT ? getCachedRoomBuffer(curT.path) : null;
           if (soloBuf && roomBufActive) {
-            scheduleRoomBufAt(soloBuf, getCanonicalAudioPos(), 0);
+            var soloNow = estServerNowSec();
+            var soloPlayAt = soloNow + 0.04;
+            syncRoom.is_playing = true;
+            syncRoom.position_sec = canonicalNow;
+            syncRoom.server_ts = soloNow;
+            syncRoom.play_at_ts = soloPlayAt;
+            syncRoom.awaiting_ready = false;
+            scheduleRoomBufAt(soloBuf, canonicalNow, soloPlayAt);
             return;
           }
           ae.playbackRate = playbackSpeed;
@@ -3715,10 +3731,18 @@
       });
     } else {
       cancelSyncPlaybackTasks();
-      stopRoomBufSource();
+      stopRoomBufSource(false);
       ae.pause();
       if (roomBufActive) {
+        roomBufOffset = canonicalNow;
+        curTime = canonicalNow;
         isPlaying = false;
+        if (syncRoom && syncRoom.code) {
+          syncRoom.is_playing = false;
+          syncRoom.position_sec = canonicalNow;
+          syncRoom.server_ts = estServerNowSec();
+          syncRoom.play_at_ts = 0;
+        }
         syncNowPlaying();
         updatePlayingRowState();
       }
@@ -5374,13 +5398,25 @@
     var rtt = Math.max(0, now - Number(t0 || now));
     var offset = Number(serverMs) - (Number(t0 || now) + rtt / 2);
     syncPingSamples.push({ rtt: rtt, offset: offset, ts: now });
-    syncPingSamples = syncPingSamples.filter(function (s) { return (now - s.ts) <= 60000; });
-    if (syncPingSamples.length > 10) syncPingSamples = syncPingSamples.slice(syncPingSamples.length - 10);
+    syncPingSamples = syncPingSamples.filter(function (s) { return (now - s.ts) <= 300000; });
+    if (syncPingSamples.length > 12) syncPingSamples = syncPingSamples.slice(syncPingSamples.length - 12);
     var best = syncPingSamples[0];
     for (var i = 1; i < syncPingSamples.length; i++) {
       if (syncPingSamples[i].rtt < best.rtt) best = syncPingSamples[i];
     }
-    syncClockOffsetMs = best ? best.offset : 0;
+    if (!best) {
+      syncClockOffsetMs = 0;
+      syncLastBestRtt = Infinity;
+      return;
+    }
+    var prevBest = syncLastBestRtt;
+    var diff = best.offset - syncClockOffsetMs;
+    if (syncPingSamples.length <= 4 || rtt < prevBest * 0.85 || Math.abs(diff) > 500) {
+      syncClockOffsetMs = best.offset;
+    } else {
+      syncClockOffsetMs = syncClockOffsetMs * 0.7 + best.offset * 0.3;
+    }
+    syncLastBestRtt = best.rtt;
   }
 
   function burstSyncClockPings() {
@@ -5468,7 +5504,10 @@
     }
   }
 
-  function stopRoomBufSource() {
+  function stopRoomBufSource(preserveCanonicalPos) {
+    if (preserveCanonicalPos !== false && roomBufActive && roomBufPlaying && roomAudioCtx) {
+      roomBufOffset = Math.max(0, getRoomBufRawPosSigned() - getDeviceOffsetSec());
+    }
     if (roomBufSource) {
       try { roomBufSource.onended = null; } catch (_) {}
       try { roomBufSource.stop(); } catch (_) {}
@@ -5549,7 +5588,16 @@
     if (!track || !track.path || !streamUrl) return Promise.resolve(null);
     if (Number(track.size) > ROOM_WEBAUDIO_MAX_BYTES) return Promise.resolve(null);
     var cached = getCachedRoomBuffer(track.path);
-    if (cached) return Promise.resolve(cached);
+    if (cached) {
+      if (Number.isFinite(cached.duration) && cached.duration > 0) {
+        track.duration = cached.duration;
+        if (curIdx >= 0 && TRACKS[curIdx] && TRACKS[curIdx].path === track.path) {
+          curDuration = cached.duration;
+          syncNowPlaying();
+        }
+      }
+      return Promise.resolve(cached);
+    }
     var ctx = ensureRoomAudioCtx();
     if (!ctx || typeof fetch !== 'function') return Promise.resolve(null);
     abortRoomBufFetch();
@@ -5578,6 +5626,7 @@
           track.duration = decoded.duration;
           if (curIdx >= 0 && TRACKS[curIdx] && TRACKS[curIdx].path === track.path) {
             curDuration = decoded.duration;
+            syncNowPlaying();
           }
         }
         return decoded;
@@ -5627,7 +5676,7 @@
     if (audioEl) {
       try { audioEl.pause(); } catch (_) {}
     }
-    stopRoomBufSource();
+    stopRoomBufSource(false);
     if (ctx.state !== 'running') {
       try {
         var rp = ctx.resume();
@@ -5743,7 +5792,7 @@
     var safeTarget = Math.max(0, Number(targetSec) || 0);
     cancelSyncPlaybackTasks();
     resetSyncDriftState();
-    stopRoomBufSource();
+    stopRoomBufSource(false);
     if (audioEl) {
       try { audioEl.pause(); } catch (_) {}
     }
@@ -5764,6 +5813,9 @@
 
   function getCanonicalAudioPos() {
     if (roomBufActive) {
+      if (!(roomBufPlaying && roomAudioCtx)) {
+        return Math.max(0, Number(roomBufOffset) || 0);
+      }
       return Math.max(0, getRoomBufRawPosSigned() - getDeviceOffsetSec());
     }
     var rawPos = (audioEl && audioEl.readyState >= 1) ? (Number(audioEl.currentTime) || 0) : (curTime || 0);
@@ -5796,6 +5848,7 @@
     syncDriftEma = null;
     syncDriftTicks = 0;
     syncRateHoldUntil = 0;
+    roomBufDriftStreak = 0;
   }
 
   function liveRoomCanonicalPosSecAt(serverSec) {
@@ -5853,18 +5906,16 @@
           if (roomBufActive) {
             if (!roomBufPlaying || roomBufScheduled || !roomBufSource) return;
             var bufErr = (liveRoomCanonicalPosSecAt(estServerNowSec()) + getDeviceOffsetSec()) - getRoomBufCurrentPos();
-            if (Math.abs(bufErr) > 0.12) {
-              var curTrB = (curIdx >= 0 && TRACKS[curIdx]) ? TRACKS[curIdx] : null;
-              var curBuf = curTrB ? getCachedRoomBuffer(curTrB.path) : null;
-              if (curBuf) scheduleRoomBufAt(curBuf, 0, 0);
-              return;
-            }
-            if (Math.abs(bufErr) > 0.025) {
-              var dirB = bufErr > 0 ? 1 : -1;
-              var stepB = Math.min(0.02, Math.max(0.01, Math.abs(bufErr) * 0.18));
-              roomBufSource.playbackRate.value = Math.max(0.95, Math.min(1.05, playbackSpeed + dirB * stepB));
-            } else if (Math.abs(bufErr) < 0.015 && Math.abs((roomBufSource.playbackRate.value || playbackSpeed) - playbackSpeed) > 0.002) {
-              roomBufSource.playbackRate.value = playbackSpeed;
+            if (Math.abs(bufErr) > 0.35) {
+              roomBufDriftStreak++;
+              if (roomBufDriftStreak >= 3) {
+                roomBufDriftStreak = 0;
+                var curTrB = (curIdx >= 0 && TRACKS[curIdx]) ? TRACKS[curIdx] : null;
+                var curBuf = curTrB ? getCachedRoomBuffer(curTrB.path) : null;
+                if (curBuf) scheduleRoomBufAt(curBuf, 0, 0);
+              }
+            } else {
+              roomBufDriftStreak = 0;
             }
             return;
           }
@@ -6185,7 +6236,7 @@
         };
 
         if (wantPlay && awaitingReady && readyRev) {
-          stopRoomBufSource();
+          stopRoomBufSource(false);
           roomBufOffset = safeCanonicalPos;
           curTime = safeCanonicalPos;
           isPlaying = false;
@@ -6217,7 +6268,7 @@
         }
 
         if (wantPlay && !awaitingReady) {
-          stopRoomBufSource();
+          stopRoomBufSource(false);
           curTime = safeCanonicalPos;
           syncNowPlaying();
           loadRoomAudioBuffer(t, t.streamUrl, myToken).then(function (buf) {
@@ -6231,7 +6282,7 @@
           return;
         }
 
-        stopRoomBufSource();
+        stopRoomBufSource(false);
         roomBufOffset = safeCanonicalPos;
         curTime = safeCanonicalPos;
         isPlaying = false;
@@ -6245,6 +6296,11 @@
               roomBufTrackPath = t.path;
               roomBufDuration = buf.duration;
               roomBufOffset = safeCanonicalPos;
+              if (Number.isFinite(buf.duration) && buf.duration > 0) {
+                t.duration = buf.duration;
+                curDuration = buf.duration;
+              }
+              syncNowPlaying();
             }
           });
         }
@@ -7300,6 +7356,10 @@
 
       var sp = target.closest('[data-speed]');
       if (sp) {
+        if (roomBufActive && roomBufPlaying && roomAudioCtx) {
+          roomBufOffset = getRoomBufCurrentPos();
+          roomBufStartCtxTime = roomAudioCtx.currentTime;
+        }
         playbackSpeed = Number(sp.dataset.speed);
         overlayEl.querySelectorAll('[data-speed]').forEach(function (b) { b.classList.toggle('is-lime', b === sp); });
         if ($('msSpeedVal')) $('msSpeedVal').textContent = playbackSpeed + 'x';
