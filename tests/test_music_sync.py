@@ -1,3 +1,4 @@
+import asyncio
 import sys
 import tempfile
 import unittest
@@ -20,11 +21,13 @@ from app.database import (
 )
 
 try:
+    from fastapi import FastAPI
     from fastapi.testclient import TestClient
     from app.main import app
     from app.routers import music_sync
     _HAS_FASTAPI = True
 except ImportError:
+    FastAPI = None
     TestClient = None
     app = None
     music_sync = None
@@ -169,6 +172,7 @@ class MusicSyncTests(unittest.TestCase):
             token_version=self.bob.get("token_version") or 1,
         )
 
+        music_sync._LOCK = asyncio.Lock()
         music_sync._DEVICES.clear()
         music_sync._ROOMS.clear()
 
@@ -176,14 +180,25 @@ class MusicSyncTests(unittest.TestCase):
         self.st_patch = patch("app.routers.music_sync.STORAGE_DIR", str(self.storage_dir))
         self.db_patch.start()
         self.st_patch.start()
-        self.client = TestClient(app)
+        ws_app = FastAPI()
+        ws_app.include_router(music_sync.router)
+        self.client = TestClient(ws_app)
+        self.client.__enter__()
 
     def tearDown(self):
-        self.st_patch.stop()
-        self.db_patch.stop()
-        music_sync._DEVICES.clear()
-        music_sync._ROOMS.clear()
-        self.tmp.cleanup()
+        try:
+            self.client.__exit__(None, None, None)
+        finally:
+            self.st_patch.stop()
+            self.db_patch.stop()
+            music_sync._DEVICES.clear()
+            music_sync._ROOMS.clear()
+            music_sync._LOCK = asyncio.Lock()
+            self.tmp.cleanup()
+
+    def test_music_sync_router_mounted_on_main_app(self):
+        paths = {getattr(r, "path", "") for r in getattr(app, "routes", [])}
+        self.assertIn("/api/v1/music-sync/ws", paths)
 
     def test_ws_rejects_missing_token(self):
         with self.assertRaises(Exception):
