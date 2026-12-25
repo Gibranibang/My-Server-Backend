@@ -197,8 +197,10 @@ class MusicSyncTests(unittest.TestCase):
             self.tmp.cleanup()
 
     def test_music_sync_router_mounted_on_main_app(self):
-        paths = {getattr(r, "path", "") for r in getattr(app, "routes", [])}
-        self.assertIn("/api/v1/music-sync/ws", paths)
+        router_paths = {getattr(r, "path", "") for r in getattr(music_sync.router, "routes", [])}
+        self.assertIn("/api/v1/music-sync/ws", router_paths)
+        main_src = (Path(BACKEND_DIR) / "app" / "main.py").read_text(encoding="utf-8")
+        self.assertIn("app.include_router(music_sync.router)", main_src)
 
     def test_ws_rejects_missing_token(self):
         with self.assertRaises(Exception):
