@@ -145,6 +145,7 @@ from app.database import (
     get_media_metadata_index_stats,
     toggle_media_favorite, get_user_favorite_paths,
     move_media_metadata_and_favorites, remove_media_metadata_and_favorites,
+    move_music_library_paths, remove_music_library_paths,
     create_public_share, get_public_share, list_public_shares, revoke_public_share,
     get_public_base_url, set_public_base_url, get_system_setting, set_system_setting,
     upsert_internal_share, update_internal_share_role, get_internal_share_by_id,
@@ -5058,6 +5059,7 @@ def rename_file_or_folder(
     os.replace(target_abs, new_abs)
     move_internal_upload_records(canonical_rel, new_rel, is_dir=was_dir, db_path=db_path)
     move_media_metadata_and_favorites(canonical_rel, new_rel, is_dir=was_dir, db_path=db_path)
+    move_music_library_paths(canonical_rel, new_rel, is_dir=was_dir, db_path=db_path)
     invalidate_gallery_scan_cache()
     invalidate_disk_usage_cache()
     try:
@@ -5219,6 +5221,7 @@ def delete_file_or_folder(
                 remove_internal_upload_records(canonical_rel, is_dir=is_dir, db_path=db_path)
                 delete_internal_shares_under_path(canonical_rel, is_dir=is_dir, db_path=db_path)
                 remove_media_metadata_and_favorites(canonical_rel, is_dir=is_dir, db_path=db_path)
+                remove_music_library_paths(canonical_rel, is_dir=is_dir, db_path=db_path)
             except Exception as e:
                 logger.error(f"Gagal menghapus target: {str(e)}")
         if meta_dirty:

@@ -365,6 +365,54 @@ CREATE TABLE IF NOT EXISTS music_saved_rooms (
 );
 CREATE INDEX IF NOT EXISTS idx_music_saved_rooms_user_updated
     ON music_saved_rooms(user_id, updated_at DESC);
+
+-- 22. Tabel Favorit Musik per Pengguna
+CREATE TABLE IF NOT EXISTS music_favorites (
+    user_id INTEGER NOT NULL,
+    track_key TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    PRIMARY KEY (user_id, track_key),
+    FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_music_favorites_user_created
+    ON music_favorites(user_id, created_at DESC);
+
+-- 23. Tabel Playlist Musik per Pengguna
+CREATE TABLE IF NOT EXISTS music_playlists (
+    id TEXT PRIMARY KEY,
+    user_id INTEGER NOT NULL,
+    name TEXT NOT NULL,
+    tracks_json TEXT NOT NULL DEFAULT '[]',
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_music_playlists_user_updated
+    ON music_playlists(user_id, updated_at DESC);
+
+-- 24. Tabel Statistik Putar Musik (Most Played & Recently Played) per Pengguna
+CREATE TABLE IF NOT EXISTS music_track_stats (
+    user_id INTEGER NOT NULL,
+    track_key TEXT NOT NULL,
+    play_count INTEGER NOT NULL DEFAULT 0,
+    last_played_at INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (user_id, track_key),
+    FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_music_track_stats_user_recent
+    ON music_track_stats(user_id, last_played_at DESC);
+CREATE INDEX IF NOT EXISTS idx_music_track_stats_user_count
+    ON music_track_stats(user_id, play_count DESC);
+
+-- 25. Tabel State & Preferensi Audio Musik per Pengguna
+CREATE TABLE IF NOT EXISTS music_user_state (
+    user_id INTEGER PRIMARY KEY,
+    last_played_json TEXT NOT NULL DEFAULT '{}',
+    server_folders_json TEXT NOT NULL DEFAULT '[]',
+    audio_prefs_json TEXT NOT NULL DEFAULT '{}',
+    updated_at INTEGER NOT NULL,
+    FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
+);
 """
 
 
@@ -4249,6 +4297,857 @@ def delete_music_saved_room(
             (uid, code),
         )
         return bool(cur.rowcount and cur.rowcount > 0)
+
+
+# ==============================================================================
+# MUSIC LIBRARY ACCOUNT SYNC HELPERS (Favorites, Playlists, Stats, State)
+# ==============================================================================
+
+_MAX_MUSIC_FAVORITES_PER_USER = 5000
+_MAX_MUSIC_PLAYLISTS_PER_USER = 100
+_MAX_MUSIC_PLAYLIST_TRACKS = 2000
+_MAX_MUSIC_STATS_PER_USER = 5000
+_MAX_MUSIC_RECENT_ITEMS = 200
+_MAX_MUSIC_SERVER_FOLDERS = 50
+_VALID_EQ_PRESETS = ("Flat", "Warm", "Bass Boost", "Vocal", "Acoustic", "Electronic", "Late Night", "Custom")
+_VALID_PLAYBACK_SPEEDS = (0.5, 0.75, 1.0, 1.25, 1.5, 2.0)
+_MUSIC_AUDIO_PREFS_DEFAULTS: Dict[str, Any] = {
+    "eq_enabled": True,
+    "eq_preset": "Flat",
+    "eq_bands": [0, 0, 0, 0, 0],
+    "bass_boost": 0,
+    "playback_speed": 1.0,
+    "repeat_idx": 0,
+    "is_shuffle": False,
+    "quality_idx": 0,
+    "replay_gain": True,
+    "skip_silence": False,
+    "gapless": True,
+    "crossfade": False,
+}
+_MUSIC_STATE_UNSET = object()
+
+
+def _sanitize_music_track_key(raw: Any, allow_phone: bool = False) -> str:
+    """Validate and normalize a music track key (server:<rel_path> or optionally phone:<path>)."""
+    s = "".join(ch for ch in str(raw or "").strip() if ord(ch) >= 32 and ord(ch) != 127)
+    s = s.replace("\\", "/")
+    if s.startswith("server:"):
+        rel = s[len("server:"):].strip("/")
+        if not rel:
+            return ""
+        parts = [p for p in rel.split("/") if p]
+        if not parts or any(p in (".", "..") for p in parts):
+            return ""
+        return ("server:" + "/".join(parts))[:512]
+    if allow_phone and s.startswith("phone:"):
+        ph = s[len("phone:"):].strip()
+        if not ph:
+            return ""
+        parts = [p for p in ph.split("/") if p]
+        if not parts or any(p == ".." for p in parts):
+            return ""
+        prefix = "/" if ph.startswith("/") else ""
+        return ("phone:" + prefix + "/".join(parts))[:512]
+    return ""
+
+
+def _sanitize_music_playlist_id(raw: Any) -> str:
+    cleaned = "".join(ch for ch in str(raw or "").strip() if ch.isalnum() or ch in ("_", "-"))
+    return cleaned[:64]
+
+
+def _sanitize_music_playlist_tracks(raw: Any) -> List[str]:
+    if not isinstance(raw, list):
+        return []
+    out: List[str] = []
+    seen: Set[str] = set()
+    for item in raw:
+        key = _sanitize_music_track_key(item, allow_phone=True)
+        if not key or key in seen:
+            continue
+        seen.add(key)
+        out.append(key)
+        if len(out) >= _MAX_MUSIC_PLAYLIST_TRACKS:
+            break
+    return out
+
+
+def _sanitize_music_server_folders(raw: Any) -> List[str]:
+    if not isinstance(raw, list):
+        return []
+    out: List[str] = []
+    seen: Set[str] = set()
+    for item in raw:
+        s = "".join(ch for ch in str(item or "").strip() if ord(ch) >= 32 and ord(ch) != 127)
+        s = s.replace("\\", "/").strip("/")
+        if not s:
+            continue
+        parts = [p for p in s.split("/") if p]
+        if not parts or any(p in (".", "..") for p in parts):
+            continue
+        norm = "/".join(parts)[:256]
+        if norm in seen:
+            continue
+        seen.add(norm)
+        out.append(norm)
+        if len(out) >= _MAX_MUSIC_SERVER_FOLDERS:
+            break
+    return out
+
+
+def _sanitize_music_last_played(raw: Any) -> Optional[Dict[str, Any]]:
+    if isinstance(raw, str):
+        try:
+            raw = json.loads(raw)
+        except Exception:
+            return None
+    if not isinstance(raw, dict):
+        return None
+    key = _sanitize_music_track_key(raw.get("key"), allow_phone=False)
+    if not key:
+        return None
+    try:
+        t_sec = max(0.0, min(86400.0, float(raw.get("time") or 0.0)))
+    except (TypeError, ValueError):
+        t_sec = 0.0
+    try:
+        upd = int(raw.get("updated_at") or int(time.time() * 1000))
+    except (TypeError, ValueError):
+        upd = int(time.time() * 1000)
+    return {"key": key, "time": round(t_sec, 2), "updated_at": max(0, upd)}
+
+
+def _sanitize_music_audio_prefs(raw: Any) -> Dict[str, Any]:
+    if isinstance(raw, str):
+        try:
+            raw = json.loads(raw)
+        except Exception:
+            raw = {}
+    src = raw if isinstance(raw, dict) else {}
+    out = dict(_MUSIC_AUDIO_PREFS_DEFAULTS)
+    out["eq_bands"] = list(_MUSIC_AUDIO_PREFS_DEFAULTS["eq_bands"])
+
+    if "eq_enabled" in src:
+        out["eq_enabled"] = bool(src.get("eq_enabled"))
+    preset = str(src.get("eq_preset") or out["eq_preset"]).strip()
+    out["eq_preset"] = preset if preset in _VALID_EQ_PRESETS else "Flat"
+    bands_raw = src.get("eq_bands")
+    if isinstance(bands_raw, list) and len(bands_raw) == 5:
+        cleaned_bands: List[int] = []
+        for b in bands_raw:
+            try:
+                cleaned_bands.append(max(-12, min(12, int(round(float(b))))))
+            except (TypeError, ValueError):
+                cleaned_bands.append(0)
+        out["eq_bands"] = cleaned_bands
+    if "bass_boost" in src:
+        try:
+            out["bass_boost"] = max(0, min(12, int(round(float(src.get("bass_boost") or 0)))))
+        except (TypeError, ValueError):
+            pass
+    if "playback_speed" in src:
+        try:
+            sp = float(src.get("playback_speed") or 1.0)
+            out["playback_speed"] = min(_VALID_PLAYBACK_SPEEDS, key=lambda v: abs(v - sp))
+        except (TypeError, ValueError):
+            pass
+    if "repeat_idx" in src:
+        try:
+            out["repeat_idx"] = max(0, min(2, int(src.get("repeat_idx") or 0)))
+        except (TypeError, ValueError):
+            pass
+    if "is_shuffle" in src:
+        out["is_shuffle"] = bool(src.get("is_shuffle"))
+    if "quality_idx" in src:
+        try:
+            out["quality_idx"] = max(0, min(2, int(src.get("quality_idx") or 0)))
+        except (TypeError, ValueError):
+            pass
+    for bkey in ("replay_gain", "skip_silence", "gapless", "crossfade"):
+        if bkey in src:
+            out[bkey] = bool(src.get(bkey))
+    return out
+
+
+def get_music_library_state(
+    user_id: int,
+    db_path: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Mengambil seluruh state Music Library milik satu akun."""
+    resolved = _resolve_db_path(db_path)
+    uid = int(user_id)
+    with get_db(resolved) as conn:
+        fav_rows = conn.execute(
+            "SELECT track_key FROM music_favorites WHERE user_id = ? ORDER BY created_at DESC",
+            (uid,),
+        ).fetchall()
+        favorites = [str(r["track_key"]) for r in fav_rows if r["track_key"]]
+
+        pl_rows = conn.execute(
+            """
+            SELECT id, name, tracks_json, created_at, updated_at
+            FROM music_playlists
+            WHERE user_id = ?
+            ORDER BY updated_at DESC, rowid DESC
+            """,
+            (uid,),
+        ).fetchall()
+        playlists: List[Dict[str, Any]] = []
+        for r in pl_rows:
+            try:
+                tr_list = _sanitize_music_playlist_tracks(json.loads(r["tracks_json"] or "[]"))
+            except Exception:
+                tr_list = []
+            playlists.append({
+                "id": str(r["id"]),
+                "name": str(r["name"]),
+                "tracks": tr_list,
+                "created_at": int(r["created_at"] or 0),
+                "updated_at": int(r["updated_at"] or 0),
+            })
+
+        count_rows = conn.execute(
+            "SELECT track_key, play_count FROM music_track_stats WHERE user_id = ? AND play_count > 0 ORDER BY play_count DESC",
+            (uid,),
+        ).fetchall()
+        play_counts = {str(r["track_key"]): int(r["play_count"] or 0) for r in count_rows if r["track_key"]}
+
+        rec_rows = conn.execute(
+            """
+            SELECT track_key, last_played_at
+            FROM music_track_stats
+            WHERE user_id = ? AND last_played_at > 0
+            ORDER BY last_played_at DESC
+            LIMIT ?
+            """,
+            (uid, _MAX_MUSIC_RECENT_ITEMS),
+        ).fetchall()
+        recently_played = [
+            {"key": str(r["track_key"]), "played_at": int(r["last_played_at"] or 0)}
+            for r in rec_rows
+            if r["track_key"]
+        ]
+
+        st_row = conn.execute(
+            "SELECT last_played_json, server_folders_json, audio_prefs_json, updated_at FROM music_user_state WHERE user_id = ?",
+            (uid,),
+        ).fetchone()
+        if st_row:
+            last_played = _sanitize_music_last_played(st_row["last_played_json"])
+            try:
+                server_folders = _sanitize_music_server_folders(json.loads(st_row["server_folders_json"] or "[]"))
+            except Exception:
+                server_folders = []
+            audio_prefs = _sanitize_music_audio_prefs(st_row["audio_prefs_json"])
+            updated_at = int(st_row["updated_at"] or 0)
+        else:
+            last_played = None
+            server_folders = []
+            audio_prefs = _sanitize_music_audio_prefs({})
+            updated_at = 0
+
+    return {
+        "favorites": favorites,
+        "playlists": playlists,
+        "play_counts": play_counts,
+        "recently_played": recently_played,
+        "last_played": last_played,
+        "server_folders": server_folders,
+        "audio_prefs": audio_prefs,
+        "updated_at": updated_at,
+    }
+
+
+def set_music_favorite(
+    user_id: int,
+    track_key: str,
+    favorite: Optional[bool] = None,
+    db_path: Optional[str] = None,
+) -> Tuple[str, bool]:
+    """Menambah, menghapus, atau toggle favorit musik server untuk satu akun."""
+    key = _sanitize_music_track_key(track_key, allow_phone=False)
+    if not key:
+        raise ValueError("Invalid server track_key")
+    resolved = _resolve_db_path(db_path)
+    uid = int(user_id)
+    now_ms = int(time.time() * 1000)
+    with get_db(resolved) as conn:
+        if favorite is None:
+            row = conn.execute(
+                "SELECT 1 FROM music_favorites WHERE user_id = ? AND track_key = ?",
+                (uid, key),
+            ).fetchone()
+            target = row is None
+        else:
+            target = bool(favorite)
+
+        if target:
+            conn.execute(
+                "INSERT INTO music_favorites (user_id, track_key, created_at) VALUES (?, ?, ?) "
+                "ON CONFLICT(user_id, track_key) DO UPDATE SET created_at = excluded.created_at",
+                (uid, key, now_ms),
+            )
+            stale = conn.execute(
+                "SELECT track_key FROM music_favorites WHERE user_id = ? ORDER BY created_at DESC LIMIT -1 OFFSET ?",
+                (uid, _MAX_MUSIC_FAVORITES_PER_USER),
+            ).fetchall()
+            if stale:
+                keys_del = [str(r["track_key"]) for r in stale]
+                ph = ",".join("?" for _ in keys_del)
+                conn.execute(f"DELETE FROM music_favorites WHERE user_id = ? AND track_key IN ({ph})", [uid, *keys_del])
+            return key, True
+
+        conn.execute("DELETE FROM music_favorites WHERE user_id = ? AND track_key = ?", (uid, key))
+        return key, False
+
+
+def upsert_music_playlist(
+    user_id: int,
+    name: Optional[str] = None,
+    tracks: Optional[List[str]] = None,
+    playlist_id: Optional[str] = None,
+    db_path: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Membuat atau memperbarui playlist musik milik satu akun."""
+    resolved = _resolve_db_path(db_path)
+    uid = int(user_id)
+    now_ms = int(time.time() * 1000)
+    clean_id = _sanitize_music_playlist_id(playlist_id) if playlist_id else ""
+    clean_name_in = "".join(ch for ch in str(name or "").strip() if ord(ch) >= 32 and ord(ch) != 127)[:60] if name is not None else None
+    clean_tracks_in = _sanitize_music_playlist_tracks(tracks) if tracks is not None else None
+
+    with get_db(resolved) as conn:
+        if clean_id:
+            existing = conn.execute(
+                "SELECT id, user_id, name, tracks_json, created_at FROM music_playlists WHERE id = ?",
+                (clean_id,),
+            ).fetchone()
+            if existing:
+                if int(existing["user_id"]) != uid:
+                    raise PermissionError("Playlist belongs to another user")
+                eff_name = clean_name_in if (clean_name_in is not None and clean_name_in != "") else str(existing["name"])
+                if clean_tracks_in is not None:
+                    eff_tracks = clean_tracks_in
+                else:
+                    try:
+                        eff_tracks = _sanitize_music_playlist_tracks(json.loads(existing["tracks_json"] or "[]"))
+                    except Exception:
+                        eff_tracks = []
+                created_at = int(existing["created_at"] or now_ms)
+                conn.execute(
+                    "UPDATE music_playlists SET name = ?, tracks_json = ?, updated_at = ? WHERE id = ? AND user_id = ?",
+                    (eff_name, json.dumps(eff_tracks), now_ms, clean_id, uid),
+                )
+                return {
+                    "id": clean_id,
+                    "name": eff_name,
+                    "tracks": eff_tracks,
+                    "created_at": created_at,
+                    "updated_at": now_ms,
+                }
+
+        cnt_row = conn.execute("SELECT COUNT(*) AS c FROM music_playlists WHERE user_id = ?", (uid,)).fetchone()
+        if cnt_row and int(cnt_row["c"] or 0) >= _MAX_MUSIC_PLAYLISTS_PER_USER:
+            raise ValueError("Playlist limit reached")
+
+        eff_id = clean_id or ("pl_" + secrets.token_hex(6))
+        eff_name = clean_name_in if (clean_name_in is not None and clean_name_in != "") else "Untitled Playlist"
+        eff_tracks = clean_tracks_in if clean_tracks_in is not None else []
+        conn.execute(
+            "INSERT INTO music_playlists (id, user_id, name, tracks_json, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
+            (eff_id, uid, eff_name, json.dumps(eff_tracks), now_ms, now_ms),
+        )
+        return {
+            "id": eff_id,
+            "name": eff_name,
+            "tracks": eff_tracks,
+            "created_at": now_ms,
+            "updated_at": now_ms,
+        }
+
+
+def delete_music_playlist(
+    user_id: int,
+    playlist_id: str,
+    db_path: Optional[str] = None,
+) -> bool:
+    """Menghapus playlist musik milik user."""
+    clean_id = _sanitize_music_playlist_id(playlist_id)
+    if not clean_id:
+        return False
+    resolved = _resolve_db_path(db_path)
+    with get_db(resolved) as conn:
+        cur = conn.execute("DELETE FROM music_playlists WHERE id = ? AND user_id = ?", (clean_id, int(user_id)))
+        return bool(cur.rowcount and cur.rowcount > 0)
+
+
+def record_music_play_event(
+    user_id: int,
+    track_key: str,
+    played_at: Optional[int] = None,
+    db_path: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Mencatat event putar (increment play_count & update last_played_at) secara atomik."""
+    key = _sanitize_music_track_key(track_key, allow_phone=False)
+    if not key:
+        raise ValueError("Invalid server track_key")
+    resolved = _resolve_db_path(db_path)
+    uid = int(user_id)
+    try:
+        ts_ms = int(played_at) if (played_at is not None and int(played_at) > 0) else int(time.time() * 1000)
+    except (TypeError, ValueError):
+        ts_ms = int(time.time() * 1000)
+
+    with get_db(resolved) as conn:
+        conn.execute(
+            """
+            INSERT INTO music_track_stats (user_id, track_key, play_count, last_played_at)
+            VALUES (?, ?, 1, ?)
+            ON CONFLICT(user_id, track_key) DO UPDATE SET
+                play_count = play_count + 1,
+                last_played_at = MAX(last_played_at, excluded.last_played_at)
+            """,
+            (uid, key, ts_ms),
+        )
+        row = conn.execute(
+            "SELECT play_count, last_played_at FROM music_track_stats WHERE user_id = ? AND track_key = ?",
+            (uid, key),
+        ).fetchone()
+        stale = conn.execute(
+            """
+            SELECT track_key FROM music_track_stats
+            WHERE user_id = ?
+            ORDER BY last_played_at DESC, play_count DESC
+            LIMIT -1 OFFSET ?
+            """,
+            (uid, _MAX_MUSIC_STATS_PER_USER),
+        ).fetchall()
+        if stale:
+            keys_del = [str(r["track_key"]) for r in stale]
+            ph = ",".join("?" for _ in keys_del)
+            conn.execute(f"DELETE FROM music_track_stats WHERE user_id = ? AND track_key IN ({ph})", [uid, *keys_del])
+
+    return {
+        "track_key": key,
+        "play_count": int(row["play_count"] or 1) if row else 1,
+        "last_played_at": int(row["last_played_at"] or ts_ms) if row else ts_ms,
+    }
+
+
+def update_music_user_state(
+    user_id: int,
+    last_played: Any = _MUSIC_STATE_UNSET,
+    server_folders: Any = _MUSIC_STATE_UNSET,
+    audio_prefs: Any = _MUSIC_STATE_UNSET,
+    db_path: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Memperbarui sebagian state musik user (last_played, server_folders, audio_prefs)."""
+    resolved = _resolve_db_path(db_path)
+    uid = int(user_id)
+    now_ms = int(time.time() * 1000)
+    with get_db(resolved) as conn:
+        existing = conn.execute(
+            "SELECT last_played_json, server_folders_json, audio_prefs_json FROM music_user_state WHERE user_id = ?",
+            (uid,),
+        ).fetchone()
+        cur_lp = _sanitize_music_last_played(existing["last_played_json"]) if existing else None
+        try:
+            cur_sf = _sanitize_music_server_folders(json.loads(existing["server_folders_json"] or "[]")) if existing else []
+        except Exception:
+            cur_sf = []
+        cur_ap = _sanitize_music_audio_prefs(existing["audio_prefs_json"]) if existing else _sanitize_music_audio_prefs({})
+
+        if last_played is not _MUSIC_STATE_UNSET:
+            cur_lp = None if last_played is None else _sanitize_music_last_played(last_played)
+        if server_folders is not _MUSIC_STATE_UNSET:
+            cur_sf = _sanitize_music_server_folders(server_folders or [])
+        if audio_prefs is not _MUSIC_STATE_UNSET:
+            merged_ap = dict(cur_ap)
+            if isinstance(audio_prefs, dict):
+                merged_ap.update(audio_prefs)
+            cur_ap = _sanitize_music_audio_prefs(merged_ap)
+
+        conn.execute(
+            """
+            INSERT INTO music_user_state (user_id, last_played_json, server_folders_json, audio_prefs_json, updated_at)
+            VALUES (?, ?, ?, ?, ?)
+            ON CONFLICT(user_id) DO UPDATE SET
+                last_played_json = excluded.last_played_json,
+                server_folders_json = excluded.server_folders_json,
+                audio_prefs_json = excluded.audio_prefs_json,
+                updated_at = excluded.updated_at
+            """,
+            (uid, json.dumps(cur_lp or {}), json.dumps(cur_sf), json.dumps(cur_ap), now_ms),
+        )
+
+    return {
+        "last_played": cur_lp,
+        "server_folders": cur_sf,
+        "audio_prefs": cur_ap,
+        "updated_at": now_ms,
+    }
+
+
+def merge_music_library_legacy(
+    user_id: int,
+    payload: Dict[str, Any],
+    db_path: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Merge data musik lokal lama ke akun secara idempoten (one-time migration)."""
+    resolved = _resolve_db_path(db_path)
+    uid = int(user_id)
+    now_ms = int(time.time() * 1000)
+    data = payload if isinstance(payload, dict) else {}
+
+    with get_db(resolved) as conn:
+        # 1. Favorites (union)
+        favs_in = data.get("favorites")
+        if isinstance(favs_in, list):
+            for raw_k in favs_in[:_MAX_MUSIC_FAVORITES_PER_USER]:
+                k = _sanitize_music_track_key(raw_k, allow_phone=False)
+                if k:
+                    conn.execute(
+                        "INSERT OR IGNORE INTO music_favorites (user_id, track_key, created_at) VALUES (?, ?, ?)",
+                        (uid, k, now_ms),
+                    )
+
+        # 2. Playlists (union by owned id, or deduplicate by name+tracks)
+        pls_in = data.get("playlists")
+        if isinstance(pls_in, list):
+            existing_rows = conn.execute(
+                "SELECT id, name, tracks_json FROM music_playlists WHERE user_id = ?",
+                (uid,),
+            ).fetchall()
+            owned_by_id: Dict[str, Tuple[str, List[str]]] = {}
+            sigs: Set[Tuple[str, Tuple[str, ...]]] = set()
+            for er in existing_rows:
+                try:
+                    t_list = _sanitize_music_playlist_tracks(json.loads(er["tracks_json"] or "[]"))
+                except Exception:
+                    t_list = []
+                owned_by_id[str(er["id"])] = (str(er["name"]), t_list)
+                sigs.add((str(er["name"]).strip().lower(), tuple(t_list)))
+
+            for pl in pls_in[:_MAX_MUSIC_PLAYLISTS_PER_USER]:
+                if not isinstance(pl, dict):
+                    continue
+                pl_name = "".join(ch for ch in str(pl.get("name") or "").strip() if ord(ch) >= 32 and ord(ch) != 127)[:60] or "Untitled Playlist"
+                pl_tracks = _sanitize_music_playlist_tracks(pl.get("tracks") or [])
+                raw_id = _sanitize_music_playlist_id(pl.get("id")) if pl.get("id") else ""
+                if raw_id and raw_id in owned_by_id:
+                    old_name, old_tracks = owned_by_id[raw_id]
+                    merged_tracks = list(old_tracks)
+                    seen_t = set(merged_tracks)
+                    for tk in pl_tracks:
+                        if tk not in seen_t:
+                            merged_tracks.append(tk)
+                            seen_t.add(tk)
+                    conn.execute(
+                        "UPDATE music_playlists SET tracks_json = ?, updated_at = ? WHERE id = ? AND user_id = ?",
+                        (json.dumps(merged_tracks[:_MAX_MUSIC_PLAYLIST_TRACKS]), now_ms, raw_id, uid),
+                    )
+                    owned_by_id[raw_id] = (old_name, merged_tracks)
+                    sigs.add((old_name.strip().lower(), tuple(merged_tracks)))
+                    continue
+                sig = (pl_name.strip().lower(), tuple(pl_tracks))
+                if sig in sigs:
+                    continue
+                if len(owned_by_id) >= _MAX_MUSIC_PLAYLISTS_PER_USER:
+                    break
+                # Avoid colliding with another user's playlist id
+                new_id = raw_id or ("pl_" + secrets.token_hex(6))
+                clash = conn.execute("SELECT user_id FROM music_playlists WHERE id = ?", (new_id,)).fetchone()
+                if clash and int(clash["user_id"]) != uid:
+                    new_id = "pl_" + secrets.token_hex(6)
+                conn.execute(
+                    "INSERT INTO music_playlists (id, user_id, name, tracks_json, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
+                    (new_id, uid, pl_name, json.dumps(pl_tracks), now_ms, now_ms),
+                )
+                owned_by_id[new_id] = (pl_name, pl_tracks)
+                sigs.add(sig)
+
+        # 3. Play counts & recently played (MAX merge)
+        pc_in = data.get("play_counts")
+        rp_in = data.get("recently_played")
+        stats_merged: Dict[str, Tuple[int, int]] = {}
+        if isinstance(pc_in, dict):
+            for rk, rv in list(pc_in.items())[:_MAX_MUSIC_STATS_PER_USER]:
+                k = _sanitize_music_track_key(rk, allow_phone=False)
+                if not k:
+                    continue
+                try:
+                    c = max(0, int(rv or 0))
+                except (TypeError, ValueError):
+                    c = 0
+                if c > 0:
+                    prev_c, prev_t = stats_merged.get(k, (0, 0))
+                    stats_merged[k] = (max(prev_c, c), prev_t)
+        if isinstance(rp_in, dict):
+            for rk, rv in list(rp_in.items())[:_MAX_MUSIC_STATS_PER_USER]:
+                k = _sanitize_music_track_key(rk, allow_phone=False)
+                if not k:
+                    continue
+                try:
+                    t_ms = max(0, int(rv or 0))
+                except (TypeError, ValueError):
+                    t_ms = 0
+                if t_ms > 0:
+                    prev_c, prev_t = stats_merged.get(k, (0, 0))
+                    stats_merged[k] = (prev_c, max(prev_t, t_ms))
+        for k, (cnt, ts_ms) in stats_merged.items():
+            conn.execute(
+                """
+                INSERT INTO music_track_stats (user_id, track_key, play_count, last_played_at)
+                VALUES (?, ?, ?, ?)
+                ON CONFLICT(user_id, track_key) DO UPDATE SET
+                    play_count = MAX(play_count, excluded.play_count),
+                    last_played_at = MAX(last_played_at, excluded.last_played_at)
+                """,
+                (uid, k, cnt, ts_ms),
+            )
+
+        # 4. State fields: only fill when server currently empty/default
+        existing_st = conn.execute(
+            "SELECT last_played_json, server_folders_json, audio_prefs_json FROM music_user_state WHERE user_id = ?",
+            (uid,),
+        ).fetchone()
+        cur_lp = _sanitize_music_last_played(existing_st["last_played_json"]) if existing_st else None
+        try:
+            cur_sf = _sanitize_music_server_folders(json.loads(existing_st["server_folders_json"] or "[]")) if existing_st else []
+        except Exception:
+            cur_sf = []
+        cur_ap_raw = existing_st["audio_prefs_json"] if existing_st else ""
+        cur_ap = _sanitize_music_audio_prefs(cur_ap_raw)
+
+        dirty_st = False
+        if cur_lp is None and data.get("last_played") is not None:
+            cand_lp = _sanitize_music_last_played(data.get("last_played"))
+            if cand_lp is not None:
+                cur_lp = cand_lp
+                dirty_st = True
+        if not cur_sf and isinstance(data.get("server_folders"), list):
+            cand_sf = _sanitize_music_server_folders(data.get("server_folders"))
+            if cand_sf:
+                cur_sf = cand_sf
+                dirty_st = True
+        if (not existing_st or cur_ap_raw in ("", "{}")) and isinstance(data.get("audio_prefs"), dict) and data.get("audio_prefs"):
+            cur_ap = _sanitize_music_audio_prefs(data.get("audio_prefs"))
+            dirty_st = True
+        if dirty_st or not existing_st:
+            conn.execute(
+                """
+                INSERT INTO music_user_state (user_id, last_played_json, server_folders_json, audio_prefs_json, updated_at)
+                VALUES (?, ?, ?, ?, ?)
+                ON CONFLICT(user_id) DO UPDATE SET
+                    last_played_json = excluded.last_played_json,
+                    server_folders_json = excluded.server_folders_json,
+                    audio_prefs_json = excluded.audio_prefs_json,
+                    updated_at = excluded.updated_at
+                """,
+                (uid, json.dumps(cur_lp or {}), json.dumps(cur_sf), json.dumps(cur_ap), now_ms),
+            )
+
+    return get_music_library_state(uid, db_path=resolved)
+
+
+def move_music_library_paths(
+    old_rel: str,
+    new_rel: str,
+    is_dir: bool = False,
+    db_path: Optional[str] = None,
+) -> None:
+    """Memperbarui key server:<path> di seluruh tabel Music Library saat berkas/folder di-rename/pindah."""
+    old_norm = _normalize_media_rel_path(old_rel)
+    new_norm = _normalize_media_rel_path(new_rel)
+    if not old_norm or not new_norm or old_norm == new_norm:
+        return
+    old_key = f"server:{old_norm}"
+    new_key = f"server:{new_norm}"
+    old_prefix = f"server:{old_norm}/"
+    new_prefix = f"server:{new_norm}/"
+    resolved = _resolve_db_path(db_path)
+
+    def _remap_key(k: str) -> str:
+        if k == old_key:
+            return new_key
+        if is_dir and k.startswith(old_prefix):
+            return new_prefix + k[len(old_prefix):]
+        return k
+
+    try:
+        with get_db(resolved) as conn:
+            # Favorites
+            fav_rows = conn.execute(
+                "SELECT user_id, track_key, created_at FROM music_favorites WHERE track_key = ?"
+                + (" OR track_key LIKE ?" if is_dir else ""),
+                (old_key, f"{old_prefix}%") if is_dir else (old_key,),
+            ).fetchall()
+            for r in fav_rows:
+                dst = _remap_key(str(r["track_key"]))
+                if dst != str(r["track_key"]):
+                    conn.execute(
+                        "INSERT OR IGNORE INTO music_favorites (user_id, track_key, created_at) VALUES (?, ?, ?)",
+                        (int(r["user_id"]), dst, int(r["created_at"] or 0)),
+                    )
+                    conn.execute(
+                        "DELETE FROM music_favorites WHERE user_id = ? AND track_key = ?",
+                        (int(r["user_id"]), str(r["track_key"])),
+                    )
+
+            # Track stats
+            st_rows = conn.execute(
+                "SELECT user_id, track_key, play_count, last_played_at FROM music_track_stats WHERE track_key = ?"
+                + (" OR track_key LIKE ?" if is_dir else ""),
+                (old_key, f"{old_prefix}%") if is_dir else (old_key,),
+            ).fetchall()
+            for r in st_rows:
+                src_k = str(r["track_key"])
+                dst_k = _remap_key(src_k)
+                if dst_k != src_k:
+                    conn.execute(
+                        """
+                        INSERT INTO music_track_stats (user_id, track_key, play_count, last_played_at)
+                        VALUES (?, ?, ?, ?)
+                        ON CONFLICT(user_id, track_key) DO UPDATE SET
+                            play_count = play_count + excluded.play_count,
+                            last_played_at = MAX(last_played_at, excluded.last_played_at)
+                        """,
+                        (int(r["user_id"]), dst_k, int(r["play_count"] or 0), int(r["last_played_at"] or 0)),
+                    )
+                    conn.execute(
+                        "DELETE FROM music_track_stats WHERE user_id = ? AND track_key = ?",
+                        (int(r["user_id"]), src_k),
+                    )
+
+            # Playlists
+            pl_rows = conn.execute("SELECT id, tracks_json FROM music_playlists").fetchall()
+            for r in pl_rows:
+                try:
+                    tracks = json.loads(r["tracks_json"] or "[]")
+                except Exception:
+                    continue
+                if not isinstance(tracks, list):
+                    continue
+                changed = False
+                new_tracks: List[str] = []
+                seen_t: Set[str] = set()
+                for tk in tracks:
+                    s_tk = str(tk)
+                    mapped = _remap_key(s_tk)
+                    if mapped != s_tk:
+                        changed = True
+                    if mapped not in seen_t:
+                        seen_t.add(mapped)
+                        new_tracks.append(mapped)
+                if changed:
+                    conn.execute(
+                        "UPDATE music_playlists SET tracks_json = ?, updated_at = ? WHERE id = ?",
+                        (json.dumps(new_tracks), int(time.time() * 1000), str(r["id"])),
+                    )
+
+            # User state (last_played & server_folders)
+            us_rows = conn.execute("SELECT user_id, last_played_json, server_folders_json FROM music_user_state").fetchall()
+            for r in us_rows:
+                lp = _sanitize_music_last_played(r["last_played_json"])
+                try:
+                    sf = json.loads(r["server_folders_json"] or "[]")
+                except Exception:
+                    sf = []
+                changed_us = False
+                if lp:
+                    mapped_lp = _remap_key(lp["key"])
+                    if mapped_lp != lp["key"]:
+                        lp["key"] = mapped_lp
+                        changed_us = True
+                new_sf: List[str] = []
+                if isinstance(sf, list):
+                    for fp in sf:
+                        s_fp = _normalize_media_rel_path(str(fp))
+                        if s_fp == old_norm:
+                            s_fp = new_norm
+                            changed_us = True
+                        elif is_dir and s_fp.startswith(f"{old_norm}/"):
+                            s_fp = f"{new_norm}/{s_fp[len(old_norm) + 1:]}"
+                            changed_us = True
+                        if s_fp and s_fp not in new_sf:
+                            new_sf.append(s_fp)
+                if changed_us:
+                    conn.execute(
+                        "UPDATE music_user_state SET last_played_json = ?, server_folders_json = ?, updated_at = ? WHERE user_id = ?",
+                        (json.dumps(lp or {}), json.dumps(new_sf), int(time.time() * 1000), int(r["user_id"])),
+                    )
+    except Exception:
+        pass
+
+
+def remove_music_library_paths(
+    rel_path: str,
+    is_dir: bool = False,
+    db_path: Optional[str] = None,
+) -> None:
+    """Menghapus referensi key server:<path> di tabel Music Library saat berkas/folder dihapus."""
+    norm = _normalize_media_rel_path(rel_path)
+    if not norm:
+        return
+    exact_key = f"server:{norm}"
+    prefix_key = f"server:{norm}/"
+    resolved = _resolve_db_path(db_path)
+
+    def _matches(k: str) -> bool:
+        return k == exact_key or (is_dir and k.startswith(prefix_key))
+
+    try:
+        with get_db(resolved) as conn:
+            if is_dir:
+                conn.execute("DELETE FROM music_favorites WHERE track_key = ? OR track_key LIKE ?", (exact_key, f"{prefix_key}%"))
+                conn.execute("DELETE FROM music_track_stats WHERE track_key = ? OR track_key LIKE ?", (exact_key, f"{prefix_key}%"))
+            else:
+                conn.execute("DELETE FROM music_favorites WHERE track_key = ?", (exact_key,))
+                conn.execute("DELETE FROM music_track_stats WHERE track_key = ?", (exact_key,))
+
+            pl_rows = conn.execute("SELECT id, tracks_json FROM music_playlists").fetchall()
+            for r in pl_rows:
+                try:
+                    tracks = json.loads(r["tracks_json"] or "[]")
+                except Exception:
+                    continue
+                if not isinstance(tracks, list):
+                    continue
+                filtered = [str(tk) for tk in tracks if not _matches(str(tk))]
+                if len(filtered) != len(tracks):
+                    conn.execute(
+                        "UPDATE music_playlists SET tracks_json = ?, updated_at = ? WHERE id = ?",
+                        (json.dumps(filtered), int(time.time() * 1000), str(r["id"])),
+                    )
+
+            us_rows = conn.execute("SELECT user_id, last_played_json, server_folders_json FROM music_user_state").fetchall()
+            for r in us_rows:
+                lp = _sanitize_music_last_played(r["last_played_json"])
+                try:
+                    sf = json.loads(r["server_folders_json"] or "[]")
+                except Exception:
+                    sf = []
+                changed_us = False
+                if lp and _matches(lp["key"]):
+                    lp = None
+                    changed_us = True
+                new_sf: List[str] = []
+                if isinstance(sf, list):
+                    for fp in sf:
+                        s_fp = _normalize_media_rel_path(str(fp))
+                        if s_fp == norm or (is_dir and s_fp.startswith(f"{norm}/")):
+                            changed_us = True
+                        elif s_fp:
+                            new_sf.append(s_fp)
+                if changed_us:
+                    conn.execute(
+                        "UPDATE music_user_state SET last_played_json = ?, server_folders_json = ?, updated_at = ? WHERE user_id = ?",
+                        (json.dumps(lp or {}), json.dumps(new_sf), int(time.time() * 1000), int(r["user_id"])),
+                    )
+    except Exception:
+        pass
+
 
 
 

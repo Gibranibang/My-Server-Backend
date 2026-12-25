@@ -847,4 +847,40 @@ class ArchiveCompressRequest(BaseModel):
     archive_name: Optional[str] = Field(default=None)
 
 
+# ==============================================================================
+# MUSIC LIBRARY ACCOUNT SYNC MODELS
+# ==============================================================================
+
+class MusicFavoriteToggleRequest(BaseModel):
+    track_key: str = Field(...)
+    favorite: Optional[bool] = Field(default=None)
+
+
+class MusicPlaylistUpsertRequest(BaseModel):
+    id: Optional[str] = Field(default=None)
+    name: Optional[str] = Field(default=None)
+    tracks: Optional[List[str]] = Field(default=None)
+
+
+class MusicPlayEventRequest(BaseModel):
+    track_key: str = Field(...)
+    played_at: Optional[int] = Field(default=None)
+
+
+class MusicUserStateUpdateRequest(BaseModel):
+    last_played: Optional[Dict[str, Any]] = Field(default=None)
+    server_folders: Optional[List[str]] = Field(default=None)
+    audio_prefs: Optional[Dict[str, Any]] = Field(default=None)
+
+
+class MusicLibraryMergeRequest(BaseModel):
+    favorites: Optional[List[str]] = Field(default=None)
+    playlists: Optional[List[Dict[str, Any]]] = Field(default=None)
+    play_counts: Optional[Dict[str, int]] = Field(default=None)
+    recently_played: Optional[Dict[str, int]] = Field(default=None)
+    last_played: Optional[Dict[str, Any]] = Field(default=None)
+    server_folders: Optional[List[str]] = Field(default=None)
+    audio_prefs: Optional[Dict[str, Any]] = Field(default=None)
+
+
 

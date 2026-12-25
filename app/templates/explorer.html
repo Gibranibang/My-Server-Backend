@@ -14587,7 +14587,7 @@
       }
     }
   </style>
-  <link rel="stylesheet" href="/static/vendor/music-player.css?v=3.1.23">
+  <link rel="stylesheet" href="/static/vendor/music-player.css?v=3.1.24">
 </head>
 <body>
   <canvas id="myserverAmbientBgCanvas" aria-hidden="true"></canvas>
@@ -19339,6 +19339,9 @@
       if (typeof disconnectRemoteWs === 'function') {
         try { disconnectRemoteWs(); } catch (e) {}
       }
+      if (window.MusicPlayerUI && typeof window.MusicPlayerUI.resetForAccountSwitch === 'function') {
+        try { window.MusicPlayerUI.resetForAccountSwitch(); } catch (e) {}
+      }
       browseSeq += 1;
       searchServerSeq += 1;
       galleryTimelineJumpSeq += 1;
@@ -20410,6 +20413,9 @@
 
     async function initAuthenticatedWorkspace() {
       await Promise.all([loadDisks(), loadSharedWithMeCount(), syncWorkspacePrefsFromServer(false)]);
+      if (window.MusicPlayerUI && typeof window.MusicPlayerUI.syncAccountLibrary === 'function') {
+        try { window.MusicPlayerUI.syncAccountLibrary(true); } catch (e) {}
+      }
       registerAndStartWebDeviceHeartbeat();
       startRealtimeEventsStream();
       if (initialPath) {
@@ -42396,6 +42402,6 @@
 
     <div class="ms-toast-box" id="msToastBox" aria-live="polite"></div>
   </div>
-  <script src="/static/vendor/music-player.js?v=3.1.23"></script>
+  <script src="/static/vendor/music-player.js?v=3.1.24"></script>
 </body>
 </html>
