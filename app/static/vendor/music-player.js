@@ -31,6 +31,12 @@
     window.MyServerNativeAndroid ||
     (window.MyServerAndroidBridge && window.MyServerAndroidBridge.localFiles && typeof window.MyServerAndroidBridge.localFiles.listDirAsync === 'function')
   );
+  var IS_IOS_SAFARI = Boolean(
+    typeof navigator !== 'undefined' && (
+      /iPad|iPhone|iPod/i.test(navigator.userAgent || '') ||
+      (/Macintosh/i.test(navigator.userAgent || '') && (navigator.maxTouchPoints || 0) > 1)
+    )
+  );
   var AUTO_MUSIC_DIR_RE = /^(music|musik|audio|songs|lagu|flac|mp3|soundtrack|ost|albums|podcasts|audiobooks)$/i;
   var AUTO_SKIP_DIR_RE = /^(\.trash|backup|backups|phone backup|dcim|camera|photos|pictures|screenshots|thumbnails|android|node_modules)$/i;
 
@@ -71,8 +77,10 @@
   var SHEET_IDS = [
     'msMoreSheet', 'msLyricsSheet', 'msEqSheet', 'msTimerSheet',
     'msQueueSheet', 'msSearchOverlay', 'msCastSheet', 'msPlaylistsSheet',
-    'msFoldersSheet', 'msDetailsSheet', 'msAlbumSheet', 'msTrackSheet', 'msProfileSheet'
+    'msFoldersSheet', 'msDetailsSheet', 'msAlbumSheet', 'msTrackSheet'
   ];
+  var msProfilePopoverOpen = false;
+  var msProfileCloseTimer = null;
 
   var PLAY_SVG = '<polygon points="8,5 19,12 8,19"/>';
   var PAUSE_SVG = '<rect x="6.5" y="5" width="4" height="14" rx="1.4"/><rect x="13.5" y="5" width="4" height="14" rx="1.4"/>';
@@ -278,8 +286,16 @@
   var targetTrackIdx = -1;
   var sourceTab = 'server';
   var queueOrder = [];
+  var CURATED_MIX_CAP = 50;
   var curatedCards = Object.create(null);
+  var curatedQuickCache = {
+    server: { sig: '', indices: [] },
+    phone: { sig: '', indices: [] }
+  };
   var activeCuratedId = '';
+  var albumCachedItems = [];
+  var albumRenderLimit = LIST_BATCH_SIZE;
+  var albumPreloadObserver = null;
   var lastP1PoolIndices = [];
   var lastP3PoolIndices = [];
   var miniSwipeSuppressClickUntil = 0;
@@ -311,13 +327,23 @@
   var syncCanPlayCleanup = null;
   var syncBarrierFallbackTimer = null;
   var syncLastReadyRev = 0;
+  var syncDriftEma = null;
+  var syncDriftTicks = 0;
+  var syncRateHoldUntil = 0;
+  var syncNextCatchUpAllowedAt = 0;
+  var syncCatchUpInFlight = false;
+  var syncCatchUpCleanup = null;
   var lastLocalRoomSeekTs = 0;
   var lastLocalRoomSeekPos = -1;
   var preloadAudioEl = null;
   var preloadNextTimer = null;
   var preloadedUrl = '';
   var SYNC_OFFSET_KEY = 'myserver_music_sync_offset_ms';
+  var SYNC_ROOM_OFFSETS_KEY = 'myserver_music_room_offsets_v1';
   var syncManualOffsetMs = 0;
+  var syncSavedRooms = [];
+  var syncRoomOffsetsMap = loadRoomOffsetsMap();
+  var lastAppliedOffsetRoomCode = '';
   var syncOwnDevices = [];
   var syncRoom = null;
   var syncPlayTimer = null;
@@ -762,6 +788,10 @@
     scanCacheFolderSig = '';
     p3DataRev++;
     p3CacheSig = '';
+    curatedQuickCache = {
+      server: { sig: '', indices: [] },
+      phone: { sig: '', indices: [] }
+    };
     failedCoverSet = Object.create(null);
     failedCoverCount = 0;
     try { localStorage.removeItem(getStorageKey('track_cache_v1')); } catch (_) {}
@@ -884,6 +914,15 @@
       } else {
         var p3Scroller = overlayEl ? overlayEl.querySelector('#phone-p3 .p3-scroll') : null;
         p3Scrim.classList.toggle('is-scrolled', Boolean(p3Scroller && p3Scroller.scrollTop > 12));
+      }
+    }
+    var p4Scrim = $('p4TopScrim');
+    if (p4Scrim) {
+      if (curPhoneId !== 'settings') {
+        p4Scrim.classList.remove('is-scrolled');
+      } else {
+        var p4Scroller = overlayEl ? overlayEl.querySelector('#phone-settings .p3-scroll') : null;
+        p4Scrim.classList.toggle('is-scrolled', Boolean(p4Scroller && p4Scroller.scrollTop > 12));
       }
     }
   }
@@ -1098,13 +1137,20 @@
 
   function getHostProfile() {
     var name = '';
+    var username = '';
+    var role = 'User';
     var avatarUrl = '';
     var serverName = 'My-Server';
     try {
+      if (typeof currentUser !== 'undefined' && currentUser) username = String(currentUser).trim();
       if (typeof currentDisplayName !== 'undefined' && currentDisplayName) name = String(currentDisplayName).trim();
-      else if (typeof currentUser !== 'undefined' && currentUser) name = String(currentUser).trim();
+      else if (username) name = username;
     } catch (_) {}
     if (!name) name = 'Account';
+    try {
+      var isAdm = (typeof currentUserIsAdmin !== 'undefined' && currentUserIsAdmin) || (typeof currentUserRole !== 'undefined' && (currentUserRole === 'admin' || currentUserRole === 'root'));
+      role = isAdm ? 'Admin' : 'User';
+    } catch (_) {}
     try {
       if (typeof currentAvatarUrl !== 'undefined' && currentAvatarUrl && typeof backendOrigin !== 'undefined' && typeof withAuthToken === 'function') {
         avatarUrl = withAuthToken(String(backendOrigin) + String(currentAvatarUrl));
@@ -1114,7 +1160,7 @@
       if (typeof v3GetConnectedServerName === 'function') serverName = v3GetConnectedServerName() || 'My-Server';
     } catch (_) {}
     var initial = name && name !== 'Account' ? name.charAt(0).toUpperCase() : 'U';
-    return { name: name, initial: initial, avatarUrl: avatarUrl, serverName: serverName };
+    return { name: name, username: username, role: role, initial: initial, avatarUrl: avatarUrl, serverName: serverName };
   }
 
   function renderAvatarInto(container, profile) {
@@ -1140,7 +1186,9 @@
     var pName = $('msProfileName');
     if (pName) pName.textContent = profile.name;
     var pSub = $('msProfileSub');
-    if (pSub) pSub.textContent = profile.serverName + ' \u00B7 My-Server Music';
+    if (pSub) pSub.textContent = (profile.username ? ('@' + profile.username + ' \u00B7 ') : '') + profile.serverName;
+    var pRole = $('msProfileRoleBadge');
+    if (pRole) pRole.textContent = profile.role || 'User';
     renderAvatarInto($('btnP1TopAvatar'), profile);
     renderAvatarInto($('btnP1DockProfile'), profile);
     renderAvatarInto($('msProfileAvatar'), profile);
@@ -1149,12 +1197,20 @@
   function setImgWithFallback(imgEl, fallbackEl, src, altText) {
     if (!imgEl) return;
     imgEl.alt = altText || '';
-    if (!src) {
-      imgEl.removeAttribute('src');
-      imgEl.hidden = true;
-      if (fallbackEl) fallbackEl.hidden = false;
+    var nextSrc = src ? String(src) : '';
+    if (!nextSrc) {
+      if (imgEl.dataset.mpSrc !== '') {
+        imgEl.dataset.mpSrc = '';
+        imgEl.removeAttribute('src');
+        imgEl.hidden = true;
+        if (fallbackEl) fallbackEl.hidden = false;
+      }
       return;
     }
+    if (imgEl.dataset.mpSrc === nextSrc && imgEl.getAttribute('src') === nextSrc) {
+      return;
+    }
+    imgEl.dataset.mpSrc = nextSrc;
     imgEl.onerror = function () {
       imgEl.hidden = true;
       if (fallbackEl) fallbackEl.hidden = false;
@@ -1164,7 +1220,7 @@
       if (fallbackEl) fallbackEl.hidden = true;
       if (imgEl.id === 'p2ArtImg') updateNpStatusBarContrast(imgEl);
     };
-    imgEl.src = src;
+    imgEl.src = nextSrc;
   }
 
   function syncDockPill() {
@@ -1569,25 +1625,53 @@
     c.fillRect(0, 0, w, h);
 
     var artImg = $('p2ArtImg');
-    var artH = h * 0.62;
     if (artImg && !artImg.hidden && mgNpPalette.artSafe && artImg.complete && artImg.naturalWidth > 0) {
       try {
         var ir = artImg.naturalWidth / artImg.naturalHeight;
-        var br = w / artH;
-        var dw = w, dh = artH, dx = 0, dy = 0;
-        if (ir > br) { dh = artH; dw = artH * ir; dx = (w - dw) / 2; }
-        else { dw = w; dh = w / ir; dy = (artH - dh) * 0.22; }
-        var blurPad = Math.round(36 * dpr);
-        c.save();
-        try { c.filter = 'blur(' + Math.round(24 * dpr) + 'px) saturate(1.25)'; } catch (_) {}
-        c.drawImage(artImg, dx - blurPad, dy - blurPad, dw + blurPad * 2, dh + blurPad * 2);
-        c.restore();
-        var fade = c.createLinearGradient(0, artH * 0.42, 0, artH * 1.04);
-        fade.addColorStop(0, 'rgba(0,0,0,0)');
-        fade.addColorStop(0.68, mgNpPalette.low);
-        fade.addColorStop(1, mgNpPalette.mid);
-        c.fillStyle = fade;
-        c.fillRect(0, artH * 0.38, w, artH * 0.70);
+        if (cssW >= 880) {
+          var cx = Math.max(w * 0.24, w * 0.5 - 260 * dpr);
+          var cy = h * 0.5;
+          var auraR = Math.min(280 * dpr, w * 0.28);
+          var box = auraR * 2;
+          var dwD = box, dhD = box;
+          if (ir > 1) { dhD = box; dwD = box * ir; }
+          else { dwD = box; dhD = box / ir; }
+          c.save();
+          c.beginPath();
+          c.arc(cx, cy, auraR, 0, Math.PI * 2);
+          c.clip();
+          try { c.filter = 'blur(' + Math.round(36 * dpr) + 'px) saturate(1.4)'; } catch (_) {}
+          c.globalAlpha = 0.85;
+          c.drawImage(artImg, cx - dwD / 2, cy - dhD / 2, dwD, dhD);
+          c.restore();
+          var rFade = c.createRadialGradient(cx, cy, auraR * 0.12, cx, cy, auraR);
+          rFade.addColorStop(0, 'rgba(0,0,0,0)');
+          rFade.addColorStop(0.68, 'rgba(0,0,0,0.45)');
+          rFade.addColorStop(1, mgNpPalette.mid);
+          c.save();
+          c.beginPath();
+          c.arc(cx, cy, auraR + 2 * dpr, 0, Math.PI * 2);
+          c.fillStyle = rFade;
+          c.fill();
+          c.restore();
+        } else {
+          var artH = h * 0.62;
+          var br = w / artH;
+          var dw = w, dh = artH, dx = 0, dy = 0;
+          if (ir > br) { dh = artH; dw = artH * ir; dx = (w - dw) / 2; }
+          else { dw = w; dh = w / ir; dy = (artH - dh) * 0.22; }
+          var blurPad = Math.round(36 * dpr);
+          c.save();
+          try { c.filter = 'blur(' + Math.round(24 * dpr) + 'px) saturate(1.25)'; } catch (_) {}
+          c.drawImage(artImg, dx - blurPad, dy - blurPad, dw + blurPad * 2, dh + blurPad * 2);
+          c.restore();
+          var fade = c.createLinearGradient(0, artH * 0.42, 0, artH * 1.04);
+          fade.addColorStop(0, 'rgba(0,0,0,0)');
+          fade.addColorStop(0.68, mgNpPalette.low);
+          fade.addColorStop(1, mgNpPalette.mid);
+          c.fillStyle = fade;
+          c.fillRect(0, artH * 0.38, w, artH * 0.70);
+        }
       } catch (_) {
         mgNpPalette.artSafe = false;
       }
@@ -2400,6 +2484,48 @@
     '</div>';
   }
 
+  function pickCoverForIndices(indices) {
+    if (!indices || !indices.length) return '';
+    var lim = Math.min(indices.length, 25);
+    for (var i = 0; i < lim; i++) {
+      var tr = TRACKS[indices[i]];
+      if (!tr) continue;
+      var u = getActiveCoverUrl(tr);
+      if (u) return u;
+    }
+    return '';
+  }
+
+  function buildQuickMixIndices(tabItems, sourceKey, forceRefresh) {
+    var key = sourceKey === 'phone' ? 'phone' : 'server';
+    var cache = curatedQuickCache[key];
+    var sig = tabItems.length + '|' + (tabItems[0] ? tabItems[0].t.key : '') + '|' + (tabItems[tabItems.length - 1] ? tabItems[tabItems.length - 1].t.key : '');
+    if (!forceRefresh && cache && cache.sig === sig && cache.indices.length) {
+      return cache.indices.slice();
+    }
+    var preferred = [];
+    var discovery = [];
+    for (var i = 0; i < tabItems.length; i++) {
+      var x = tabItems[i];
+      if (x.t.liked || (playCounts[x.t.key] || 0) > 0) preferred.push(x.i);
+      else discovery.push(x.i);
+    }
+    fisherYatesShuffle(preferred);
+    fisherYatesShuffle(discovery);
+    var prefQuota = Math.min(preferred.length, Math.round(CURATED_MIX_CAP * 0.35));
+    var picked = preferred.slice(0, prefQuota);
+    var need = CURATED_MIX_CAP - picked.length;
+    if (need > 0) {
+      picked = picked.concat(discovery.slice(0, need));
+    }
+    if (picked.length < CURATED_MIX_CAP && preferred.length > prefQuota) {
+      picked = picked.concat(preferred.slice(prefQuota, prefQuota + (CURATED_MIX_CAP - picked.length)));
+    }
+    fisherYatesShuffle(picked);
+    curatedQuickCache[key] = { sig: sig, indices: picked.slice() };
+    return picked;
+  }
+
   function renderCuratedRail() {
     var rail = $('p1CuratedRail');
     if (!rail) return;
@@ -2410,17 +2536,31 @@
     });
     var sourceLabel = sourceTab === 'phone' ? 'Phone' : 'Server';
 
-    var quickIndices = tabItems.map(function (x) { return x.i; });
-    if (curIdx >= 0 && TRACKS[curIdx] && TRACKS[curIdx].source === sourceTab) {
-      var pos = quickIndices.indexOf(curIdx);
-      if (pos > 0) {
-        quickIndices.splice(pos, 1);
-        quickIndices.unshift(curIdx);
-      }
+    var quickIndices = buildQuickMixIndices(tabItems, sourceTab, false);
+
+    var likedItems = tabItems.filter(function (x) { return Boolean(x.t.liked); });
+    likedItems.sort(function (a, b) {
+      var diff = (playCounts[b.t.key] || 0) - (playCounts[a.t.key] || 0);
+      return diff !== 0 ? diff : ((b.t.mtime || 0) - (a.t.mtime || 0));
+    });
+    var mostPlayedItems = tabItems.filter(function (x) { return (playCounts[x.t.key] || 0) > 0; });
+    mostPlayedItems.sort(function (a, b) { return (playCounts[b.t.key] || 0) - (playCounts[a.t.key] || 0); });
+    var likedMixTitle = 'Favorites Mix';
+    var likedMixSub = 'Heart or play ' + sourceLabel + ' tracks to build this mix.';
+    var likedMixIndices = [];
+    if (likedItems.length > 0) {
+      likedMixIndices = likedItems.map(function (x) { return x.i; });
+      likedMixSub = likedMixIndices.length + (likedMixIndices.length === 1 ? ' liked track' : ' liked tracks') + ' on ' + sourceLabel + '.';
+    } else if (mostPlayedItems.length > 0) {
+      likedMixTitle = 'Most Played';
+      likedMixIndices = mostPlayedItems.slice(0, CURATED_MIX_CAP).map(function (x) { return x.i; });
+      likedMixSub = 'Top ' + likedMixIndices.length + ' most played on ' + sourceLabel + '.';
     }
 
-    var likedIndices = tabItems.filter(function (x) { return Boolean(x.t.liked); }).map(function (x) { return x.i; });
-    var recentIndices = tabItems.slice().sort(function (a, b) { return (b.t.mtime || 0) - (a.t.mtime || 0); }).map(function (x) { return x.i; });
+    var recentIndices = tabItems.slice()
+      .sort(function (a, b) { return (b.t.mtime || 0) - (a.t.mtime || 0); })
+      .slice(0, CURATED_MIX_CAP)
+      .map(function (x) { return x.i; });
 
     var defs = [
       {
@@ -2428,25 +2568,23 @@
         toneClass: '',
         title: 'Quick Mix',
         sub: quickIndices.length
-          ? (quickIndices.length + (quickIndices.length === 1 ? ' track' : ' tracks') + ' from ' + sourceLabel + '.')
+          ? (quickIndices.length + (quickIndices.length === 1 ? ' track' : ' tracks') + ' \u00B7 Smart shuffle on ' + sourceLabel + '.')
           : ('No ' + sourceLabel + ' tracks scanned yet.'),
         indices: quickIndices
       },
       {
         id: 'liked-mix',
         toneClass: 'is-tone-lime',
-        title: 'Favorites Mix',
-        sub: likedIndices.length
-          ? (likedIndices.length + (likedIndices.length === 1 ? ' liked track' : ' liked tracks') + ' on ' + sourceLabel + '.')
-          : ('Tap heart on any ' + sourceLabel + ' track.'),
-        indices: likedIndices
+        title: likedMixTitle,
+        sub: likedMixSub,
+        indices: likedMixIndices
       },
       {
         id: 'recent-mix',
         toneClass: 'is-tone-blue',
         title: 'Recently Added',
         sub: recentIndices.length
-          ? ('Newest ' + recentIndices.length + (recentIndices.length === 1 ? ' track' : ' tracks') + ' on ' + sourceLabel + '.')
+          ? ('Latest ' + recentIndices.length + (recentIndices.length === 1 ? ' track' : ' tracks') + ' on ' + sourceLabel + '.')
           : ('Scan ' + sourceLabel + ' to see new audio.'),
         indices: recentIndices
       }
@@ -2454,13 +2592,10 @@
 
     var html = defs.map(function (def) {
       curatedCards[def.id] = def;
-      var leadIdx = def.indices.length ? def.indices[0] : -1;
-      var leadTrack = leadIdx >= 0 ? TRACKS[leadIdx] : null;
       var isEmpty = def.indices.length === 0;
       var isCardPlaying = !isEmpty && isPlaying && activeCuratedId === def.id && def.indices.indexOf(curIdx) !== -1;
-      var leadCover = leadTrack ? getActiveCoverUrl(leadTrack) : '';
+      var leadCover = pickCoverForIndices(def.indices);
       var hasPortrait = Boolean(leadCover);
-      var isLiked = Boolean(leadTrack && leadTrack.liked);
       var cardClasses = ['discover-card'];
       if (def.toneClass) cardClasses.push(def.toneClass);
       if (!hasPortrait) cardClasses.push('no-portrait', 'has-motif');
@@ -2470,12 +2605,11 @@
       var portraitHtml = hasPortrait
         ? '<img class="dc-portrait" src="' + escapeHtml(leadCover) + '" alt="" loading="lazy" decoding="async" />'
         : '';
-      var dlHiddenAttr = (isEmpty || sourceTab === 'phone') ? ' hidden' : '';
       var iconHiddenAttr = isEmpty ? ' hidden' : '';
       var playDisabledAttr = isEmpty ? ' aria-disabled="true"' : '';
       var playLabel = isCardPlaying ? ('Pause ' + def.title) : ('Play ' + def.title);
       var playSvgInner = isCardPlaying ? PAUSE_SVG : '<polygon points="7,4 20,12 7,20"/>';
-      return '<div class="' + cardClasses.join(' ') + '">' +
+      return '<div class="' + cardClasses.join(' ') + '" data-curated-card="' + def.id + '">' +
         '<div class="dc-copy">' +
           '<div>' +
             '<div class="dc-title">' + escapeHtml(def.title) + '</div>' +
@@ -2485,14 +2619,14 @@
             '<button type="button" class="dc-play" data-curated-play="' + def.id + '" aria-label="' + escapeHtml(playLabel) + '"' + playDisabledAttr + '>' +
               '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">' + playSvgInner + '</svg>' +
             '</button>' +
-            '<button type="button" class="dc-icon' + (isLiked ? ' is-liked' : '') + '" data-curated-fav="' + def.id + '" aria-label="' + (isLiked ? 'Remove from favorites' : 'Favorite') + '"' + iconHiddenAttr + '>' +
-              '<svg width="18" height="18" viewBox="0 0 24 24" fill="' + (isLiked ? 'currentColor' : 'none') + '" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" aria-hidden="true"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1.1L12 21.3l7.8-7.8 1-1.1a5.5 5.5 0 0 0 0-7.8z"/></svg>' +
+            '<button type="button" class="dc-icon" data-curated-shuffle="' + def.id + '" aria-label="Shuffle ' + escapeHtml(def.title) + '" title="Shuffle Mix"' + iconHiddenAttr + '>' +
+              '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/><circle cx="12" cy="12" r="1.1" fill="currentColor" stroke="none"/></svg>' +
             '</button>' +
-            '<button type="button" class="dc-icon" data-curated-dl="' + def.id + '" aria-label="Download offline"' + dlHiddenAttr + '>' +
-              '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9.2"/><path d="M12 7.8v8.4M8.7 13.1L12 16.4l3.3-3.3"/></svg>' +
+            '<button type="button" class="dc-icon" data-curated-queue="' + def.id + '" aria-label="Add ' + escapeHtml(def.title) + ' to queue" title="Add to Queue"' + iconHiddenAttr + '>' +
+              '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="6" x2="15" y2="6"/><line x1="4" y1="11.5" x2="12" y2="11.5"/><line x1="4" y1="17" x2="10" y2="17"/><path d="M17 13v6M14 16h6"/><circle cx="19" cy="6" r="1.2" fill="currentColor" stroke="none"/></svg>' +
             '</button>' +
-            '<button type="button" class="dc-icon" data-curated-more="' + def.id + '" aria-label="More options"' + iconHiddenAttr + '>' +
-              '<svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="19" cy="12" r="1.9"/></svg>' +
+            '<button type="button" class="dc-icon" data-curated-open="' + def.id + '" aria-label="View tracks in ' + escapeHtml(def.title) + '" title="View Tracks"' + iconHiddenAttr + '>' +
+              '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="5" y1="7" x2="19" y2="7"/><line x1="5" y1="12" x2="16" y2="12"/><line x1="5" y1="17" x2="13" y2="17"/><circle cx="18.5" cy="17" r="1.3" fill="currentColor" stroke="none"/></svg>' +
             '</button>' +
           '</div>' +
         '</div>' +
@@ -3511,13 +3645,13 @@
         return;
       }
       waitRoomBarrier = Boolean(
-        val && isRoomHost() && Array.isArray(syncRoom.members) && syncRoom.members.length > 1
+        val && canControlRoom() && Array.isArray(syncRoom.members) && syncRoom.members.length > 1
       );
       sendSyncMsg({
         type: 'room_sync',
         action: val ? 'play' : 'pause',
         is_playing: Boolean(val),
-        position_sec: Math.max(0, curTime || 0)
+        position_sec: getCanonicalAudioPos()
       });
     }
     var ae = ensureAudioEl();
@@ -3538,7 +3672,6 @@
       ae.playbackRate = playbackSpeed;
       if (waitRoomBarrier) {
         syncAudioPreloadMode();
-        if (ae.readyState < 3) ae.load();
         return;
       }
       ae.play().catch(function () {
@@ -3546,6 +3679,7 @@
         syncNowPlaying();
       });
     } else {
+      cancelSyncPlaybackTasks();
       ae.pause();
     }
   }
@@ -3701,8 +3835,42 @@
     shell.hidden = Boolean(launchedFromFileManager || curPhoneId === 'settings');
   }
 
+  function observeAlbumPreloadSentinel() {
+    var listEl = $('msAlbumTracks');
+    var sheetEl = $('msAlbumSheet');
+    if (!listEl) return;
+    if (albumPreloadObserver) {
+      albumPreloadObserver.disconnect();
+      albumPreloadObserver = null;
+    }
+    var sentinel = listEl.querySelector('.mp-preload-sentinel[data-mp-batch="album"]');
+    if (!sentinel || typeof IntersectionObserver !== 'function') return;
+    albumPreloadObserver = new IntersectionObserver(function (entries) {
+      for (var i = 0; i < entries.length; i++) {
+        if (entries[i].isIntersecting) {
+          appendNextAlbumBatch();
+          break;
+        }
+      }
+    }, { root: sheetEl || null, rootMargin: '220px 0px' });
+    albumPreloadObserver.observe(sentinel);
+  }
+
+  function appendNextAlbumBatch() {
+    var listEl = $('msAlbumTracks');
+    if (!listEl || albumRenderLimit >= albumCachedItems.length) return;
+    var oldSentinel = listEl.querySelector('.mp-preload-sentinel[data-mp-batch="album"]');
+    if (oldSentinel) oldSentinel.remove();
+    var start = albumRenderLimit;
+    var nextLimit = Math.min(albumCachedItems.length, start + LIST_BATCH_SIZE);
+    albumRenderLimit = nextLimit;
+    listEl.insertAdjacentHTML('beforeend', renderBatchHtml(albumCachedItems, start, nextLimit, false, 'album'));
+    observeAlbumPreloadSentinel();
+  }
+
   function openCollectionSheet(opts) {
     var items = (opts && Array.isArray(opts.items)) ? opts.items : [];
+    var curatedId = (opts && opts.curatedId) ? String(opts.curatedId) : '';
     var coverUrl = (opts && opts.coverUrl) ? opts.coverUrl : (items.length && items[0].t ? (items[0].t.coverUrl || '') : '');
     if (coverUrl && coverUrl.indexOf('/api/v1/storage/thumbnail?') !== -1 && /size=\d+\b/.test(coverUrl) && coverUrl.indexOf('size=1280') === -1) {
       var hdAlbum = coverUrl.replace(/size=\d+\b/, 'size=1280');
@@ -3713,32 +3881,42 @@
     setImgWithFallback($('msAlbumArt'), $('msAlbumArtBox') ? $('msAlbumArtBox').querySelector('.mp-art-fallback') : null, coverUrl, title);
     if ($('msAlbumTitle')) $('msAlbumTitle').textContent = title;
     if ($('msAlbumSub')) $('msAlbumSub').textContent = sub;
-    if ($('msAlbumTracks')) {
-      $('msAlbumTracks').innerHTML = items.length
-        ? items.map(function (x) { return renderRow(x.t, x.i); }).join('')
+    albumCachedItems = items;
+    albumRenderLimit = Math.min(items.length, LIST_BATCH_SIZE);
+    if (albumPreloadObserver) {
+      albumPreloadObserver.disconnect();
+      albumPreloadObserver = null;
+    }
+    var listEl = $('msAlbumTracks');
+    if (listEl) {
+      listEl.innerHTML = items.length
+        ? renderBatchHtml(items, 0, albumRenderLimit, false, 'album')
         : renderEmptyHtml('No tracks in this collection', 'Add audio files here to play them together.', false);
+      if (items.length > albumRenderLimit) observeAlbumPreloadSentinel();
     }
     var playAllBtn = $('btnMsAlbumPlayAll');
     if (playAllBtn) {
       playAllBtn.onclick = function () {
         if (!items.length) return;
-        activeCuratedId = '';
+        activeCuratedId = curatedId;
         folderPlaybackQueue = null;
         queueOrder = items.map(function (x) { return x.i; });
         closeAllMsSheets();
-        selectTrack(queueOrder[0]);
+        curIdx = -1;
+        selectTrack(queueOrder[0], { keepCurated: Boolean(curatedId) });
       };
     }
     var shufBtn = $('btnMsAlbumShuffle');
     if (shufBtn) {
       shufBtn.onclick = function () {
         if (!items.length) return;
-        activeCuratedId = '';
+        activeCuratedId = curatedId;
         folderPlaybackQueue = null;
-        queueOrder = items.map(function (x) { return x.i; }).sort(function () { return Math.random() - 0.5; });
+        queueOrder = fisherYatesShuffle(items.map(function (x) { return x.i; }));
         isShuffle = true;
         closeAllMsSheets();
-        selectTrack(queueOrder[0]);
+        curIdx = -1;
+        selectTrack(queueOrder[0], { keepCurated: Boolean(curatedId) });
       };
     }
     openMsSheet('msAlbumSheet');
@@ -4476,6 +4654,10 @@
       TRACKS = results[0].concat(results[1]);
       p3DataRev++;
       p3CacheSig = '';
+      curatedQuickCache = {
+        server: { sig: '', indices: [] },
+        phone: { sig: '', indices: [] }
+      };
       queueOrder = TRACKS.map(function (_, i) { return i; });
       curIdx = prevKey ? TRACKS.findIndex(function (t) { return t.key === prevKey; }) : -1;
       if (curIdx === -1) {
@@ -4513,7 +4695,95 @@
     setTimeout(function () { el.remove(); }, 1800);
   }
 
+  function closeMsProfilePopover() {
+    msProfilePopoverOpen = false;
+    var pop = $('msProfilePopover');
+    var bd = $('msProfileBackdrop');
+    if (msProfileCloseTimer) { clearTimeout(msProfileCloseTimer); msProfileCloseTimer = null; }
+    if (bd) {
+      bd.classList.remove('is-open');
+      bd.setAttribute('aria-hidden', 'true');
+    }
+    if (pop) {
+      pop.classList.remove('is-open');
+      pop.setAttribute('aria-hidden', 'true');
+    }
+    if (isReducedMotion()) {
+      if (bd) bd.hidden = true;
+      if (pop) pop.hidden = true;
+      return;
+    }
+    msProfileCloseTimer = setTimeout(function () {
+      msProfileCloseTimer = null;
+      if (!msProfilePopoverOpen) {
+        if (bd) bd.hidden = true;
+        if (pop) pop.hidden = true;
+      }
+    }, 250);
+  }
+
+  function openMsProfilePopover(triggerEl) {
+    if (msProfilePopoverOpen) {
+      closeMsProfilePopover();
+      return;
+    }
+    hideAllMsSheets();
+    syncProfileFromHost();
+    var pop = $('msProfilePopover');
+    var bd = $('msProfileBackdrop');
+    if (!pop) return;
+    if (msProfileCloseTimer) { clearTimeout(msProfileCloseTimer); msProfileCloseTimer = null; }
+    if (bd) {
+      bd.hidden = false;
+      bd.setAttribute('aria-hidden', 'false');
+    }
+    pop.hidden = false;
+    pop.setAttribute('aria-hidden', 'false');
+    var vw = window.innerWidth || 390;
+    var vh = window.innerHeight || 844;
+    var popW = Math.min(340, vw - 24);
+    var popH = pop.offsetHeight || 268;
+    var left = vw - popW - 16;
+    var top = 66;
+    var originX = popW - 22;
+    var originY = -10;
+    var popDx = 14;
+    var popDy = -12;
+    if (triggerEl && triggerEl.getBoundingClientRect) {
+      var rect = triggerEl.getBoundingClientRect();
+      if (vw >= 880 && triggerEl.id === 'btnP1DockProfile') {
+        left = rect.right + 16;
+        left = Math.max(12, Math.min(left, vw - popW - 12));
+        top = Math.max(16, Math.min(rect.bottom - popH, vh - popH - 16));
+      } else {
+        left = rect.right - popW;
+        left = Math.max(12, Math.min(left, vw - popW - 12));
+        top = rect.bottom + 10;
+        if (top + popH > vh - 12) {
+          top = Math.max(12, rect.top - popH - 10);
+        }
+      }
+      var trigCx = rect.left + rect.width / 2;
+      var trigCy = rect.top + rect.height / 2;
+      originX = Math.max(0, Math.min(popW, trigCx - left));
+      originY = trigCy < top ? -8 : Math.min(popH + 8, Math.max(-8, trigCy - top));
+      popDx = Math.max(-24, Math.min(24, Math.round((trigCx - (left + popW / 2)) * 0.14)));
+      popDy = trigCy < top ? -14 : 14;
+    }
+    pop.style.left = Math.round(left) + 'px';
+    pop.style.right = 'auto';
+    pop.style.top = Math.round(top) + 'px';
+    pop.style.setProperty('--pop-origin', Math.round(originX) + 'px ' + Math.round(originY) + 'px');
+    pop.style.setProperty('--pop-dx', popDx + 'px');
+    pop.style.setProperty('--pop-dy', popDy + 'px');
+    msProfilePopoverOpen = true;
+    void pop.offsetWidth;
+    if (bd) bd.classList.add('is-open');
+    pop.classList.add('is-open');
+  }
+
   function hasOpenSheet() {
+    if (msProfilePopoverOpen) return true;
     for (var i = 0; i < SHEET_IDS.length; i++) {
       var el = $(SHEET_IDS[i]);
       if (el && !el.hidden && el.classList.contains('is-open')) return true;
@@ -4522,6 +4792,12 @@
   }
 
   function hideAllMsSheets() {
+    msProfilePopoverOpen = false;
+    if (msProfileCloseTimer) { clearTimeout(msProfileCloseTimer); msProfileCloseTimer = null; }
+    var pPop = $('msProfilePopover');
+    var pBd = $('msProfileBackdrop');
+    if (pPop) { pPop.classList.remove('is-open'); pPop.hidden = true; pPop.setAttribute('aria-hidden', 'true'); }
+    if (pBd) { pBd.classList.remove('is-open'); pBd.hidden = true; pBd.setAttribute('aria-hidden', 'true'); }
     if (sheetOpenRafId) {
       cancelAnimationFrame(sheetOpenRafId);
       sheetOpenRafId = 0;
@@ -4533,6 +4809,10 @@
     if (queuePreloadObserver) {
       queuePreloadObserver.disconnect();
       queuePreloadObserver = null;
+    }
+    if (albumPreloadObserver) {
+      albumPreloadObserver.disconnect();
+      albumPreloadObserver = null;
     }
     var bd = $('msSheetBackdrop');
     if (bd) {
@@ -4549,6 +4829,7 @@
   }
 
   function closeAllMsSheets() {
+    if (msProfilePopoverOpen) closeMsProfilePopover();
     if (sheetOpenRafId) {
       cancelAnimationFrame(sheetOpenRafId);
       sheetOpenRafId = 0;
@@ -4560,6 +4841,10 @@
     if (queuePreloadObserver) {
       queuePreloadObserver.disconnect();
       queuePreloadObserver = null;
+    }
+    if (albumPreloadObserver) {
+      albumPreloadObserver.disconnect();
+      albumPreloadObserver = null;
     }
     var bd = $('msSheetBackdrop');
     if (bd) bd.classList.remove('is-open');
@@ -4697,6 +4982,8 @@
   }
 
   function updateQueueSubLabel(loadedCount, totalCount) {
+    var pillEl = $('msQueueCountPill');
+    if (pillEl) pillEl.textContent = String(totalCount || 0);
     var subEl = $('msQueueSub');
     if (!subEl) return;
     if (!totalCount) {
@@ -4720,7 +5007,7 @@
       '<button type="button" class="track-hit" data-play-idx="' + ti + '" style="flex:1;min-width:0">' +
         '<div class="track-info"><div class="track-name" style="color:' + (ti === curIdx ? 'var(--brand-green)' : 'var(--ink)') + '">' + escapeHtml(tr.title) + '</div><div class="track-sub">' + escapeHtml(tr.artist) + '</div></div>' +
       '</button>' +
-      '<button type="button" class="ms-q-remove" data-q-remove="' + qi + '" aria-label="Remove">&times;</button>' +
+      '<button type="button" class="ms-q-remove" data-q-remove="' + qi + '" aria-label="Remove"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>' +
     '</div>';
   }
 
@@ -5001,6 +5288,42 @@
     syncClockOffsetMs = best ? best.offset : 0;
   }
 
+  function getDeviceOffsetSec() {
+    return (Number(syncManualOffsetMs) || 0) / 1000;
+  }
+
+  function getCanonicalAudioPos() {
+    var rawPos = (audioEl && audioEl.readyState >= 1) ? (Number(audioEl.currentTime) || 0) : (curTime || 0);
+    return Math.max(0, rawPos - getDeviceOffsetSec());
+  }
+
+  function sendFreshHostHeartbeat() {
+    if (!syncRoom || !syncRoom.code || !isRoomHost()) return;
+    if (syncRoom.awaiting_ready || isSeeking || Date.now() < seekCommitGuardUntil) return;
+    if (audioEl && audioEl.seeking) return;
+    if (syncRoom.play_at_ts && estServerNowSec() < Number(syncRoom.play_at_ts)) return;
+    sendSyncMsg({
+      type: 'room_heartbeat',
+      is_playing: Boolean(isPlaying),
+      position_sec: getCanonicalAudioPos(),
+      client_server_ts: estServerNowSec()
+    });
+  }
+
+  function cancelSyncPlaybackTasks() {
+    if (syncPlayTimer) { clearTimeout(syncPlayTimer); syncPlayTimer = null; }
+    if (syncBarrierFallbackTimer) { clearTimeout(syncBarrierFallbackTimer); syncBarrierFallbackTimer = null; }
+    if (syncCanPlayCleanup) { syncCanPlayCleanup(); syncCanPlayCleanup = null; }
+    if (syncCatchUpCleanup) { syncCatchUpCleanup(); syncCatchUpCleanup = null; }
+    syncCatchUpInFlight = false;
+  }
+
+  function resetSyncDriftState() {
+    syncDriftEma = null;
+    syncDriftTicks = 0;
+    syncRateHoldUntil = 0;
+  }
+
   function liveRoomTargetPosSec() {
     if (!syncRoom) return 0;
     var base = Number(syncRoom.position_sec || 0);
@@ -5011,13 +5334,14 @@
         base += (nowSec - anchorTs);
       }
     }
-    return Math.max(0, base + (syncManualOffsetMs / 1000));
+    return Math.max(0, base + getDeviceOffsetSec());
   }
 
   function stopSyncLoops() {
     if (syncDriftTimer) { clearInterval(syncDriftTimer); syncDriftTimer = null; }
     if (syncHostBeatTimer) { clearInterval(syncHostBeatTimer); syncHostBeatTimer = null; }
-    if (syncBarrierFallbackTimer) { clearTimeout(syncBarrierFallbackTimer); syncBarrierFallbackTimer = null; }
+    cancelSyncPlaybackTasks();
+    resetSyncDriftState();
     syncAudioPreloadMode();
     if (audioEl && Math.abs((audioEl.playbackRate || 1) - playbackSpeed) > 0.005) {
       audioEl.playbackRate = playbackSpeed;
@@ -5034,16 +5358,7 @@
       if (syncDriftTimer) { clearInterval(syncDriftTimer); syncDriftTimer = null; }
       if (!syncHostBeatTimer) {
         syncHostBeatTimer = setInterval(function () {
-          if (!syncRoom || !syncRoom.code || !isRoomHost()) return;
-          if (syncRoom.awaiting_ready || isSeeking || Date.now() < seekCommitGuardUntil) return;
-          if (audioEl && audioEl.seeking) return;
-          if (syncRoom.play_at_ts && estServerNowSec() < Number(syncRoom.play_at_ts)) return;
-          var pos = audioEl ? (Number(audioEl.currentTime) || curTime || 0) : (curTime || 0);
-          sendSyncMsg({
-            type: 'room_heartbeat',
-            is_playing: Boolean(isPlaying),
-            position_sec: Math.max(0, pos)
-          });
+          sendFreshHostHeartbeat();
         }, 3000);
       }
     } else {
@@ -5051,21 +5366,40 @@
       if (!syncDriftTimer) {
         syncDriftTimer = setInterval(function () {
           if (!syncRoom || !syncRoom.code || isRoomHost() || !syncRoom.is_playing || syncAutoplayBlocked) return;
-          if (syncRoom.awaiting_ready || isSeeking || Date.now() < seekCommitGuardUntil) return;
-          if (syncRoom.play_at_ts && estServerNowSec() < Number(syncRoom.play_at_ts)) return;
-          if (!audioEl || audioEl.paused || audioEl.seeking || audioEl.readyState < 3) return;
-          var target = liveRoomTargetPosSec();
-          var err = target - (Number(audioEl.currentTime) || 0);
-          if (Math.abs(err) > 0.50) {
-            seekCommitGuardUntil = Date.now() + 900;
-            try { audioEl.currentTime = target; } catch (_) {}
-            audioEl.playbackRate = playbackSpeed;
-          } else if (Math.abs(err) > 0.06) {
-            audioEl.playbackRate = err > 0 ? Math.min(1.06, playbackSpeed + 0.04) : Math.max(0.94, playbackSpeed - 0.04);
-          } else if (Math.abs((audioEl.playbackRate || 1) - playbackSpeed) > 0.005) {
-            audioEl.playbackRate = playbackSpeed;
+          if (syncRoom.awaiting_ready || syncCatchUpInFlight || isSeeking || Date.now() < seekCommitGuardUntil) return;
+          if (syncRoom.play_at_ts && estServerNowSec() < Number(syncRoom.play_at_ts) + 0.5) return;
+          if (!audioEl || audioEl.paused || audioEl.seeking || audioEl.readyState < 2) return;
+          var rawErr = liveRoomTargetPosSec() - (Number(audioEl.currentTime) || 0);
+          syncDriftEma = (syncDriftEma === null) ? rawErr : (syncDriftEma * 0.55 + rawErr * 0.45);
+          syncDriftTicks++;
+          if (syncDriftTicks < 2) return;
+          try {
+            audioEl.preservesPitch = true;
+            if ('webkitPreservesPitch' in audioEl) audioEl.webkitPreservesPitch = true;
+          } catch (_) {}
+          var hardThresh = IS_IOS_SAFARI ? 0.85 : 0.65;
+          var nowMs = Date.now();
+          if (Math.abs(syncDriftEma) > hardThresh && nowMs >= syncNextCatchUpAllowedAt) {
+            startPreRollCatchUp();
+            return;
           }
-        }, 1200);
+          var enterThresh = IS_IOS_SAFARI ? 0.18 : 0.10;
+          var exitThresh = IS_IOS_SAFARI ? 0.06 : 0.04;
+          var curDelta = (audioEl.playbackRate || playbackSpeed) - playbackSpeed;
+          if (Math.abs(syncDriftEma) > enterThresh) {
+            var dir = syncDriftEma > 0 ? 1 : -1;
+            var step = IS_IOS_SAFARI ? 0.02 : Math.min(0.03, Math.max(0.015, Math.abs(syncDriftEma) * 0.08));
+            if (!IS_IOS_SAFARI || nowMs >= syncRateHoldUntil || Math.abs(curDelta) <= 0.004) {
+              audioEl.playbackRate = Math.max(0.92, Math.min(1.08, playbackSpeed + dir * step));
+              if (IS_IOS_SAFARI) syncRateHoldUntil = nowMs + 2500;
+            }
+          } else if (Math.abs(syncDriftEma) < exitThresh && Math.abs(curDelta) > 0.004) {
+            if (!IS_IOS_SAFARI || nowMs >= syncRateHoldUntil) {
+              audioEl.playbackRate = playbackSpeed;
+              if (IS_IOS_SAFARI) syncRateHoldUntil = nowMs + 1500;
+            }
+          }
+        }, 1500);
       }
     }
   }
@@ -5124,10 +5458,10 @@
     return TRACKS.length - 1;
   }
 
-  function waitForAudioReady(ae, timeoutMs, cb) {
+  function waitForBarrierReady(ae, didSeek, timeoutMs, cb) {
     if (syncCanPlayCleanup) { syncCanPlayCleanup(); syncCanPlayCleanup = null; }
     if (!ae) { cb(); return; }
-    if (ae.readyState >= 3 && !ae.seeking) {
+    if (!didSeek && !ae.seeking && ae.readyState >= 2) {
       cb();
       return;
     }
@@ -5139,58 +5473,147 @@
       cb();
     };
     var check = function () {
-      if (ae.readyState >= 3 && !ae.seeking) finish();
+      if (!ae.seeking && ae.readyState >= 2) finish();
     };
     var tmo = setTimeout(finish, timeoutMs);
-    ae.addEventListener('canplay', check);
+    var quickChk = didSeek ? setTimeout(check, 70) : null;
     ae.addEventListener('seeked', check);
+    ae.addEventListener('canplay', check);
+    ae.addEventListener('loadeddata', check);
     syncCanPlayCleanup = function () {
       clearTimeout(tmo);
-      ae.removeEventListener('canplay', check);
+      if (quickChk) clearTimeout(quickChk);
       ae.removeEventListener('seeked', check);
+      ae.removeEventListener('canplay', check);
+      ae.removeEventListener('loadeddata', check);
     };
   }
 
-  function startSyncPlaybackAt(playAtSec, isRoomMode) {
-    if (syncPlayTimer) { clearTimeout(syncPlayTimer); syncPlayTimer = null; }
-    if (syncBarrierFallbackTimer) { clearTimeout(syncBarrierFallbackTimer); syncBarrierFallbackTimer = null; }
-    if (syncCanPlayCleanup) { syncCanPlayCleanup(); syncCanPlayCleanup = null; }
+  function startPreRollCatchUp() {
+    cancelSyncPlaybackTasks();
+    resetSyncDriftState();
+    syncCatchUpInFlight = true;
+    syncNextCatchUpAllowedAt = Date.now() + 6000;
     var ae = ensureAudioEl();
-    if (!ae) return;
-    var doPlayLive = function () {
-      if (syncCanPlayCleanup) { syncCanPlayCleanup(); syncCanPlayCleanup = null; }
-      var livePos = isRoomMode && syncRoom ? liveRoomTargetPosSec() : (Number(ae.currentTime) || curTime || 0);
-      if (ae.readyState >= 1 && !ae.seeking && Math.abs((ae.currentTime || 0) - livePos) > 0.35) {
-        seekCommitGuardUntil = Date.now() + 900;
-        try { ae.currentTime = livePos; } catch (_) {}
+    if (!ae || !syncRoom || !syncRoom.is_playing) {
+      syncCatchUpInFlight = false;
+      return;
+    }
+    ae.pause();
+    ae.playbackRate = playbackSpeed;
+    pendingResumeSeek = 0;
+
+    var performSeekCatchUp = function () {
+      if (!syncRoom || !syncRoom.is_playing || syncRoom.awaiting_ready) {
+        syncCatchUpInFlight = false;
+        return;
       }
-      ae.playbackRate = playbackSpeed;
-      if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume().catch(function () {});
-      ae.play().then(function () {
-        syncAutoplayBlocked = false;
-        renderCastSheet();
-      }).catch(function () {
-        syncAutoplayBlocked = true;
-        isPlaying = false;
-        syncNowPlaying();
-        renderCastSheet();
+      var leadSec = IS_IOS_SAFARI ? 1.5 : 1.0;
+      var rawTarget = liveRoomTargetPosSec() + leadSec;
+      var catchPos = (Number.isFinite(ae.duration) && ae.duration > 1)
+        ? Math.min(rawTarget, ae.duration - 0.5)
+        : rawTarget;
+      seekCommitGuardUntil = Date.now() + 2000;
+      curTime = Math.max(0, catchPos - getDeviceOffsetSec());
+      try { ae.currentTime = catchPos; } catch (_) {}
+      waitForBarrierReady(ae, true, 3000, function () {
+        if (!syncRoom || !syncRoom.is_playing || syncRoom.awaiting_ready) {
+          syncCatchUpInFlight = false;
+          return;
+        }
+        var remMs = Math.round((catchPos - liveRoomTargetPosSec()) * 1000);
+        var firePlay = function () {
+          syncPlayTimer = null;
+          syncCatchUpInFlight = false;
+          resetSyncDriftState();
+          ae.playbackRate = playbackSpeed;
+          if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume().catch(function () {});
+          ae.play().then(function () {
+            syncAutoplayBlocked = false;
+            renderCastSheet();
+          }).catch(function () {
+            syncAutoplayBlocked = true;
+            isPlaying = false;
+            syncNowPlaying();
+            renderCastSheet();
+          });
+        };
+        if (remMs > 15 && remMs <= 3200) {
+          syncPlayTimer = setTimeout(firePlay, remMs);
+        } else {
+          firePlay();
+        }
       });
     };
-    var startWhenBuffered = function () {
-      waitForAudioReady(ae, 2200, doPlayLive);
+
+    if (ae.readyState >= 1) {
+      performSeekCatchUp();
+    } else {
+      var firedMeta = false;
+      var onMeta = function () {
+        if (firedMeta) return;
+        firedMeta = true;
+        if (syncCatchUpCleanup) { syncCatchUpCleanup(); syncCatchUpCleanup = null; }
+        performSeekCatchUp();
+      };
+      var metaTmo = setTimeout(onMeta, 4000);
+      ae.addEventListener('loadedmetadata', onMeta, { once: true });
+      syncCatchUpCleanup = function () {
+        clearTimeout(metaTmo);
+        ae.removeEventListener('loadedmetadata', onMeta);
+      };
+    }
+  }
+
+  function startSyncPlaybackAt(playAtSec, isRoomMode) {
+    cancelSyncPlaybackTasks();
+    resetSyncDriftState();
+    var ae = ensureAudioEl();
+    if (!ae) return;
+    var firePlay = function () {
+      syncPlayTimer = null;
+      var livePos = isRoomMode && syncRoom ? liveRoomTargetPosSec() : (Number(ae.currentTime) || curTime || 0);
+      if (!ae.seeking && ae.readyState >= 2 && Math.abs((ae.currentTime || 0) - livePos) <= 0.35) {
+        ae.playbackRate = playbackSpeed;
+        if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume().catch(function () {});
+        ae.play().then(function () {
+          syncAutoplayBlocked = false;
+          renderCastSheet();
+        }).catch(function () {
+          syncAutoplayBlocked = true;
+          isPlaying = false;
+          syncNowPlaying();
+          renderCastSheet();
+        });
+      } else if (isRoomMode && syncRoom && syncRoom.is_playing) {
+        startPreRollCatchUp();
+      } else {
+        waitForBarrierReady(ae, false, 2200, function () {
+          ae.playbackRate = playbackSpeed;
+          if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume().catch(function () {});
+          ae.play().then(function () {
+            syncAutoplayBlocked = false;
+            renderCastSheet();
+          }).catch(function () {
+            syncAutoplayBlocked = true;
+            isPlaying = false;
+            syncNowPlaying();
+            renderCastSheet();
+          });
+        });
+      }
     };
     var delayMs = (Number(playAtSec) > 0) ? Math.round((Number(playAtSec) - estServerNowSec()) * 1000) : 0;
-    if (delayMs > 40 && delayMs <= 1800) {
-      syncPlayTimer = setTimeout(startWhenBuffered, delayMs);
+    if (delayMs > 15 && delayMs <= 2500) {
+      syncPlayTimer = setTimeout(firePlay, delayMs);
     } else {
-      startWhenBuffered();
+      firePlay();
     }
   }
 
   function applySyncedPlayback(rawTrack, streamToken, wantPlay, targetPos, playAtSec, isRoomMode, awaitingReady, readyRev) {
-    if (syncPlayTimer) { clearTimeout(syncPlayTimer); syncPlayTimer = null; }
-    if (syncBarrierFallbackTimer) { clearTimeout(syncBarrierFallbackTimer); syncBarrierFallbackTimer = null; }
-    if (syncCanPlayCleanup) { syncCanPlayCleanup(); syncCanPlayCleanup = null; }
+    cancelSyncPlaybackTasks();
+    resetSyncDriftState();
     if (!rawTrack || !rawTrack.path) return;
     var idx = ensureTrackForSync(rawTrack, streamToken);
     if (idx < 0) return;
@@ -5213,19 +5636,19 @@
         ae.load();
       }
       var safePos = Math.max(0, Number(targetPos) || 0);
-      var needSeek = Boolean(ae && (trackChanged || Math.abs((ae.currentTime || 0) - safePos) > 0.25));
-      if (needSeek) {
-        seekCommitGuardUntil = Date.now() + 900;
-        if (ae.readyState >= 1) {
-          try { ae.currentTime = safePos; } catch (_) { pendingResumeSeek = safePos; }
-        } else {
-          pendingResumeSeek = safePos;
-        }
-      }
-      curTime = safePos;
-      if (ae) ae.playbackRate = playbackSpeed;
       if (wantPlay && awaitingReady && readyRev && ae) {
         ae.pause();
+        ae.playbackRate = playbackSpeed;
+        var needBarrierSeek = trackChanged || Math.abs((ae.currentTime || 0) - safePos) > 0.04;
+        if (needBarrierSeek) {
+          seekCommitGuardUntil = Date.now() + 1800;
+          if (ae.readyState >= 1) {
+            try { ae.currentTime = safePos; } catch (_) { pendingResumeSeek = safePos; }
+          } else {
+            pendingResumeSeek = safePos;
+          }
+        }
+        curTime = Math.max(0, safePos - getDeviceOffsetSec());
         if (!(syncLastReadyRev === readyRev && !trackChanged)) {
           var sentReady = false;
           var reportReady = function () {
@@ -5234,7 +5657,7 @@
             syncLastReadyRev = readyRev;
             sendSyncMsg({ type: 'room_ready', ready_rev: readyRev });
           };
-          waitForAudioReady(ae, 1450, reportReady);
+          waitForBarrierReady(ae, needBarrierSeek, 3400, reportReady);
         }
         syncBarrierFallbackTimer = setTimeout(function () {
           syncBarrierFallbackTimer = null;
@@ -5242,16 +5665,132 @@
             syncRoom.awaiting_ready = false;
             startSyncPlaybackAt(0, true);
           }
-        }, 2600);
+        }, 5200);
+      } else if (wantPlay && isRoomMode && !awaitingReady && ae) {
+        if (trackChanged || ae.readyState < 2 || Math.abs((ae.currentTime || 0) - safePos) > 0.40) {
+          pendingResumeSeek = 0;
+          startPreRollCatchUp();
+        } else {
+          startSyncPlaybackAt(playAtSec, true);
+        }
       } else if (wantPlay && ae) {
-        startSyncPlaybackAt(playAtSec, isRoomMode);
+        var needPlaySeek = trackChanged || Math.abs((ae.currentTime || 0) - safePos) > 0.25;
+        if (needPlaySeek) {
+          seekCommitGuardUntil = Date.now() + 900;
+          if (ae.readyState >= 1) {
+            try { ae.currentTime = safePos; } catch (_) { pendingResumeSeek = safePos; }
+          } else {
+            pendingResumeSeek = safePos;
+          }
+        }
+        curTime = Math.max(0, safePos - getDeviceOffsetSec());
+        startSyncPlaybackAt(playAtSec, false);
       } else if (ae) {
         ae.pause();
+        ae.playbackRate = playbackSpeed;
+        if (trackChanged || Math.abs((ae.currentTime || 0) - safePos) > 0.08) {
+          seekCommitGuardUntil = Date.now() + 900;
+          if (ae.readyState >= 1) {
+            try { ae.currentTime = safePos; } catch (_) { pendingResumeSeek = safePos; }
+          } else {
+            pendingResumeSeek = safePos;
+          }
+        }
+        curTime = Math.max(0, safePos - getDeviceOffsetSec());
       }
       syncNowPlaying();
     } finally {
       applyingRemoteSync = false;
     }
+  }
+
+  function loadRoomOffsetsMap() {
+    try {
+      var raw = localStorage.getItem(SYNC_ROOM_OFFSETS_KEY);
+      if (!raw) return {};
+      var parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== 'object') return {};
+      var out = {};
+      Object.keys(parsed).forEach(function (k) {
+        var n = Number(parsed[k]);
+        if (!isNaN(n)) out[String(k).toUpperCase()] = Math.max(-500, Math.min(500, Math.round(n)));
+      });
+      return out;
+    } catch (_) {
+      return {};
+    }
+  }
+
+  function saveRoomOffsetLocal(code, ms) {
+    var clamped = Math.max(-500, Math.min(500, Math.round(Number(ms) || 0)));
+    var c = String(code || '').toUpperCase().trim();
+    if (c) {
+      syncRoomOffsetsMap[c] = clamped;
+      try { localStorage.setItem(SYNC_ROOM_OFFSETS_KEY, JSON.stringify(syncRoomOffsetsMap)); } catch (_) {}
+    }
+    try { localStorage.setItem(SYNC_OFFSET_KEY, String(clamped)); } catch (_) {}
+    return clamped;
+  }
+
+  function removeRoomOffsetLocal(code) {
+    var c = String(code || '').toUpperCase().trim();
+    if (c && Object.prototype.hasOwnProperty.call(syncRoomOffsetsMap, c)) {
+      delete syncRoomOffsetsMap[c];
+      try { localStorage.setItem(SYNC_ROOM_OFFSETS_KEY, JSON.stringify(syncRoomOffsetsMap)); } catch (_) {}
+    }
+  }
+
+  function mergeSavedRoomsOffsets(list) {
+    if (!Array.isArray(list)) return;
+    var changed = false;
+    list.forEach(function (r) {
+      if (!r || !r.code) return;
+      var c = String(r.code).toUpperCase();
+      if (typeof r.my_offset_ms === 'number' && !isNaN(r.my_offset_ms)) {
+        syncRoomOffsetsMap[c] = Math.max(-500, Math.min(500, Math.round(r.my_offset_ms)));
+        changed = true;
+      }
+    });
+    if (changed) {
+      try { localStorage.setItem(SYNC_ROOM_OFFSETS_KEY, JSON.stringify(syncRoomOffsetsMap)); } catch (_) {}
+    }
+  }
+
+  function getSavedOffsetForRoom(code) {
+    var c = String(code || '').toUpperCase().trim();
+    if (c) {
+      for (var i = 0; i < syncSavedRooms.length; i++) {
+        var r = syncSavedRooms[i];
+        if (r && String(r.code).toUpperCase() === c && typeof r.my_offset_ms === 'number' && !isNaN(r.my_offset_ms)) {
+          return Math.max(-500, Math.min(500, Math.round(r.my_offset_ms)));
+        }
+      }
+      if (Object.prototype.hasOwnProperty.call(syncRoomOffsetsMap, c)) {
+        return Math.max(-500, Math.min(500, Math.round(syncRoomOffsetsMap[c])));
+      }
+    }
+    return 0;
+  }
+
+  function updateOffsetUi() {
+    if ($('msRoomOffsetSlider')) $('msRoomOffsetSlider').value = String(syncManualOffsetMs);
+    if ($('msRoomOffsetVal')) $('msRoomOffsetVal').textContent = (syncManualOffsetMs > 0 ? '+' : '') + syncManualOffsetMs + ' ms';
+  }
+
+  function applyRoomOffsetForCode(code) {
+    var c = String(code || '').toUpperCase().trim();
+    syncManualOffsetMs = getSavedOffsetForRoom(c);
+    lastAppliedOffsetRoomCode = c;
+    updateOffsetUi();
+  }
+
+  function findSavedRoom(code) {
+    var c = String(code || '').toUpperCase().trim();
+    if (!c) return null;
+    for (var i = 0; i < syncSavedRooms.length; i++) {
+      if (syncSavedRooms[i] && String(syncSavedRooms[i].code).toUpperCase() === c) return syncSavedRooms[i];
+    }
+    return null;
   }
 
   function handleSyncMessage(msg) {
@@ -5262,6 +5801,10 @@
     }
     if (msg.type === 'hello_ack') {
       if (Array.isArray(msg.devices)) syncOwnDevices = msg.devices;
+      if (Array.isArray(msg.saved_rooms)) {
+        syncSavedRooms = msg.saved_rooms;
+        mergeSavedRoomsOffsets(syncSavedRooms);
+      }
       syncPingSamples = [];
       if (msg.server_ms != null) syncClockOffsetMs = Number(msg.server_ms) - Date.now();
       [0, 120, 260, 420, 620].forEach(function (d) {
@@ -5269,6 +5812,19 @@
       });
       updateSyncStatusPill();
       renderCastSheet();
+      return;
+    }
+    if (msg.type === 'saved_rooms_update') {
+      syncSavedRooms = Array.isArray(msg.saved_rooms) ? msg.saved_rooms : [];
+      mergeSavedRoomsOffsets(syncSavedRooms);
+      renderCastSheet();
+      return;
+    }
+    if (msg.type === 'room_saved_ack') {
+      if ($('msSavedRoomNewForm')) $('msSavedRoomNewForm').hidden = true;
+      if ($('msSavedRoomNewName')) $('msSavedRoomNewName').value = '';
+      if ($('msRoomSaveNameInput')) $('msRoomSaveNameInput').value = '';
+      msToast('Saved room: ' + (msg.name || msg.code));
       return;
     }
     if (msg.type === 'devices_update') {
@@ -5316,14 +5872,41 @@
       sendSyncPlaybackStatus();
       return;
     }
+    if (msg.type === 'room_ping_host') {
+      if (syncRoom && msg.code === syncRoom.code && isRoomHost()) {
+        sendFreshHostHeartbeat();
+      }
+      return;
+    }
     if (msg.type === 'room_state') {
       if (syncRoom && msg.code === syncRoom.code && Number(msg.state_rev || 0) < Number(syncRoom.state_rev || 0)) {
         return;
       }
+      if (msg.meta_only && syncRoom && msg.code === syncRoom.code) {
+        syncRoom.members = msg.members;
+        syncRoom.allow_guest_control = msg.allow_guest_control;
+        syncRoom.host_device_id = msg.host_device_id;
+        if (msg.room_name !== undefined) syncRoom.room_name = msg.room_name;
+        syncRoom.state_rev = msg.state_rev;
+        renderCastSheet();
+        return;
+      }
+      var incomingCode = String(msg.code || '').toUpperCase();
+      if (incomingCode && incomingCode !== lastAppliedOffsetRoomCode) {
+        applyRoomOffsetForCode(incomingCode);
+      }
       syncRoom = msg;
       ensureSyncLoops();
+      var myId = ensureSyncDeviceId();
       var hostFlag = isRoomHost();
-      if (msg.track && (!hostFlag || msg.awaiting_ready)) {
+      var shouldApply = Boolean(
+        msg.track && (
+          !hostFlag
+          || msg.awaiting_ready
+          || (msg.actor_device_id && msg.actor_device_id !== myId)
+        )
+      );
+      if (shouldApply) {
         applySyncedPlayback(
           msg.track,
           hostFlag ? '' : (msg.stream_token || ''),
@@ -5363,16 +5946,16 @@
         syncRoom.is_playing = Boolean(msg.is_playing);
         syncRoom.position_sec = Number(msg.position_sec || 0);
         syncRoom.server_ts = Number(msg.server_ts || estServerNowSec());
+        syncRoom.play_at_ts = 0;
       }
       return;
     }
     if (msg.type === 'room_ended') {
       syncRoom = null;
+      lastAppliedOffsetRoomCode = '';
       syncAutoplayBlocked = false;
       syncLastReadyRev = 0;
       stopSyncLoops();
-      if (syncPlayTimer) { clearTimeout(syncPlayTimer); syncPlayTimer = null; }
-      if (syncCanPlayCleanup) { syncCanPlayCleanup(); syncCanPlayCleanup = null; }
       renderCastSheet();
       msToast(msg.reason || 'Room ended');
       return;
@@ -5457,11 +6040,13 @@
   }
 
   function renderCastSheet() {
+    updateSyncStatusPill();
+    var castSheetEl = $('msCastSheet');
+    if (castSheetEl && castSheetEl.hidden) return;
     var curT = (curIdx >= 0 && TRACKS[curIdx]) ? TRACKS[curIdx] : null;
     var isLocalPhoneTrack = Boolean(curT && curT.source === 'phone');
     var localNote = $('msCastLocalNote');
     if (localNote) localNote.hidden = !isLocalPhoneTrack;
-    updateSyncStatusPill();
     if ($('msRoomOffsetSlider')) $('msRoomOffsetSlider').value = String(syncManualOffsetMs);
     if ($('msRoomOffsetVal')) $('msRoomOffsetVal').textContent = (syncManualOffsetMs > 0 ? '+' : '') + syncManualOffsetMs + ' ms';
 
@@ -5503,6 +6088,17 @@
     if (syncRoom && syncRoom.code) {
       if (roomIdle) roomIdle.hidden = true;
       if (roomActive) roomActive.hidden = false;
+      var savedActive = findSavedRoom(syncRoom.code);
+      var activeNameEl = $('msRoomActiveName');
+      var dispName = syncRoom.room_name || (savedActive ? savedActive.name : '');
+      if (activeNameEl) {
+        activeNameEl.textContent = dispName;
+        activeNameEl.hidden = !dispName;
+      }
+      var saveRowEl = $('msRoomSaveRow');
+      if (saveRowEl) {
+        saveRowEl.hidden = Boolean(savedActive);
+      }
       var members = Array.isArray(syncRoom.members) ? syncRoom.members : [];
       if (countPill) {
         countPill.hidden = false;
@@ -5534,6 +6130,55 @@
       if (roomIdle) roomIdle.hidden = false;
       if (roomActive) roomActive.hidden = true;
       if (countPill) countPill.hidden = true;
+    }
+
+    var savedPill = $('msSavedRoomsCountPill');
+    if (savedPill) {
+      savedPill.hidden = !syncSavedRooms.length;
+      savedPill.textContent = String(syncSavedRooms.length);
+    }
+    var savedListEl = $('msSavedRoomsList');
+    if (savedListEl) {
+      if (!syncSavedRooms.length) {
+        savedListEl.innerHTML = '<div class="ms-saved-rooms-empty">No saved rooms yet. Tap <strong>+ New Setup</strong> or save an active room to keep reusable room codes and per-room audio delays.</div>';
+      } else {
+        savedListEl.innerHTML = syncSavedRooms.map(function (r) {
+          var code = String(r.code || '').toUpperCase();
+          var inThis = Boolean(syncRoom && String(syncRoom.code).toUpperCase() === code);
+          var offMs = getSavedOffsetForRoom(code);
+          var offText = (offMs > 0 ? '+' : '') + offMs + ' ms';
+          var liveBadge = r.is_live
+            ? '<span class="ms-saved-room-live">Live' + (r.member_count > 0 ? (' \u00B7 ' + r.member_count) : '') + '</span>'
+            : '';
+          var primaryBtn;
+          if (inThis) {
+            primaryBtn = '<button type="button" class="ms-action-btn is-in-room" disabled>In Room</button>';
+          } else if (r.is_live) {
+            primaryBtn = '<button type="button" class="ms-action-btn is-primary" data-saved-room-join="' + escapeHtml(code) + '">Join</button>';
+          } else {
+            primaryBtn = '<button type="button" class="ms-action-btn is-primary' + (isLocalPhoneTrack ? ' is-disabled' : '') + '" data-saved-room-start="' + escapeHtml(code) + '">Start</button>';
+          }
+          return '<div class="ms-saved-room-row">' +
+            '<div class="ms-saved-room-top">' +
+              '<div class="ms-saved-room-info">' +
+                '<div class="ms-row-title">' + escapeHtml(r.name || 'Saved Room') + '</div>' +
+                '<div class="ms-row-sub">' + (r.allow_guest_control ? 'Guests can control' : 'Host controls playback') + '</div>' +
+              '</div>' +
+              '<div class="ms-saved-room-badges">' +
+                liveBadge +
+                '<span class="ms-saved-room-code">' + escapeHtml(code) + '</span>' +
+                '<span class="ms-saved-room-delay">' + escapeHtml(offText) + '</span>' +
+              '</div>' +
+            '</div>' +
+            '<div class="ms-saved-room-actions">' +
+              primaryBtn +
+              '<button type="button" class="ms-saved-room-del" data-saved-room-del="' + escapeHtml(code) + '" aria-label="Delete saved room ' + escapeHtml(r.name || code) + '">' +
+                '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>' +
+              '</button>' +
+            '</div>' +
+          '</div>';
+        }).join('');
+      }
     }
   }
 
@@ -5838,7 +6483,7 @@
       if (curatedPlay) {
         var cardP = curatedCards[curatedPlay.dataset.curatedPlay];
         if (!cardP || !cardP.indices || !cardP.indices.length) {
-          msToast(cardP && cardP.id === 'liked-mix' ? 'No favorite tracks yet' : 'No audio files loaded yet');
+          msToast(cardP && cardP.id === 'liked-mix' ? 'Heart or play tracks to build this mix' : 'No audio files loaded yet');
           return;
         }
         if (cardP.id === activeCuratedId && cardP.indices.indexOf(curIdx) !== -1) {
@@ -5858,45 +6503,81 @@
         return;
       }
 
-      var curatedFav = target.closest('[data-curated-fav]');
-      if (curatedFav) {
-        var cardF = curatedCards[curatedFav.dataset.curatedFav];
-        var leadFIdx = cardF && cardF.indices && cardF.indices.length ? cardF.indices[0] : -1;
-        var leadF = leadFIdx >= 0 ? TRACKS[leadFIdx] : null;
-        if (!leadF) { msToast('No track available'); return; }
-        leadF.liked = !leadF.liked;
-        likedSet[leadF.key] = leadF.liked;
-        saveLikes();
-        renderLists();
-        syncNowPlaying();
-        msToast(leadF.liked ? ('Added to Favorites: ' + leadF.title) : ('Removed from Favorites: ' + leadF.title));
-        return;
-      }
-
-      var curatedDl = target.closest('[data-curated-dl]');
-      if (curatedDl) {
-        var cardD = curatedCards[curatedDl.dataset.curatedDl];
-        var leadDIdx = cardD && cardD.indices && cardD.indices.length ? cardD.indices[0] : -1;
-        if (leadDIdx < 0) { msToast('No track available'); return; }
-        startCacheTrack(leadDIdx);
-        return;
-      }
-
-      var curatedMore = target.closest('[data-curated-more]');
-      if (curatedMore) {
-        var cardM = curatedCards[curatedMore.dataset.curatedMore];
-        var leadMIdx = cardM && cardM.indices && cardM.indices.length ? cardM.indices[0] : -1;
-        if (leadMIdx < 0 || !TRACKS[leadMIdx]) {
-          openMsSheet('msMoreSheet');
+      var curatedShuffle = target.closest('[data-curated-shuffle]');
+      if (curatedShuffle) {
+        var shId = curatedShuffle.dataset.curatedShuffle;
+        var cardS = curatedCards[shId];
+        if (!cardS) return;
+        var nextIndices;
+        if (shId === 'quick-mix') {
+          var srcTabItems = TRACKS.map(function (t, i) { return { t: t, i: i }; }).filter(function (item) {
+            return item.t.source === sourceTab;
+          });
+          nextIndices = buildQuickMixIndices(srcTabItems, sourceTab, true);
+          renderCuratedRail();
+          cardS = curatedCards[shId] || cardS;
+        } else {
+          nextIndices = fisherYatesShuffle((cardS.indices || []).slice());
+        }
+        if (!nextIndices.length) {
+          msToast(cardS.id === 'liked-mix' ? 'Heart or play tracks to build this mix' : 'No audio files loaded yet');
           return;
         }
-        targetTrackIdx = leadMIdx;
-        var trM = TRACKS[leadMIdx];
-        setImgWithFallback($('msTrackArt'), $('msTrackArtBox') ? $('msTrackArtBox').querySelector('.mp-art-fallback') : null, trM.coverUrl || '', trM.title);
-        if ($('msTrackTitle')) $('msTrackTitle').textContent = trM.title;
-        if ($('msTrackSub')) $('msTrackSub').textContent = trM.artist;
-        if ($('msTrackFavLabel')) $('msTrackFavLabel').textContent = trM.liked ? 'Remove from Favorites' : 'Add to Favorites';
-        openMsSheet('msTrackSheet');
+        activeCuratedId = shId;
+        folderPlaybackQueue = null;
+        queueOrder = nextIndices;
+        isShuffle = true;
+        curIdx = -1;
+        selectTrack(queueOrder[0], { keepCurated: true });
+        msToast((shId === 'quick-mix' ? 'New Quick Mix: ' : ('Shuffling ' + cardS.title + ': ')) + queueOrder.length + (queueOrder.length === 1 ? ' track' : ' tracks'));
+        return;
+      }
+
+      var curatedQueue = target.closest('[data-curated-queue]');
+      if (curatedQueue) {
+        var cardQ = curatedCards[curatedQueue.dataset.curatedQueue];
+        if (!cardQ || !cardQ.indices || !cardQ.indices.length) {
+          msToast('No tracks to add');
+          return;
+        }
+        if (!queueOrder.length && curIdx >= 0) queueOrder = [curIdx];
+        var existingMap = Object.create(null);
+        for (var eqi = 0; eqi < queueOrder.length; eqi++) existingMap[queueOrder[eqi]] = true;
+        var added = 0;
+        for (var cqi = 0; cqi < cardQ.indices.length; cqi++) {
+          var idxToAdd = cardQ.indices[cqi];
+          if (!existingMap[idxToAdd]) {
+            queueOrder.push(idxToAdd);
+            existingMap[idxToAdd] = true;
+            added++;
+          }
+        }
+        var qSheet = $('msQueueSheet');
+        if (qSheet && !qSheet.hidden) renderQueueSheet({ preserveScroll: true });
+        msToast(added > 0
+          ? ('Added ' + added + (added === 1 ? ' track' : ' tracks') + ' from ' + cardQ.title + ' to queue')
+          : ('All tracks from ' + cardQ.title + ' are already in queue'));
+        return;
+      }
+
+      var curatedOpenBtn = target.closest('[data-curated-open]');
+      var curatedCardSurface = (!curatedOpenBtn && !target.closest('button')) ? target.closest('[data-curated-card]') : null;
+      if (curatedOpenBtn || curatedCardSurface) {
+        var openId = curatedOpenBtn ? curatedOpenBtn.dataset.curatedOpen : curatedCardSurface.dataset.curatedCard;
+        var cardO = curatedCards[openId];
+        if (!cardO) return;
+        if (!cardO.indices || !cardO.indices.length) {
+          msToast(cardO.sub || 'No tracks in this mix yet');
+          return;
+        }
+        var openItems = cardO.indices.map(function (i) { return { t: TRACKS[i], i: i }; }).filter(function (x) { return Boolean(x.t); });
+        openCollectionSheet({
+          title: cardO.title,
+          sub: cardO.sub,
+          coverUrl: pickCoverForIndices(cardO.indices),
+          items: openItems,
+          curatedId: cardO.id
+        });
         return;
       }
 
@@ -6274,26 +6955,31 @@
         if (isDupSeek) return;
         lastLocalRoomSeekTs = nowMs;
         lastLocalRoomSeekPos = targetSec;
+        var roomWasPlaying = Boolean(isPlaying || (syncRoom && syncRoom.is_playing));
+        var inRoomControl = Boolean(!applyingRemoteSync && syncRoom && syncRoom.code && canControlRoom());
         var inRoomSeekBarrier = Boolean(
-          !applyingRemoteSync
-          && syncRoom && syncRoom.code
-          && canControlRoom()
+          inRoomControl
           && Array.isArray(syncRoom.members) && syncRoom.members.length > 1
-          && isPlaying
+          && roomWasPlaying
         );
+        var localSeekPos = inRoomControl ? Math.max(0, targetSec + getDeviceOffsetSec()) : targetSec;
         if (audioEl && curIdx >= 0) {
-          if (inRoomSeekBarrier) audioEl.pause();
+          if (inRoomSeekBarrier) {
+            cancelSyncPlaybackTasks();
+            resetSyncDriftState();
+            audioEl.pause();
+          }
           if (audioEl.readyState >= 1) {
-            try { audioEl.currentTime = targetSec; } catch (_) { pendingResumeSeek = targetSec; }
+            try { audioEl.currentTime = localSeekPos; } catch (_) { pendingResumeSeek = localSeekPos; }
           } else {
-            pendingResumeSeek = targetSec;
+            pendingResumeSeek = localSeekPos;
           }
         }
-        seekCommitGuardUntil = nowMs + 1200;
+        seekCommitGuardUntil = nowMs + 1800;
         curTime = targetSec;
         if (!applyingRemoteSync && remoteDeviceId !== 'phone') {
           sendSyncMsg({ type: 'remote_cmd', target_device_id: remoteDeviceId, action: 'seek', value: targetSec });
-        } else if (!applyingRemoteSync && syncRoom && syncRoom.code && canControlRoom()) {
+        } else if (inRoomControl) {
           sendSyncMsg({ type: 'room_sync', action: 'seek', position_sec: targetSec });
         }
         saveLastPlayed(true);
@@ -6388,8 +7074,13 @@
     if ($('btnCloseMsSearch')) $('btnCloseMsSearch').addEventListener('click', closeAllMsSheets);
     if ($('msSearchInput')) $('msSearchInput').addEventListener('input', function (e) { renderSearch(e.target.value); });
 
-    if ($('btnP1DockProfile')) $('btnP1DockProfile').addEventListener('click', function () { openMsSheet('msProfileSheet'); });
-    if ($('btnP1TopAvatar')) $('btnP1TopAvatar').addEventListener('click', function () { openMsSheet('msProfileSheet'); });
+    if ($('btnP1DockProfile')) $('btnP1DockProfile').addEventListener('click', function (e) { openMsProfilePopover(e.currentTarget); });
+    if ($('btnP1TopAvatar')) $('btnP1TopAvatar').addEventListener('click', function (e) { openMsProfilePopover(e.currentTarget); });
+    if ($('msProfileBackdrop')) $('msProfileBackdrop').addEventListener('click', closeMsProfilePopover);
+    if ($('btnMsProfileOpenSettings')) $('btnMsProfileOpenSettings').addEventListener('click', function () { closeMsProfilePopover(); focusPhone('settings'); });
+    if ($('btnMsProfileRescan')) $('btnMsProfileRescan').addEventListener('click', function () { closeMsProfilePopover(); rescanLibrary(true); });
+    if ($('btnMsProfileDevices')) $('btnMsProfileDevices').addEventListener('click', function () { closeMsProfilePopover(); openMsSheet('msCastSheet'); });
+    if ($('btnMsProfileExit')) $('btnMsProfileExit').addEventListener('click', function () { closeMsProfilePopover(); closeMusicPlayer(); });
 
     if ($('btnProfileToggleTheme')) {
       $('btnProfileToggleTheme').addEventListener('click', function (ev) {
@@ -6663,7 +7354,7 @@
           type: 'room_create',
           track: serializeSyncTrack(curT),
           is_playing: Boolean(isPlaying),
-          position_sec: Math.max(0, curTime || 0)
+          position_sec: getCanonicalAudioPos()
         }, true)) {
           msToast('Connecting to server sync...');
         }
@@ -6697,18 +7388,154 @@
     if ($('btnMsRoomEnableAudio')) {
       $('btnMsRoomEnableAudio').addEventListener('click', function () {
         syncAutoplayBlocked = false;
+        try {
+          var aeU = ensureAudioEl();
+          if (aeU) {
+            aeU.muted = true;
+            var pU = aeU.play();
+            if (pU && typeof pU.then === 'function') {
+              pU.then(function () { aeU.pause(); aeU.muted = false; }).catch(function () { aeU.muted = false; });
+            } else {
+              aeU.pause();
+              aeU.muted = false;
+            }
+          }
+        } catch (_) {}
         sendSyncMsg({ type: 'device_meta', audio_ready: true });
         if (syncRoom && syncRoom.track) {
-          applySyncedPlayback(syncRoom.track, syncRoom.stream_token || '', Boolean(syncRoom.is_playing), liveRoomTargetPosSec(), 0, true);
+          if (syncRoom.is_playing && !syncRoom.awaiting_ready) {
+            startPreRollCatchUp();
+          } else {
+            applySyncedPlayback(
+              syncRoom.track,
+              isRoomHost() ? '' : (syncRoom.stream_token || ''),
+              Boolean(syncRoom.is_playing),
+              liveRoomTargetPosSec(),
+              Number(syncRoom.play_at_ts) || 0,
+              true,
+              Boolean(syncRoom.awaiting_ready),
+              Number(syncRoom.ready_rev) || 0
+            );
+          }
         }
         renderCastSheet();
       });
     }
     if ($('msRoomOffsetSlider')) {
       $('msRoomOffsetSlider').addEventListener('input', function (e) {
-        syncManualOffsetMs = Math.max(-500, Math.min(500, Number(e.target.value) || 0));
-        try { localStorage.setItem(SYNC_OFFSET_KEY, String(syncManualOffsetMs)); } catch (_) {}
-        if ($('msRoomOffsetVal')) $('msRoomOffsetVal').textContent = (syncManualOffsetMs > 0 ? '+' : '') + syncManualOffsetMs + ' ms';
+        var nextOff = Math.max(-500, Math.min(500, Number(e.target.value) || 0));
+        syncManualOffsetMs = saveRoomOffsetLocal(syncRoom && syncRoom.code ? syncRoom.code : '', nextOff);
+        updateOffsetUi();
+      });
+      $('msRoomOffsetSlider').addEventListener('change', function () {
+        if (syncRoom && syncRoom.code) {
+          sendSyncMsg({ type: 'room_set_device_offset', code: syncRoom.code, offset_ms: syncManualOffsetMs });
+        }
+        resetSyncDriftState();
+        if (!syncRoom || !syncRoom.code || !syncRoom.is_playing || syncRoom.awaiting_ready) return;
+        if (isRoomHost()) {
+          sendFreshHostHeartbeat();
+        } else if (audioEl && Math.abs(liveRoomTargetPosSec() - (Number(audioEl.currentTime) || 0)) > 0.45) {
+          startPreRollCatchUp();
+        }
+      });
+    }
+    if ($('msRoomOffsetVal')) {
+      $('msRoomOffsetVal').addEventListener('click', function () {
+        syncManualOffsetMs = saveRoomOffsetLocal(syncRoom && syncRoom.code ? syncRoom.code : '', 0);
+        updateOffsetUi();
+        if (syncRoom && syncRoom.code) {
+          sendSyncMsg({ type: 'room_set_device_offset', code: syncRoom.code, offset_ms: 0 });
+        }
+        resetSyncDriftState();
+        msToast('Sync delay reset to 0 ms');
+      });
+    }
+    var saveActiveRoomAction = function () {
+      if (!syncRoom || !syncRoom.code) return;
+      var inp = $('msRoomSaveNameInput');
+      var name = inp ? inp.value.trim() : '';
+      if (!name) { msToast('Enter a room name'); if (inp) inp.focus(); return; }
+      saveRoomOffsetLocal(syncRoom.code, syncManualOffsetMs);
+      if (!sendSyncMsg({
+        type: 'room_save',
+        code: syncRoom.code,
+        name: name,
+        allow_guest_control: Boolean(syncRoom.allow_guest_control),
+        offset_ms: syncManualOffsetMs
+      }, true)) {
+        msToast('Connecting to server sync...');
+      }
+    };
+    if ($('btnMsRoomSave')) $('btnMsRoomSave').addEventListener('click', saveActiveRoomAction);
+    if ($('msRoomSaveNameInput')) {
+      $('msRoomSaveNameInput').addEventListener('keydown', function (e) {
+        if (e.key === 'Enter') { e.preventDefault(); saveActiveRoomAction(); }
+      });
+    }
+    if ($('btnMsSavedRoomToggleNew')) {
+      $('btnMsSavedRoomToggleNew').addEventListener('click', function () {
+        var form = $('msSavedRoomNewForm');
+        if (!form) return;
+        form.hidden = !form.hidden;
+        if (!form.hidden && $('msSavedRoomNewName')) $('msSavedRoomNewName').focus();
+      });
+    }
+    var createSavedRoomAction = function () {
+      var inp = $('msSavedRoomNewName');
+      var name = inp ? inp.value.trim() : '';
+      if (!name) { msToast('Enter a setup name'); if (inp) inp.focus(); return; }
+      if (!sendSyncMsg({ type: 'room_save', name: name, offset_ms: 0 }, true)) {
+        msToast('Connecting to server sync...');
+      }
+    };
+    if ($('btnMsSavedRoomCreate')) $('btnMsSavedRoomCreate').addEventListener('click', createSavedRoomAction);
+    if ($('msSavedRoomNewName')) {
+      $('msSavedRoomNewName').addEventListener('keydown', function (e) {
+        if (e.key === 'Enter') { e.preventDefault(); createSavedRoomAction(); }
+      });
+    }
+    if ($('msSavedRoomsList')) {
+      $('msSavedRoomsList').addEventListener('click', function (e) {
+        var startBtn = e.target.closest && e.target.closest('[data-saved-room-start]');
+        if (startBtn) {
+          var sCode = startBtn.dataset.savedRoomStart;
+          var curT = (curIdx >= 0 && TRACKS[curIdx]) ? TRACKS[curIdx] : null;
+          if (curT && curT.source === 'phone') {
+            msToast('Server tracks only');
+            return;
+          }
+          var sMeta = findSavedRoom(sCode);
+          applyRoomOffsetForCode(sCode);
+          if (!sendSyncMsg({
+            type: 'room_create',
+            code: sCode,
+            room_name: sMeta ? sMeta.name : '',
+            allow_guest_control: sMeta ? Boolean(sMeta.allow_guest_control) : false,
+            track: serializeSyncTrack(curT),
+            is_playing: Boolean(isPlaying),
+            position_sec: getCanonicalAudioPos()
+          }, true)) {
+            msToast('Connecting to server sync...');
+          }
+          return;
+        }
+        var joinBtn = e.target.closest && e.target.closest('[data-saved-room-join]');
+        if (joinBtn) {
+          var jCode = joinBtn.dataset.savedRoomJoin;
+          applyRoomOffsetForCode(jCode);
+          if (!sendSyncMsg({ type: 'room_join', code: jCode }, true)) {
+            msToast('Connecting to server sync...');
+          }
+          return;
+        }
+        var delBtn = e.target.closest && e.target.closest('[data-saved-room-del]');
+        if (delBtn) {
+          var dCode = delBtn.dataset.savedRoomDel;
+          removeRoomOffsetLocal(dCode);
+          sendSyncMsg({ type: 'room_saved_delete', code: dCode }, true);
+          msToast('Saved room removed');
+        }
       });
     }
     if ($('btnMsRoomGuestCtrl')) {
@@ -6722,6 +7549,7 @@
         if (!syncRoom) return;
         sendSyncMsg({ type: isRoomHost() ? 'room_end' : 'room_leave' });
         syncRoom = null;
+        lastAppliedOffsetRoomCode = '';
         syncAutoplayBlocked = false;
         stopSyncLoops();
         renderCastSheet();
@@ -6963,6 +7791,7 @@
     overlayEl.addEventListener('pointerup', releaseAllMgPress, true);
     overlayEl.addEventListener('pointercancel', releaseAllMgPress, true);
     overlayEl.addEventListener('pointerleave', releaseAllMgPress, false);
+    var p3ScrollerEl = overlayEl.querySelector('#phone-p3 .p3-scroll');
     if (p3ScrollerEl) {
       p3ScrollerEl.addEventListener('scroll', function () {
         updateP1TopScrim();
@@ -6973,6 +7802,13 @@
             appendNextP3Batch();
           }
         }
+      }, { passive: true });
+    }
+    var p4ScrollerEl = overlayEl.querySelector('#phone-settings .p3-scroll');
+    if (p4ScrollerEl) {
+      p4ScrollerEl.addEventListener('scroll', function () {
+        updateP1TopScrim();
+        kickMgGl(100);
       }, { passive: true });
     }
     var dockSearchScroller = overlayEl.querySelector('#mpSearchResultsPanel .mp-search-res-scroll');
@@ -7299,6 +8135,10 @@
       queuePreloadObserver.disconnect();
       queuePreloadObserver = null;
     }
+    if (albumPreloadObserver) {
+      albumPreloadObserver.disconnect();
+      albumPreloadObserver = null;
+    }
     if (preloadAudioEl) {
       try { preloadAudioEl.removeAttribute('src'); preloadAudioEl.load(); } catch (_) {}
       preloadedUrl = '';
@@ -7319,6 +8159,10 @@
     }
     if (mpDockSearchOpen) {
       closeMpDockSearch();
+      return true;
+    }
+    if (msProfilePopoverOpen) {
+      closeMsProfilePopover();
       return true;
     }
     if (hasOpenSheet()) {

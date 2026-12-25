@@ -348,6 +348,23 @@ CREATE TABLE IF NOT EXISTS notification_preferences (
     updated_at INTEGER NOT NULL,
     FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
 );
+
+-- 21. Tabel Saved Listen Together Rooms per Pengguna (dengan Delay Offset per Device)
+CREATE TABLE IF NOT EXISTS music_saved_rooms (
+    id TEXT PRIMARY KEY,
+    user_id INTEGER NOT NULL,
+    username TEXT NOT NULL,
+    name TEXT NOT NULL,
+    room_code TEXT NOT NULL,
+    allow_guest_control INTEGER NOT NULL DEFAULT 0,
+    device_offsets_json TEXT NOT NULL DEFAULT '{}',
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    UNIQUE(user_id, room_code),
+    FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_music_saved_rooms_user_updated
+    ON music_saved_rooms(user_id, updated_at DESC);
 """
 
 
@@ -4025,6 +4042,214 @@ def get_media_metadata_index_stats(
     except Exception:
         pass
     return out
+
+
+_MAX_SAVED_MUSIC_ROOMS_PER_USER = 30
+
+
+def _sanitize_saved_room_code(raw: Any) -> str:
+    cleaned = "".join(ch for ch in str(raw or "").upper().strip() if ch.isalnum())
+    return cleaned[:6]
+
+
+def _clamp_room_offset_ms(raw: Any) -> int:
+    try:
+        val = int(round(float(raw)))
+    except (TypeError, ValueError):
+        return 0
+    return max(-500, min(500, val))
+
+
+def _parse_device_offsets(raw_json: Any) -> Dict[str, int]:
+    try:
+        data = json.loads(raw_json) if isinstance(raw_json, str) else raw_json
+    except Exception:
+        return {}
+    if not isinstance(data, dict):
+        return {}
+    out: Dict[str, int] = {}
+    for k, v in data.items():
+        dk = "".join(ch for ch in str(k or "").strip() if ch.isalnum() or ch in ("_", "-"))[:64]
+        if dk:
+            out[dk] = _clamp_room_offset_ms(v)
+    return out
+
+
+def list_music_saved_rooms(
+    user_id: int,
+    db_path: Optional[str] = None,
+) -> List[Dict[str, Any]]:
+    """Daftar Saved Listen Together Rooms milik user, terbaru di atas."""
+    resolved = _resolve_db_path(db_path)
+    out: List[Dict[str, Any]] = []
+    with get_db(resolved) as conn:
+        rows = conn.execute(
+            """
+            SELECT id, user_id, username, name, room_code, allow_guest_control,
+                   device_offsets_json, created_at, updated_at
+            FROM music_saved_rooms
+            WHERE user_id = ?
+            ORDER BY updated_at DESC
+            """,
+            (int(user_id),),
+        ).fetchall()
+        for r in rows:
+            out.append(
+                {
+                    "id": str(r["id"]),
+                    "user_id": int(r["user_id"]),
+                    "username": str(r["username"]),
+                    "name": str(r["name"]),
+                    "room_code": str(r["room_code"]),
+                    "allow_guest_control": bool(r["allow_guest_control"]),
+                    "device_offsets": _parse_device_offsets(r["device_offsets_json"]),
+                    "created_at": int(r["created_at"] or 0),
+                    "updated_at": int(r["updated_at"] or 0),
+                }
+            )
+    return out
+
+
+def upsert_music_saved_room(
+    user_id: int,
+    username: str,
+    room_code: str,
+    name: str,
+    allow_guest_control: Optional[bool] = None,
+    device_id: str = "",
+    offset_ms: Optional[int] = None,
+    db_path: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Buat atau perbarui Saved Listen Together Room beserta delay offset per device."""
+    resolved = _resolve_db_path(db_path)
+    uid = int(user_id)
+    uname = str(username or "").strip().lower()[:64]
+    code = _sanitize_saved_room_code(room_code)
+    clean_name = str(name or "").strip()[:48] or "Saved Room"
+    clean_dev = "".join(ch for ch in str(device_id or "").strip() if ch.isalnum() or ch in ("_", "-"))[:64]
+    now = int(time.time())
+    if not code:
+        raise ValueError("room_code is required")
+
+    with get_db(resolved) as conn:
+        existing = conn.execute(
+            """
+            SELECT id, name, allow_guest_control, device_offsets_json, created_at
+            FROM music_saved_rooms
+            WHERE user_id = ? AND room_code = ?
+            """,
+            (uid, code),
+        ).fetchone()
+        if existing:
+            offsets = _parse_device_offsets(existing["device_offsets_json"])
+            if clean_dev and offset_ms is not None:
+                offsets[clean_dev] = _clamp_room_offset_ms(offset_ms)
+            agc = int(bool(existing["allow_guest_control"])) if allow_guest_control is None else int(bool(allow_guest_control))
+            rec_id = str(existing["id"])
+            created_at = int(existing["created_at"] or now)
+            conn.execute(
+                """
+                UPDATE music_saved_rooms
+                SET username = ?, name = ?, allow_guest_control = ?,
+                    device_offsets_json = ?, updated_at = ?
+                WHERE user_id = ? AND room_code = ?
+                """,
+                (uname, clean_name, agc, json.dumps(offsets), now, uid, code),
+            )
+        else:
+            offsets = {}
+            if clean_dev and offset_ms is not None:
+                offsets[clean_dev] = _clamp_room_offset_ms(offset_ms)
+            agc = int(bool(allow_guest_control)) if allow_guest_control is not None else 0
+            rec_id = "msr_" + secrets.token_hex(6)
+            created_at = now
+            conn.execute(
+                """
+                INSERT INTO music_saved_rooms (
+                    id, user_id, username, name, room_code, allow_guest_control,
+                    device_offsets_json, created_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (rec_id, uid, uname, clean_name, code, agc, json.dumps(offsets), created_at, now),
+            )
+            # Prune oldest beyond per-user cap
+            stale_rows = conn.execute(
+                """
+                SELECT id FROM music_saved_rooms
+                WHERE user_id = ?
+                ORDER BY updated_at DESC, rowid DESC
+                LIMIT -1 OFFSET ?
+                """,
+                (uid, _MAX_SAVED_MUSIC_ROOMS_PER_USER),
+            ).fetchall()
+            if stale_rows:
+                stale_ids = [str(sr["id"]) for sr in stale_rows]
+                placeholders = ",".join("?" for _ in stale_ids)
+                conn.execute(f"DELETE FROM music_saved_rooms WHERE id IN ({placeholders})", stale_ids)
+
+    return {
+        "id": rec_id,
+        "user_id": uid,
+        "username": uname,
+        "name": clean_name,
+        "room_code": code,
+        "allow_guest_control": bool(agc),
+        "device_offsets": offsets,
+        "created_at": created_at,
+        "updated_at": now,
+    }
+
+
+def update_music_saved_room_device_offset(
+    user_id: int,
+    room_code: str,
+    device_id: str,
+    offset_ms: int,
+    db_path: Optional[str] = None,
+) -> bool:
+    """Simpan delay offset (ms) spesifik perangkat untuk Saved Room tertentu."""
+    resolved = _resolve_db_path(db_path)
+    uid = int(user_id)
+    code = _sanitize_saved_room_code(room_code)
+    clean_dev = "".join(ch for ch in str(device_id or "").strip() if ch.isalnum() or ch in ("_", "-"))[:64]
+    if not code or not clean_dev:
+        return False
+    clamped = _clamp_room_offset_ms(offset_ms)
+    now = int(time.time())
+    with get_db(resolved) as conn:
+        row = conn.execute(
+            "SELECT device_offsets_json FROM music_saved_rooms WHERE user_id = ? AND room_code = ?",
+            (uid, code),
+        ).fetchone()
+        if not row:
+            return False
+        offsets = _parse_device_offsets(row["device_offsets_json"])
+        offsets[clean_dev] = clamped
+        conn.execute(
+            "UPDATE music_saved_rooms SET device_offsets_json = ?, updated_at = ? WHERE user_id = ? AND room_code = ?",
+            (json.dumps(offsets), now, uid, code),
+        )
+        return True
+
+
+def delete_music_saved_room(
+    user_id: int,
+    room_code: str,
+    db_path: Optional[str] = None,
+) -> bool:
+    """Hapus Saved Listen Together Room milik user."""
+    resolved = _resolve_db_path(db_path)
+    uid = int(user_id)
+    code = _sanitize_saved_room_code(room_code)
+    if not code:
+        return False
+    with get_db(resolved) as conn:
+        cur = conn.execute(
+            "DELETE FROM music_saved_rooms WHERE user_id = ? AND room_code = ?",
+            (uid, code),
+        )
+        return bool(cur.rowcount and cur.rowcount > 0)
+
 
 
 

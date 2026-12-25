@@ -14587,7 +14587,7 @@
       }
     }
   </style>
-  <link rel="stylesheet" href="/static/vendor/music-player.css?v=3.1.17">
+  <link rel="stylesheet" href="/static/vendor/music-player.css?v=3.1.18">
 </head>
 <body>
   <canvas id="myserverAmbientBgCanvas" aria-hidden="true"></canvas>
@@ -41586,156 +41586,178 @@
       <!-- ==================== SCREEN 4: SETTINGS (FULL SCREEN) ==================== -->
       <article class="phone phone-music" id="phone-settings" aria-label="Settings screen">
         <canvas class="phone-ambient-canvas" id="p4AmbientCanvas" aria-hidden="true"></canvas>
+        <div class="p1-top-scrim" id="p4TopScrim" aria-hidden="true"></div>
+        <header class="p3-header">
+          <button type="button" class="circle-btn dark-glass" data-jump="p1" aria-label="Back">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 18l-6-6 6-6"/></svg>
+          </button>
+        </header>
         <div class="p3-scroll">
-          <header class="p3-header">
-            <button type="button" class="circle-btn dark-glass" data-jump="p1" aria-label="Back">
-              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 18l-6-6 6-6"/></svg>
-            </button>
-            <h2 class="p3-hdr-title">Settings</h2>
-            <div style="width:44px;height:44px" aria-hidden="true"></div>
-          </header>
+          <div class="p4-hero-wrap">
+            <h1 class="p1-greeting" id="p4Heading">Settings</h1>
+            <p class="p4-hero-sub">Appearance, audio, folders &amp; library sync</p>
+          </div>
 
-          <h2 class="settings-section-label">Appearance</h2>
-          <div class="settings-group">
-            <button type="button" class="ms-menu-row" id="btnProfileToggleTheme">
-              <span class="ms-menu-left">
-                <span class="ms-menu-icon" aria-hidden="true">
+          <div class="ms-settings-grid">
+            <section class="settings-group ms-settings-card is-appearance" aria-labelledby="lblMsSetAppearance">
+              <div class="ms-settings-card-head">
+                <span class="ms-settings-head-icon tone-green" aria-hidden="true">
                   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>
                 </span>
-                <span>Appearance Theme</span>
-              </span>
-              <span class="ms-menu-badge" id="profileThemeBadge">Dark</span>
-            </button>
-            <div class="ms-slider-group">
-              <div class="ms-slider-head"><span>Control &amp; Icon Theme</span><span class="ms-val" id="profileControlThemeBadge">Default</span></div>
-              <div class="ms-segmented-bar ms-ctrl-theme-seg" id="profileControlThemeSeg" role="tablist" aria-label="Control and icon theme">
-                <div class="ms-segmented-pill-bg" aria-hidden="true"></div>
-                <button type="button" role="tab" aria-selected="true" class="ms-seg-tab is-active" data-control-theme="default">Default</button>
-                <button type="button" role="tab" aria-selected="false" class="ms-seg-tab" data-control-theme="materialglass">MaterialGlass</button>
+                <h2 class="ms-settings-card-title" id="lblMsSetAppearance">Appearance</h2>
               </div>
-            </div>
-            <div class="ms-mg-color-section" id="profileMgColorSection" hidden>
+              <button type="button" class="ms-menu-row" id="btnProfileToggleTheme">
+                <span class="ms-menu-left">
+                  <span class="ms-menu-icon" aria-hidden="true">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>
+                  </span>
+                  <span>Appearance Theme</span>
+                </span>
+                <span class="ms-menu-badge" id="profileThemeBadge">Dark</span>
+              </button>
               <div class="ms-slider-group">
-                <div class="ms-slider-head"><span>Glass Tint Color</span><span class="ms-val" id="profileMgColorBadge">Default</span></div>
-                <div class="ms-mg-mode-grid" id="profileMgColorModeSeg" role="tablist" aria-label="MaterialGlass tint mode">
-                  <button type="button" role="tab" aria-selected="true" class="ms-mg-mode-btn is-active" data-mg-color-mode="default">Default</button>
-                  <button type="button" role="tab" aria-selected="false" class="ms-mg-mode-btn" data-mg-color-mode="material">Material</button>
-                  <button type="button" role="tab" aria-selected="false" class="ms-mg-mode-btn" data-mg-color-mode="custom">Custom</button>
-                  <button type="button" role="tab" aria-selected="false" class="ms-mg-mode-btn" data-mg-color-mode="clear">Clear</button>
-                </div>
-                <div class="ms-mg-picker-row" id="profileMgCustomRow" hidden>
-                  <div class="ms-mg-swatches" data-mg-swatch-target="glass">
-                    <button type="button" class="ms-mg-swatch" data-mg-hex="#A6D957" style="background:#A6D957" aria-label="Lime"></button>
-                    <button type="button" class="ms-mg-swatch" data-mg-hex="#58A6D8" style="background:#58A6D8" aria-label="Ocean"></button>
-                    <button type="button" class="ms-mg-swatch" data-mg-hex="#F28B82" style="background:#F28B82" aria-label="Coral"></button>
-                    <button type="button" class="ms-mg-swatch" data-mg-hex="#B39DDB" style="background:#B39DDB" aria-label="Violet"></button>
-                    <button type="button" class="ms-mg-swatch" data-mg-hex="#F4B860" style="background:#F4B860" aria-label="Amber"></button>
-                    <button type="button" class="ms-mg-swatch" data-mg-hex="#64D2C4" style="background:#64D2C4" aria-label="Teal"></button>
-                  </div>
-                  <input type="color" class="ms-mg-color-input" id="profileMgCustomColor" value="#A6D957" aria-label="Custom glass color" />
+                <div class="ms-slider-head"><span>Control &amp; Icon Theme</span><span class="ms-val" id="profileControlThemeBadge">Default</span></div>
+                <div class="ms-segmented-bar ms-ctrl-theme-seg" id="profileControlThemeSeg" role="tablist" aria-label="Control and icon theme">
+                  <div class="ms-segmented-pill-bg" aria-hidden="true"></div>
+                  <button type="button" role="tab" aria-selected="true" class="ms-seg-tab is-active" data-control-theme="default">Default</button>
+                  <button type="button" role="tab" aria-selected="false" class="ms-seg-tab" data-control-theme="materialglass">MaterialGlass</button>
                 </div>
               </div>
-              <div class="ms-slider-group">
-                <div class="ms-slider-head"><span>Active Pill Color</span><span class="ms-val" id="profileMgPillBadge">Match</span></div>
-                <div class="ms-mg-mode-grid ms-mg-pill-grid" id="profileMgPillModeSeg" role="tablist" aria-label="Active pill color mode">
-                  <button type="button" role="tab" aria-selected="true" class="ms-mg-mode-btn is-active" data-mg-pill-mode="match">Match Glass</button>
-                  <button type="button" role="tab" aria-selected="false" class="ms-mg-mode-btn" data-mg-pill-mode="custom">Custom Pill</button>
-                </div>
-                <div class="ms-mg-picker-row" id="profileMgPillRow" hidden>
-                  <div class="ms-mg-swatches" data-mg-swatch-target="pill">
-                    <button type="button" class="ms-mg-swatch" data-mg-hex="#A6D957" style="background:#A6D957" aria-label="Lime"></button>
-                    <button type="button" class="ms-mg-swatch" data-mg-hex="#58A6D8" style="background:#58A6D8" aria-label="Ocean"></button>
-                    <button type="button" class="ms-mg-swatch" data-mg-hex="#F28B82" style="background:#F28B82" aria-label="Coral"></button>
-                    <button type="button" class="ms-mg-swatch" data-mg-hex="#B39DDB" style="background:#B39DDB" aria-label="Violet"></button>
-                    <button type="button" class="ms-mg-swatch" data-mg-hex="#F4B860" style="background:#F4B860" aria-label="Amber"></button>
-                    <button type="button" class="ms-mg-swatch" data-mg-hex="#64D2C4" style="background:#64D2C4" aria-label="Teal"></button>
+              <div class="ms-mg-color-section" id="profileMgColorSection" hidden>
+                <div class="ms-slider-group">
+                  <div class="ms-slider-head"><span>Glass Tint Color</span><span class="ms-val" id="profileMgColorBadge">Default</span></div>
+                  <div class="ms-mg-mode-grid" id="profileMgColorModeSeg" role="tablist" aria-label="MaterialGlass tint mode">
+                    <button type="button" role="tab" aria-selected="true" class="ms-mg-mode-btn is-active" data-mg-color-mode="default">Default</button>
+                    <button type="button" role="tab" aria-selected="false" class="ms-mg-mode-btn" data-mg-color-mode="material">Material</button>
+                    <button type="button" role="tab" aria-selected="false" class="ms-mg-mode-btn" data-mg-color-mode="custom">Custom</button>
+                    <button type="button" role="tab" aria-selected="false" class="ms-mg-mode-btn" data-mg-color-mode="clear">Clear</button>
                   </div>
-                  <input type="color" class="ms-mg-color-input" id="profileMgPillColor" value="#A6D957" aria-label="Custom pill color" />
+                  <div class="ms-mg-picker-row" id="profileMgCustomRow" hidden>
+                    <div class="ms-mg-swatches" data-mg-swatch-target="glass">
+                      <button type="button" class="ms-mg-swatch" data-mg-hex="#A6D957" style="background:#A6D957" aria-label="Lime"></button>
+                      <button type="button" class="ms-mg-swatch" data-mg-hex="#58A6D8" style="background:#58A6D8" aria-label="Ocean"></button>
+                      <button type="button" class="ms-mg-swatch" data-mg-hex="#F28B82" style="background:#F28B82" aria-label="Coral"></button>
+                      <button type="button" class="ms-mg-swatch" data-mg-hex="#B39DDB" style="background:#B39DDB" aria-label="Violet"></button>
+                      <button type="button" class="ms-mg-swatch" data-mg-hex="#F4B860" style="background:#F4B860" aria-label="Amber"></button>
+                      <button type="button" class="ms-mg-swatch" data-mg-hex="#64D2C4" style="background:#64D2C4" aria-label="Teal"></button>
+                    </div>
+                    <input type="color" class="ms-mg-color-input" id="profileMgCustomColor" value="#A6D957" aria-label="Custom glass color" />
+                  </div>
+                </div>
+                <div class="ms-slider-group">
+                  <div class="ms-slider-head"><span>Active Pill Color</span><span class="ms-val" id="profileMgPillBadge">Match</span></div>
+                  <div class="ms-mg-mode-grid ms-mg-pill-grid" id="profileMgPillModeSeg" role="tablist" aria-label="Active pill color mode">
+                    <button type="button" role="tab" aria-selected="true" class="ms-mg-mode-btn is-active" data-mg-pill-mode="match">Match Glass</button>
+                    <button type="button" role="tab" aria-selected="false" class="ms-mg-mode-btn" data-mg-pill-mode="custom">Custom Pill</button>
+                  </div>
+                  <div class="ms-mg-picker-row" id="profileMgPillRow" hidden>
+                    <div class="ms-mg-swatches" data-mg-swatch-target="pill">
+                      <button type="button" class="ms-mg-swatch" data-mg-hex="#A6D957" style="background:#A6D957" aria-label="Lime"></button>
+                      <button type="button" class="ms-mg-swatch" data-mg-hex="#58A6D8" style="background:#58A6D8" aria-label="Ocean"></button>
+                      <button type="button" class="ms-mg-swatch" data-mg-hex="#F28B82" style="background:#F28B82" aria-label="Coral"></button>
+                      <button type="button" class="ms-mg-swatch" data-mg-hex="#B39DDB" style="background:#B39DDB" aria-label="Violet"></button>
+                      <button type="button" class="ms-mg-swatch" data-mg-hex="#F4B860" style="background:#F4B860" aria-label="Amber"></button>
+                      <button type="button" class="ms-mg-swatch" data-mg-hex="#64D2C4" style="background:#64D2C4" aria-label="Teal"></button>
+                    </div>
+                    <input type="color" class="ms-mg-color-input" id="profileMgPillColor" value="#A6D957" aria-label="Custom pill color" />
+                  </div>
                 </div>
               </div>
-            </div>
-            <div class="ms-slider-group">
-              <div class="ms-slider-head"><span>Ambient Background</span><span class="ms-val" id="profileBgBadge">Aurora</span></div>
-              <select class="ms-text-input" id="profileBgSelect" style="width:100%" aria-label="Ambient background theme">
-                <option value="aurora">Soft Aurora Glow</option>
-                <option value="contour">Contour Lines</option>
-                <option value="dotHorizon">Dot Horizon</option>
-                <option value="matteGrain">Matte Grain + Radial</option>
-                <option value="wavyDots">Nothing OS Wavy</option>
-                <option value="heroDots">Nothing OS Hero Dots</option>
-                <option value="rainRipple">Rain Ripple</option>
-                <option value="ambient">Ambient Fade (0/1)</option>
-                <option value="edgeRain">Edge Rain (0/1)</option>
-                <option value="off">Off</option>
-              </select>
-            </div>
-          </div>
+              <div class="ms-slider-group no-line">
+                <div class="ms-slider-head"><span>Ambient Background</span><span class="ms-val" id="profileBgBadge">Aurora</span></div>
+                <div class="ms-select-wrap">
+                  <select class="ms-text-input" id="profileBgSelect" style="width:100%" aria-label="Ambient background theme">
+                    <option value="aurora">Soft Aurora Glow</option>
+                    <option value="contour">Contour Lines</option>
+                    <option value="dotHorizon">Dot Horizon</option>
+                    <option value="matteGrain">Matte Grain + Radial</option>
+                    <option value="wavyDots">Nothing OS Wavy</option>
+                    <option value="heroDots">Nothing OS Hero Dots</option>
+                    <option value="rainRipple">Rain Ripple</option>
+                    <option value="ambient">Ambient Fade (0/1)</option>
+                    <option value="edgeRain">Edge Rain (0/1)</option>
+                    <option value="off">Off</option>
+                  </select>
+                </div>
+              </div>
+            </section>
 
-          <h2 class="settings-section-label">Playback &amp; Audio</h2>
-          <div class="settings-group">
-            <button type="button" class="ms-menu-row" id="btnProfileAudioQuality">
-              <span class="ms-menu-left">
-                <span class="ms-menu-icon" aria-hidden="true">
+            <section class="settings-group ms-settings-card" aria-labelledby="lblMsSetPlayback">
+              <div class="ms-settings-card-head">
+                <span class="ms-settings-head-icon tone-blue" aria-hidden="true">
                   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="2.6"/><circle cx="18" cy="16" r="2.6"/><circle cx="15" cy="9" r="1.1" fill="currentColor" stroke="none"/></svg>
                 </span>
-                <span>Streaming Quality</span>
-              </span>
-              <span class="ms-menu-badge" id="profileQualityBadge">Original</span>
-            </button>
-            <div class="ms-switch-row">
-              <div>
-                <div class="ms-row-title">ReplayGain</div>
-                <div class="ms-row-sub">Normalize loudness across tracks</div>
+                <h2 class="ms-settings-card-title" id="lblMsSetPlayback">Playback &amp; Audio</h2>
               </div>
-              <button type="button" role="switch" aria-checked="true" aria-label="ReplayGain" class="ms-toggle is-on" id="msToggleReplayGain"><span></span></button>
-            </div>
-            <div class="ms-switch-row">
-              <div>
-                <div class="ms-row-title">Skip Silence</div>
-                <div class="ms-row-sub">Trim quiet intros &amp; outros</div>
+              <button type="button" class="ms-menu-row" id="btnProfileAudioQuality">
+                <span class="ms-menu-left">
+                  <span class="ms-menu-icon" aria-hidden="true">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="2.6"/><circle cx="18" cy="16" r="2.6"/><circle cx="15" cy="9" r="1.1" fill="currentColor" stroke="none"/></svg>
+                  </span>
+                  <span>Streaming Quality</span>
+                </span>
+                <span class="ms-menu-badge" id="profileQualityBadge">Original</span>
+              </button>
+              <div class="ms-switch-row">
+                <div>
+                  <div class="ms-row-title">ReplayGain</div>
+                  <div class="ms-row-sub">Normalize loudness across tracks</div>
+                </div>
+                <button type="button" role="switch" aria-checked="true" aria-label="ReplayGain" class="ms-toggle is-on" id="msToggleReplayGain"><span></span></button>
               </div>
-              <button type="button" role="switch" aria-checked="false" aria-label="Skip Silence" class="ms-toggle" id="msToggleSkipSilence"><span></span></button>
-            </div>
-          </div>
+              <div class="ms-switch-row">
+                <div>
+                  <div class="ms-row-title">Skip Silence</div>
+                  <div class="ms-row-sub">Trim quiet intros &amp; outros</div>
+                </div>
+                <button type="button" role="switch" aria-checked="false" aria-label="Skip Silence" class="ms-toggle" id="msToggleSkipSilence"><span></span></button>
+              </div>
+            </section>
 
-          <h2 class="settings-section-label">Storage &amp; Library Sync</h2>
-          <div class="settings-group">
-            <button type="button" class="ms-menu-row" id="btnProfileServerFolders">
-              <span class="ms-menu-left">
-                <span class="ms-menu-icon" aria-hidden="true">
+            <section class="settings-group ms-settings-card" aria-labelledby="lblMsSetStorage">
+              <div class="ms-settings-card-head">
+                <span class="ms-settings-head-icon tone-green" aria-hidden="true">
                   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
                 </span>
-                <span>Server Music Folders</span>
-              </span>
-              <span class="ms-menu-badge" id="profileServerFoldersBadge">Auto</span>
-            </button>
-            <button type="button" class="ms-menu-row" id="btnProfilePhoneFolders">
-              <span class="ms-menu-left">
-                <span class="ms-menu-icon" aria-hidden="true">
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+                <h2 class="ms-settings-card-title" id="lblMsSetStorage">Storage &amp; Library Sync</h2>
+              </div>
+              <button type="button" class="ms-menu-row" id="btnProfileServerFolders">
+                <span class="ms-menu-left">
+                  <span class="ms-menu-icon" aria-hidden="true">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+                  </span>
+                  <span>Server Music Folders</span>
                 </span>
-                <span>Phone Music Folders</span>
-              </span>
-              <span class="ms-menu-badge" id="profilePhoneFoldersBadge">Default</span>
-            </button>
-            <button type="button" class="ms-menu-row" id="btnProfileClearCache">
-              <span class="ms-menu-left">
-                <span class="ms-menu-icon" aria-hidden="true">
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/><circle cx="12" cy="15" r="1.1" fill="currentColor" stroke="none"/></svg>
+                <span class="ms-menu-badge" id="profileServerFoldersBadge">Auto</span>
+              </button>
+              <button type="button" class="ms-menu-row" id="btnProfilePhoneFolders">
+                <span class="ms-menu-left">
+                  <span class="ms-menu-icon" aria-hidden="true">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+                  </span>
+                  <span>Phone Music Folders</span>
                 </span>
-                <span>Offline Cache (Clear)</span>
-              </span>
-              <span class="ms-menu-badge" id="profileCacheBadge">0 MB</span>
-            </button>
-            <button type="button" class="ms-menu-row" id="btnProfileRescan">
-              <span class="ms-menu-left">
-                <span class="ms-menu-icon" aria-hidden="true">
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/><circle cx="12" cy="12" r="1.1" fill="currentColor" stroke="none"/></svg>
+                <span class="ms-menu-badge" id="profilePhoneFoldersBadge">Default</span>
+              </button>
+              <button type="button" class="ms-menu-row" id="btnProfileClearCache">
+                <span class="ms-menu-left">
+                  <span class="ms-menu-icon" aria-hidden="true">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/><circle cx="12" cy="15" r="1.1" fill="currentColor" stroke="none"/></svg>
+                  </span>
+                  <span>Offline Cache (Clear)</span>
                 </span>
-                <span>Rescan Library (ZimaOS)</span>
-              </span>
-              <span class="ms-menu-badge" id="profileSyncBadge">Online</span>
-            </button>
+                <span class="ms-menu-badge" id="profileCacheBadge">0 MB</span>
+              </button>
+              <button type="button" class="ms-menu-row" id="btnProfileRescan">
+                <span class="ms-menu-left">
+                  <span class="ms-menu-icon" aria-hidden="true">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/><circle cx="12" cy="12" r="1.1" fill="currentColor" stroke="none"/></svg>
+                  </span>
+                  <span>Rescan Library (ZimaOS)</span>
+                </span>
+                <span class="ms-menu-badge" id="profileSyncBadge">Online</span>
+              </button>
+            </section>
           </div>
         </div>
         <div class="home-indicator" aria-hidden="true"></div>
@@ -41823,7 +41845,7 @@
       <div class="ms-search-bar">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
         <input type="search" id="msSearchInput" placeholder="Search My-Server Music..." autocomplete="off" />
-        <button type="button" class="ms-search-close" id="btnCloseMsSearch" aria-label="Close search">&times;</button>
+        <button type="button" class="ms-search-close" id="btnCloseMsSearch" aria-label="Close search"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
       </div>
       <div class="ms-search-results" id="msSearchResults"></div>
     </section>
@@ -41836,7 +41858,7 @@
           <h3 class="ms-sheet-title">Audio Options</h3>
           <p class="ms-sheet-sub" id="msMoreTrackSub">My-Server Music</p>
         </div>
-        <button type="button" class="ms-sheet-close" data-close-ms="msMoreSheet" aria-label="Close">&times;</button>
+        <button type="button" class="ms-sheet-close" data-close-ms="msMoreSheet" aria-label="Close"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
       </div>
       <div class="ms-menu-list">
         <button type="button" class="ms-menu-row" data-open-ms="msEqSheet">
@@ -41957,7 +41979,7 @@
           <h3 class="ms-sheet-title" id="lyricsSheetTitle">Lyrics</h3>
           <p class="ms-sheet-sub" id="lyricsSheetSub">Tap any line to seek</p>
         </div>
-        <button type="button" class="ms-sheet-close" data-close-ms="msLyricsSheet" aria-label="Close">&times;</button>
+        <button type="button" class="ms-sheet-close" data-close-ms="msLyricsSheet" aria-label="Close"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
       </div>
       <div class="ms-lyrics-scroll" id="msLyricsScroll"></div>
     </section>
@@ -41970,7 +41992,7 @@
           <h3 class="ms-sheet-title">Equalizer &amp; Audio</h3>
           <p class="ms-sheet-sub" id="eqSpecSub">5-band parametric Web Audio EQ</p>
         </div>
-        <button type="button" class="ms-sheet-close" data-close-ms="msEqSheet" aria-label="Close">&times;</button>
+        <button type="button" class="ms-sheet-close" data-close-ms="msEqSheet" aria-label="Close"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
       </div>
       <div class="ms-switch-row">
         <div>
@@ -42003,7 +42025,7 @@
           <h3 class="ms-sheet-title">Sleep Timer &amp; Speed</h3>
           <p class="ms-sheet-sub">Control tempo and auto-stop</p>
         </div>
-        <button type="button" class="ms-sheet-close" data-close-ms="msTimerSheet" aria-label="Close">&times;</button>
+        <button type="button" class="ms-sheet-close" data-close-ms="msTimerSheet" aria-label="Close"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
       </div>
       <div class="ms-slider-group">
         <div class="ms-slider-head"><span>Playback Speed</span><span class="ms-val" id="msSpeedVal">1.0x</span></div>
@@ -42034,10 +42056,13 @@
       <div class="ms-sheet-handle" aria-hidden="true"><span></span></div>
       <div class="ms-sheet-head">
         <div>
-          <h3 class="ms-sheet-title">Play Queue</h3>
+          <div class="ms-sheet-title-row">
+            <h3 class="ms-sheet-title">Play Queue</h3>
+            <span class="ms-room-count-pill" id="msQueueCountPill">0</span>
+          </div>
           <p class="ms-sheet-sub" id="msQueueSub">Drag handle to reorder</p>
         </div>
-        <button type="button" class="ms-sheet-close" data-close-ms="msQueueSheet" aria-label="Close">&times;</button>
+        <button type="button" class="ms-sheet-close" data-close-ms="msQueueSheet" aria-label="Close"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
       </div>
       <div class="ms-btn-row">
         <button type="button" class="ms-action-btn" id="btnMsQueueShuffle">Shuffle</button>
@@ -42054,7 +42079,7 @@
           <h3 class="ms-sheet-title">Devices &amp; Listen Together</h3>
           <p class="ms-sheet-sub" id="msCastSub">Handoff or listen together in sync</p>
         </div>
-        <button type="button" class="ms-sheet-close" data-close-ms="msCastSheet" aria-label="Close">&times;</button>
+        <button type="button" class="ms-sheet-close" data-close-ms="msCastSheet" aria-label="Close"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
       </div>
       <div class="ms-cast-note" id="msCastLocalNote" hidden>Server tracks only. Switch to a Server track to hand off or start a room.</div>
       <div class="ms-cast-sec-label ms-cast-room-head">
@@ -42083,10 +42108,15 @@
       <div class="ms-room-card" id="msRoomActive" hidden>
         <div class="ms-room-code-row">
           <div>
+            <div class="ms-room-name-line" id="msRoomActiveName" hidden></div>
             <div class="ms-room-code-lbl">Room Code</div>
             <button type="button" class="ms-room-code-btn" id="btnMsRoomCopyCode" title="Tap to copy code">------</button>
           </div>
           <span class="ms-menu-badge" id="msRoomRoleBadge">Host</span>
+        </div>
+        <div class="ms-room-save-row" id="msRoomSaveRow">
+          <input type="text" class="ms-text-input ms-room-name-input" id="msRoomSaveNameInput" maxlength="48" autocomplete="off" placeholder="Name to save this room..." aria-label="Save room name" />
+          <button type="button" class="ms-action-btn is-accent-btn" id="btnMsRoomSave">Save</button>
         </div>
         <div class="ms-room-autoplay" id="msRoomAutoplayBar" hidden>
           <span>Audio paused by browser policy.</span>
@@ -42100,14 +42130,33 @@
           <button type="button" class="ms-toggle" id="btnMsRoomGuestCtrl" role="switch" aria-checked="false" aria-label="Allow Guests Control"><span></span></button>
         </div>
         <div class="ms-slider-group no-line" id="msRoomOffsetGroup">
-          <div class="ms-slider-head"><span>Sync Delay Offset</span><span class="ms-val" id="msRoomOffsetVal">0 ms</span></div>
+          <div class="ms-slider-head">
+            <span>Sync Delay Offset</span>
+            <button type="button" class="ms-val ms-offset-reset-btn" id="msRoomOffsetVal" title="Tap to reset to 0 ms">0 ms</button>
+          </div>
           <input type="range" class="ms-range" id="msRoomOffsetSlider" min="-500" max="500" step="10" value="0" aria-label="Sync delay offset milliseconds" />
+          <div class="ms-row-sub" id="msRoomOffsetHint">Auto-saved for this room &amp; device</div>
         </div>
         <div class="ms-menu-list" id="msRoomMembers"></div>
-        <div class="ms-btn-row">
+        <div class="ms-btn-row" style="margin-bottom:0">
           <button type="button" class="ms-action-btn is-danger-soft" id="btnMsRoomLeave">Leave Room</button>
         </div>
       </div>
+      <div class="ms-cast-sec-label ms-cast-room-head ms-saved-rooms-head">
+        <span class="ms-saved-rooms-title-wrap">
+          <span>Saved Rooms</span>
+          <span class="ms-room-count-pill" id="msSavedRoomsCountPill" hidden>0</span>
+        </span>
+        <button type="button" class="ms-inline-add-btn" id="btnMsSavedRoomToggleNew">+ New Setup</button>
+      </div>
+      <div class="ms-room-card ms-saved-new-card" id="msSavedRoomNewForm" hidden>
+        <div class="ms-room-save-row">
+          <input type="text" class="ms-text-input ms-room-name-input" id="msSavedRoomNewName" maxlength="48" autocomplete="off" placeholder="Setup name (e.g. Bedroom, iPad + PC)" aria-label="New saved room name" />
+          <button type="button" class="ms-action-btn is-primary" id="btnMsSavedRoomCreate">Save</button>
+        </div>
+        <div class="ms-row-sub">Creates a reusable room code &amp; remembers this device's audio delay per room.</div>
+      </div>
+      <div class="ms-saved-rooms-list" id="msSavedRoomsList"></div>
     </section>
 
     <!-- OFFLINE CACHE TRANSFER CARD (Dot-Matrix 3-Row Bar) -->
@@ -42130,7 +42179,7 @@
           <h3 class="ms-sheet-title">Playlists</h3>
           <p class="ms-sheet-sub">Create or add current track to playlist</p>
         </div>
-        <button type="button" class="ms-sheet-close" data-close-ms="msPlaylistsSheet" aria-label="Close">&times;</button>
+        <button type="button" class="ms-sheet-close" data-close-ms="msPlaylistsSheet" aria-label="Close"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
       </div>
       <div class="ms-create-pl-row">
         <input type="text" id="msNewPlInput" class="ms-text-input" placeholder="New playlist name..." maxlength="40" aria-label="New playlist name" />
@@ -42147,7 +42196,7 @@
           <h3 class="ms-sheet-title" id="msFoldersTitle">Server Music Folders</h3>
           <p class="ms-sheet-sub" id="msFoldersSub">Choose folders to scan completely</p>
         </div>
-        <button type="button" class="ms-sheet-close" data-close-ms="msFoldersSheet" aria-label="Close">&times;</button>
+        <button type="button" class="ms-sheet-close" data-close-ms="msFoldersSheet" aria-label="Close"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
       </div>
       <div class="ms-folder-chips" id="msSelectedFoldersList"></div>
       <div class="ms-folder-nav">
@@ -42175,7 +42224,7 @@
             <p class="ms-sheet-sub" id="msAlbumSub">Artist &middot; 0 Songs</p>
           </div>
         </div>
-        <button type="button" class="ms-sheet-close" data-close-ms="msAlbumSheet" aria-label="Close">&times;</button>
+        <button type="button" class="ms-sheet-close" data-close-ms="msAlbumSheet" aria-label="Close"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
       </div>
       <div class="ms-btn-row">
         <button type="button" class="ms-action-btn is-accent-btn" id="btnMsAlbumPlayAll">
@@ -42208,7 +42257,7 @@
             <p class="ms-sheet-sub" id="msTrackSub">Artist</p>
           </div>
         </div>
-        <button type="button" class="ms-sheet-close" data-close-ms="msTrackSheet" aria-label="Close">&times;</button>
+        <button type="button" class="ms-sheet-close" data-close-ms="msTrackSheet" aria-label="Close"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
       </div>
       <div class="ms-menu-list">
         <button type="button" class="ms-menu-row" data-tr-act="play-next">
@@ -42262,30 +42311,44 @@
       </div>
     </section>
 
-    <!-- PROFILE SHEET -->
-    <section class="ms-sheet" id="msProfileSheet" role="dialog" aria-modal="true" aria-label="Profile and settings" hidden>
-      <div class="ms-sheet-handle" aria-hidden="true"><span></span></div>
-      <div class="ms-sheet-head">
-        <div class="ms-album-hero">
-          <div class="ms-album-hero-art" id="msProfileAvatar" style="border-radius:50%"><span class="mp-avatar-fallback" aria-hidden="true">U</span></div>
-          <div>
-            <h3 class="ms-sheet-title" id="msProfileName">Account</h3>
-            <p class="ms-sheet-sub" id="msProfileSub">My-Server Music</p>
+    <!-- PROFILE POPOVER (My-Server Two-Card Floating Switcher Style) -->
+    <div class="ms-profile-backdrop" id="msProfileBackdrop" aria-hidden="true" hidden></div>
+    <div class="ms-profile-popover" id="msProfilePopover" role="dialog" aria-modal="true" aria-label="Profile and settings" aria-hidden="true" hidden>
+      <div class="ms-profile-main-card">
+        <div class="ms-profile-header">
+          <div class="ms-profile-avatar" id="msProfileAvatar"><span class="mp-avatar-fallback" aria-hidden="true">U</span></div>
+          <div class="ms-profile-meta">
+            <span class="ms-profile-name" id="msProfileName">Account</span>
+            <span class="ms-profile-sub" id="msProfileSub">My-Server Music</span>
+            <div class="ms-profile-role-row">
+              <span class="ms-profile-role-pill" id="msProfileRoleBadge">User</span>
+            </div>
           </div>
         </div>
-        <button type="button" class="ms-sheet-close" data-close-ms="msProfileSheet" aria-label="Close">&times;</button>
+        <div class="ms-profile-btn-row">
+          <button type="button" class="ms-profile-pill-btn" id="btnMsProfileRescan">Rescan</button>
+          <button type="button" class="ms-profile-pill-btn" id="btnMsProfileDevices">Devices</button>
+        </div>
+        <div class="ms-profile-actions-list">
+          <button type="button" class="ms-profile-action" id="btnMsProfileExit">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+            <span>Back to My-Server</span>
+          </button>
+        </div>
       </div>
-      <div class="ms-menu-list">
-        <button type="button" class="ms-menu-row" data-jump="settings" data-close-ms="msProfileSheet">
-          <span class="ms-menu-left">
-            <span class="ms-menu-icon" aria-hidden="true">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09c-.66 0-1.25.4-1.51 1z"/><circle cx="12" cy="12" r="1.1" fill="currentColor" stroke="none"/></svg>
-            </span>
-            <span>Settings</span>
+      <div class="ms-profile-options-card">
+        <button type="button" class="ms-profile-options-btn" id="btnMsProfileOpenSettings">
+          <span class="ms-settings-head-icon tone-green" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>
           </span>
+          <span class="ms-profile-options-copy">
+            <strong>Music Settings</strong>
+            <span>Theme, audio, folders &amp; cache</span>
+          </span>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="color:var(--ink-muted);flex-shrink:0;" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
         </button>
       </div>
-    </section>
+    </div>
 
     <!-- TRACK DETAILS & PATH SHEET -->
     <section class="ms-sheet" id="msDetailsSheet" role="dialog" aria-modal="true" aria-label="Track details and path" hidden>
@@ -42295,7 +42358,7 @@
           <h3 class="ms-sheet-title" id="msDetailsTitle">Track Details</h3>
           <p class="ms-sheet-sub">Audio metadata &amp; storage location</p>
         </div>
-        <button type="button" class="ms-sheet-close" data-close-ms="msDetailsSheet" aria-label="Close">&times;</button>
+        <button type="button" class="ms-sheet-close" data-close-ms="msDetailsSheet" aria-label="Close"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
       </div>
       <div class="ms-menu-list" id="msDetailsBody"></div>
     </section>
@@ -42305,6 +42368,6 @@
 
     <div class="ms-toast-box" id="msToastBox" aria-live="polite"></div>
   </div>
-  <script src="/static/vendor/music-player.js?v=3.1.17"></script>
+  <script src="/static/vendor/music-player.js?v=3.1.18"></script>
 </body>
 </html>

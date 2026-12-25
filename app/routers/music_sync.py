@@ -20,6 +20,12 @@ from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
 from app.auth import create_stream_token, verify_access_token, verify_active_jwt_user
 from app.config import STORAGE_DIR
+from app.database import (
+    delete_music_saved_room,
+    list_music_saved_rooms,
+    update_music_saved_room_device_offset,
+    upsert_music_saved_room,
+)
 
 router = APIRouter(prefix="/api/v1/music-sync", tags=["music-sync"])
 
@@ -27,8 +33,8 @@ _ROOM_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 _STREAM_TOKEN_TTL_SEC = 1800
 _STREAM_TOKEN_REFRESH_MARGIN_SEC = 300
 _HOST_GRACE_SEC = 60.0
-_PLAY_LEAD_SEC = 0.55
-_READY_BARRIER_MAX_SEC = 1.6
+_PLAY_LEAD_SEC = 0.60
+_READY_BARRIER_MAX_SEC = 4.0
 _MAX_QUEUE_ITEMS = 50
 
 
@@ -60,6 +66,7 @@ class _RoomState:
     host_display_name: str
     host_token_version: int
     host_device_id: str
+    room_name: str = ""
     allow_guest_control: bool = False
     state_rev: int = 1
     track: Optional[Dict[str, Any]] = None
@@ -195,7 +202,7 @@ def _current_room_pos(room: _RoomState) -> float:
     return pos
 
 
-def _serialize_room_state(room: _RoomState) -> Dict[str, Any]:
+def _serialize_room_state(room: _RoomState, meta_only: bool = False, actor_device_id: str = "") -> Dict[str, Any]:
     _ensure_room_stream_token(room)
     members_out = []
     for dev_id in sorted(room.members):
@@ -216,11 +223,14 @@ def _serialize_room_state(room: _RoomState) -> Dict[str, Any]:
     return {
         "type": "room_state",
         "code": room.code,
+        "room_name": room.room_name,
         "host_username": room.host_username,
         "host_display_name": room.host_display_name,
         "host_device_id": room.host_device_id,
         "allow_guest_control": room.allow_guest_control,
         "state_rev": room.state_rev,
+        "meta_only": bool(meta_only),
+        "actor_device_id": actor_device_id,
         "track": room.track,
         "stream_token": room.stream_token,
         "is_playing": room.is_playing,
@@ -275,9 +285,59 @@ async def _broadcast_own_devices(username: str) -> None:
         await _safe_send(d.ws, msg)
 
 
-async def _broadcast_room_state(room: _RoomState) -> None:
-    payload = _serialize_room_state(room)
+def _serialize_saved_rooms(user_id: int, device_id: str) -> List[Dict[str, Any]]:
+    try:
+        rows = list_music_saved_rooms(int(user_id))
+    except Exception:
+        return []
+    out: List[Dict[str, Any]] = []
+    for r in rows:
+        code = r["room_code"]
+        live_room = _ROOMS.get(code)
+        offsets = r.get("device_offsets") or {}
+        my_off = offsets.get(device_id) if device_id in offsets else None
+        out.append(
+            {
+                "id": r["id"],
+                "name": r["name"],
+                "code": code,
+                "allow_guest_control": bool(r["allow_guest_control"]),
+                "is_live": bool(live_room),
+                "member_count": len(live_room.members) if live_room else 0,
+                "my_offset_ms": int(my_off) if my_off is not None else None,
+                "updated_at": int(r["updated_at"] or 0),
+            }
+        )
+    return out
+
+
+async def _broadcast_saved_rooms(user_id: int, username: str) -> None:
+    target_uid = int(user_id or 0)
+    target_u = str(username or "").lower()
+    devs = [
+        d for d in list(_DEVICES.values())
+        if (target_uid and d.user_id == target_uid) or (target_u and d.username.lower() == target_u)
+    ]
+    for d in devs:
+        await _safe_send(
+            d.ws,
+            {
+                "type": "saved_rooms_update",
+                "saved_rooms": _serialize_saved_rooms(d.user_id, d.device_id),
+            },
+        )
+
+
+async def _broadcast_room_state(
+    room: _RoomState,
+    meta_only: bool = False,
+    actor_device_id: str = "",
+    exclude_device_id: str = "",
+) -> None:
+    payload = _serialize_room_state(room, meta_only=meta_only, actor_device_id=actor_device_id)
     for dev_id in list(room.members):
+        if exclude_device_id and dev_id == exclude_device_id:
+            continue
         d = _DEVICES.get(dev_id)
         if d:
             await _safe_send(d.ws, payload)
@@ -332,6 +392,8 @@ async def _end_room(room_code: str, reason: str = "Host ended the room") -> None
     room = _ROOMS.pop(room_code, None)
     if not room:
         return
+    host_uid = room.host_user_id
+    host_uname = room.host_username
     _cancel_ready_task(room)
     if room.host_grace_task and not room.host_grace_task.done():
         room.host_grace_task.cancel()
@@ -342,6 +404,7 @@ async def _end_room(room_code: str, reason: str = "Host ended the room") -> None
             if d.room_code == room_code:
                 d.room_code = ""
             await _safe_send(d.ws, msg)
+    await _broadcast_saved_rooms(host_uid, host_uname)
 
 
 async def _host_disconnect_grace(room_code: str, old_host_device_id: str) -> None:
@@ -384,9 +447,11 @@ async def _remove_device_from_room(dev: _DeviceConn, explicit_leave: bool = Fals
         if room.host_grace_task and not room.host_grace_task.done():
             room.host_grace_task.cancel()
         room.host_grace_task = asyncio.create_task(_host_disconnect_grace(code, dev.device_id))
+        await _broadcast_room_state(room, meta_only=False)
+        return
     elif room.awaiting_ready and room.members.issubset(room.ready_devices):
         await _release_room_start_locked(room)
-    await _broadcast_room_state(room)
+    await _broadcast_room_state(room, meta_only=True)
 
 
 @router.websocket("/ws")
@@ -445,10 +510,13 @@ async def music_sync_ws(ws: WebSocket) -> None:
             "display_name": display_name,
             "server_ms": int(time.time() * 1000),
             "devices": _serialize_own_devices(username),
+            "saved_rooms": _serialize_saved_rooms(user_id, device_id),
         },
     )
     async with _LOCK:
         await _broadcast_own_devices(username)
+        if dev.room_code and dev.room_code in _ROOMS:
+            await _safe_send(ws, _serialize_room_state(_ROOMS[dev.room_code], meta_only=False))
 
     try:
         while True:
@@ -478,7 +546,7 @@ async def music_sync_ws(ws: WebSocket) -> None:
                         dev.audio_ready = bool(msg.get("audio_ready"))
                     await _broadcast_own_devices(username)
                     if dev.room_code and dev.room_code in _ROOMS:
-                        await _broadcast_room_state(_ROOMS[dev.room_code])
+                        await _broadcast_room_state(_ROOMS[dev.room_code], meta_only=True, actor_device_id=dev.device_id)
                 continue
 
             if mtype == "playback_status":
@@ -558,6 +626,8 @@ async def music_sync_ws(ws: WebSocket) -> None:
                 continue
 
             if mtype == "room_create":
+                preferred_code = _clean_room_code(msg.get("code"))
+                room_name = _clean_text(msg.get("room_name"), 48)
                 raw_track = msg.get("track")
                 clean_track = _sanitize_server_track(raw_track) if raw_track is not None else None
                 if raw_track is not None and clean_track is None:
@@ -567,9 +637,43 @@ async def music_sync_ws(ws: WebSocket) -> None:
                     await _safe_send(ws, {"type": "error", "code": "not_found", "message": "Track not found on server"})
                     continue
                 async with _LOCK:
+                    if len(preferred_code) == 6 and preferred_code in _ROOMS:
+                        live_room = _ROOMS[preferred_code]
+                        if dev.room_code and dev.room_code != preferred_code:
+                            await _remove_device_from_room(dev, explicit_leave=True)
+                        if live_room.host_username == username and live_room.host_device_id not in _DEVICES:
+                            live_room.host_device_id = dev.device_id
+                            if live_room.host_grace_task and not live_room.host_grace_task.done():
+                                live_room.host_grace_task.cancel()
+                        live_room.members.add(dev.device_id)
+                        dev.room_code = preferred_code
+                        await _safe_send(ws, _serialize_room_state(live_room, meta_only=False, actor_device_id=dev.device_id))
+                        await _broadcast_room_state(live_room, meta_only=True, actor_device_id=dev.device_id, exclude_device_id=dev.device_id)
+                        if live_room.is_playing and not live_room.awaiting_ready:
+                            host_dev = _DEVICES.get(live_room.host_device_id)
+                            if host_dev and host_dev.device_id != dev.device_id:
+                                await _safe_send(host_dev.ws, {"type": "room_ping_host", "code": live_room.code})
+                        await _broadcast_own_devices(username)
+                        await _broadcast_saved_rooms(user_id, username)
+                        continue
                     if dev.room_code:
                         await _remove_device_from_room(dev, explicit_leave=True)
-                    code = _generate_room_code()
+                    saved_match = None
+                    if len(preferred_code) == 6:
+                        try:
+                            for sr in list_music_saved_rooms(user_id):
+                                if sr["room_code"] == preferred_code:
+                                    saved_match = sr
+                                    break
+                        except Exception:
+                            saved_match = None
+                    code = preferred_code if len(preferred_code) == 6 else _generate_room_code()
+                    final_name = room_name or (saved_match["name"] if saved_match else "")
+                    final_agc = (
+                        bool(msg.get("allow_guest_control"))
+                        if "allow_guest_control" in msg
+                        else (bool(saved_match["allow_guest_control"]) if saved_match else False)
+                    )
                     now = time.time()
                     playing = bool(msg.get("is_playing")) and clean_track is not None
                     room = _RoomState(
@@ -579,18 +683,20 @@ async def music_sync_ws(ws: WebSocket) -> None:
                         host_display_name=display_name,
                         host_token_version=token_version,
                         host_device_id=dev.device_id,
-                        allow_guest_control=bool(msg.get("allow_guest_control", False)),
+                        room_name=final_name,
+                        allow_guest_control=final_agc,
                         track=clean_track,
                         is_playing=playing,
                         position_sec=max(0.0, float(msg.get("position_sec") or 0.0)),
                         server_ts=now,
-                        play_at_ts=(now + _PLAY_LEAD_SEC) if playing else 0.0,
+                        play_at_ts=0.0,
                         members={dev.device_id},
                     )
                     _ROOMS[code] = room
                     dev.room_code = code
                     await _broadcast_room_state(room)
                     await _broadcast_own_devices(username)
+                    await _broadcast_saved_rooms(user_id, username)
                 continue
 
             if mtype == "room_join":
@@ -611,7 +717,12 @@ async def music_sync_ws(ws: WebSocket) -> None:
                             room.host_grace_task.cancel()
                     room.members.add(dev.device_id)
                     dev.room_code = code
-                    await _broadcast_room_state(room)
+                    await _safe_send(ws, _serialize_room_state(room, meta_only=False, actor_device_id=dev.device_id))
+                    await _broadcast_room_state(room, meta_only=True, actor_device_id=dev.device_id, exclude_device_id=dev.device_id)
+                    if room.is_playing and not room.awaiting_ready:
+                        host_dev = _DEVICES.get(room.host_device_id)
+                        if host_dev and host_dev.device_id != dev.device_id:
+                            await _safe_send(host_dev.ws, {"type": "room_ping_host", "code": room.code})
                     await _broadcast_own_devices(username)
                 continue
 
@@ -644,8 +755,108 @@ async def music_sync_ws(ws: WebSocket) -> None:
                         continue
                     if "allow_guest_control" in msg:
                         room.allow_guest_control = bool(msg.get("allow_guest_control"))
+                        try:
+                            for sr in list_music_saved_rooms(user_id):
+                                if sr["room_code"] == room.code:
+                                    upsert_music_saved_room(
+                                        user_id=user_id,
+                                        username=username,
+                                        room_code=room.code,
+                                        name=sr["name"],
+                                        allow_guest_control=room.allow_guest_control,
+                                    )
+                                    await _broadcast_saved_rooms(user_id, username)
+                                    break
+                        except Exception:
+                            pass
                     room.state_rev += 1
-                    await _broadcast_room_state(room)
+                    await _broadcast_room_state(room, meta_only=True, actor_device_id=dev.device_id)
+                continue
+
+            if mtype == "room_save":
+                name = _clean_text(msg.get("name"), 48)
+                if not name:
+                    await _safe_send(ws, {"type": "error", "code": "bad_name", "message": "Enter a room name"})
+                    continue
+                code = _clean_room_code(msg.get("code"))
+                raw_offset = msg.get("offset_ms")
+                offset_val: Optional[int] = None
+                if raw_offset is not None:
+                    try:
+                        offset_val = max(-500, min(500, int(round(float(raw_offset)))))
+                    except (TypeError, ValueError):
+                        offset_val = None
+                agc_val: Optional[bool] = (
+                    bool(msg.get("allow_guest_control")) if "allow_guest_control" in msg else None
+                )
+                async with _LOCK:
+                    if len(code) != 6:
+                        if dev.room_code and len(dev.room_code) == 6:
+                            code = dev.room_code
+                        else:
+                            used_codes = set(_ROOMS.keys())
+                            try:
+                                for sr in list_music_saved_rooms(user_id):
+                                    used_codes.add(sr["room_code"])
+                            except Exception:
+                                pass
+                            code = _generate_room_code()
+                            for _ in range(40):
+                                if code not in used_codes:
+                                    break
+                                code = "".join(secrets.choice(_ROOM_ALPHABET) for _ in range(6))
+                    try:
+                        upsert_music_saved_room(
+                            user_id=user_id,
+                            username=username,
+                            room_code=code,
+                            name=name,
+                            allow_guest_control=agc_val,
+                            device_id=dev.device_id,
+                            offset_ms=offset_val,
+                        )
+                    except Exception:
+                        await _safe_send(ws, {"type": "error", "code": "save_failed", "message": "Could not save room"})
+                        continue
+                    live_room = _ROOMS.get(code)
+                    if live_room and live_room.host_user_id == user_id:
+                        live_room.room_name = name
+                        live_room.state_rev += 1
+                        await _broadcast_room_state(live_room, meta_only=True, actor_device_id=dev.device_id)
+                    await _broadcast_saved_rooms(user_id, username)
+                    await _safe_send(ws, {"type": "room_saved_ack", "code": code, "name": name})
+                continue
+
+            if mtype == "room_saved_delete":
+                code = _clean_room_code(msg.get("code"))
+                if len(code) == 6:
+                    async with _LOCK:
+                        try:
+                            delete_music_saved_room(user_id, code)
+                        except Exception:
+                            pass
+                        await _broadcast_saved_rooms(user_id, username)
+                continue
+
+            if mtype == "room_set_device_offset":
+                code = _clean_room_code(msg.get("code") or dev.room_code)
+                if len(code) == 6:
+                    try:
+                        off = max(-500, min(500, int(round(float(msg.get("offset_ms") or 0)))))
+                    except (TypeError, ValueError):
+                        off = 0
+                    async with _LOCK:
+                        try:
+                            update_music_saved_room_device_offset(user_id, code, dev.device_id, off)
+                        except Exception:
+                            pass
+                        await _safe_send(
+                            ws,
+                            {
+                                "type": "saved_rooms_update",
+                                "saved_rooms": _serialize_saved_rooms(user_id, dev.device_id),
+                            },
+                        )
                 continue
 
             if mtype == "room_ready":
@@ -724,7 +935,7 @@ async def music_sync_ws(ws: WebSocket) -> None:
                         room.ready_devices.clear()
                         room.play_at_ts = (now + _PLAY_LEAD_SEC) if room.is_playing else 0.0
                     room.state_rev += 1
-                    await _broadcast_room_state(room)
+                    await _broadcast_room_state(room, meta_only=False, actor_device_id=dev.device_id)
                 continue
 
             if mtype == "room_heartbeat":
@@ -741,8 +952,17 @@ async def music_sync_ws(ws: WebSocket) -> None:
                     if "is_playing" in msg:
                         room.is_playing = bool(msg.get("is_playing")) and room.track is not None
                     if "position_sec" in msg:
-                        room.position_sec = max(0.0, float(msg.get("position_sec") or 0.0))
+                        raw_pos = max(0.0, float(msg.get("position_sec") or 0.0))
+                        transit = 0.0
+                        if room.is_playing and msg.get("client_server_ts") is not None:
+                            try:
+                                c_ts = float(msg.get("client_server_ts"))
+                                transit = max(0.0, min(0.6, now - c_ts))
+                            except (TypeError, ValueError):
+                                transit = 0.0
+                        room.position_sec = raw_pos + transit
                     room.server_ts = now
+                    room.play_at_ts = 0.0
                     anchor = {
                         "type": "room_anchor",
                         "code": room.code,

@@ -9,7 +9,15 @@ if BACKEND_DIR not in sys.path:
     sys.path.insert(0, BACKEND_DIR)
 
 from app.auth import create_access_token, create_stream_token, verify_access_token
-from app.database import create_or_update_user, init_db
+from app.database import (
+    create_or_update_user,
+    delete_music_saved_room,
+    get_user_by_username,
+    init_db,
+    list_music_saved_rooms,
+    update_music_saved_room_device_offset,
+    upsert_music_saved_room,
+)
 
 try:
     from fastapi.testclient import TestClient
@@ -33,6 +41,92 @@ class StreamTokenScopeTests(unittest.TestCase):
         self.assertEqual(payload["scope"], "stream")
         self.assertEqual(payload["path"], "Music/demo.mp3")
         self.assertEqual(payload["tv"], 4)
+
+
+class MusicSavedRoomsDbTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.db_path = str(Path(self.tmp.name) / "saved_rooms.db")
+        init_db(self.db_path)
+        create_or_update_user("alice", "AlicePass123!", role="admin", allowed_disks=[], db_path=self.db_path)
+        create_or_update_user("bob", "BobPass123!", role="user", allowed_disks=[], db_path=self.db_path)
+        self.alice = get_user_by_username("alice", db_path=self.db_path)
+        self.bob = get_user_by_username("bob", db_path=self.db_path)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_saved_rooms_crud_isolation_and_per_device_offsets(self):
+        r1 = upsert_music_saved_room(
+            user_id=self.alice["id"],
+            username="alice",
+            room_code="ab12cd",
+            name="Bedroom",
+            allow_guest_control=True,
+            device_id="dev_phone",
+            offset_ms=140,
+            db_path=self.db_path,
+        )
+        self.assertEqual(r1["room_code"], "AB12CD")
+        self.assertTrue(r1["allow_guest_control"])
+        self.assertEqual(r1["device_offsets"]["dev_phone"], 140)
+
+        # Second device stores its own offset & clamps extremes
+        ok_ipad = update_music_saved_room_device_offset(
+            user_id=self.alice["id"],
+            room_code="AB12CD",
+            device_id="dev_ipad",
+            offset_ms=-80,
+            db_path=self.db_path,
+        )
+        self.assertTrue(ok_ipad)
+        update_music_saved_room_device_offset(
+            user_id=self.alice["id"],
+            room_code="AB12CD",
+            device_id="dev_max",
+            offset_ms=999,
+            db_path=self.db_path,
+        )
+        update_music_saved_room_device_offset(
+            user_id=self.alice["id"],
+            room_code="AB12CD",
+            device_id="dev_min",
+            offset_ms=-999,
+            db_path=self.db_path,
+        )
+
+        # Rename preserves existing offsets and allow_guest_control when None
+        r1_ren = upsert_music_saved_room(
+            user_id=self.alice["id"],
+            username="alice",
+            room_code="AB12CD",
+            name="PC + iPad",
+            allow_guest_control=None,
+            db_path=self.db_path,
+        )
+        self.assertEqual(r1_ren["name"], "PC + iPad")
+        self.assertTrue(r1_ren["allow_guest_control"])
+        self.assertEqual(r1_ren["device_offsets"]["dev_phone"], 140)
+        self.assertEqual(r1_ren["device_offsets"]["dev_ipad"], -80)
+        self.assertEqual(r1_ren["device_offsets"]["dev_max"], 500)
+        self.assertEqual(r1_ren["device_offsets"]["dev_min"], -500)
+
+        # Bob cannot see or delete Alice's saved room
+        self.assertEqual(list_music_saved_rooms(self.bob["id"], db_path=self.db_path), [])
+        self.assertFalse(delete_music_saved_room(self.bob["id"], "AB12CD", db_path=self.db_path))
+
+        # Second room listed alongside first
+        upsert_music_saved_room(
+            user_id=self.alice["id"],
+            username="alice",
+            room_code="XY98ZW",
+            name="Living Room",
+            db_path=self.db_path,
+        )
+        alice_rooms = list_music_saved_rooms(self.alice["id"], db_path=self.db_path)
+        self.assertEqual(len(alice_rooms), 2)
+        self.assertTrue(delete_music_saved_room(self.alice["id"], "AB12CD", db_path=self.db_path))
+        self.assertEqual([r["room_code"] for r in list_music_saved_rooms(self.alice["id"], db_path=self.db_path)], ["XY98ZW"])
 
 
 @unittest.skipUnless(_HAS_FASTAPI, "fastapi not installed in this environment")
@@ -196,6 +290,55 @@ class MusicSyncTests(unittest.TestCase):
             ws_host.send_json({"type": "room_end"})
             ended = recv_until(ws_guest, "room_ended")
             self.assertEqual(ended["code"], code)
+
+    def test_saved_rooms_ws_lifecycle(self):
+        track = {
+            "source": "server",
+            "path": "Music/demo.mp3",
+            "title": "Demo Song",
+            "artist": "Artist",
+            "duration": 180,
+        }
+
+        def recv_until(ws, expected):
+            for _ in range(12):
+                m = ws.receive_json()
+                if m.get("type") == expected:
+                    return m
+            self.fail(f"Did not receive {expected}")
+
+        with self.client.websocket_connect(
+            f"/api/v1/music-sync/ws?token={self.alice_tok}&device_id=dev_phone&device_name=Phone&platform=android"
+        ) as ws_phone:
+            ack = recv_until(ws_phone, "hello_ack")
+            self.assertEqual(ack.get("saved_rooms"), [])
+
+            # Save a new persistent room setup
+            ws_phone.send_json({"type": "room_save", "name": "Bedroom", "offset_ms": 120})
+            saved_ack = recv_until(ws_phone, "room_saved_ack")
+            saved_code = saved_ack["code"]
+            self.assertEqual(len(saved_code), 6)
+            upd = recv_until(ws_phone, "saved_rooms_update")
+            self.assertEqual(upd["saved_rooms"][0]["code"], saved_code)
+            self.assertEqual(upd["saved_rooms"][0]["my_offset_ms"], 120)
+
+            # Start saved room by code
+            ws_phone.send_json({"type": "room_create", "code": saved_code, "room_name": "Bedroom", "track": track, "is_playing": False, "position_sec": 0})
+            rs = recv_until(ws_phone, "room_state")
+            self.assertEqual(rs["code"], saved_code)
+            self.assertEqual(rs["room_name"], "Bedroom")
+
+            # Update per-device offset
+            ws_phone.send_json({"type": "room_set_device_offset", "code": saved_code, "offset_ms": -60})
+            upd2 = recv_until(ws_phone, "saved_rooms_update")
+            self.assertEqual(upd2["saved_rooms"][0]["my_offset_ms"], -60)
+
+            # End & delete
+            ws_phone.send_json({"type": "room_end"})
+            recv_until(ws_phone, "room_ended")
+            ws_phone.send_json({"type": "room_saved_delete", "code": saved_code})
+            upd3 = recv_until(ws_phone, "saved_rooms_update")
+            self.assertEqual(upd3["saved_rooms"], [])
 
 
 if __name__ == "__main__":
