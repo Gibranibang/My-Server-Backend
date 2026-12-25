@@ -300,6 +300,7 @@ html[data-theme="light"] #musicPlayerOverlay .phone-np .home-indicator {
   position: relative;
   z-index: 4;
   flex: 1;
+  min-height: 0;
   width: 100%;
   max-width: 1120px;
   margin: 0 auto;
@@ -346,6 +347,7 @@ html[data-theme="light"] #musicPlayerOverlay .p1-top-scrim {
   position: relative;
   z-index: 4;
   flex: 1;
+  min-height: 0;
   width: 100%;
   max-width: 720px;
   margin: 0 auto;
@@ -1437,16 +1439,16 @@ html[data-theme="dark"] #musicPlayerOverlay .mp-search-results {
   z-index: 0;
   --p2-bg-top: #1D2227;
   --p2-bg-mid: #161A1E;
-  --p2-bg-low: #101316;
+  --p2-bg-low: #12161B;
+  --p2-bg-deep: #0E1217;
   background: linear-gradient(
     180deg,
     var(--p2-bg-top) 0%,
-    var(--p2-bg-mid) 38%,
-    var(--p2-bg-low) 64%,
-    #0D0F12 84%,
-    #090A0D 100%
+    var(--p2-bg-mid) 36%,
+    var(--p2-bg-low) 66%,
+    var(--p2-bg-deep, #0E1217) 100%
   );
-  transition: background 480ms ease;
+  transition: background 520ms ease;
 }
 
 #musicPlayerOverlay .p2-top-group {
@@ -1561,7 +1563,7 @@ html[data-theme="dark"] #musicPlayerOverlay .mp-search-results {
   height: 100%;
   object-fit: cover;
   object-position: center 24%;
-  transform: scale(1.16);
+  transform: scale(1.04);
   display: block;
 }
 #musicPlayerOverlay #phone-p2 .p2-hero-blur-fade {
@@ -1569,11 +1571,11 @@ html[data-theme="dark"] #musicPlayerOverlay .mp-search-results {
   left: 0;
   right: 0;
   bottom: 0;
-  height: 45%;
+  height: 32%;
   pointer-events: none;
   background: none;
-  backdrop-filter: blur(22px) saturate(1.1);
-  -webkit-backdrop-filter: blur(22px) saturate(1.1);
+  backdrop-filter: blur(14px) saturate(1.1);
+  -webkit-backdrop-filter: blur(14px) saturate(1.1);
   mask-image: linear-gradient(
     to bottom,
     transparent 0%,
@@ -1720,7 +1722,7 @@ html[data-theme="dark"] #musicPlayerOverlay .mp-search-results {
   width: 100%;
   height: 4px;
   border-radius: 999px;
-  background: linear-gradient(to right, var(--lime) 0%, var(--lime) var(--pct, 17%), rgba(255, 255, 255, 0.24) var(--pct, 17%), rgba(255, 255, 255, 0.24) 100%);
+  background: linear-gradient(to right, var(--lime) 0%, var(--lime) var(--pct, 17%), var(--p2-seek-track, rgba(255, 255, 255, 0.24)) var(--pct, 17%), var(--p2-seek-track, rgba(255, 255, 255, 0.24)) 100%);
   cursor: pointer;
 }
 #musicPlayerOverlay .lime-range::-webkit-slider-thumb {
@@ -1796,12 +1798,12 @@ html[data-theme="light"] #musicPlayerOverlay .phone-np #btnP2Shuffle:not(.is-act
   width: 48px;
   height: 48px;
   border-radius: 50%;
-  background: #23222C;
+  background: var(--p2-ctrl-bg, #23222C);
   color: #FFFFFF;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  transition: transform 140ms;
+  transition: transform 140ms, background-color 420ms ease;
 }
 #musicPlayerOverlay .ctrl-circle:active {
   transform: scale(0.92) !important;
@@ -1811,11 +1813,11 @@ html[data-theme="light"] #musicPlayerOverlay .phone-np #btnP2Shuffle:not(.is-act
   height: 62px;
   border-radius: 50%;
   background: var(--lime);
-  color: #0B0C03;
+  color: var(--lime-ink, #0B0C03);
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  transition: transform 160ms cubic-bezier(0.34, 1.56, 0.64, 1);
+  transition: transform 160ms cubic-bezier(0.34, 1.56, 0.64, 1), background-color 420ms ease, color 320ms ease;
 }
 #musicPlayerOverlay .ctrl-lime:active {
   transform: scale(0.92) !important;
@@ -2828,16 +2830,25 @@ html[data-theme="light"] #musicPlayerOverlay .p1-mini-bar {
     justify-content: center;
   }
   #musicPlayerOverlay .p1-header,
-  #musicPlayerOverlay #phone-p3 > .p3-header {
+  #musicPlayerOverlay #phone-p3 > .p3-header,
+  #musicPlayerOverlay #phone-settings > .p3-header {
     padding-left: 114px;
     padding-right: 34px;
     max-width: 1120px;
   }
-  #musicPlayerOverlay .p1-scroll,
-  #musicPlayerOverlay .p3-scroll {
+  #musicPlayerOverlay #phone-p1 .p1-scroll,
+  #musicPlayerOverlay #phone-p3 .p3-scroll,
+  #musicPlayerOverlay #phone-settings .p3-scroll {
     padding-left: 112px;
     padding-right: 32px;
     max-width: 1120px;
+  }
+  #musicPlayerOverlay .chip-row,
+  #musicPlayerOverlay .curated-rail {
+    margin-left: 0;
+    margin-right: 0;
+    padding-left: 0;
+    padding-right: 0;
   }
   #musicPlayerOverlay .p1-scroll,
   #musicPlayerOverlay #phone-p3 .p3-scroll {
@@ -3060,8 +3071,17 @@ html[data-theme="light"] #musicPlayerOverlay select.ms-text-input {
   from { opacity: 0; transform: translate3d(0, 14px, 0); }
   to { opacity: 1; transform: translate3d(0, 0, 0); }
 }
+@keyframes mpDockEnterDesktop {
+  from { opacity: 0; transform: translate3d(0, calc(-50% + 14px), 0); }
+  to { opacity: 1; transform: translate3d(0, -50%, 0); }
+}
 #musicPlayerOverlay #mpSharedShell.is-entering .p1-dock-cluster {
   animation: mpDockEnter 320ms cubic-bezier(0.22, 1, 0.36, 1) 120ms both;
+}
+@media (min-width: 880px) {
+  #musicPlayerOverlay #mpSharedShell.is-entering .p1-dock-cluster {
+    animation: mpDockEnterDesktop 320ms cubic-bezier(0.22, 1, 0.36, 1) 120ms both;
+  }
 }
 
 @keyframes mpMiniBarIn {
@@ -3270,7 +3290,38 @@ html[data-theme="light"] #musicPlayerOverlay .mp-skel-circle {
   display: none !important;
 }
 
-/* ==================== CONTROL & ICON THEME: MATERIALGLASS (m3exLG 1:1) ==================== */
+/* ==================== CONTROL & ICON THEME: MATERIALGLASS (m3exLG 1:1 WebGL GlassShader.kt) ==================== */
+#musicPlayerOverlay .mg-gl-canvas {
+  display: none;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 3;
+}
+#musicPlayerOverlay .mg-gl-canvas.mg-gl-canvas-chrome {
+  position: fixed;
+  z-index: 11;
+}
+#musicPlayerOverlay.is-theme-mg:not(.mg-no-webgl) #mgGlCanvasP1,
+#musicPlayerOverlay.is-theme-mg:not(.mg-no-webgl) #mgGlCanvasP2,
+#musicPlayerOverlay.is-theme-mg:not(.mg-no-webgl) #mgGlCanvasChrome {
+  display: block;
+}
+#musicPlayerOverlay.is-theme-mg #phone-p1 .p1-header,
+#musicPlayerOverlay.is-theme-mg #phone-p3 > .p3-header,
+#musicPlayerOverlay.is-theme-mg #phone-settings > .p3-header {
+  z-index: 13;
+}
+#musicPlayerOverlay.is-theme-mg #phone-p2 .p2-body {
+  position: relative;
+  z-index: 4;
+}
+#musicPlayerOverlay.is-theme-mg #phone-p1 .p1-top-scrim,
+#musicPlayerOverlay.is-theme-mg #phone-p3 .p1-top-scrim {
+  z-index: 7;
+}
 #musicPlayerOverlay .mg-wavy-canvas {
   display: none;
   position: absolute;
@@ -3329,9 +3380,9 @@ html[data-theme="light"] #musicPlayerOverlay .mp-skel-circle {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: var(--mg-pc, rgba(28, 34, 24, 0.78));
-  color: var(--mg-on-pc, #EEF8D8);
-  border: 1px solid rgba(255, 255, 255, 0.28);
+  background: var(--mg-pc-css, rgba(34, 48, 22, 0.80));
+  color: var(--mg-on-pc, #E2F5BE);
+  border: 1px solid rgba(255, 255, 255, 0.34);
   backdrop-filter: blur(20px) saturate(1.5);
   -webkit-backdrop-filter: blur(20px) saturate(1.5);
   box-shadow:
@@ -3358,7 +3409,7 @@ html[data-theme="light"] #musicPlayerOverlay .mp-skel-circle {
   transform: translateX(-50%);
   padding: 2px 8px;
   border-radius: 999px;
-  background: rgba(16, 18, 20, 0.86);
+  background: rgba(16, 18, 20, 0.88);
   color: #F4F6F8;
   font-size: 10.5px;
   font-weight: 600;
@@ -3375,102 +3426,93 @@ html[data-theme="light"] #musicPlayerOverlay .mg-radial-lbl {
 #musicPlayerOverlay.is-theme-mg {
   --mg-pri: #A6D957;
   --mg-on-pri: #111D04;
-  --mg-pc: rgba(34, 46, 22, 0.72);
+  --mg-pc-css: rgba(56, 79, 28, 0.76);
   --mg-on-pc: #E2F5BE;
   --mg-rim: rgba(255, 255, 255, 0.30);
-  --mg-spec: rgba(255, 255, 255, 0.42);
-  --mg-track: rgba(166, 217, 87, 0.24);
-  --mg-glass-shadow:
-    inset 1px 1px 0 rgba(255, 255, 255, 0.36),
-    inset -1px -1px 0 rgba(255, 255, 255, 0.08),
-    0 0 0 0.5px rgba(155, 225, 255, 0.14),
-    0 8px 24px rgba(0, 0, 0, 0.30);
 }
 html[data-theme="light"] #musicPlayerOverlay.is-theme-mg {
   --mg-pri: #4E7A12;
   --mg-on-pri: #FFFFFF;
-  --mg-pc: rgba(226, 241, 197, 0.78);
+  --mg-pc-css: rgba(217, 240, 176, 0.82);
   --mg-on-pc: #182A04;
   --mg-rim: rgba(255, 255, 255, 0.78);
-  --mg-spec: rgba(255, 255, 255, 0.88);
-  --mg-track: rgba(78, 122, 18, 0.22);
-  --mg-glass-shadow:
-    inset 1px 1px 0 rgba(255, 255, 255, 0.86),
-    inset -1px -1px 0 rgba(78, 122, 18, 0.10),
-    0 0 0 0.5px rgba(255, 255, 255, 0.75),
-    0 8px 22px rgba(20, 32, 10, 0.10);
 }
 
-/* 1. GlassIconButton (Narrow 36x40, Default 40x40, Wide 52x40) */
+/* WebGL-backed buttons become pure transparent hit+icon targets (ZERO fake CSS boxes) */
+#musicPlayerOverlay.is-theme-mg:not(.mg-no-webgl) #phone-p1 .circle-btn,
+#musicPlayerOverlay.is-theme-mg:not(.mg-no-webgl) #phone-p3 .circle-btn,
+#musicPlayerOverlay.is-theme-mg:not(.mg-no-webgl) #phone-p2 .circle-btn.light-glass,
+#musicPlayerOverlay.is-theme-mg:not(.mg-no-webgl) #p1SourceSegBar .ms-seg-tab,
+#musicPlayerOverlay.is-theme-mg:not(.mg-no-webgl) #phone-p1 .chip-row .chip,
+#musicPlayerOverlay.is-theme-mg:not(.mg-no-webgl) #p1TrackList .row-play-btn,
+#musicPlayerOverlay.is-theme-mg:not(.mg-no-webgl) #btnP2Prev,
+#musicPlayerOverlay.is-theme-mg:not(.mg-no-webgl) #btnP2Play,
+#musicPlayerOverlay.is-theme-mg:not(.mg-no-webgl) #btnP2Next,
+#musicPlayerOverlay.is-theme-mg:not(.mg-no-webgl) #p1Dock,
+#musicPlayerOverlay.is-theme-mg:not(.mg-no-webgl) .p1-dock-cluster:not(.is-search-open):not(.is-search-kb-wait):not(.is-search-closing) .mp-dock-search-orb-bg,
+#musicPlayerOverlay.is-theme-mg:not(.mg-no-webgl) .p1-dock-cluster:not(.is-search-open):not(.is-search-kb-wait):not(.is-search-closing) .mp-dock-search-orb-shadow {
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+/* 1. GlassIconButton dimensions (Default 40x40, Wide 52x40, Narrow 36x40) */
 #musicPlayerOverlay.is-theme-mg #phone-p1 .circle-btn,
 #musicPlayerOverlay.is-theme-mg #phone-p3 .circle-btn,
 #musicPlayerOverlay.is-theme-mg #phone-settings .circle-btn {
   width: 40px;
   height: 40px;
   border-radius: 20px;
-  background: var(--mg-pc);
   color: var(--mg-on-pc);
-  border: 1px solid var(--mg-rim);
-  backdrop-filter: blur(18px) saturate(1.45);
-  -webkit-backdrop-filter: blur(18px) saturate(1.45);
-  box-shadow: var(--mg-glass-shadow);
-  transition: transform 220ms cubic-bezier(0.34, 1.56, 0.64, 1), border-radius 160ms ease, background-color 200ms ease;
 }
-#musicPlayerOverlay.is-theme-mg #phone-p1 .circle-btn:active,
-#musicPlayerOverlay.is-theme-mg #phone-p3 .circle-btn:active,
-#musicPlayerOverlay.is-theme-mg #phone-settings .circle-btn:active {
-  border-radius: 12px;
-  transform: scale(1.10) !important;
-}
-/* Wide GlassIconButton (52x40) on Now Playing header (1:1 MaterialGlass) */
 #musicPlayerOverlay.is-theme-mg #phone-p2 .circle-btn.light-glass {
   width: 52px;
   height: 40px;
   border-radius: 20px;
-  background: rgba(34, 46, 22, 0.66);
-  color: #E2F5BE;
-  border: 1px solid rgba(255, 255, 255, 0.28);
-  backdrop-filter: blur(20px) saturate(1.5);
-  -webkit-backdrop-filter: blur(20px) saturate(1.5);
-  box-shadow:
-    inset 1px 1px 0 rgba(255, 255, 255, 0.40),
-    inset -1px -1px 0 rgba(255, 255, 255, 0.10),
-    0 6px 20px rgba(0, 0, 0, 0.28);
-  transition: transform 220ms cubic-bezier(0.34, 1.56, 0.64, 1), border-radius 160ms ease;
+  color: var(--mg-on-pc);
 }
-#musicPlayerOverlay.is-theme-mg #phone-p2 .circle-btn.light-glass:active {
-  border-radius: 12px;
-  transform: scale(1.10) !important;
+html[data-theme="light"] #musicPlayerOverlay.is-theme-mg #phone-p2.is-light-top .circle-btn.light-glass {
+  color: #182A04;
 }
-#musicPlayerOverlay.is-theme-mg #phone-p2.is-light-top .circle-btn.light-glass {
-  background: rgba(255, 255, 255, 0.62);
-  color: #141619;
-  border-color: rgba(255, 255, 255, 0.80);
-}
-/* Narrow GlassIconButton (36x40) on track rows & mini bar */
 #musicPlayerOverlay.is-theme-mg .row-play-btn,
 #musicPlayerOverlay.is-theme-mg .p1-mini-play {
   width: 36px;
   height: 40px;
   border-radius: 18px;
-  background: var(--mg-pc);
   color: var(--mg-on-pc);
-  border: 1px solid var(--mg-rim);
-  backdrop-filter: blur(16px) saturate(1.4);
-  -webkit-backdrop-filter: blur(16px) saturate(1.4);
-  box-shadow: var(--mg-glass-shadow);
-  transition: transform 220ms cubic-bezier(0.34, 1.56, 0.64, 1), border-radius 150ms ease, background-color 200ms ease;
-}
-#musicPlayerOverlay.is-theme-mg .row-play-btn:active,
-#musicPlayerOverlay.is-theme-mg .p1-mini-play:active {
-  border-radius: 11px;
-  transform: scale(1.08) !important;
 }
 #musicPlayerOverlay.is-theme-mg .track-row.is-playing .row-play-btn,
 #musicPlayerOverlay.is-theme-mg .p1-mini-play {
-  background: var(--mg-pri);
   color: var(--mg-on-pri);
-  border-color: rgba(255, 255, 255, 0.30);
+}
+#musicPlayerOverlay.is-theme-mg .p1-mini-play {
+  background: var(--mg-pri);
+}
+#musicPlayerOverlay.is-theme-mg .row-play-btn:active,
+#musicPlayerOverlay.is-theme-mg .p1-mini-play:active,
+#musicPlayerOverlay.is-theme-mg #phone-p1 .circle-btn:active,
+#musicPlayerOverlay.is-theme-mg #phone-p3 .circle-btn:active,
+#musicPlayerOverlay.is-theme-mg #phone-p2 .circle-btn.light-glass:active {
+  transform: scale(1.04) !important;
+}
+
+/* Fallback CSS glass if WebGL unavailable */
+#musicPlayerOverlay.is-theme-mg.mg-no-webgl #phone-p1 .circle-btn,
+#musicPlayerOverlay.is-theme-mg.mg-no-webgl #phone-p3 .circle-btn,
+#musicPlayerOverlay.is-theme-mg.mg-no-webgl #phone-p2 .circle-btn.light-glass,
+#musicPlayerOverlay.is-theme-mg.mg-no-webgl #p1SourceSegBar .ms-seg-tab,
+#musicPlayerOverlay.is-theme-mg.mg-no-webgl #phone-p1 .chip-row .chip,
+#musicPlayerOverlay.is-theme-mg.mg-no-webgl #p1TrackList .row-play-btn,
+#musicPlayerOverlay.is-theme-mg.mg-no-webgl #btnP2Prev,
+#musicPlayerOverlay.is-theme-mg.mg-no-webgl #btnP2Next,
+#musicPlayerOverlay.is-theme-mg.mg-no-webgl #p1Dock {
+  background: var(--mg-pc-css);
+  border: 1px solid var(--mg-rim);
+  backdrop-filter: blur(18px) saturate(1.45);
+  -webkit-backdrop-filter: blur(18px) saturate(1.45);
+  box-shadow: inset 1px 1px 0 rgba(255, 255, 255, 0.36), 0 8px 24px rgba(0, 0, 0, 0.28);
 }
 
 /* 2. GlassButtonGroup (Server|Phone segmented bar & Filter chips) */
@@ -3489,61 +3531,49 @@ html[data-theme="light"] #musicPlayerOverlay.is-theme-mg {
 }
 #musicPlayerOverlay.is-theme-mg .ms-seg-tab {
   height: 42px;
-  background: var(--mg-pc);
   color: var(--mg-on-pc);
-  border: 1px solid var(--mg-rim);
-  backdrop-filter: blur(18px) saturate(1.45);
-  -webkit-backdrop-filter: blur(18px) saturate(1.45);
-  box-shadow: var(--mg-glass-shadow);
+  font-weight: 600;
   border-radius: 6px;
-  transition: transform 220ms cubic-bezier(0.34, 1.56, 0.64, 1), border-radius 220ms cubic-bezier(0.22, 1, 0.36, 1), background-color 200ms ease, color 200ms ease;
-}
-#musicPlayerOverlay.is-theme-mg .ms-seg-tab:first-of-type {
-  border-radius: 21px 6px 6px 21px;
-}
-#musicPlayerOverlay.is-theme-mg .ms-seg-tab:last-of-type {
-  border-radius: 6px 21px 21px 6px;
 }
 #musicPlayerOverlay.is-theme-mg .ms-seg-tab.is-active {
-  background: var(--mg-pri);
   color: var(--mg-on-pri);
-  border-radius: 21px;
-  border-color: rgba(255, 255, 255, 0.34);
-}
-#musicPlayerOverlay.is-theme-mg .ms-seg-tab:active {
-  border-radius: 12px !important;
-  transform: scale(1.03);
 }
 #musicPlayerOverlay.is-theme-mg .chip-row {
   gap: 2px;
 }
 #musicPlayerOverlay.is-theme-mg .chip-row .chip {
   height: 40px;
-  background: var(--mg-pc);
   color: var(--mg-on-pc);
+  border-radius: 6px;
+  padding: 0 16px;
+  font-weight: 600;
+}
+#musicPlayerOverlay.is-theme-mg .chip-row .chip.is-lime {
+  color: var(--mg-on-pri);
+}
+/* Non-home chips (p3 + sheets) use CSS liquid glass */
+#musicPlayerOverlay.is-theme-mg #phone-p3 .chip-row .chip,
+#musicPlayerOverlay.is-theme-mg #profileControlThemeSeg .ms-seg-tab,
+#musicPlayerOverlay.is-theme-mg #phone-settings .circle-btn {
+  background: var(--mg-pc-css);
   border: 1px solid var(--mg-rim);
   backdrop-filter: blur(18px) saturate(1.45);
   -webkit-backdrop-filter: blur(18px) saturate(1.45);
-  box-shadow: var(--mg-glass-shadow);
-  border-radius: 6px;
-  padding: 0 16px;
-  transition: transform 220ms cubic-bezier(0.34, 1.56, 0.64, 1), border-radius 220ms cubic-bezier(0.22, 1, 0.36, 1), background-color 200ms ease, color 200ms ease;
+  box-shadow: inset 1px 1px 0 rgba(255, 255, 255, 0.36), 0 6px 18px rgba(0, 0, 0, 0.22);
 }
-#musicPlayerOverlay.is-theme-mg .chip-row .chip:first-child {
+#musicPlayerOverlay.is-theme-mg #phone-p3 .chip-row .chip:first-child,
+#musicPlayerOverlay.is-theme-mg #profileControlThemeSeg .ms-seg-tab:first-of-type {
   border-radius: 20px 6px 6px 20px;
 }
-#musicPlayerOverlay.is-theme-mg .chip-row .chip:last-child {
+#musicPlayerOverlay.is-theme-mg #phone-p3 .chip-row .chip:last-child,
+#musicPlayerOverlay.is-theme-mg #profileControlThemeSeg .ms-seg-tab:last-of-type {
   border-radius: 6px 20px 20px 6px;
 }
-#musicPlayerOverlay.is-theme-mg .chip-row .chip.is-lime {
+#musicPlayerOverlay.is-theme-mg #phone-p3 .chip-row .chip.is-lime,
+#musicPlayerOverlay.is-theme-mg #profileControlThemeSeg .ms-seg-tab.is-active {
   background: var(--mg-pri);
   color: var(--mg-on-pri);
   border-radius: 20px;
-  border-color: rgba(255, 255, 255, 0.34);
-}
-#musicPlayerOverlay.is-theme-mg .chip-row .chip:active {
-  border-radius: 12px !important;
-  transform: scale(1.05);
 }
 
 /* 3. GlassSplitButton (My Music Shuffle|Sort & Album Sheet Play All|Shuffle) */
@@ -3553,12 +3583,12 @@ html[data-theme="light"] #musicPlayerOverlay.is-theme-mg {
 }
 #musicPlayerOverlay.is-theme-mg .p3-sort-actions .p3-sort-btn,
 #musicPlayerOverlay.is-theme-mg #msAlbumSheet .ms-btn-row .ms-action-btn {
-  background: var(--mg-pc);
+  background: var(--mg-pc-css);
   color: var(--mg-on-pc);
   border: 1px solid var(--mg-rim);
   backdrop-filter: blur(18px) saturate(1.45);
   -webkit-backdrop-filter: blur(18px) saturate(1.45);
-  box-shadow: var(--mg-glass-shadow);
+  box-shadow: inset 1px 1px 0 rgba(255, 255, 255, 0.36), 0 6px 18px rgba(0, 0, 0, 0.20);
   border-radius: 6px;
   transition: transform 200ms cubic-bezier(0.34, 1.56, 0.64, 1), border-radius 180ms ease;
 }
@@ -3578,78 +3608,84 @@ html[data-theme="light"] #musicPlayerOverlay.is-theme-mg {
 #musicPlayerOverlay.is-theme-mg #btnMsAlbumPlayAll {
   background: var(--mg-pri);
   color: var(--mg-on-pri);
-  border-color: rgba(255, 255, 255, 0.34);
 }
 
-/* 4. GlassMediaControls (3-Pill Morphing Cluster on Now Playing) */
+/* 4. Exact 1:1 GlassMediaControls (64x96 | 128x96 | 64x96 Hero Morphing Cluster) */
 #musicPlayerOverlay.is-theme-mg .p2-controls {
-  gap: 6px;
-  justify-content: space-between;
+  flex-wrap: wrap;
+  justify-content: center;
   align-items: center;
-  padding-top: 8px;
+  column-gap: 8px;
+  row-gap: 10px;
+  padding-top: 6px;
 }
-#musicPlayerOverlay.is-theme-mg #btnP2Prev,
-#musicPlayerOverlay.is-theme-mg #btnP2Next {
-  width: 58px;
-  height: 76px;
-  border-radius: 38px;
-  background: rgba(34, 46, 22, 0.68);
-  color: #E2F5BE;
-  border: 1px solid rgba(255, 255, 255, 0.28);
-  backdrop-filter: blur(22px) saturate(1.5);
-  -webkit-backdrop-filter: blur(22px) saturate(1.5);
-  box-shadow:
-    inset 1px 1px 0 rgba(255, 255, 255, 0.44),
-    inset -1px -1px 0 rgba(255, 255, 255, 0.10),
-    0 10px 26px rgba(0, 0, 0, 0.32);
-  transition: transform 280ms cubic-bezier(0.34, 1.56, 0.64, 1), border-radius 220ms cubic-bezier(0.22, 1, 0.36, 1), width 240ms cubic-bezier(0.22, 1, 0.36, 1);
+#musicPlayerOverlay.is-theme-mg .p2-controls::after {
+  content: '';
+  flex-basis: 100%;
+  order: 4;
+  height: 0;
 }
-#musicPlayerOverlay.is-theme-mg #btnP2Prev:active,
-#musicPlayerOverlay.is-theme-mg #btnP2Next:active {
-  border-radius: 20px;
-  transform: scale(1.06, 1.09) !important;
+#musicPlayerOverlay.is-theme-mg #btnP2Prev {
+  order: 1;
+  width: 64px;
+  height: 96px;
+  border-radius: 48px;
+  color: var(--mg-on-pc);
 }
 #musicPlayerOverlay.is-theme-mg #btnP2Play {
-  width: 112px;
-  height: 76px;
-  border-radius: 38px;
-  background: rgba(34, 46, 22, 0.72);
-  color: #E2F5BE;
-  border: 1px solid rgba(255, 255, 255, 0.30);
-  backdrop-filter: blur(22px) saturate(1.5);
-  -webkit-backdrop-filter: blur(22px) saturate(1.5);
-  box-shadow:
-    inset 1px 1px 0 rgba(255, 255, 255, 0.46),
-    inset -1px -1px 0 rgba(255, 255, 255, 0.12),
-    0 12px 28px rgba(0, 0, 0, 0.34);
-  transition: transform 280ms cubic-bezier(0.34, 1.56, 0.64, 1), border-radius 260ms cubic-bezier(0.34, 1.56, 0.64, 1), background-color 220ms ease, color 220ms ease;
+  order: 2;
+  width: 128px;
+  height: 96px;
+  border-radius: 48px;
+  color: var(--mg-on-pc);
 }
 #musicPlayerOverlay.is-theme-mg #btnP2Play.is-mg-playing {
   border-radius: 24px;
-  background: var(--mg-pri);
   color: var(--mg-on-pri);
-  border-color: rgba(255, 255, 255, 0.34);
 }
-#musicPlayerOverlay.is-theme-mg #btnP2Play:active {
-  border-radius: 20px;
-  transform: scale(1.06, 1.09) !important;
+#musicPlayerOverlay.is-theme-mg #btnP2Next {
+  order: 3;
+  width: 64px;
+  height: 96px;
+  border-radius: 48px;
+  color: var(--mg-on-pc);
 }
 #musicPlayerOverlay.is-theme-mg #btnP2Play svg {
-  width: 34px;
-  height: 34px;
+  width: 40px;
+  height: 40px;
 }
 #musicPlayerOverlay.is-theme-mg #btnP2Prev svg,
 #musicPlayerOverlay.is-theme-mg #btnP2Next svg {
-  width: 22px;
-  height: 22px;
+  width: 28px;
+  height: 28px;
 }
-#musicPlayerOverlay.is-theme-mg #btnP2Shuffle,
+#musicPlayerOverlay.is-theme-mg #btnP2Shuffle {
+  order: 5;
+  width: 40px;
+  height: 36px;
+  margin-right: 48px;
+}
 #musicPlayerOverlay.is-theme-mg #btnP2Repeat {
-  width: 34px;
-  height: 34px;
+  order: 6;
+  width: 40px;
+  height: 36px;
+  margin-left: 48px;
 }
 #musicPlayerOverlay.is-theme-mg #btnP2Heart.is-mg-liked {
   color: #ff6b7a;
+}
+#musicPlayerOverlay.is-theme-mg.mg-no-webgl #btnP2Play.is-mg-playing {
+  background: var(--mg-pri);
+  color: var(--mg-on-pri);
+}
+#musicPlayerOverlay.is-theme-mg.mg-no-webgl #btnP2Play:not(.is-mg-playing) {
+  background: var(--mg-pc-css);
+  border: 1px solid var(--mg-rim);
+}
+#musicPlayerOverlay.is-theme-mg #btnP2Prev:active,
+#musicPlayerOverlay.is-theme-mg #btnP2Play:active,
+#musicPlayerOverlay.is-theme-mg #btnP2Next:active {
+  transform: none !important;
 }
 
 /* 5. Wavy Animated GlassSeekbar */
@@ -3672,18 +3708,13 @@ html[data-theme="light"] #musicPlayerOverlay.is-theme-mg {
   margin-top: 4px;
 }
 
-/* 6. GlassHorizontalFloatingToolbar (Floating Dock + Detached Squircle Search FAB) */
+/* 6. Exact 1:1 GlassHorizontalFloatingToolbar (SOLID stretching pill + squircle 56x56 r=16 Search FAB) */
 #musicPlayerOverlay.is-theme-mg .p1-dock {
   width: 224px;
   height: 64px;
   padding: 4px;
   gap: 0;
   border-radius: 32px;
-  background: var(--mg-pc);
-  border: 1px solid var(--mg-rim);
-  backdrop-filter: blur(22px) saturate(1.5);
-  -webkit-backdrop-filter: blur(22px) saturate(1.5);
-  box-shadow: var(--mg-glass-shadow);
 }
 #musicPlayerOverlay.is-theme-mg #p1Dock .dock-item {
   color: var(--mg-on-pc);
@@ -3695,6 +3726,7 @@ html[data-theme="light"] #musicPlayerOverlay.is-theme-mg {
   width: 72px;
   color: var(--mg-on-pri);
 }
+/* EXACT solid pill: NOT glass, NO border, behind items */
 #musicPlayerOverlay.is-theme-mg #p1DockSlidingPill {
   width: 72px;
   height: 56px;
@@ -3706,26 +3738,47 @@ html[data-theme="light"] #musicPlayerOverlay.is-theme-mg {
   box-shadow: none;
   transition: transform 320ms cubic-bezier(0.34, 1.56, 0.64, 1), background-color 200ms ease;
 }
-#musicPlayerOverlay.is-theme-mg .mp-dock-search-orb-bg {
-  border-radius: 16px;
-  background: var(--mg-pri);
-  border: 1px solid rgba(255, 255, 255, 0.34);
-  box-shadow:
-    inset 1px 1px 0 rgba(255, 255, 255, 0.42),
-    0 10px 26px rgba(0, 0, 0, 0.30);
-  transition: transform 240ms cubic-bezier(0.34, 1.56, 0.64, 1), border-radius 180ms ease;
+#musicPlayerOverlay.is-theme-mg:not(.mg-no-webgl) #p1DockSlidingPill {
+  transition: background-color 200ms ease;
+}
+#musicPlayerOverlay.is-theme-mg:not(.mg-no-webgl) #p1Dock .dock-item {
+  transition: color 180ms ease;
 }
 #musicPlayerOverlay.is-theme-mg .mp-dock-search-trigger {
   color: var(--mg-on-pri);
   border-radius: 16px;
+  width: 56px;
+  height: 56px;
 }
-#musicPlayerOverlay.is-theme-mg .p1-dock-cluster:not(.is-search-open) .mp-dock-search-trigger:active ~ .mp-dock-search-orb-bg,
-#musicPlayerOverlay.is-theme-mg .p1-dock-cluster:not(.is-search-open) .mp-dock-search-cap-left-wrap:active {
-  transform: scale(1.08);
+#musicPlayerOverlay.is-theme-mg .p1-dock-cluster:not(.is-search-open):not(.is-search-kb-wait):not(.is-search-closing) .mp-dock-search-orb-bg,
+#musicPlayerOverlay.is-theme-mg .p1-dock-cluster:not(.is-search-open):not(.is-search-kb-wait):not(.is-search-closing) .mp-dock-search-orb-shadow {
+  width: 56px;
+  height: 56px;
+  border-radius: 16px;
 }
-#musicPlayerOverlay.is-theme-mg .p1-dock-cluster.is-search-open .mp-dock-search-orb-bg,
-#musicPlayerOverlay.is-theme-mg .p1-dock-cluster.is-search-open .mp-dock-search-cap-right {
-  border-radius: 28px;
+#musicPlayerOverlay.is-theme-mg.mg-no-webgl .mp-dock-search-orb-bg {
+  border-radius: 16px;
+  background: var(--mg-pri);
+}
+@media (max-width: 879px) {
+  #musicPlayerOverlay.is-theme-mg .p1-dock-cluster:not(.is-search-open):not(.is-search-kb-wait):not(.is-search-closing) {
+    height: 64px;
+  }
+  #musicPlayerOverlay.is-theme-mg .p1-dock-cluster:not(.is-search-open):not(.is-search-kb-wait):not(.is-search-closing) .p1-dock {
+    left: calc(50% - 144px);
+  }
+  #musicPlayerOverlay.is-theme-mg .p1-dock-cluster:not(.is-search-open):not(.is-search-kb-wait):not(.is-search-closing) .mp-dock-search-shell {
+    height: 64px;
+  }
+  #musicPlayerOverlay.is-theme-mg .p1-dock-cluster:not(.is-search-open):not(.is-search-kb-wait):not(.is-search-closing) .mp-dock-search-cap-left-wrap {
+    transform: translate3d(calc(50% + 88px), 0, 0);
+  }
+  #musicPlayerOverlay.is-theme-mg .p1-dock-cluster:not(.is-search-open):not(.is-search-kb-wait):not(.is-search-closing) .mp-dock-search-orb-bg,
+  #musicPlayerOverlay.is-theme-mg .p1-dock-cluster:not(.is-search-open):not(.is-search-kb-wait):not(.is-search-closing) .mp-dock-search-orb-shadow,
+  #musicPlayerOverlay.is-theme-mg .p1-dock-cluster:not(.is-search-open):not(.is-search-kb-wait):not(.is-search-closing) .mp-dock-search-trigger {
+    top: 4px;
+    left: 0;
+  }
 }
 @media (min-width: 880px) {
   #musicPlayerOverlay.is-theme-mg .p1-dock {
@@ -3733,6 +3786,10 @@ html[data-theme="light"] #musicPlayerOverlay.is-theme-mg {
     height: 224px;
     padding: 4px;
     gap: 0;
+  }
+  #musicPlayerOverlay.is-theme-mg .mp-dock-search-cap-left-wrap {
+    width: 56px;
+    height: 56px;
   }
   #musicPlayerOverlay.is-theme-mg #p1Dock .dock-item {
     width: 56px;
@@ -3747,15 +3804,22 @@ html[data-theme="light"] #musicPlayerOverlay.is-theme-mg {
     height: 72px;
   }
 }
+@media (max-width: 350px) {
+  #musicPlayerOverlay.is-theme-mg #btnP2Prev,
+  #musicPlayerOverlay.is-theme-mg #btnP2Next {
+    width: 54px;
+    height: 82px;
+  }
+  #musicPlayerOverlay.is-theme-mg #btnP2Play {
+    width: 108px;
+    height: 82px;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   #musicPlayerOverlay.is-theme-mg .mg-radial-item,
   #musicPlayerOverlay.is-theme-mg .mg-radial-anchor,
-  #musicPlayerOverlay.is-theme-mg .circle-btn,
-  #musicPlayerOverlay.is-theme-mg .ms-seg-tab,
-  #musicPlayerOverlay.is-theme-mg .chip,
-  #musicPlayerOverlay.is-theme-mg #btnP2Prev,
-  #musicPlayerOverlay.is-theme-mg #btnP2Next,
-  #musicPlayerOverlay.is-theme-mg #btnP2Play {
+  #musicPlayerOverlay.is-theme-mg .p3-sort-actions .p3-sort-btn,
+  #musicPlayerOverlay.is-theme-mg #msAlbumSheet .ms-btn-row .ms-action-btn {
     transition: none !important;
   }
 }

@@ -2418,11 +2418,13 @@ def _save_raw_image_bytes_as_thumb(raw_bytes: bytes, size: int, webp_cache: str,
             elif im.mode != "RGB":
                 im = im.convert("RGB")
             try:
-                im.save(tmp_webp, format="WEBP", quality=78 if size <= 256 else 84, method=1)
+                webp_q = 78 if size <= 256 else (90 if size >= 1024 else 84)
+                im.save(tmp_webp, format="WEBP", quality=webp_q, method=1)
                 os.replace(tmp_webp, webp_cache)
                 return webp_cache, "image/webp"
             except Exception:
-                im.save(tmp_jpg, format="JPEG", quality=84, optimize=True)
+                jpg_q = 90 if size >= 1024 else 84
+                im.save(tmp_jpg, format="JPEG", quality=jpg_q, optimize=True)
                 os.replace(tmp_jpg, jpg_cache)
                 return jpg_cache, "image/jpeg"
     except Exception:
@@ -2617,7 +2619,7 @@ def _generate_thumbnail_to_disk(
         rand_tag = uuid.uuid4().hex[:6]
 
         # Fast-path: downscale from an already-cached larger thumbnail (avoids re-decoding 40MP RAW/HEIC or spawning ffmpeg)
-        for larger_sz in (256, 512, 1920):
+        for larger_sz in (256, 512, 1280, 1920):
             if larger_sz <= size:
                 continue
             larger_hit = _find_cached_thumb(thumb_dir, _thumb_cache_key(canonical_rel, file_mtime, larger_sz))
@@ -2705,12 +2707,13 @@ def _generate_thumbnail_to_disk(
                 elif im.mode != "RGB":
                     im = im.convert("RGB")
                 try:
-                    webp_q = 78 if size <= 256 else 82
+                    webp_q = 78 if size <= 256 else (90 if size >= 1024 else 82)
                     im.save(tmp_webp, format="WEBP", quality=webp_q, method=1)
                     os.replace(tmp_webp, webp_cache)
                     out_path, out_mime = webp_cache, "image/webp"
                 except Exception:
-                    im.save(tmp_jpg, format="JPEG", quality=82, optimize=True)
+                    jpg_q = 90 if size >= 1024 else 82
+                    im.save(tmp_jpg, format="JPEG", quality=jpg_q, optimize=True)
                     os.replace(tmp_jpg, jpg_cache)
                     out_path, out_mime = jpg_cache, "image/jpeg"
         except Exception as pil_exc:
