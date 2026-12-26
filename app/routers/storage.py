@@ -125,7 +125,7 @@ from app.auth import (
     update_sse_desktop_cross_open,
     verify_active_jwt_user,
 )
-from app.models import BaseModel
+from app.models import BaseModel, Field
 from app.models import (
     StorageBrowseFilesResponse, StorageDiskItem, StorageDisksResponse, DiskEntry,
     CloudAccountItemResponse, CloudAccountListResponse, CloudAccountConnectRequest,
