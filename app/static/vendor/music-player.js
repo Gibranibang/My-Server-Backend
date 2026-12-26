@@ -31,6 +31,7 @@
     window.MyServerNativeAndroid ||
     (window.MyServerAndroidBridge && window.MyServerAndroidBridge.localFiles && typeof window.MyServerAndroidBridge.localFiles.listDirAsync === 'function')
   );
+  var IS_DESKTOP_HOST = Boolean(!IS_ANDROID_HOST && window.__MYSERVER_DESKTOP_SHELL__);
   var IS_IOS_SAFARI = Boolean(
     typeof navigator !== 'undefined' && (
       /iPad|iPhone|iPod/i.test(navigator.userAgent || '') ||
@@ -56,9 +57,9 @@
   var CAST_DEVICES = [
     {
       id: 'phone',
-      name: IS_ANDROID_HOST ? 'This Phone (Local)' : 'This Device (Browser)',
+      name: IS_ANDROID_HOST ? 'This Phone (Local)' : (IS_DESKTOP_HOST ? 'This PC (Local)' : 'This Device (Browser)'),
       short: 'Local',
-      sub: IS_ANDROID_HOST ? 'Speaker / Bluetooth' : 'Browser Audio'
+      sub: IS_ANDROID_HOST ? 'Speaker / Bluetooth' : (IS_DESKTOP_HOST ? 'Desktop Audio' : 'Browser Audio')
     }
   ];
 
@@ -6563,6 +6564,17 @@
     if (IS_ANDROID_HOST) {
       return (window.matchMedia && window.matchMedia('(min-width: 880px)').matches) ? 'Android Tablet' : 'Android Phone';
     }
+    if (IS_DESKTOP_HOST) {
+      var dName = '';
+      try {
+        if (typeof window.__MYSERVER_DESKTOP_DEVICE_NAME__ === 'string') {
+          dName = window.__MYSERVER_DESKTOP_DEVICE_NAME__.trim();
+        } else if (window.MyServerDesktopBridge && typeof window.MyServerDesktopBridge.getDeviceName === 'function') {
+          dName = String(window.MyServerDesktopBridge.getDeviceName() || '').trim();
+        }
+      } catch (_) {}
+      return dName || 'MyServer Desktop';
+    }
     var ua = String(navigator.userAgent || '');
     if (/iPad/i.test(ua) || (/Macintosh/i.test(ua) && navigator.maxTouchPoints > 1)) return 'iPad Browser';
     if (/iPhone/i.test(ua)) return 'iPhone Browser';
@@ -6590,7 +6602,7 @@
       'token=' + encodeURIComponent(tok),
       'device_id=' + encodeURIComponent(ensureSyncDeviceId()),
       'device_name=' + encodeURIComponent(getSyncDeviceName()),
-      'platform=' + encodeURIComponent(IS_ANDROID_HOST ? 'android' : 'web')
+      'platform=' + encodeURIComponent(IS_ANDROID_HOST ? 'android' : (IS_DESKTOP_HOST ? 'desktop' : 'web'))
     ].join('&');
     return wsOrigin + '/api/v1/music-sync/ws?' + q;
   }
