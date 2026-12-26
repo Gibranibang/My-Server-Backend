@@ -63,6 +63,7 @@ jobs:
             MyServer-Backend-ZimaOS.zip \
             MyServer-Backend-ZimaOS.tar.gz \
             --clobber
+          gh release edit "$TAG" --draft=false --latest
 
   docker-image:
     needs: release-ota
