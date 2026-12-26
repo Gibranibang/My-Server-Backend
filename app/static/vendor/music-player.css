@@ -2606,8 +2606,6 @@ html[data-theme="dark"] #musicPlayerOverlay .ms-queue-list {
   gap: 10px;
   padding: 9px 2px;
   border-bottom: 1px solid rgba(20, 22, 25, 0.06);
-  content-visibility: auto;
-  contain-intrinsic-size: 60px;
 }
 html[data-theme="dark"] #musicPlayerOverlay .ms-queue-row {
   border-bottom-color: rgba(255, 255, 255, 0.07);

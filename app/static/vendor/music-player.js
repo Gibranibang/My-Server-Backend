@@ -298,6 +298,7 @@
   };
   var activeCuratedId = '';
   var albumCachedItems = [];
+  var albumBaseSub = '';
   var albumSheetMeta = null;
   var activeQueueContext = null;
   var albumRenderLimit = LIST_BATCH_SIZE;
@@ -4971,6 +4972,31 @@
     shell.hidden = Boolean(launchedFromFileManager || curPhoneId === 'settings');
   }
 
+  function updateAlbumSubLabel(loaded, total) {
+    var subEl = $('msAlbumSub');
+    if (!subEl) return;
+    if (!total || loaded >= total) {
+      subEl.textContent = albumBaseSub;
+      return;
+    }
+    subEl.textContent = albumBaseSub
+      ? (albumBaseSub + ' \u00B7 ' + loaded + ' / ' + total)
+      : (loaded + ' / ' + total);
+  }
+
+  function bindAlbumSheetScroll() {
+    var sheetEl = $('msAlbumSheet');
+    if (!sheetEl || sheetEl.dataset.mpAlbumScrollBound === '1') return;
+    sheetEl.dataset.mpAlbumScrollBound = '1';
+    sheetEl.addEventListener('scroll', function () {
+      if (albumRenderLimit >= albumCachedItems.length) return;
+      var threshold = sheetEl.scrollHeight * 0.72;
+      if (sheetEl.scrollTop + sheetEl.clientHeight >= threshold) {
+        appendNextAlbumBatch();
+      }
+    }, { passive: true });
+  }
+
   function observeAlbumPreloadSentinel() {
     var listEl = $('msAlbumTracks');
     var sheetEl = $('msAlbumSheet');
@@ -4988,7 +5014,7 @@
           break;
         }
       }
-    }, { root: sheetEl || null, rootMargin: '220px 0px' });
+    }, { root: sheetEl || null, rootMargin: '260px 0px' });
     albumPreloadObserver.observe(sentinel);
   }
 
@@ -5001,6 +5027,7 @@
     var nextLimit = Math.min(albumCachedItems.length, start + LIST_BATCH_SIZE);
     albumRenderLimit = nextLimit;
     listEl.insertAdjacentHTML('beforeend', renderBatchHtml(albumCachedItems, start, nextLimit, false, 'album'));
+    updateAlbumSubLabel(nextLimit, albumCachedItems.length);
     observeAlbumPreloadSentinel();
   }
 
@@ -5014,9 +5041,9 @@
     }
     var title = (opts && opts.title) ? opts.title : 'Collection';
     var sub = (opts && opts.sub) ? opts.sub : (items.length + (items.length === 1 ? ' track' : ' tracks'));
+    albumBaseSub = sub;
     setImgWithFallback($('msAlbumArt'), $('msAlbumArtBox') ? $('msAlbumArtBox').querySelector('.mp-art-fallback') : null, coverUrl, title);
     if ($('msAlbumTitle')) $('msAlbumTitle').textContent = title;
-    if ($('msAlbumSub')) $('msAlbumSub').textContent = sub;
     albumCachedItems = items;
     albumSheetMeta = {
       type: (opts && opts.contextType) ? String(opts.contextType) : (curatedId ? 'curated' : 'collection'),
@@ -5025,6 +5052,7 @@
       curatedId: curatedId
     };
     albumRenderLimit = Math.min(items.length, LIST_BATCH_SIZE);
+    updateAlbumSubLabel(albumRenderLimit, items.length);
     if (albumPreloadObserver) {
       albumPreloadObserver.disconnect();
       albumPreloadObserver = null;
@@ -5034,7 +5062,6 @@
       listEl.innerHTML = items.length
         ? renderBatchHtml(items, 0, albumRenderLimit, false, 'album')
         : renderEmptyHtml('No tracks in this collection', 'Add audio files here to play them together.', false);
-      if (items.length > albumRenderLimit) observeAlbumPreloadSentinel();
     }
     var playAllBtn = $('btnMsAlbumPlayAll');
     if (playAllBtn) {
@@ -5063,6 +5090,17 @@
       };
     }
     openMsSheet('msAlbumSheet');
+    var sheetEl = $('msAlbumSheet');
+    if (sheetEl) sheetEl.scrollTop = 0;
+    bindAlbumSheetScroll();
+    if (items.length > albumRenderLimit) {
+      observeAlbumPreloadSentinel();
+      requestAnimationFrame(function () {
+        if (sheetEl && !sheetEl.hidden && albumRenderLimit < albumCachedItems.length) {
+          observeAlbumPreloadSentinel();
+        }
+      });
+    }
   }
 
   function setDockActive(idx) {
@@ -6124,13 +6162,21 @@
     if (isReducedMotion()) {
       if (bd) bd.classList.add('is-open');
       el.classList.add('is-open');
+      if (id === 'msQueueSheet' && !el.hidden) {
+        centerActiveQueueRow($('msQueueList'));
+      }
       return;
     }
     sheetOpenRafId = requestAnimationFrame(function () {
       sheetOpenRafId = requestAnimationFrame(function () {
         sheetOpenRafId = 0;
         if (bd && !bd.hidden) bd.classList.add('is-open');
-        if (!el.hidden) el.classList.add('is-open');
+        if (!el.hidden) {
+          el.classList.add('is-open');
+          if (id === 'msQueueSheet') {
+            centerActiveQueueRow($('msQueueList'));
+          }
+        }
       });
     });
   }
@@ -6485,6 +6531,29 @@
     });
   }
 
+  function centerActiveQueueRow(list) {
+    if (!list) return;
+    var activeRow = list.querySelector('.ms-queue-row.is-playing');
+    if (!activeRow) return;
+    var listRect = list.getBoundingClientRect();
+    var rowRect = activeRow.getBoundingClientRect();
+    if (!listRect.height) return;
+    var targetTop = list.scrollTop + (rowRect.top - listRect.top) - Math.max(0, (listRect.height - rowRect.height) / 2);
+    list.scrollTop = Math.max(0, Math.round(targetTop));
+  }
+
+  function bindQueueListScroll(list) {
+    if (!list || list.dataset.mpQueueScrollBound === '1') return;
+    list.dataset.mpQueueScrollBound = '1';
+    list.addEventListener('scroll', function () {
+      if (queueRenderLimit >= queueOrder.length) return;
+      var threshold = list.scrollHeight * 0.72;
+      if (list.scrollTop + list.clientHeight >= threshold) {
+        appendNextQueueBatch();
+      }
+    }, { passive: true });
+  }
+
   function renderQueueSheet(opts) {
     var list = $('msQueueList');
     if (!list) return;
@@ -6494,6 +6563,7 @@
     }
     resetActiveQueueDrag(false);
     bindQueueDragDelegation(list);
+    bindQueueListScroll(list);
     var preserveScroll = Boolean(opts && opts.preserveScroll);
     var prevScrollTop = preserveScroll ? list.scrollTop : 0;
     if (!queueOrder.length) {
@@ -6508,7 +6578,7 @@
     }
     var curQPos = curIdx >= 0 ? queueOrder.indexOf(curIdx) : -1;
     var minLimit = Math.max(LIST_BATCH_SIZE, queueRenderLimit);
-    if (curQPos >= 0 && curQPos >= minLimit) {
+    if (curQPos >= 0 && (curQPos + 20) >= minLimit) {
       minLimit = Math.ceil((curQPos + 20) / LIST_BATCH_SIZE) * LIST_BATCH_SIZE;
     }
     var limit = Math.min(queueOrder.length, minLimit);
@@ -6517,11 +6587,8 @@
     list.innerHTML = renderQueueBatchHtml(0, limit);
     if (preserveScroll) {
       list.scrollTop = prevScrollTop;
-    } else if (curQPos > 3) {
-      var activeRow = list.querySelector('.ms-queue-row.is-playing');
-      if (activeRow && typeof activeRow.scrollIntoView === 'function') {
-        try { activeRow.scrollIntoView({ block: 'center' }); } catch (_) {}
-      }
+    } else if (curQPos > 2) {
+      centerActiveQueueRow(list);
     } else {
       list.scrollTop = 0;
     }
