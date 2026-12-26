@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ==============================================================================
-# My-Server Native Backend - Smart Dual-Mode Installer (v3.2.0)
+# My-Server Native Backend - Smart Dual-Mode Installer (v3.2.1)
 # Mendukung Fresh Install (Instalasi Baru) & Update OTA (Pembaruan)
 # Dilengkapi Proteksi Rollback Otomatis, Preservasi Mount Disk & Registrasi ZimaOS
 # ==============================================================================

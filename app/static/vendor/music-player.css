@@ -34,6 +34,8 @@
   --dock-scrim-bg: rgba(13, 15, 16, 0.86);
   --dock-scrim-mid: rgba(13, 15, 16, 0.42);
   --home-ind: rgba(255, 255, 255, 0.88);
+  --mp-skel-base: #1F2326;
+  --mp-skel-hi: #2B3035;
   color-scheme: dark;
 
   position: fixed;
@@ -79,6 +81,8 @@ html[data-theme="light"] #musicPlayerOverlay {
   --dock-scrim-bg: rgba(243, 244, 246, 0.90);
   --dock-scrim-mid: rgba(243, 244, 246, 0.45);
   --home-ind: rgba(20, 22, 25, 0.82);
+  --mp-skel-base: #E5E8EC;
+  --mp-skel-hi: #F3F5F7;
   color-scheme: light;
 }
 
@@ -729,6 +733,7 @@ html[data-theme="light"] #musicPlayerOverlay .p1-playlist-collage {
   color: #16111D;
   scroll-snap-align: start;
   isolation: isolate;
+  transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 #musicPlayerOverlay .discover-card:not(.is-empty) {
   cursor: pointer;
@@ -2980,6 +2985,10 @@ html[data-theme="light"] #musicPlayerOverlay .p1-dock-profile-orb {
 #musicPlayerOverlay .p1-mini-bar.is-swiping {
   transition: none !important;
 }
+#musicPlayerOverlay .p1-mini-bar.is-dismissing {
+  pointer-events: none;
+  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease !important;
+}
 #musicPlayerOverlay .p1-mini-progress {
   position: absolute;
   left: 22px;
@@ -3460,76 +3469,144 @@ html[data-theme="light"] #musicPlayerOverlay select.ms-text-input {
 @media (prefers-reduced-motion: reduce) {
   .ms-queue-drag-ghost,
   #musicPlayerOverlay,
+  #musicPlayerOverlay.is-closing,
+  #musicPlayerOverlay #btnP1BackHub.is-morphing,
+  #musicPlayerOverlay #btnP1BackHub .mp-icon-swap,
+  #musicPlayerOverlay .mp-reveal-content,
   #musicPlayerOverlay * {
     transition-duration: 0.01ms !important;
     animation-duration: 0.01ms !important;
   }
 }
 
+@keyframes mpOverlayExit {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(0, 18px, 0) scale(0.975);
+  }
+}
+#musicPlayerOverlay.is-closing {
+  pointer-events: none;
+  animation: mpOverlayExit 240ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  will-change: transform, opacity;
+}
+
+@keyframes mpTopbarBtnMorph {
+  0% { transform: scale(0.86); }
+  55% { transform: scale(1.06); }
+  100% { transform: scale(1); }
+}
+@keyframes mpIconSwapIn {
+  from { opacity: 0; transform: rotate(-28deg) scale(0.72); }
+  to { opacity: 1; transform: rotate(0) scale(1); }
+}
+#musicPlayerOverlay #btnP1BackHub.is-morphing {
+  animation: mpTopbarBtnMorph 240ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+#musicPlayerOverlay #btnP1BackHub .mp-icon-swap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  animation: mpIconSwapIn 220ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+@media (hover: hover) {
+  #musicPlayerOverlay #btnP1BackHub:hover {
+    transform: translateY(-1px);
+  }
+  #musicPlayerOverlay:not(.is-theme-mg) .p1-playlist-card:hover,
+  #musicPlayerOverlay:not(.is-theme-mg) .p3-album-card:hover,
+  #musicPlayerOverlay:not(.is-theme-mg) .discover-card:hover {
+    transform: translateY(-2px);
+  }
+}
+
 @keyframes mpTextReveal {
-  from { opacity: 0; transform: translate3d(0, 8px, 0); }
-  to { opacity: 1; transform: translate3d(0, 0, 0); }
+  from { opacity: 0; transform: translateY(8px); clip-path: inset(0 0 100% 0); }
+  to { opacity: 1; transform: translateY(0); clip-path: inset(0 0 0 0); }
+}
+@keyframes mpMorphIn {
+  from { opacity: 0; transform: scale(0.96); }
+  to { opacity: 1; transform: scale(1); }
 }
 @keyframes mpCardReveal {
-  from { opacity: 0; transform: translate3d(0, 12px, 0); }
-  to { opacity: 1; transform: translate3d(0, 0, 0); }
+  from { opacity: 0; transform: translate3d(0, 18px, 0) scale(0.985); }
+  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+@keyframes mpRevealPop {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
 }
 #musicPlayerOverlay .mp-text-reveal {
-  animation: mpTextReveal 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: mpTextReveal 300ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+#musicPlayerOverlay .mp-reveal-content {
+  animation: mpRevealPop 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 #musicPlayerOverlay #phone-p1.is-entering #p1Greeting,
+#musicPlayerOverlay #phone-p1.is-entering .sec-heading,
+#musicPlayerOverlay #phone-p3.is-entering #p3Heading {
+  animation: mpTextReveal 300ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+#musicPlayerOverlay #phone-p1.is-entering .sec-heading { animation-delay: 90ms; }
 #musicPlayerOverlay #phone-p1.is-entering #p1SourceSegBar,
 #musicPlayerOverlay #phone-p1.is-entering .chip-row,
-#musicPlayerOverlay #phone-p1.is-entering .sec-heading,
+#musicPlayerOverlay #phone-p3.is-entering .p3-chips,
+#musicPlayerOverlay #phone-p3.is-entering .p3-sort-row {
+  animation: mpMorphIn 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+#musicPlayerOverlay #phone-p1.is-entering #p1SourceSegBar { animation-delay: 35ms; }
+#musicPlayerOverlay #phone-p1.is-entering .chip-row { animation-delay: 70ms; }
+#musicPlayerOverlay #phone-p3.is-entering .p3-chips { animation-delay: 40ms; }
+#musicPlayerOverlay #phone-p3.is-entering .p3-sort-row { animation-delay: 80ms; }
 #musicPlayerOverlay #phone-p1.is-entering .sec-row,
 #musicPlayerOverlay #phone-p1.is-entering .discover-card,
 #musicPlayerOverlay #phone-p1.is-entering .p1-playlist-card,
 #musicPlayerOverlay #phone-p1.is-entering .track-row,
-#musicPlayerOverlay #phone-p3.is-entering #p3Heading,
-#musicPlayerOverlay #phone-p3.is-entering .p3-chips,
-#musicPlayerOverlay #phone-p3.is-entering .p3-sort-row,
 #musicPlayerOverlay #phone-p3.is-entering .track-row,
 #musicPlayerOverlay #phone-p3.is-entering .p3-album-card,
 #musicPlayerOverlay #phone-settings.is-entering .p4-hero-wrap,
 #musicPlayerOverlay #phone-settings.is-entering .ms-settings-card {
-  animation: mpCardReveal 300ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: mpCardReveal 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
-#musicPlayerOverlay #phone-p1.is-entering #p1SourceSegBar { animation-delay: 35ms; }
-#musicPlayerOverlay #phone-p1.is-entering .chip-row { animation-delay: 70ms; }
-#musicPlayerOverlay #phone-p1.is-entering .sec-heading { animation-delay: 105ms; }
 #musicPlayerOverlay #phone-p1.is-entering .discover-card:nth-child(1) { animation-delay: 120ms; }
-#musicPlayerOverlay #phone-p1.is-entering .discover-card:nth-child(2) { animation-delay: 165ms; }
-#musicPlayerOverlay #phone-p1.is-entering .discover-card:nth-child(3) { animation-delay: 210ms; }
-#musicPlayerOverlay #phone-p1.is-entering .sec-row { animation-delay: 180ms; }
-#musicPlayerOverlay #phone-p1.is-entering .track-row:nth-child(1) { animation-delay: 195ms; }
-#musicPlayerOverlay #phone-p1.is-entering .track-row:nth-child(2) { animation-delay: 230ms; }
-#musicPlayerOverlay #phone-p1.is-entering .track-row:nth-child(3) { animation-delay: 265ms; }
-#musicPlayerOverlay #phone-p1.is-entering .track-row:nth-child(4) { animation-delay: 300ms; }
-#musicPlayerOverlay #phone-p1.is-entering .track-row:nth-child(5) { animation-delay: 335ms; }
-#musicPlayerOverlay #phone-p1.is-entering .track-row:nth-child(6) { animation-delay: 370ms; }
-#musicPlayerOverlay #phone-p1.is-entering .track-row:nth-child(7) { animation-delay: 405ms; }
-#musicPlayerOverlay #phone-p1.is-entering .track-row:nth-child(8) { animation-delay: 440ms; }
-#musicPlayerOverlay #phone-p3.is-entering .p3-chips { animation-delay: 40ms; }
-#musicPlayerOverlay #phone-p3.is-entering .p3-sort-row { animation-delay: 80ms; }
+#musicPlayerOverlay #phone-p1.is-entering .discover-card:nth-child(2) { animation-delay: 180ms; }
+#musicPlayerOverlay #phone-p1.is-entering .discover-card:nth-child(3) { animation-delay: 240ms; }
+#musicPlayerOverlay #phone-p1.is-entering .p1-playlist-card:nth-child(1) { animation-delay: 120ms; }
+#musicPlayerOverlay #phone-p1.is-entering .p1-playlist-card:nth-child(2) { animation-delay: 180ms; }
+#musicPlayerOverlay #phone-p1.is-entering .p1-playlist-card:nth-child(3) { animation-delay: 240ms; }
+#musicPlayerOverlay #phone-p1.is-entering .p1-playlist-card:nth-child(4) { animation-delay: 300ms; }
+#musicPlayerOverlay #phone-p1.is-entering .sec-row { animation-delay: 120ms; }
+#musicPlayerOverlay #phone-p1.is-entering .track-row:nth-child(1) { animation-delay: 0ms; }
+#musicPlayerOverlay #phone-p1.is-entering .track-row:nth-child(2) { animation-delay: 60ms; }
+#musicPlayerOverlay #phone-p1.is-entering .track-row:nth-child(3) { animation-delay: 120ms; }
+#musicPlayerOverlay #phone-p1.is-entering .track-row:nth-child(4) { animation-delay: 180ms; }
+#musicPlayerOverlay #phone-p1.is-entering .track-row:nth-child(5) { animation-delay: 240ms; }
+#musicPlayerOverlay #phone-p1.is-entering .track-row:nth-child(6) { animation-delay: 300ms; }
+#musicPlayerOverlay #phone-p1.is-entering .track-row:nth-child(7) { animation-delay: 360ms; }
+#musicPlayerOverlay #phone-p1.is-entering .track-row:nth-child(n+8) { animation-delay: 420ms; }
 #musicPlayerOverlay #phone-p3.is-entering .track-row:nth-child(1),
-#musicPlayerOverlay #phone-p3.is-entering .p3-album-card:nth-child(1) { animation-delay: 105ms; }
+#musicPlayerOverlay #phone-p3.is-entering .p3-album-card:nth-child(1) { animation-delay: 0ms; }
 #musicPlayerOverlay #phone-p3.is-entering .track-row:nth-child(2),
-#musicPlayerOverlay #phone-p3.is-entering .p3-album-card:nth-child(2) { animation-delay: 140ms; }
+#musicPlayerOverlay #phone-p3.is-entering .p3-album-card:nth-child(2) { animation-delay: 60ms; }
 #musicPlayerOverlay #phone-p3.is-entering .track-row:nth-child(3),
-#musicPlayerOverlay #phone-p3.is-entering .p3-album-card:nth-child(3) { animation-delay: 175ms; }
+#musicPlayerOverlay #phone-p3.is-entering .p3-album-card:nth-child(3) { animation-delay: 120ms; }
 #musicPlayerOverlay #phone-p3.is-entering .track-row:nth-child(4),
-#musicPlayerOverlay #phone-p3.is-entering .p3-album-card:nth-child(4) { animation-delay: 210ms; }
+#musicPlayerOverlay #phone-p3.is-entering .p3-album-card:nth-child(4) { animation-delay: 180ms; }
 #musicPlayerOverlay #phone-p3.is-entering .track-row:nth-child(5),
-#musicPlayerOverlay #phone-p3.is-entering .p3-album-card:nth-child(5) { animation-delay: 245ms; }
+#musicPlayerOverlay #phone-p3.is-entering .p3-album-card:nth-child(5) { animation-delay: 240ms; }
 #musicPlayerOverlay #phone-p3.is-entering .track-row:nth-child(6),
-#musicPlayerOverlay #phone-p3.is-entering .p3-album-card:nth-child(6) { animation-delay: 280ms; }
+#musicPlayerOverlay #phone-p3.is-entering .p3-album-card:nth-child(6) { animation-delay: 300ms; }
 #musicPlayerOverlay #phone-p3.is-entering .track-row:nth-child(7),
-#musicPlayerOverlay #phone-p3.is-entering .p3-album-card:nth-child(7) { animation-delay: 315ms; }
-#musicPlayerOverlay #phone-p3.is-entering .track-row:nth-child(8),
-#musicPlayerOverlay #phone-p3.is-entering .p3-album-card:nth-child(8) { animation-delay: 350ms; }
-#musicPlayerOverlay #phone-settings.is-entering .ms-settings-card:nth-child(1) { animation-delay: 50ms; }
-#musicPlayerOverlay #phone-settings.is-entering .ms-settings-card:nth-child(2) { animation-delay: 105ms; }
-#musicPlayerOverlay #phone-settings.is-entering .ms-settings-card:nth-child(3) { animation-delay: 160ms; }
+#musicPlayerOverlay #phone-p3.is-entering .p3-album-card:nth-child(7) { animation-delay: 360ms; }
+#musicPlayerOverlay #phone-p3.is-entering .track-row:nth-child(n+8),
+#musicPlayerOverlay #phone-p3.is-entering .p3-album-card:nth-child(n+8) { animation-delay: 420ms; }
+#musicPlayerOverlay #phone-settings.is-entering .ms-settings-card:nth-child(1) { animation-delay: 60ms; }
+#musicPlayerOverlay #phone-settings.is-entering .ms-settings-card:nth-child(2) { animation-delay: 120ms; }
+#musicPlayerOverlay #phone-settings.is-entering .ms-settings-card:nth-child(3) { animation-delay: 180ms; }
 @keyframes mpDockEnter {
   from { opacity: 0; transform: translate3d(0, 14px, 0); }
   to { opacity: 1; transform: translate3d(0, 0, 0); }
@@ -3563,35 +3640,40 @@ html[data-theme="light"] #musicPlayerOverlay select.ms-text-input {
 }
 #musicPlayerOverlay #p1TrackList.is-switching .track-row,
 #musicPlayerOverlay #p1CuratedRail.is-switching .discover-card {
-  animation: mpCardReveal 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: mpCardReveal 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 #musicPlayerOverlay #p1TrackList.is-switching .track-row:nth-child(2),
-#musicPlayerOverlay #p1CuratedRail.is-switching .discover-card:nth-child(2) { animation-delay: 30ms; }
+#musicPlayerOverlay #p1CuratedRail.is-switching .discover-card:nth-child(2) { animation-delay: 60ms; }
 #musicPlayerOverlay #p1TrackList.is-switching .track-row:nth-child(3),
-#musicPlayerOverlay #p1CuratedRail.is-switching .discover-card:nth-child(3) { animation-delay: 60ms; }
-#musicPlayerOverlay #p1TrackList.is-switching .track-row:nth-child(4) { animation-delay: 90ms; }
-#musicPlayerOverlay #p1TrackList.is-switching .track-row:nth-child(5) { animation-delay: 120ms; }
-#musicPlayerOverlay #p1TrackList.is-switching .track-row:nth-child(6) { animation-delay: 150ms; }
+#musicPlayerOverlay #p1CuratedRail.is-switching .discover-card:nth-child(3) { animation-delay: 120ms; }
+#musicPlayerOverlay #p1TrackList.is-switching .track-row:nth-child(4) { animation-delay: 180ms; }
+#musicPlayerOverlay #p1TrackList.is-switching .track-row:nth-child(5) { animation-delay: 240ms; }
+#musicPlayerOverlay #p1TrackList.is-switching .track-row:nth-child(6) { animation-delay: 300ms; }
+#musicPlayerOverlay #p1TrackList.is-switching .track-row:nth-child(7) { animation-delay: 360ms; }
+#musicPlayerOverlay #p1TrackList.is-switching .track-row:nth-child(n+8) { animation-delay: 420ms; }
 #musicPlayerOverlay #p3TrackList.is-switching .track-row,
 #musicPlayerOverlay #p3TrackList.is-switching .p3-album-card {
-  animation: mpCardReveal 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: mpCardReveal 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 #musicPlayerOverlay #p3TrackList.is-switching .track-row:nth-child(2),
-#musicPlayerOverlay #p3TrackList.is-switching .p3-album-card:nth-child(2) { animation-delay: 30ms; }
+#musicPlayerOverlay #p3TrackList.is-switching .p3-album-card:nth-child(2) { animation-delay: 60ms; }
 #musicPlayerOverlay #p3TrackList.is-switching .track-row:nth-child(3),
-#musicPlayerOverlay #p3TrackList.is-switching .p3-album-card:nth-child(3) { animation-delay: 60ms; }
+#musicPlayerOverlay #p3TrackList.is-switching .p3-album-card:nth-child(3) { animation-delay: 120ms; }
 #musicPlayerOverlay #p3TrackList.is-switching .track-row:nth-child(4),
-#musicPlayerOverlay #p3TrackList.is-switching .p3-album-card:nth-child(4) { animation-delay: 90ms; }
+#musicPlayerOverlay #p3TrackList.is-switching .p3-album-card:nth-child(4) { animation-delay: 180ms; }
 #musicPlayerOverlay #p3TrackList.is-switching .track-row:nth-child(5),
-#musicPlayerOverlay #p3TrackList.is-switching .p3-album-card:nth-child(5) { animation-delay: 120ms; }
+#musicPlayerOverlay #p3TrackList.is-switching .p3-album-card:nth-child(5) { animation-delay: 240ms; }
 #musicPlayerOverlay #p3TrackList.is-switching .track-row:nth-child(6),
-#musicPlayerOverlay #p3TrackList.is-switching .p3-album-card:nth-child(6) { animation-delay: 150ms; }
+#musicPlayerOverlay #p3TrackList.is-switching .p3-album-card:nth-child(6) { animation-delay: 300ms; }
+#musicPlayerOverlay #p3TrackList.is-switching .track-row:nth-child(7),
+#musicPlayerOverlay #p3TrackList.is-switching .p3-album-card:nth-child(7) { animation-delay: 360ms; }
+#musicPlayerOverlay #p3TrackList.is-switching .track-row:nth-child(n+8),
+#musicPlayerOverlay #p3TrackList.is-switching .p3-album-card:nth-child(n+8) { animation-delay: 420ms; }
 
-/* Skeleton Loader Rows */
+/* Skeleton Loader Rows (My-Server sweeping shimmer) */
 @keyframes mpSkelShimmer {
-  0% { opacity: 0.45; }
-  50% { opacity: 0.9; }
-  100% { opacity: 0.45; }
+  from { background-position: 200% 0; }
+  to { background-position: -200% 0; }
 }
 #musicPlayerOverlay .mp-skel-row {
   display: flex;
@@ -3603,9 +3685,10 @@ html[data-theme="light"] #musicPlayerOverlay select.ms-text-input {
   width: 56px;
   height: 56px;
   border-radius: 15px;
-  background: var(--card-alt);
+  background: linear-gradient(90deg, var(--mp-skel-base) 25%, var(--mp-skel-hi) 50%, var(--mp-skel-base) 75%);
+  background-size: 200% 100%;
   flex-shrink: 0;
-  animation: mpSkelShimmer 1.3s ease-in-out infinite;
+  animation: mpSkelShimmer 1.15s infinite linear;
 }
 #musicPlayerOverlay .mp-skel-lines {
   flex: 1;
@@ -3617,8 +3700,9 @@ html[data-theme="light"] #musicPlayerOverlay select.ms-text-input {
 #musicPlayerOverlay .mp-skel-line {
   height: 12px;
   border-radius: 999px;
-  background: var(--card-alt);
-  animation: mpSkelShimmer 1.3s ease-in-out infinite;
+  background: linear-gradient(90deg, var(--mp-skel-base) 25%, var(--mp-skel-hi) 50%, var(--mp-skel-base) 75%);
+  background-size: 200% 100%;
+  animation: mpSkelShimmer 1.15s infinite linear;
 }
 #musicPlayerOverlay .mp-skel-line.w-lg { width: 64%; }
 #musicPlayerOverlay .mp-skel-line.w-sm { width: 40%; height: 10px; }
@@ -3626,14 +3710,10 @@ html[data-theme="light"] #musicPlayerOverlay select.ms-text-input {
   width: 34px;
   height: 34px;
   border-radius: 50%;
-  background: var(--card-alt);
+  background: linear-gradient(90deg, var(--mp-skel-base) 25%, var(--mp-skel-hi) 50%, var(--mp-skel-base) 75%);
+  background-size: 200% 100%;
   flex-shrink: 0;
-  animation: mpSkelShimmer 1.3s ease-in-out infinite;
-}
-html[data-theme="light"] #musicPlayerOverlay .mp-skel-thumb,
-html[data-theme="light"] #musicPlayerOverlay .mp-skel-line,
-html[data-theme="light"] #musicPlayerOverlay .mp-skel-circle {
-  background: #E2E5E9;
+  animation: mpSkelShimmer 1.15s infinite linear;
 }
 
 /* Real-profile avatar initial fallback & real album-art placeholder surfaces */
@@ -4198,15 +4278,15 @@ html[data-theme="light"] #musicPlayerOverlay.is-theme-mg #phone-p2.is-light-top 
   transform: none !important;
 }
 
-/* 5. Wavy Animated GlassSeekbar */
-#musicPlayerOverlay.is-theme-mg .p2-seek {
+/* 5. Wavy Animated GlassSeekbar (decoupled from controlTheme) */
+#musicPlayerOverlay.is-seek-wavy .p2-seek {
   position: relative;
   padding-top: 10px;
 }
-#musicPlayerOverlay.is-theme-mg .mg-wavy-canvas {
+#musicPlayerOverlay.is-seek-wavy .mg-wavy-canvas {
   display: block;
 }
-#musicPlayerOverlay.is-theme-mg #p2SeekRange {
+#musicPlayerOverlay.is-seek-wavy #p2SeekRange {
   position: relative;
   z-index: 2;
   opacity: 0;
@@ -4214,7 +4294,7 @@ html[data-theme="light"] #musicPlayerOverlay.is-theme-mg #phone-p2.is-light-top 
   margin-top: -12px;
   cursor: pointer;
 }
-#musicPlayerOverlay.is-theme-mg .p2-times {
+#musicPlayerOverlay.is-seek-wavy .p2-times {
   margin-top: 4px;
 }
 
@@ -5021,6 +5101,9 @@ html[data-theme="dark"] #musicPlayerOverlay .ms-profile-actions-list {
 }
 #musicPlayerOverlay .ms-mg-pill-grid {
   grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+#musicPlayerOverlay .ms-seek-style-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 #musicPlayerOverlay .ms-mg-mode-btn {
   height: 36px;
