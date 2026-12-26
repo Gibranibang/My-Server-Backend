@@ -12590,6 +12590,11 @@
       computeWebAudioPllAction: computeWebAudioPllAction
     },
     control: handleNativeMediaAction,
+    reconnectSyncWs: function () {
+      if (syncWs || syncReconnectTimer) {
+        forceReconnectSyncWs();
+      }
+    },
     getPlaybackState: getPlaybackState,
     rescan: function () { return rescanLibrary(true); }
   };
