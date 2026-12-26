@@ -10879,6 +10879,18 @@
     .icon-sm-btn.is-morphing {
       animation: topbarBtnMorph 240ms var(--ease-spring) both;
     }
+    @keyframes dockIconMorphIn {
+      0% { opacity: 0; transform: rotate(-24deg) scale(0.72); }
+      65% { opacity: 1; transform: rotate(4deg) scale(1.06); }
+      100% { opacity: 1; transform: rotate(0deg) scale(1); }
+    }
+    .dock-icon-morph {
+      animation: dockIconMorphIn 230ms var(--ease-spring) both;
+    }
+    .dock-icon-morph.d-1 { animation-delay: 25ms; }
+    .dock-icon-morph.d-2 { animation-delay: 50ms; }
+    .dock-icon-morph.d-3 { animation-delay: 75ms; }
+    .dock-icon-morph.d-4 { animation-delay: 100ms; }
     .filter-chip-label,
     .seg-tab-label {
       display: inline-block;
@@ -12448,6 +12460,7 @@
       .shake-error, .alert-inline.visible, .text-reveal, .toast.show, .dash-edit-bar, .search-pill, .select-action-bar,
       #v3TopbarLeftBtn.is-morphing,
       .icon-sm-btn.is-morphing,
+      .dock-icon-morph,
       .filter-chip-label.text-reveal,
       .seg-tab-label.text-reveal,
       #btnExpHeroNew.is-morph-expand,
@@ -14587,7 +14600,7 @@
       }
     }
   </style>
-  <link rel="stylesheet" href="/static/vendor/music-player.css?v=3.2.1">
+  <link rel="stylesheet" href="/static/vendor/music-player.css?v=3.2.2">
 </head>
 <body>
   <canvas id="myserverAmbientBgCanvas" aria-hidden="true"></canvas>
@@ -16107,11 +16120,11 @@
                   <h2 id="hdrSetUpdates" class="t-heading" style="margin:0; font-size:15px;">Updates &amp; Diagnostics</h2>
                 </div>
               </div>
-              <span class="status-pill neutral mono" id="settingsBackendVersionChip">v3.2.1</span>
+              <span class="status-pill neutral mono" id="settingsBackendVersionChip">v3.2.2</span>
             </div>
             <div class="sheet-field-group">
               <div class="sheet-field-head">
-                <div class="switch-info"><strong>My-Server Backend</strong><span id="v3SettingsVerText">v3.2.1 · Running live</span></div>
+                <div class="switch-info"><strong>My-Server Backend</strong><span id="v3SettingsVerText">v3.2.2 · Running live</span></div>
               </div>
               <div id="settingsBackendUpdateBtns" class="settings-btn-flex-row">
                 <button type="button" class="btn-sm primary" id="btnSettingsCheckBackendUpdate" onclick="settingsCheckBackendUpdate()">Check Update</button>
@@ -39666,6 +39679,45 @@
     });
 
     let v3TopbarMorphTimer = null;
+    let v3DockIconMorphTimer = null;
+
+    function v3AnimateDockIcons() {
+      if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+      if (v3DockIconMorphTimer) {
+        clearTimeout(v3DockIconMorphTimer);
+        v3DockIconMorphTimer = null;
+      }
+      const icons = document.querySelectorAll('#v3FloatingDock .dock-btn > svg, #v3NavSearch svg');
+      icons.forEach((ic, idx) => {
+        ic.classList.remove('dock-icon-morph', 'd-1', 'd-2', 'd-3', 'd-4');
+        void ic.getBoundingClientRect();
+        if (idx > 0) ic.classList.add(`d-${Math.min(idx, 4)}`);
+        ic.classList.add('dock-icon-morph');
+      });
+      v3DockIconMorphTimer = setTimeout(() => {
+        v3DockIconMorphTimer = null;
+        icons.forEach((ic) => ic.classList.remove('dock-icon-morph', 'd-1', 'd-2', 'd-3', 'd-4'));
+      }, 420);
+    }
+
+    function v3AnimateReturnFromOverlay(opts = null) {
+      const skipViewStagger = Boolean(opts && opts.skipViewStagger);
+      const skipDockIcons = Boolean(opts && opts.skipDockIcons);
+      const skipTopbarMorph = Boolean(opts && opts.skipTopbarMorph);
+      if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+      if (!skipViewStagger && typeof v3AnimateViewEntrance === 'function') {
+        v3LastAnimatedView = '';
+        v3AnimateViewEntrance(activeView || 'home');
+      }
+      if (!skipTopbarMorph) {
+        const leftBtn = document.getElementById('v3TopbarLeftBtn');
+        if (leftBtn && typeof v3MorphIconSmBtn === 'function') {
+          v3MorphIconSmBtn(leftBtn, true);
+        }
+      }
+      if (!skipDockIcons) v3AnimateDockIcons();
+    }
+    window.v3AnimateReturnFromOverlay = v3AnimateReturnFromOverlay;
 
     function v3MorphIconSmBtn(btnEl, withIconSwap = true) {
       if (!btnEl) return;
@@ -40064,7 +40116,7 @@
           if (res.status === 401) return;
           if (!res.ok) throw new Error(`HTTP ${res.status}`);
           const data = await res.json();
-          const curVer = data.current_version || (dashboardSummary && dashboardSummary.version) || '3.2.1';
+          const curVer = data.current_version || (dashboardSummary && dashboardSummary.version) || '3.2.2';
           if (chip) chip.textContent = `v${curVer}`;
           if (data.status !== 'ok') {
             if (!silent && detail) detail.textContent = `v${curVer} · Offline / check failed`;
@@ -40088,7 +40140,7 @@
         } else if (!silent) {
           const res = await authFetch(`${backendOrigin}/api/v1/dashboard/summary`);
           const data = res.ok ? await res.json() : null;
-          const curVer = (data && data.version) || (dashboardSummary && dashboardSummary.version) || '3.2.1';
+          const curVer = (data && data.version) || (dashboardSummary && dashboardSummary.version) || '3.2.2';
           if (chip) chip.textContent = `v${curVer}`;
           if (detail) detail.textContent = `v${curVer} · Running live (admin required for OTA)`;
           if (updBtn) updBtn.style.display = 'none';
@@ -41718,18 +41770,18 @@
                 <div class="ms-slider-head"><span>Seekbar Style</span><span class="ms-val" id="profileSeekbarStyleBadge">Default</span></div>
                 <div class="ms-mg-mode-grid ms-seek-style-grid" id="profileSeekbarStyleSeg" role="tablist" aria-label="Seekbar style">
                   <button type="button" role="tab" aria-selected="true" class="ms-mg-mode-btn is-active" data-seekbar-style="default">Default</button>
-                  <button type="button" role="tab" aria-selected="false" class="ms-mg-mode-btn" data-seekbar-style="wavy">MaterialGlass</button>
-                  <button type="button" role="tab" aria-selected="false" class="ms-mg-mode-btn" data-seekbar-style="wavy-dot">Glass Round</button>
+                  <button type="button" role="tab" aria-selected="false" class="ms-mg-mode-btn" data-seekbar-style="wavy">Material Pill</button>
+                  <button type="button" role="tab" aria-selected="false" class="ms-mg-mode-btn" data-seekbar-style="wavy-dot">Material Round</button>
                 </div>
               </div>
-              <div class="ms-mg-color-section" id="profileMgColorSection" hidden>
+              <div class="ms-mg-color-section" id="profileMgColorSection">
                 <div class="ms-slider-group">
-                  <div class="ms-slider-head"><span>Glass Tint Color</span><span class="ms-val" id="profileMgColorBadge">Default</span></div>
-                  <div class="ms-mg-mode-grid" id="profileMgColorModeSeg" role="tablist" aria-label="MaterialGlass tint mode">
+                  <div class="ms-slider-head"><span>Tint Color</span><span class="ms-val" id="profileMgColorBadge">Default</span></div>
+                  <div class="ms-mg-mode-grid" id="profileMgColorModeSeg" role="tablist" aria-label="Tint color mode">
                     <button type="button" role="tab" aria-selected="true" class="ms-mg-mode-btn is-active" data-mg-color-mode="default">Default</button>
                     <button type="button" role="tab" aria-selected="false" class="ms-mg-mode-btn" data-mg-color-mode="material">Material</button>
                     <button type="button" role="tab" aria-selected="false" class="ms-mg-mode-btn" data-mg-color-mode="custom">Custom</button>
-                    <button type="button" role="tab" aria-selected="false" class="ms-mg-mode-btn" data-mg-color-mode="clear">Clear</button>
+                    <button type="button" role="tab" aria-selected="false" class="ms-mg-mode-btn" data-mg-color-mode="clear">Frosted</button>
                   </div>
                   <div class="ms-mg-picker-row" id="profileMgCustomRow" hidden>
                     <div class="ms-mg-swatches" data-mg-swatch-target="glass">
@@ -41740,14 +41792,14 @@
                       <button type="button" class="ms-mg-swatch" data-mg-hex="#F4B860" style="background:#F4B860" aria-label="Amber"></button>
                       <button type="button" class="ms-mg-swatch" data-mg-hex="#64D2C4" style="background:#64D2C4" aria-label="Teal"></button>
                     </div>
-                    <input type="color" class="ms-mg-color-input" id="profileMgCustomColor" value="#A6D957" aria-label="Custom glass color" />
+                    <input type="color" class="ms-mg-color-input" id="profileMgCustomColor" value="#A6D957" aria-label="Custom tint color" />
                   </div>
                 </div>
                 <div class="ms-slider-group">
-                  <div class="ms-slider-head"><span>Active Pill Color</span><span class="ms-val" id="profileMgPillBadge">Match</span></div>
-                  <div class="ms-mg-mode-grid ms-mg-pill-grid" id="profileMgPillModeSeg" role="tablist" aria-label="Active pill color mode">
-                    <button type="button" role="tab" aria-selected="true" class="ms-mg-mode-btn is-active" data-mg-pill-mode="match">Match Glass</button>
-                    <button type="button" role="tab" aria-selected="false" class="ms-mg-mode-btn" data-mg-pill-mode="custom">Custom Pill</button>
+                  <div class="ms-slider-head"><span>Active Tint Color</span><span class="ms-val" id="profileMgPillBadge">Match Tint</span></div>
+                  <div class="ms-mg-mode-grid ms-mg-pill-grid" id="profileMgPillModeSeg" role="tablist" aria-label="Active tint color mode">
+                    <button type="button" role="tab" aria-selected="true" class="ms-mg-mode-btn is-active" data-mg-pill-mode="match">Match Tint</button>
+                    <button type="button" role="tab" aria-selected="false" class="ms-mg-mode-btn" data-mg-pill-mode="custom">Custom</button>
                   </div>
                   <div class="ms-mg-picker-row" id="profileMgPillRow" hidden>
                     <div class="ms-mg-swatches" data-mg-swatch-target="pill">
@@ -42397,6 +42449,14 @@
             <span>Add to Playlist</span>
           </span>
         </button>
+        <button type="button" class="ms-menu-row is-danger" id="msTrackRemovePlRow" data-tr-act="remove-playlist" hidden>
+          <span class="ms-menu-left">
+            <span class="ms-menu-icon" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg>
+            </span>
+            <span>Remove from Playlist</span>
+          </span>
+        </button>
         <button type="button" class="ms-menu-row" data-tr-act="cache">
           <span class="ms-menu-left">
             <span class="ms-menu-icon" aria-hidden="true">
@@ -42481,6 +42541,6 @@
 
     <div class="ms-toast-box" id="msToastBox" aria-live="polite"></div>
   </div>
-  <script src="/static/vendor/music-player.js?v=3.2.1"></script>
+  <script src="/static/vendor/music-player.js?v=3.2.2"></script>
 </body>
 </html>
