@@ -9643,6 +9643,571 @@ def get_archive_job_endpoint(job_id: str, current_user: Dict[str, Any] = Depends
         return dict(rec)
 
 
+# ==================== PURE-PYTHON AUDIO TEXT TAG METADATA CACHE ====================
+_AUDIO_TAGS_INIT_LOCK = threading.Lock()
+_AUDIO_TAGS_DB_READY: set = set()
+
+
+class AudioMetaBatchRequest(BaseModel):
+    paths: List[str] = Field(default_factory=list)
+
+
+def _ensure_audio_tags_table(db_path: str) -> None:
+    if db_path in _AUDIO_TAGS_DB_READY:
+        return
+    with _AUDIO_TAGS_INIT_LOCK:
+        if db_path in _AUDIO_TAGS_DB_READY:
+            return
+        with get_db(db_path) as conn:
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS audio_track_tags (
+                    rel_path TEXT PRIMARY KEY,
+                    file_size INTEGER NOT NULL,
+                    mtime_ms INTEGER NOT NULL,
+                    title TEXT NOT NULL DEFAULT '',
+                    artist TEXT NOT NULL DEFAULT '',
+                    album TEXT NOT NULL DEFAULT '',
+                    album_artist TEXT NOT NULL DEFAULT '',
+                    track_no INTEGER NOT NULL DEFAULT 0,
+                    disc_no INTEGER NOT NULL DEFAULT 0,
+                    year INTEGER NOT NULL DEFAULT 0,
+                    updated_at INTEGER NOT NULL
+                )
+                """
+            )
+            conn.commit()
+        _AUDIO_TAGS_DB_READY.add(db_path)
+
+
+def _clean_tag_text(val: Any, max_len: int = 240) -> str:
+    if not val:
+        return ""
+    s = str(val).replace("\x00", " ").strip()
+    if len(s) > max_len:
+        s = s[:max_len].strip()
+    return s
+
+
+def _parse_tag_int(val: Any) -> int:
+    s = str(val or "").strip()
+    if not s:
+        return 0
+    head = s.split("/", 1)[0].strip()
+    m = re.match(r"(\d+)", head)
+    if not m:
+        return 0
+    try:
+        n = int(m.group(1))
+        return n if 0 < n < 10000 else 0
+    except Exception:
+        return 0
+
+
+def _parse_tag_year(val: Any) -> int:
+    s = str(val or "").strip()
+    if not s:
+        return 0
+    m = re.search(r"((?:1[0-9]|20|21)\d{2})", s)
+    if not m:
+        return 0
+    try:
+        return int(m.group(1))
+    except Exception:
+        return 0
+
+
+def _decode_id3_text(payload: bytes) -> str:
+    if not payload:
+        return ""
+    enc = payload[0]
+    raw = payload[1:]
+    if not raw:
+        return ""
+    try:
+        if enc == 0:
+            text = raw.decode("latin-1", errors="ignore")
+        elif enc == 1:
+            if raw.startswith(b"\xff\xfe"):
+                text = raw[2:].decode("utf-16-le", errors="ignore")
+            elif raw.startswith(b"\xfe\xff"):
+                text = raw[2:].decode("utf-16-be", errors="ignore")
+            else:
+                text = raw.decode("utf-16", errors="ignore")
+        elif enc == 2:
+            text = raw.decode("utf-16-be", errors="ignore")
+        elif enc == 3:
+            text = raw.decode("utf-8", errors="ignore")
+        else:
+            text = raw.decode("utf-8", errors="ignore")
+    except Exception:
+        return ""
+    # Null-separated multi-value ID3v2.4 strings -> keep joined cleanly
+    parts = [p.strip() for p in text.split("\x00") if p.strip()]
+    if not parts:
+        return ""
+    return _clean_tag_text(", ".join(parts))
+
+
+def _extract_id3v2_text_tags(f, out: Dict[str, Any], start_offset: int = 0, max_tag_bytes: int = 8 * 1024 * 1024) -> bool:
+    f.seek(start_offset)
+    hdr = f.read(10)
+    if len(hdr) < 10 or hdr[:3] != b"ID3":
+        return False
+    ver_major = hdr[3]
+    flags = hdr[5]
+    if ver_major not in (2, 3, 4):
+        return False
+    tag_size = _synchsafe_int(hdr[6:10])
+    if tag_size <= 0:
+        return False
+    read_size = min(tag_size, max_tag_bytes)
+    tag_data = f.read(read_size)
+    if len(tag_data) < 10:
+        return False
+    if flags & 0x80 and ver_major <= 3:
+        tag_data = _id3_unsync_decode(tag_data)
+    pos = 0
+    if flags & 0x40 and len(tag_data) >= 4:
+        if ver_major == 4:
+            pos = max(4, _synchsafe_int(tag_data[:4]))
+        elif ver_major == 3:
+            pos = 4 + struct.unpack_from(">I", tag_data, 0)[0]
+
+    total = len(tag_data)
+    found = False
+    frame_map = {
+        b"TIT2": "title", b"TT2": "title",
+        b"TPE1": "artist", b"TP1": "artist",
+        b"TALB": "album", b"TAL": "album",
+        b"TPE2": "album_artist", b"TP2": "album_artist",
+        b"TRCK": "track_no", b"TRK": "track_no",
+        b"TPOS": "disc_no", b"TPA": "disc_no",
+        b"TDRC": "year", b"TYER": "year", b"TYE": "year",
+    }
+    while pos < total:
+        if tag_data[pos] == 0:
+            break
+        if ver_major == 2:
+            if pos + 6 > total:
+                break
+            fid = tag_data[pos:pos + 3]
+            fsize = (tag_data[pos + 3] << 16) | (tag_data[pos + 4] << 8) | tag_data[pos + 5]
+            pos += 6
+            if fsize <= 0 or pos + fsize > total:
+                break
+            frame = tag_data[pos:pos + fsize]
+            pos += fsize
+        else:
+            if pos + 10 > total:
+                break
+            fid = tag_data[pos:pos + 4]
+            if ver_major == 4:
+                fsize = _synchsafe_int(tag_data[pos + 4:pos + 8])
+            else:
+                fsize = struct.unpack_from(">I", tag_data, pos + 4)[0]
+            fflags = struct.unpack_from(">H", tag_data, pos + 8)[0]
+            pos += 10
+            if fsize <= 0 or pos + fsize > total:
+                break
+            frame = tag_data[pos:pos + fsize]
+            pos += fsize
+            if ver_major == 4 and (fflags & 0x0002):
+                frame = _id3_unsync_decode(frame)
+            if ver_major == 4 and (fflags & 0x0001) and len(frame) > 4:
+                frame = frame[4:]
+        field = frame_map.get(fid)
+        if not field or field in ("track_no", "disc_no", "year") and out[field]:
+            continue
+        if field in ("title", "artist", "album", "album_artist") and out[field]:
+            continue
+        # Skip huge embedded frames; text tags are tiny
+        if len(frame) > 65536:
+            continue
+        val = _decode_id3_text(frame)
+        if not val:
+            continue
+        if field == "track_no":
+            n = _parse_tag_int(val)
+            if n:
+                out["track_no"] = n
+                found = True
+        elif field == "disc_no":
+            n = _parse_tag_int(val)
+            if n:
+                out["disc_no"] = n
+                found = True
+        elif field == "year":
+            y = _parse_tag_year(val)
+            if y:
+                out["year"] = y
+                found = True
+        else:
+            out[field] = val
+            found = True
+    return found
+
+
+def _parse_vorbis_comment_block(block: bytes, out: Dict[str, Any]) -> bool:
+    if len(block) < 8:
+        return False
+    pos = 0
+    vendor_len = struct.unpack_from("<I", block, pos)[0]
+    pos += 4 + vendor_len
+    if pos + 4 > len(block):
+        return False
+    comment_count = struct.unpack_from("<I", block, pos)[0]
+    pos += 4
+    if comment_count > 512:
+        comment_count = 512
+    found = False
+    for _ in range(comment_count):
+        if pos + 4 > len(block):
+            break
+        clen = struct.unpack_from("<I", block, pos)[0]
+        pos += 4
+        if clen <= 0 or pos + clen > len(block):
+            pos += max(0, clen)
+            continue
+        raw = block[pos:pos + clen]
+        pos += clen
+        if b"=" not in raw or len(raw) > 8192:
+            continue
+        k_raw, v_raw = raw.split(b"=", 1)
+        k = k_raw.decode("ascii", errors="ignore").strip().upper()
+        if k == "METADATA_BLOCK_PICTURE":
+            continue
+        v = _clean_tag_text(v_raw.decode("utf-8", errors="ignore"))
+        if not v:
+            continue
+        if k == "TITLE" and not out["title"]:
+            out["title"] = v
+            found = True
+        elif k == "ARTIST" and not out["artist"]:
+            out["artist"] = v
+            found = True
+        elif k == "ALBUM" and not out["album"]:
+            out["album"] = v
+            found = True
+        elif k in ("ALBUMARTIST", "ALBUM ARTIST", "ALBUM_ARTIST") and not out["album_artist"]:
+            out["album_artist"] = v
+            found = True
+        elif k in ("TRACKNUMBER", "TRACK") and not out["track_no"]:
+            n = _parse_tag_int(v)
+            if n:
+                out["track_no"] = n
+                found = True
+        elif k in ("DISCNUMBER", "DISC") and not out["disc_no"]:
+            n = _parse_tag_int(v)
+            if n:
+                out["disc_no"] = n
+                found = True
+        elif k in ("DATE", "YEAR", "ORIGINALDATE") and not out["year"]:
+            y = _parse_tag_year(v)
+            if y:
+                out["year"] = y
+                found = True
+    return found
+
+
+def _extract_flac_text_tags(f, out: Dict[str, Any]) -> bool:
+    f.seek(0)
+    if f.read(4) != b"fLaC":
+        return False
+    while True:
+        hdr = f.read(4)
+        if len(hdr) < 4:
+            break
+        is_last = bool(hdr[0] & 0x80)
+        btype = hdr[0] & 0x7F
+        blen = (hdr[1] << 16) | (hdr[2] << 8) | hdr[3]
+        if btype == 4 and 0 < blen <= 1024 * 1024:
+            payload = f.read(blen)
+            return _parse_vorbis_comment_block(payload, out)
+        if blen > 0:
+            f.seek(blen, 1)
+        if is_last:
+            break
+    return False
+
+
+def _extract_ogg_text_tags(f, out: Dict[str, Any]) -> bool:
+    f.seek(0)
+    stream = bytearray()
+    raw_read = 0
+    max_raw = 512 * 1024
+    while raw_read < max_raw:
+        hdr = f.read(27)
+        if len(hdr) < 27 or hdr[:4] != b"OggS":
+            break
+        nseg = hdr[26]
+        segs = f.read(nseg)
+        if len(segs) < nseg:
+            break
+        body_len = sum(segs)
+        body = f.read(body_len)
+        if len(body) < body_len:
+            break
+        stream.extend(body)
+        raw_read += 27 + nseg + body_len
+        for sig in (b"\x03vorbis", b"OpusTags"):
+            spos = stream.find(sig)
+            if spos >= 0:
+                payload = bytes(stream[spos + len(sig):])
+                if len(payload) >= 8:
+                    vlen = struct.unpack_from("<I", payload, 0)[0]
+                    if 4 + vlen + 4 <= len(payload):
+                        ccount = struct.unpack_from("<I", payload, 4 + vlen)[0]
+                        if ccount <= 512 and (len(payload) >= 4 + vlen + 4 + min(ccount, 8) * 4 or raw_read >= 64 * 1024):
+                            # Check if stream has full comment block
+                            if _parse_vorbis_comment_block(payload, out):
+                                if out["title"] or out["album"] or out["artist"]:
+                                    return True
+    return bool(out["title"] or out["album"] or out["artist"])
+
+
+def _find_mp4_ilst(f, start: int, end: int, path_idx: int = 0) -> Optional[Tuple[int, int]]:
+    target_path = (b"moov", b"udta", b"meta", b"ilst")
+    if path_idx >= len(target_path):
+        return (start, end)
+    want = target_path[path_idx]
+    for btype, b_start, b_end in _iter_mp4_boxes(f, start, end):
+        if btype == want:
+            sub_start = b_start
+            if want == b"meta" and b_end - b_start >= 12:
+                f.seek(b_start + 4)
+                probe = f.read(4)
+                if probe not in (b"hdlr", b"ilst", b"keys", b"mhdr"):
+                    sub_start = b_start + 4
+            hit = _find_mp4_ilst(f, sub_start, b_end, path_idx + 1)
+            if hit is not None:
+                return hit
+    return None
+
+
+def _extract_mp4_text_tags(f, file_size: int, out: Dict[str, Any]) -> bool:
+    ilst = _find_mp4_ilst(f, 0, file_size, 0)
+    if ilst is None:
+        return False
+    ilst_start, ilst_end = ilst
+    found = False
+    atom_map = {
+        b"\xa9nam": "title",
+        b"\xa9ART": "artist",
+        b"\xa9alb": "album",
+        b"aART": "album_artist",
+        b"\xa9day": "year",
+        b"trkn": "track_no",
+        b"disk": "disc_no",
+    }
+    for btype, b_start, b_end in _iter_mp4_boxes(f, ilst_start, ilst_end):
+        field = atom_map.get(btype)
+        if not field:
+            continue
+        for dtype, d_start, d_end in _iter_mp4_boxes(f, b_start, b_end):
+            if dtype != b"data" or d_end - d_start < 8:
+                continue
+            f.seek(d_start)
+            dhdr = f.read(8)
+            if len(dhdr) < 8:
+                continue
+            ind = struct.unpack_from(">I", dhdr, 0)[0] & 0x00FFFFFF
+            plen = d_end - (d_start + 8)
+            if plen <= 0 or plen > 8192:
+                continue
+            payload = f.read(plen)
+            if field in ("track_no", "disc_no"):
+                if len(payload) >= 4:
+                    n = struct.unpack_from(">H", payload, 2)[0]
+                    if 0 < n < 10000:
+                        out[field] = n
+                        found = True
+            elif field == "year":
+                txt = payload.decode("utf-8", errors="ignore") if ind in (1, 0) else ""
+                y = _parse_tag_year(txt)
+                if y:
+                    out["year"] = y
+                    found = True
+            elif ind in (1, 2, 0):
+                enc = "utf-16-be" if ind == 2 else "utf-8"
+                txt = _clean_tag_text(payload.decode(enc, errors="ignore"))
+                if txt:
+                    out[field] = txt
+                    found = True
+            break
+    return found
+
+
+def _extract_wav_text_tags(f, file_size: int, out: Dict[str, Any]) -> bool:
+    f.seek(0)
+    hdr = f.read(12)
+    if len(hdr) < 12 or hdr[:4] != b"RIFF" or hdr[8:12] != b"WAVE":
+        return False
+    pos = 12
+    found = False
+    while pos + 8 <= file_size:
+        f.seek(pos)
+        ch = f.read(8)
+        if len(ch) < 8:
+            break
+        cid = ch[:4]
+        csize = struct.unpack_from("<I", ch, 4)[0]
+        if cid in (b"id3 ", b"ID3 "):
+            found = _extract_id3v2_text_tags(f, out, start_offset=pos + 8, max_tag_bytes=min(csize + 16, 4 * 1024 * 1024)) or found
+        pos += 8 + csize + (csize & 1)
+    return found
+
+
+def _extract_audio_text_tags(abs_path: str) -> Dict[str, Any]:
+    out: Dict[str, Any] = {
+        "title": "",
+        "artist": "",
+        "album": "",
+        "album_artist": "",
+        "track_no": 0,
+        "disc_no": 0,
+        "year": 0,
+    }
+    try:
+        file_size = os.path.getsize(abs_path)
+        if file_size < 16:
+            return out
+        ext = os.path.splitext(abs_path)[1].lower()
+        with open(abs_path, "rb") as f:
+            magic = f.read(12)
+            if magic[:3] == b"ID3":
+                _extract_id3v2_text_tags(f, out, start_offset=0)
+            if magic[:4] == b"fLaC" or ext == ".flac":
+                _extract_flac_text_tags(f, out)
+            elif (len(magic) >= 8 and magic[4:8] == b"ftyp") or ext in (".m4a", ".m4b", ".m4p", ".mp4a", ".alac", ".aac"):
+                _extract_mp4_text_tags(f, file_size, out)
+            elif magic[:4] == b"OggS" or ext in (".ogg", ".oga", ".opus"):
+                _extract_ogg_text_tags(f, out)
+            elif magic[:4] == b"RIFF" and magic[8:12] == b"WAVE":
+                _extract_wav_text_tags(f, file_size, out)
+    except Exception:
+        pass
+    return out
+
+
+@router.post("/audio-meta")
+def get_audio_metadata_batch(
+    payload: AudioMetaBatchRequest,
+    current_user: Dict[str, Any] = Depends(get_current_user),
+):
+    """Ekstraksi batch tag teks audio (title, artist, album, album_artist, track_no, disc_no, year) dengan cache SQLite."""
+    raw_paths = payload.paths if isinstance(payload.paths, list) else []
+    if not raw_paths:
+        return {"items": {}}
+    capped_paths = raw_paths[:400]
+    storage_root = _storage_dir()
+    eff_user, allowed_list, is_admin = _resolve_authenticated_acl(current_user, None, None)
+    db_path = _db_path()
+    _ensure_audio_tags_table(db_path)
+
+    valid_targets: List[Tuple[str, str, int, int]] = []
+    seen: set = set()
+    for rp in capped_paths:
+        if not rp or not isinstance(rp, str):
+            continue
+        try:
+            canonical_rel, abs_path = _resolve_storage_or_400(storage_root, rp)
+        except HTTPException:
+            continue
+        if not canonical_rel or canonical_rel in seen:
+            continue
+        seen.add(canonical_rel)
+        if not _resolve_thumb_permission_cached(canonical_rel, eff_user, allowed_list, is_admin, current_user):
+            continue
+        if not os.path.isfile(abs_path):
+            continue
+        try:
+            st = os.stat(abs_path)
+            valid_targets.append((canonical_rel, abs_path, int(st.st_size), int(st.st_mtime * 1000)))
+        except OSError:
+            continue
+
+    if not valid_targets:
+        return {"items": {}}
+
+    rels = [t[0] for t in valid_targets]
+    cached: Dict[str, Dict[str, Any]] = {}
+    with get_db(db_path) as conn:
+        placeholders = ",".join("?" for _ in rels)
+        rows = conn.execute(
+            f"SELECT rel_path, file_size, mtime_ms, title, artist, album, album_artist, track_no, disc_no, year "
+            f"FROM audio_track_tags WHERE rel_path IN ({placeholders})",
+            rels,
+        ).fetchall()
+        for r in rows:
+            cached[r[0]] = {
+                "file_size": r[1],
+                "mtime_ms": r[2],
+                "title": r[3] or "",
+                "artist": r[4] or "",
+                "album": r[5] or "",
+                "album_artist": r[6] or "",
+                "track_no": int(r[7] or 0),
+                "disc_no": int(r[8] or 0),
+                "year": int(r[9] or 0),
+            }
+
+    items: Dict[str, Dict[str, Any]] = {}
+    to_upsert: List[Tuple[Any, ...]] = []
+    now_ms = int(time.time() * 1000)
+
+    for rel, abs_path, fsize, mtime_ms in valid_targets:
+        c = cached.get(rel)
+        if c and c["file_size"] == fsize and c["mtime_ms"] == mtime_ms:
+            items[rel] = {
+                "title": c["title"],
+                "artist": c["artist"],
+                "album": c["album"],
+                "album_artist": c["album_artist"],
+                "track_no": c["track_no"],
+                "disc_no": c["disc_no"],
+                "year": c["year"],
+            }
+            continue
+        tags = _extract_audio_text_tags(abs_path)
+        items[rel] = tags
+        to_upsert.append((
+            rel, fsize, mtime_ms,
+            tags["title"], tags["artist"], tags["album"], tags["album_artist"],
+            int(tags["track_no"] or 0), int(tags["disc_no"] or 0), int(tags["year"] or 0),
+            now_ms,
+        ))
+
+    if to_upsert:
+        try:
+            with get_db(db_path) as conn:
+                conn.executemany(
+                    """
+                    INSERT INTO audio_track_tags
+                        (rel_path, file_size, mtime_ms, title, artist, album, album_artist, track_no, disc_no, year, updated_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    ON CONFLICT(rel_path) DO UPDATE SET
+                        file_size=excluded.file_size,
+                        mtime_ms=excluded.mtime_ms,
+                        title=excluded.title,
+                        artist=excluded.artist,
+                        album=excluded.album,
+                        album_artist=excluded.album_artist,
+                        track_no=excluded.track_no,
+                        disc_no=excluded.disc_no,
+                        year=excluded.year,
+                        updated_at=excluded.updated_at
+                    """,
+                    to_upsert,
+                )
+                conn.commit()
+        except Exception:
+            pass
+
+    return {"items": items}
+
+
+
 
 
 

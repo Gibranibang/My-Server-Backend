@@ -376,7 +376,7 @@ html[data-theme="light"] #musicPlayerOverlay .p1-top-scrim {
 
 #musicPlayerOverlay .p2-body {
   position: relative;
-  z-index: 4;
+  z-index: auto;
   flex: 1;
   width: 100%;
   max-width: 520px;
@@ -389,6 +389,9 @@ html[data-theme="light"] #musicPlayerOverlay .p1-top-scrim {
   flex-direction: column;
   justify-content: flex-start;
   padding: calc(10px + env(safe-area-inset-top)) 20px calc(24px + env(safe-area-inset-bottom));
+}
+#musicPlayerOverlay .p2-body.is-p2-swinging {
+  overflow: visible;
 }
 #musicPlayerOverlay .p2-body::-webkit-scrollbar { display: none; }
 
@@ -1138,8 +1141,32 @@ html[data-theme="dark"] #musicPlayerOverlay .discover-card.is-tone-blue {
   height: 46px;
   border-radius: 50%;
   background: var(--mp-pill-bg, #A6D957);
-  transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1), background-color 200ms ease;
+  transform-origin: center center;
+  transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease, background-color 200ms ease;
   pointer-events: none;
+}
+@keyframes mpDockPillPopIn {
+  0% { opacity: 0; transform: translate3d(var(--mp-pill-tx, 0px), var(--mp-pill-ty, 0px), 0) scale(0.15); }
+  100% { opacity: 1; transform: translate3d(var(--mp-pill-tx, 0px), var(--mp-pill-ty, 0px), 0) scale(1); }
+}
+@keyframes mpDockPillPopOut {
+  0% { opacity: 1; transform: translate3d(var(--mp-pill-tx, 0px), var(--mp-pill-ty, 0px), 0) scale(1); }
+  100% { opacity: 0; transform: translate3d(var(--mp-pill-tx, 0px), var(--mp-pill-ty, 0px), 0) scale(0.15); }
+}
+#musicPlayerOverlay .dock-sliding-pill.is-pop-in {
+  animation: mpDockPillPopIn 320ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+#musicPlayerOverlay .dock-sliding-pill.is-pop-out {
+  animation: mpDockPillPopOut 200ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+#musicPlayerOverlay .p1-dock-cluster.is-search-open .dock-sliding-pill {
+  opacity: 0.36;
+}
+#musicPlayerOverlay .p1-dock-cluster.is-search-open .dock-item.is-active {
+  color: #9BA3AB;
+}
+html[data-theme="light"] #musicPlayerOverlay .p1-dock-cluster.is-search-open .dock-item.is-active {
+  color: #A3A9B0;
 }
 
 #musicPlayerOverlay .dock-item {
@@ -1234,6 +1261,10 @@ html[data-theme="light"] #musicPlayerOverlay .mp-dock-search-trigger {
 }
 #musicPlayerOverlay .mp-dock-search-accent {
   position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
   inset: 0;
   border-radius: 50%;
   background: var(--mp-pill-bg, #A6D957);
@@ -1241,6 +1272,7 @@ html[data-theme="light"] #musicPlayerOverlay .mp-dock-search-trigger {
   opacity: 0;
   transform-origin: center center;
   pointer-events: none;
+  will-change: transform, opacity;
   transition: transform 320ms cubic-bezier(0.34, 1.56, 0.64, 1), opacity 180ms ease, background-color 200ms ease;
 }
 html[data-theme="light"] #musicPlayerOverlay .mp-dock-search-accent {
@@ -1569,6 +1601,8 @@ html[data-theme="dark"] #musicPlayerOverlay .mp-search-results {
 }
 
 #musicPlayerOverlay .p2-top-group {
+  position: relative;
+  z-index: 5;
   flex-shrink: 0;
 }
 #musicPlayerOverlay .p2-drag-handle {
@@ -1709,22 +1743,66 @@ html[data-theme="dark"] #musicPlayerOverlay .mp-search-results {
   min-height: 24px;
 }
 #musicPlayerOverlay #phone-p2 .p2-art-stage {
+  position: relative;
+  z-index: 2;
   flex: 1 1 auto;
   min-height: 180px;
   display: flex;
   align-items: center;
   justify-content: center;
   padding: 10px 0 14px;
+  overflow: visible;
+  user-select: none;
+  -webkit-user-select: none;
 }
-#musicPlayerOverlay #phone-p2 .p2-art-card {
+#musicPlayerOverlay #phone-p2 .p2-swing-layer {
+  --p2-art-r: 24px;
   position: relative;
   width: min(74vw, 304px, 36dvh);
   aspect-ratio: 1 / 1;
-  border-radius: 24px;
+  flex-shrink: 0;
+  overflow: visible;
+}
+#musicPlayerOverlay #phone-p2 .p2-swing-slot {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: var(--p2-art-r);
+  will-change: transform;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  pointer-events: none;
+}
+#musicPlayerOverlay #phone-p2 .p2-swing-slot.is-under {
+  z-index: 10;
+  visibility: hidden;
+}
+#musicPlayerOverlay #phone-p2 .p2-swing-slot.is-active {
+  z-index: 20;
+  pointer-events: auto;
+  cursor: grab;
+}
+#musicPlayerOverlay #phone-p2 .p2-swing-slot.is-active.is-dragging {
+  cursor: grabbing;
+}
+#musicPlayerOverlay #phone-p2 .p2-art-card {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  border-radius: var(--p2-art-r);
   overflow: hidden;
+  isolation: isolate;
   background: #1C1F24;
   box-shadow: 0 24px 54px rgba(0, 0, 0, 0.44), 0 0 0 1px rgba(255, 255, 255, 0.07);
   transition: transform 420ms cubic-bezier(0.22, 1, 0.36, 1), opacity 260ms ease;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+#musicPlayerOverlay #phone-p2 .p2-swing-slot.is-under .p2-art-card,
+#musicPlayerOverlay #phone-p2 .p2-swing-slot.is-exit-clone .p2-art-card {
+  transition: none !important;
 }
 #musicPlayerOverlay #phone-p2 .p2-art-card.is-paused {
   transform: scale(0.955);
@@ -1732,21 +1810,35 @@ html[data-theme="dark"] #musicPlayerOverlay .mp-search-results {
 #musicPlayerOverlay #phone-p2 .p2-art-card img {
   width: 100%;
   height: 100%;
+  border-radius: inherit;
+  -webkit-clip-path: inset(0 round var(--p2-art-r));
+  clip-path: inset(0 round var(--p2-art-r));
   object-fit: cover;
   object-position: center;
   display: block;
+  -webkit-user-drag: none;
+  user-select: none;
+  -webkit-user-select: none;
 }
 #musicPlayerOverlay #phone-p2 .p2-art-card img[hidden] {
   display: none !important;
 }
 #musicPlayerOverlay #phone-p2 .p2-art-card .mp-art-fallback {
   position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
   inset: 0;
   display: flex;
   align-items: center;
   justify-content: center;
+  border-radius: inherit;
   overflow: hidden;
   isolation: isolate;
+  -webkit-mask-image: -webkit-radial-gradient(white, black);
+  -webkit-clip-path: inset(0 round var(--p2-art-r));
+  clip-path: inset(0 round var(--p2-art-r));
   background-color: #D2EC96;
   background-image:
     radial-gradient(118% 132% at 86% 14%, rgba(255, 244, 160, 0.96) 0%, rgba(255, 244, 160, 0) 58%),
@@ -1762,6 +1854,10 @@ html[data-theme="dark"] #musicPlayerOverlay .mp-search-results {
 #musicPlayerOverlay #phone-p2 .p2-art-card .mp-art-fallback::before {
   content: "";
   position: absolute;
+  top: -18%;
+  right: -18%;
+  bottom: -18%;
+  left: -18%;
   inset: -18%;
   background:
     radial-gradient(circle at 72% 30%, rgba(255, 250, 198, 0.68) 0%, rgba(248, 224, 114, 0.28) 32%, rgba(248, 224, 114, 0) 68%),
@@ -1774,7 +1870,12 @@ html[data-theme="dark"] #musicPlayerOverlay .mp-search-results {
 #musicPlayerOverlay #phone-p2 .p2-art-card .mp-art-fallback::after {
   content: "";
   position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
   inset: 0;
+  border-radius: inherit;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.48'/%3E%3C/svg%3E");
   background-repeat: repeat;
   background-size: 132px 132px;
@@ -1801,18 +1902,38 @@ html[data-theme="dark"] #musicPlayerOverlay .mp-search-results {
     min-height: 144px;
     padding: 6px 0 10px;
   }
-  #musicPlayerOverlay #phone-p2 .p2-art-card {
+  #musicPlayerOverlay #phone-p2 .p2-swing-layer {
+    --p2-art-r: 20px;
     width: min(64vw, 232px, 30dvh);
-    border-radius: 20px;
+  }
+  #musicPlayerOverlay #phone-p2 .p2-art-card {
+    border-radius: var(--p2-art-r);
   }
 }
 #musicPlayerOverlay .p2-lower {
+  position: relative;
+  z-index: 5;
   display: flex;
   flex-direction: column;
   gap: 10px;
 }
 
-#musicPlayerOverlay .p2-meta { text-align: center; }
+#musicPlayerOverlay .p2-meta-stage {
+  position: relative;
+}
+#musicPlayerOverlay .p2-meta {
+  text-align: center;
+  will-change: transform, opacity;
+}
+#musicPlayerOverlay .p2-meta-ghost {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  text-align: center;
+  pointer-events: none;
+  will-change: transform, opacity;
+}
 @keyframes mpP2TrackIn {
   from { opacity: 0; transform: translate3d(0, 8px, 0); }
   to { opacity: 1; transform: translate3d(0, 0, 0); }
@@ -3337,9 +3458,12 @@ html[data-theme="light"] #musicPlayerOverlay .p1-mini-bar {
     align-items: center;
     justify-content: center;
   }
-  #musicPlayerOverlay #phone-p2 .p2-art-card {
+  #musicPlayerOverlay #phone-p2 .p2-swing-layer {
+    --p2-art-r: 26px;
     width: min(360px, 35vw, 52dvh);
-    border-radius: 26px;
+  }
+  #musicPlayerOverlay #phone-p2 .p2-art-card {
+    border-radius: var(--p2-art-r);
     box-shadow: 0 24px 60px rgba(0, 0, 0, 0.48), 0 0 0 1px rgba(255, 255, 255, 0.12);
   }
   #musicPlayerOverlay #phone-p2 .p2-art-card.is-paused {
@@ -3494,11 +3618,23 @@ html[data-theme="light"] #musicPlayerOverlay select.ms-text-input {
   .ms-queue-drag-ghost,
   #musicPlayerOverlay,
   #musicPlayerOverlay.is-closing,
+  #musicPlayerOverlay.is-entering-overlay,
   #musicPlayerOverlay.is-closing > .stage > .phone.is-exiting,
   #musicPlayerOverlay.is-closing .p1-mini-bar,
   #musicPlayerOverlay .mp-dock-icon-morph,
   #musicPlayerOverlay .mp-dock-icon-morph-out,
+  #musicPlayerOverlay .dock-sliding-pill.is-pop-in,
+  #musicPlayerOverlay .dock-sliding-pill.is-pop-out,
+  #musicPlayerOverlay .p1-header .circle-btn.is-morphing,
+  #musicPlayerOverlay .p1-header .circle-btn.is-morphing-out,
+  #musicPlayerOverlay .p3-header .circle-btn.is-morphing,
+  #musicPlayerOverlay .p3-header .circle-btn.is-morphing-out,
+  #musicPlayerOverlay .p1-avatar.is-morphing,
+  #musicPlayerOverlay .p1-avatar.is-morphing-out,
   #musicPlayerOverlay #btnP1BackHub.is-morphing,
+  #musicPlayerOverlay #btnP1BackHub.is-morphing-out,
+  #musicPlayerOverlay .mp-icon-swap,
+  #musicPlayerOverlay .mp-icon-swap-out,
   #musicPlayerOverlay #btnP1BackHub .mp-icon-swap,
   #musicPlayerOverlay .mp-reveal-content,
   #musicPlayerOverlay * {
@@ -3521,6 +3657,13 @@ html[data-theme="light"] #musicPlayerOverlay select.ms-text-input {
 @keyframes mpMiniBarExit {
   from { opacity: 1; }
   to { opacity: 0; }
+}
+@keyframes mpOverlayBgIn {
+  from { background-color: transparent; }
+  to { background-color: var(--canvas); }
+}
+#musicPlayerOverlay.is-entering-overlay {
+  animation: mpOverlayBgIn 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 #musicPlayerOverlay.is-closing {
   pointer-events: none;
@@ -3557,22 +3700,46 @@ html[data-theme="light"] #musicPlayerOverlay select.ms-text-input {
 }
 
 @keyframes mpTopbarBtnMorph {
-  0% { transform: scale(0.86); }
-  55% { transform: scale(1.06); }
-  100% { transform: scale(1); }
+  0% { opacity: 0.25; transform: scale(0.72); }
+  58% { opacity: 1; transform: scale(1.08); }
+  100% { opacity: 1; transform: scale(1); }
+}
+@keyframes mpTopbarBtnMorphOut {
+  0% { opacity: 1; transform: scale(1); }
+  100% { opacity: 0.2; transform: scale(0.72); }
 }
 @keyframes mpIconSwapIn {
   from { opacity: 0; transform: rotate(-28deg) scale(0.72); }
   to { opacity: 1; transform: rotate(0) scale(1); }
 }
-#musicPlayerOverlay #btnP1BackHub.is-morphing {
-  animation: mpTopbarBtnMorph 240ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+@keyframes mpIconSwapOut {
+  from { opacity: 1; transform: rotate(0) scale(1); }
+  to { opacity: 0; transform: rotate(24deg) scale(0.72); }
 }
+#musicPlayerOverlay .p1-header .circle-btn.is-morphing,
+#musicPlayerOverlay .p3-header .circle-btn.is-morphing,
+#musicPlayerOverlay .p1-avatar.is-morphing,
+#musicPlayerOverlay #btnP1BackHub.is-morphing {
+  animation: mpTopbarBtnMorph 280ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+#musicPlayerOverlay .p1-header .circle-btn.is-morphing-out,
+#musicPlayerOverlay .p3-header .circle-btn.is-morphing-out,
+#musicPlayerOverlay .p1-avatar.is-morphing-out,
+#musicPlayerOverlay #btnP1BackHub.is-morphing-out {
+  animation: mpTopbarBtnMorphOut 160ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+#musicPlayerOverlay .mp-icon-swap,
 #musicPlayerOverlay #btnP1BackHub .mp-icon-swap {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  animation: mpIconSwapIn 220ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  animation: mpIconSwapIn 240ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+#musicPlayerOverlay .mp-icon-swap-out {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  animation: mpIconSwapOut 160ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
 }
 @media (hover: hover) {
   #musicPlayerOverlay #btnP1BackHub:hover {
@@ -3608,10 +3775,14 @@ html[data-theme="light"] #musicPlayerOverlay select.ms-text-input {
   animation: mpRevealPop 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 #musicPlayerOverlay #phone-p1.is-entering #p1Greeting,
+#musicPlayerOverlay #phone-p1.is-entering .p4-hero-sub,
 #musicPlayerOverlay #phone-p1.is-entering .sec-heading,
-#musicPlayerOverlay #phone-p3.is-entering #p3Heading {
+#musicPlayerOverlay #phone-p3.is-entering #p3Heading,
+#musicPlayerOverlay #phone-p3.is-entering .p4-hero-sub {
   animation: mpTextReveal 300ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
+#musicPlayerOverlay #phone-p1.is-entering .p4-hero-sub,
+#musicPlayerOverlay #phone-p3.is-entering .p4-hero-sub { animation-delay: 30ms; }
 #musicPlayerOverlay #phone-p1.is-entering .sec-heading { animation-delay: 90ms; }
 #musicPlayerOverlay #phone-p1.is-entering #p1SourceSegBar,
 #musicPlayerOverlay #phone-p1.is-entering .chip-row,
@@ -3788,6 +3959,7 @@ html[data-theme="light"] #musicPlayerOverlay select.ms-text-input {
 #musicPlayerOverlay .mp-art-fallback {
   width: 100%;
   height: 100%;
+  border-radius: inherit;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -3916,7 +4088,7 @@ html[data-theme="light"] #musicPlayerOverlay select.ms-text-input {
 }
 #musicPlayerOverlay.is-theme-mg #phone-p2 .p2-body {
   position: relative;
-  z-index: 4;
+  z-index: auto;
 }
 #musicPlayerOverlay.is-theme-mg #phone-p1 .p1-top-scrim,
 #musicPlayerOverlay.is-theme-mg #phone-p3 .p1-top-scrim,
@@ -4067,9 +4239,13 @@ html[data-theme="light"] #musicPlayerOverlay.is-theme-mg {
 /* CRITICAL FIX: hide collapsed search right-cap (#16181A black offset circle!) when search is closed */
 #musicPlayerOverlay.is-theme-mg .p1-dock-cluster:not(.is-search-open):not(.is-search-kb-wait):not(.is-search-closing) .mp-dock-search-cap-right-wrap,
 #musicPlayerOverlay.is-theme-mg .p1-dock-cluster:not(.is-search-open):not(.is-search-kb-wait):not(.is-search-closing) .mp-dock-search-bridge,
-#musicPlayerOverlay.is-theme-mg .p1-dock-cluster:not(.is-search-open):not(.is-search-kb-wait):not(.is-search-closing) .mp-dock-search-bar-shadow,
-#musicPlayerOverlay.is-theme-mg .p1-dock-cluster:not(.is-search-open):not(.is-search-kb-wait):not(.is-search-closing) .mp-dock-search-accent {
+#musicPlayerOverlay.is-theme-mg .p1-dock-cluster:not(.is-search-open):not(.is-search-kb-wait):not(.is-search-closing) .mp-dock-search-bar-shadow {
   display: none !important;
+}
+#musicPlayerOverlay.is-theme-mg .mp-dock-search-accent {
+  border-radius: 16px;
+  background: var(--mg-pill-bg, var(--mg-pri));
+  box-shadow: 0 0 0 2px var(--mg-rim, rgba(255, 255, 255, 0.72));
 }
 
 /* Scroll-locked CSS liquid glass directly on DOM controls inside .p1-scroll / .p3-scroll (ZERO scroll lag!) */
@@ -5239,52 +5415,70 @@ html[data-theme="light"] #musicPlayerOverlay.is-theme-mg.is-mg-clear #phone-sett
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.86), 0 4px 14px rgba(15, 23, 42, 0.08);
 }
 
-/* Default theme Frosted Glass mode (mirrors Music Player back button frosted glass) */
-#musicPlayerOverlay:not(.is-theme-mg).is-mg-clear #p1SourceSegBar .ms-segmented-pill-bg,
-#musicPlayerOverlay:not(.is-theme-mg).is-mg-clear .chip.is-lime,
-#musicPlayerOverlay:not(.is-theme-mg).is-mg-clear .track-row.is-playing .row-play-btn,
-#musicPlayerOverlay:not(.is-theme-mg).is-mg-clear .p1-mini-play,
-#musicPlayerOverlay:not(.is-theme-mg).is-mg-clear .ms-mg-mode-btn.is-active,
-#musicPlayerOverlay:not(.is-theme-mg).is-mg-clear #btnP2Play {
-  background: rgba(255, 255, 255, 0.14);
-  color: #F4F6F8;
-  border: 1px solid rgba(255, 255, 255, 0.24);
-  backdrop-filter: blur(20px) saturate(1.5);
-  -webkit-backdrop-filter: blur(20px) saturate(1.5);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 6px 18px rgba(0, 0, 0, 0.22);
-}
-html[data-theme="light"] #musicPlayerOverlay:not(.is-theme-mg).is-mg-clear #p1SourceSegBar .ms-segmented-pill-bg,
-html[data-theme="light"] #musicPlayerOverlay:not(.is-theme-mg).is-mg-clear .chip.is-lime,
-html[data-theme="light"] #musicPlayerOverlay:not(.is-theme-mg).is-mg-clear .track-row.is-playing .row-play-btn,
-html[data-theme="light"] #musicPlayerOverlay:not(.is-theme-mg).is-mg-clear .p1-mini-play,
-html[data-theme="light"] #musicPlayerOverlay:not(.is-theme-mg).is-mg-clear .ms-mg-mode-btn.is-active {
-  background: rgba(255, 255, 255, 0.72);
-  color: #141619;
-  border: 1px solid rgba(255, 255, 255, 0.85);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.92), 0 4px 14px rgba(15, 23, 42, 0.10);
-}
-#musicPlayerOverlay:not(.is-theme-mg).is-mg-clear .dock-sliding-pill,
-#musicPlayerOverlay:not(.is-theme-mg).is-mg-clear .mp-dock-search-accent {
-  background: rgba(255, 255, 255, 0.18);
-  border: 1px solid rgba(255, 255, 255, 0.28);
-  backdrop-filter: blur(18px) saturate(1.5);
-  -webkit-backdrop-filter: blur(18px) saturate(1.5);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.26);
-}
-#musicPlayerOverlay:not(.is-theme-mg).is-mg-clear .dock-item.is-active,
-#musicPlayerOverlay:not(.is-theme-mg).is-mg-clear .p1-dock-cluster.is-search-open .mp-dock-search-trigger,
-#musicPlayerOverlay:not(.is-theme-mg).is-mg-clear .p1-dock-cluster.is-search-kb-wait .mp-dock-search-trigger {
-  color: #FFFFFF;
-}
-#musicPlayerOverlay:not(.is-theme-mg).is-mg-clear #p1SourceSegBar .ms-seg-tab.is-active {
-  color: var(--ink);
-}
+/* Default theme Frosted Glass mode: turns floating dock & search orb into frosted glass while keeping active pill controlled by Active Tint Color */
 #musicPlayerOverlay:not(.is-theme-mg).is-mg-clear .p1-dock,
 #musicPlayerOverlay:not(.is-theme-mg).is-mg-clear .mp-dock-search-orb-bg,
 #musicPlayerOverlay:not(.is-theme-mg).is-mg-clear .mp-dock-search-bridge,
-#musicPlayerOverlay:not(.is-theme-mg).is-mg-clear .mp-dock-search-cap-right {
-  backdrop-filter: blur(20px) saturate(1.5);
-  -webkit-backdrop-filter: blur(20px) saturate(1.5);
+#musicPlayerOverlay:not(.is-theme-mg).is-mg-clear .mp-dock-search-cap-right,
+#musicPlayerOverlay:not(.is-theme-mg).is-mg-clear .p1-dock-profile-orb {
+  background: rgba(24, 28, 32, 0.44);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  backdrop-filter: blur(22px) saturate(1.55);
+  -webkit-backdrop-filter: blur(22px) saturate(1.55);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 14px 36px rgba(0, 0, 0, 0.42);
+}
+#musicPlayerOverlay:not(.is-theme-mg).is-mg-clear .mp-dock-search-bridge {
+  border-left: none;
+  border-right: none;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), inset 0 -1px 0 rgba(255, 255, 255, 0.08);
+}
+#musicPlayerOverlay:not(.is-theme-mg).is-mg-clear .mp-dock-search-orb-shadow,
+#musicPlayerOverlay:not(.is-theme-mg).is-mg-clear .mp-dock-search-bar-shadow {
+  box-shadow: none;
+}
+html[data-theme="light"] #musicPlayerOverlay:not(.is-theme-mg).is-mg-clear .p1-dock,
+html[data-theme="light"] #musicPlayerOverlay:not(.is-theme-mg).is-mg-clear .mp-dock-search-orb-bg,
+html[data-theme="light"] #musicPlayerOverlay:not(.is-theme-mg).is-mg-clear .mp-dock-search-bridge,
+html[data-theme="light"] #musicPlayerOverlay:not(.is-theme-mg).is-mg-clear .mp-dock-search-cap-right,
+html[data-theme="light"] #musicPlayerOverlay:not(.is-theme-mg).is-mg-clear .p1-dock-profile-orb {
+  background: rgba(255, 255, 255, 0.56);
+  border: 1px solid rgba(255, 255, 255, 0.84);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.92), 0 12px 28px rgba(15, 23, 42, 0.14);
+}
+html[data-theme="light"] #musicPlayerOverlay:not(.is-theme-mg).is-mg-clear .mp-dock-search-bridge {
+  border-left: none;
+  border-right: none;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.88), inset 0 -1px 0 rgba(15, 23, 42, 0.06);
+}
+html[data-theme="light"] #musicPlayerOverlay:not(.is-theme-mg).is-mg-clear .dock-item:not(.is-active),
+html[data-theme="light"] #musicPlayerOverlay:not(.is-theme-mg).is-mg-clear .mp-dock-search-trigger {
+  color: #3F454B;
+}
+html[data-theme="light"] #musicPlayerOverlay:not(.is-theme-mg).is-mg-clear .p1-dock-cluster.is-search-open .dock-item.is-active {
+  color: #3F454B;
+}
+html[data-theme="light"] #musicPlayerOverlay:not(.is-theme-mg).is-mg-clear .mp-dock-search-input {
+  color: #141619 !important;
+  caret-color: var(--brand-green);
+}
+html[data-theme="light"] #musicPlayerOverlay:not(.is-theme-mg).is-mg-clear .mp-dock-search-input::placeholder {
+  color: rgba(20, 22, 25, 0.54);
+}
+html[data-theme="light"] #musicPlayerOverlay:not(.is-theme-mg).is-mg-clear .mp-dock-search-close {
+  background: rgba(20, 22, 25, 0.08);
+  color: #141619;
+}
+#musicPlayerOverlay:not(.is-theme-mg).is-mg-clear .p1-mini-bar {
+  background: rgba(24, 28, 32, 0.48);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  backdrop-filter: blur(22px) saturate(1.55);
+  -webkit-backdrop-filter: blur(22px) saturate(1.55);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 10px 28px rgba(0, 0, 0, 0.36);
+}
+html[data-theme="light"] #musicPlayerOverlay:not(.is-theme-mg).is-mg-clear .p1-mini-bar {
+  background: rgba(255, 255, 255, 0.62);
+  border: 1px solid rgba(255, 255, 255, 0.86);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.92), 0 10px 24px rgba(15, 23, 42, 0.12);
 }
 
 
