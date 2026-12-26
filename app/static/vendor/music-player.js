@@ -533,6 +533,16 @@
   var p2MetaOpacity = 1;
   var p2PreloadedCoverMap = Object.create(null);
   var p2PreloadedCoverKeys = [];
+  var p2PreloadedBackdropMap = Object.create(null);
+  var p2SwingOpacity = 1;
+  var p2SwingDragRafId = 0;
+  var p2SwingPendingDx = 0;
+  var p2BgActiveSlot = 0;
+  var p2BgCurrentSrc = '';
+  var p2BgLoadToken = 0;
+  var p2PaletteCanvas = null;
+  var p2PaletteDeferTimer = null;
+  var p2DeferredSelectTimer = null;
   var p3CachedItems = [];
   var p3BatchKind = 'tracks';
   var p3CacheSig = '';
@@ -1240,11 +1250,23 @@
   function getHdCoverUrl(t) {
     var base = getActiveCoverUrl(t);
     if (!base) return '';
-    if (base.indexOf('/api/v1/storage/thumbnail?') !== -1 && /size=\d+\b/.test(base) && base.indexOf('size=1280') === -1) {
-      var hd = base.replace(/size=\d+\b/, 'size=1280');
+    if (base.indexOf('/api/v1/storage/thumbnail?') !== -1 && /size=\d+\b/.test(base) && base.indexOf('size=768') === -1) {
+      var hd = base.replace(/size=\d+\b/, 'size=768');
       if (!failedCoverSet[hd]) return hd;
     }
     return base;
+  }
+
+  function getBackdropCoverUrl(t) {
+    return getActiveCoverUrl(t);
+  }
+
+  function getActiveP2BackdropImg() {
+    return p2BgActiveSlot === 1 ? $('p2ArtImgB') : $('p2ArtImg');
+  }
+
+  function isP2DesktopLayout() {
+    return Boolean(window.matchMedia && window.matchMedia('(min-width: 880px)').matches);
   }
 
   function markCoverFailed(url) {
@@ -2446,8 +2468,8 @@
     c.fillStyle = g;
     c.fillRect(0, 0, w, h);
 
-    var artImg = $('p2ArtImg');
-    if (artImg && !artImg.hidden && mgNpPalette.artSafe && artImg.complete && artImg.naturalWidth > 0) {
+    var artImg = getActiveP2BackdropImg();
+    if (artImg && artImg.classList.contains('is-bg-active') && mgNpPalette.artSafe && artImg.complete && artImg.naturalWidth > 0) {
       try {
         var ir = artImg.naturalWidth / artImg.naturalHeight;
         if (cssW >= 880) {
@@ -3169,7 +3191,7 @@
     var actions = [
       { id: 'play-next', lbl: 'Next', svg: '<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="5,5 16,12 5,19"/><rect x="16.9" y="5" width="2.6" height="14" rx="1"/></svg>' },
       { id: 'add-queue', lbl: 'Queue', svg: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="4" y1="6" x2="15" y2="6"/><line x1="4" y1="12" x2="12" y2="12"/><line x1="4" y1="18" x2="10" y2="18"/><path d="M17 11v8M13 15h8"/></svg>' },
-      { id: 'fav', lbl: tr.liked ? 'Unlove' : 'Love', svg: '<svg width="18" height="18" viewBox="0 0 24 24" fill="' + (tr.liked ? '#ff6b7a' : 'none') + '" stroke="' + (tr.liked ? '#ff6b7a' : 'currentColor') + '" stroke-width="2" stroke-linejoin="round"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1.1L12 21.3l7.8-7.8 1-1.1a5.5 5.5 0 0 0 0-7.8z"/></svg>' },
+      { id: 'fav', lbl: tr.liked ? 'Unlove' : 'Love', svg: '<svg width="18" height="18" viewBox="0 0 24 24" fill="' + (tr.liked ? '#ff6b7a' : 'none') + '" stroke="' + (tr.liked ? '#ff6b7a' : 'currentColor') + '" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20.5C12 20.5 3.5 14.9 3.5 9.1C3.5 6.1 5.8 3.9 8.5 3.9C10.1 3.9 11.4 4.7 12 6C12.6 4.7 13.9 3.9 15.5 3.9C18.2 3.9 20.5 6.1 20.5 9.1C20.5 14.9 12 20.5 12 20.5Z"/></svg>' },
       { id: 'details', lbl: 'Info', svg: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><line x1="12" y1="11" x2="12" y2="16"/><circle cx="12" cy="7.8" r="1.1" fill="currentColor" stroke="none"/></svg>' }
     ];
     menu.style.left = cx + 'px';
@@ -4438,37 +4460,60 @@
     });
   }
 
-  function updateNpAdaptiveBackdrop(img) {
+  function updateNpAdaptiveBackdrop(img, deferPalette) {
     var phone = $('phone-p2');
     var token = ++mgNpSampleToken;
-    if (!img || img.hidden || !img.src) {
+    if (!img || !img.src || (!img.classList.contains('is-bg-active') && img.hidden)) {
       if (phone) phone.classList.remove('is-light-top');
+      if (p2PaletteDeferTimer) {
+        clearTimeout(p2PaletteDeferTimer);
+        p2PaletteDeferTimer = null;
+      }
       resetNpPalette();
       return;
     }
     var srcUrl = String(img.src || '');
-    var sampleCanvas = function (el, safeForGl) {
-      var cv = document.createElement('canvas');
-      cv.width = 24;
-      cv.height = 24;
-      var ctx = cv.getContext('2d');
-      ctx.drawImage(el, 0, 0, 24, 24);
-      var topData = ctx.getImageData(0, 0, 24, 5).data;
-      var sum = 0;
-      var n = topData.length / 4;
-      for (var i = 0; i < topData.length; i += 4) {
-        sum += 0.2126 * topData[i] + 0.7152 * topData[i + 1] + 0.0722 * topData[i + 2];
+    var commitPalette = function (fullData, safeForGl, isLightTop) {
+      if (token !== mgNpSampleToken) return;
+      var applyNow = function () {
+        p2PaletteDeferTimer = null;
+        if (token !== mgNpSampleToken) return;
+        if (phone) phone.classList.toggle('is-light-top', isLightTop);
+        extractAndApplyNpPalette(fullData, srcUrl, safeForGl);
+        syncNativeBarsForMusic();
+      };
+      if (p2PaletteDeferTimer) {
+        clearTimeout(p2PaletteDeferTimer);
+        p2PaletteDeferTimer = null;
       }
-      if (phone) phone.classList.toggle('is-light-top', (sum / n) > 145);
+      if (deferPalette && !isReducedMotion()) {
+        p2PaletteDeferTimer = setTimeout(applyNow, 340);
+      } else {
+        applyNow();
+      }
+    };
+    var sampleCanvas = function (el, safeForGl) {
+      if (!p2PaletteCanvas) {
+        p2PaletteCanvas = document.createElement('canvas');
+        p2PaletteCanvas.width = 24;
+        p2PaletteCanvas.height = 24;
+      }
+      var ctx = p2PaletteCanvas.getContext('2d');
+      ctx.clearRect(0, 0, 24, 24);
+      ctx.drawImage(el, 0, 0, 24, 24);
       var fullData = ctx.getImageData(0, 0, 24, 24).data;
-      extractAndApplyNpPalette(fullData, srcUrl, safeForGl);
-      syncNativeBarsForMusic();
+      var sum = 0;
+      var topPixels = 24 * 5;
+      for (var i = 0; i < topPixels * 4; i += 4) {
+        sum += 0.2126 * fullData[i] + 0.7152 * fullData[i + 1] + 0.0722 * fullData[i + 2];
+      }
+      commitPalette(fullData, safeForGl, (sum / topPixels) > 145);
     };
     try {
       sampleCanvas(img, true);
       return;
     } catch (_) {}
-    // Cross-origin fallback (e.g. Android WebView https://tauri.localhost reading Server LAN art)
+    // Cross-origin fallback using lightweight size=256 URL (avoids 1280px double download)
     try {
       var probe = new Image();
       probe.crossOrigin = 'anonymous';
@@ -4477,18 +4522,71 @@
         try {
           sampleCanvas(probe, true);
         } catch (_2) {
-          if (phone) phone.classList.remove('is-light-top');
-          resetNpPalette();
+          // Keep existing palette to prevent jarring blue/gray flash on CORS block
         }
       };
       probe.onerror = function () {
-        if (token !== mgNpSampleToken) return;
-        if (phone) phone.classList.remove('is-light-top');
-        resetNpPalette();
+        // Keep existing palette while cover is visible
       };
       probe.src = srcUrl;
-    } catch (_) {
-      resetNpPalette();
+    } catch (_) {}
+  }
+
+  function setP2BackdropCrossfade(t, deferPalette) {
+    var imgA = $('p2ArtImg');
+    var imgB = $('p2ArtImgB');
+    if (!imgA && !imgB) return;
+    var nextUrl = t ? getBackdropCoverUrl(t) : '';
+    if (!nextUrl) {
+      p2BgLoadToken++;
+      p2BgCurrentSrc = '';
+      if (imgA) imgA.classList.remove('is-bg-active');
+      if (imgB) imgB.classList.remove('is-bg-active');
+      updateNpAdaptiveBackdrop(null, false);
+      return;
+    }
+    if (nextUrl === p2BgCurrentSrc) return;
+    p2BgCurrentSrc = nextUrl;
+    var myToken = ++p2BgLoadToken;
+    var nextSlot = p2BgActiveSlot === 0 ? 1 : 0;
+    var inImg = (nextSlot === 1 && imgB) ? imgB : imgA;
+    var outImg = (inImg === imgB) ? imgA : imgB;
+    if (!inImg) return;
+    var commitSwap = function () {
+      if (myToken !== p2BgLoadToken) return;
+      p2BgActiveSlot = (inImg === imgB) ? 1 : 0;
+      inImg.classList.add('is-bg-active');
+      if (outImg) outImg.classList.remove('is-bg-active');
+      updateNpAdaptiveBackdrop(inImg, deferPalette);
+    };
+    if (inImg.dataset.mpSrc === nextUrl && inImg.complete && inImg.naturalWidth > 0) {
+      commitSwap();
+      return;
+    }
+    var pre = p2PreloadedBackdropMap[nextUrl];
+    var preReady = Boolean(pre && pre.complete && pre.naturalWidth > 0);
+    inImg.dataset.mpSrc = nextUrl;
+    inImg.onload = function () {
+      if (myToken !== p2BgLoadToken || inImg.dataset.mpSrc !== nextUrl) return;
+      if (typeof inImg.decode === 'function') {
+        inImg.decode().then(commitSwap, commitSwap);
+      } else {
+        commitSwap();
+      }
+    };
+    inImg.onerror = function () {
+      if (myToken !== p2BgLoadToken || inImg.dataset.mpSrc !== nextUrl) return;
+      if (imgA) imgA.classList.remove('is-bg-active');
+      if (imgB) imgB.classList.remove('is-bg-active');
+      updateNpAdaptiveBackdrop(null, false);
+    };
+    inImg.src = nextUrl;
+    if (preReady || (inImg.complete && inImg.naturalWidth > 0)) {
+      if (typeof inImg.decode === 'function') {
+        inImg.decode().then(commitSwap, commitSwap);
+      } else {
+        commitSwap();
+      }
     }
   }
 
@@ -4519,6 +4617,7 @@
     var lyrBox = $('p2Lyrics');
     var toggleBtn = $('btnP2ToggleLyrics');
     var hasLyrics = Boolean(t && t.lyrics && t.lyrics.length);
+    var wasLyricsEmpty = lyrBox ? lyrBox.classList.contains('is-empty') : true;
     if (lyrBox) {
       if (!hasLyrics) {
         lyrBox.classList.add('is-empty');
@@ -4552,6 +4651,9 @@
         toggleBtn.classList.remove('is-unavailable');
         toggleBtn.classList.toggle('is-active', lyricsVisible);
       }
+    }
+    if (lyrBox && wasLyricsEmpty !== lyrBox.classList.contains('is-empty') && curPhoneId === 'p2') {
+      syncP2BodyOverflow();
     }
   }
 
@@ -4630,7 +4732,7 @@
       if (p1MiniArtist) p1MiniArtist.textContent = 'Tap a song to play';
       if (p1MiniSvg) p1MiniSvg.innerHTML = PLAY_SVG;
       setImgWithFallback($('p1MiniImg'), p1MiniFallback, '', '');
-      setImgWithFallback($('p2ArtImg'), $('p2ArtFallback'), '', '');
+      setP2BackdropCrossfade(null, false);
       setImgWithFallback($('p2ArtCardImg'), $('p2ArtCardFallback'), '', '');
       setImgWithFallback($('p2ArtUnderImg'), $('p2ArtUnderFallback'), '', '');
       clearP2SwingTransient(false);
@@ -4686,9 +4788,9 @@
     if (p1MiniArtist) p1MiniArtist.textContent = t.artist;
     if (p1MiniSvg) p1MiniSvg.innerHTML = isPlaying ? PAUSE_SVG : PLAY_SVG;
 
-    var hdArtUrl = getHdCoverUrl(t);
+    var suppressP2CardMeta = (t.key !== lastRenderedP2Key) ? p2SwingSuppressSyncAnim : false;
     setImgWithFallback($('p1MiniImg'), p1MiniFallback, getActiveCoverUrl(t), t.title);
-    setImgWithFallback($('p2ArtImg'), $('p2ArtFallback'), hdArtUrl, t.title + ' album art');
+    setP2BackdropCrossfade(t, Boolean(suppressP2CardMeta));
     applyP2SlotArt($('p2ArtCardImg'), $('p2ArtCardFallback'), t);
 
     var p2ArtCircle = $('p2ArtCircle');
@@ -4698,7 +4800,6 @@
     if (p2ArtCard) p2ArtCard.classList.toggle('is-paused', !isPlaying);
     if (p2ArtUnderCard) p2ArtUnderCard.classList.toggle('is-paused', !isPlaying);
     if (t.key !== lastRenderedP2Key) {
-      var suppressP2CardMeta = p2SwingSuppressSyncAnim;
       p2SwingSuppressSyncAnim = false;
       if (lastRenderedP2Key !== '' && !isReducedMotion()) {
         if (p2TrackAnimTimer) {
@@ -4711,22 +4812,19 @@
           void metaEl.offsetWidth;
           metaEl.classList.add('is-track-entering');
         }
-        if (p2ArtCircle) {
-          p2ArtCircle.classList.remove('is-art-entering');
-          void p2ArtCircle.offsetWidth;
-          p2ArtCircle.classList.add('is-art-entering');
-        }
+        if (p2ArtCircle) p2ArtCircle.classList.remove('is-art-entering');
         if (!suppressP2CardMeta && p2ArtCard) {
           p2ArtCard.classList.remove('is-art-entering');
           void p2ArtCard.offsetWidth;
           p2ArtCard.classList.add('is-art-entering');
         }
-        p2TrackAnimTimer = setTimeout(function () {
-          p2TrackAnimTimer = null;
-          if (metaEl) metaEl.classList.remove('is-track-entering');
-          if (p2ArtCircle) p2ArtCircle.classList.remove('is-art-entering');
-          if (p2ArtCard) p2ArtCard.classList.remove('is-art-entering');
-        }, 320);
+        if (!suppressP2CardMeta) {
+          p2TrackAnimTimer = setTimeout(function () {
+            p2TrackAnimTimer = null;
+            if (metaEl) metaEl.classList.remove('is-track-entering');
+            if (p2ArtCard) p2ArtCard.classList.remove('is-art-entering');
+          }, 320);
+        }
       }
       lastRenderedP2Key = t.key;
       preloadP2AdjacentCovers();
@@ -5310,9 +5408,10 @@
     curTime = 0;
     pendingResumeSeek = 0;
     curDuration = TRACKS[idx].duration || 0;
+    var deferSideEffects = Boolean(p2SwingSuppressSyncAnim && !inRoomMode);
     var trackKey = TRACKS[idx].key;
-    if (trackKey) {
-      var nowPlayedMs = Date.now();
+    var nowPlayedMs = Date.now();
+    if (!deferSideEffects && trackKey) {
       playCounts[trackKey] = (playCounts[trackKey] || 0) + 1;
       recentlyPlayedMap[trackKey] = nowPlayedMs;
       savePlayCounts();
@@ -5321,7 +5420,7 @@
         pushPlayEventToServer(trackKey, nowPlayedMs);
       }
     }
-    saveLastPlayed(true);
+    if (!deferSideEffects) saveLastPlayed(true);
     if (inRoomMode) {
       unlockRoomAudioCtx();
       cancelSyncPlaybackTasks();
@@ -5357,11 +5456,41 @@
       });
     }
     syncNowPlaying();
-    syncNativeMusicNotification(true);
-    emitMusicState(true);
-    if (!inRoomMode && remoteDeviceId === 'phone') pushSyncPlaybackStatusNow(true);
-    if (p1Filter === 'Most Played' || p1Filter === 'Recent' || p3Filter === 'Recent') renderLists();
-    else updatePlayingRowState();
+    if (deferSideEffects) {
+      if (p2DeferredSelectTimer) {
+        clearTimeout(p2DeferredSelectTimer);
+        p2DeferredSelectTimer = null;
+      }
+      var deferredIdx = idx;
+      var deferredKey = trackKey;
+      var deferredTs = nowPlayedMs;
+      p2DeferredSelectTimer = setTimeout(function () {
+        p2DeferredSelectTimer = null;
+        if (deferredKey) {
+          playCounts[deferredKey] = (playCounts[deferredKey] || 0) + 1;
+          recentlyPlayedMap[deferredKey] = deferredTs;
+          savePlayCounts();
+          saveRecentlyPlayed();
+          if (deferredKey.indexOf('server:') === 0) {
+            pushPlayEventToServer(deferredKey, deferredTs);
+          }
+        }
+        saveLastPlayed(true);
+        syncNativeMusicNotification(true);
+        emitMusicState(true);
+        if (remoteDeviceId === 'phone') pushSyncPlaybackStatusNow(true);
+        if (curIdx === deferredIdx) {
+          if (p1Filter === 'Most Played' || p1Filter === 'Recent' || p3Filter === 'Recent') renderLists();
+          else updatePlayingRowState();
+        }
+      }, 0);
+    } else {
+      syncNativeMusicNotification(true);
+      emitMusicState(true);
+      if (!inRoomMode && remoteDeviceId === 'phone') pushSyncPlaybackStatusNow(true);
+      if (p1Filter === 'Most Played' || p1Filter === 'Recent' || p3Filter === 'Recent') renderLists();
+      else updatePlayingRowState();
+    }
     if (inRoomMode) {
       var stTr = TRACKS[idx];
       roomAwaitingLocalEcho = true;
@@ -5395,33 +5524,64 @@
     return false;
   }
 
-  function preloadP2CoverUrl(url) {
-    if (!url || p2PreloadedCoverMap[url]) return;
+  function p2DecodeImg(img) {
+    if (img && typeof img.decode === 'function') {
+      try { img.decode().catch(function () {}); } catch (_) {}
+    }
+  }
+
+  function preloadP2CoverIntoMap(map, url) {
+    if (!url || map[url]) return;
     var img = new Image();
     img.decoding = 'async';
+    img.onload = function () { p2DecodeImg(img); };
     img.onerror = function () {
-      if (p2PreloadedCoverMap[url] === img) {
-        delete p2PreloadedCoverMap[url];
-      }
+      if (map[url] === img) delete map[url];
     };
-    p2PreloadedCoverMap[url] = img;
-    p2PreloadedCoverKeys.push(url);
-    if (p2PreloadedCoverKeys.length > 24) {
-      var oldest = p2PreloadedCoverKeys.shift();
-      if (oldest && p2PreloadedCoverMap[oldest]) delete p2PreloadedCoverMap[oldest];
-    }
+    map[url] = img;
     img.src = url;
+    if (img.complete && img.naturalWidth > 0) p2DecodeImg(img);
+  }
+
+  function pruneP2CoverMap(map, keepSet) {
+    var keys = Object.keys(map);
+    for (var i = 0; i < keys.length; i++) {
+      if (!keepSet[keys[i]]) delete map[keys[i]];
+    }
   }
 
   function preloadP2AdjacentCovers() {
     var pool = getPlaybackPool();
-    if (!pool || pool.length <= 1 || curIdx < 0) return;
-    var pos = pool.indexOf(curIdx);
-    if (pos < 0) return;
-    var nextTr = TRACKS[pool[(pos + 1) % pool.length]];
-    var prevTr = TRACKS[pool[pos <= 0 ? pool.length - 1 : pos - 1]];
-    if (nextTr) preloadP2CoverUrl(getHdCoverUrl(nextTr));
-    if (prevTr && prevTr !== nextTr) preloadP2CoverUrl(getHdCoverUrl(prevTr));
+    var keepFg = Object.create(null);
+    var keepBg = Object.create(null);
+    if (pool && pool.length && curIdx >= 0) {
+      var pos = pool.indexOf(curIdx);
+      if (pos >= 0) {
+        var idxs = [curIdx];
+        if (pool.length > 1) {
+          idxs.push(pool[(pos + 1) % pool.length]);
+          var prevI = pool[pos <= 0 ? pool.length - 1 : pos - 1];
+          if (idxs.indexOf(prevI) === -1) idxs.push(prevI);
+        }
+        for (var k = 0; k < idxs.length; k++) {
+          var tr = TRACKS[idxs[k]];
+          if (!tr) continue;
+          var fgUrl = getHdCoverUrl(tr);
+          var bgUrl = getBackdropCoverUrl(tr);
+          if (fgUrl) {
+            keepFg[fgUrl] = true;
+            preloadP2CoverIntoMap(p2PreloadedCoverMap, fgUrl);
+          }
+          if (bgUrl) {
+            keepBg[bgUrl] = true;
+            preloadP2CoverIntoMap(p2PreloadedBackdropMap, bgUrl);
+          }
+        }
+      }
+    }
+    pruneP2CoverMap(p2PreloadedCoverMap, keepFg);
+    pruneP2CoverMap(p2PreloadedBackdropMap, keepBg);
+    p2PreloadedCoverKeys = Object.keys(p2PreloadedCoverMap);
   }
 
   function applyP2SlotArt(imgEl, fallbackEl, t) {
@@ -5497,10 +5657,24 @@
     p2SwingStageW = (p2Rect && p2Rect.width) || window.innerWidth || 360;
   }
 
-  function setP2SwingingBodyClass(active) {
+  var p2OverflowResizeTimer = null;
+
+  function syncP2BodyOverflow() {
     var p2El = $('phone-p2');
     var p2Body = p2El ? p2El.querySelector('.p2-body') : null;
     if (!p2Body) return;
+    var needsScroll = p2Body.scrollHeight > (p2Body.clientHeight + 2);
+    if (needsScroll) {
+      p2Body.classList.add('is-p2-scrollable');
+    } else {
+      p2Body.classList.remove('is-p2-scrollable', 'is-p2-swinging');
+    }
+  }
+
+  function setP2SwingingBodyClass(active) {
+    var p2El = $('phone-p2');
+    var p2Body = p2El ? p2El.querySelector('.p2-body') : null;
+    if (!p2Body || !p2Body.classList.contains('is-p2-scrollable')) return;
     if (active) {
       if (p2Body.scrollTop <= 2) p2Body.classList.add('is-p2-swinging');
     } else if (!p2SwingDragging && p2SwingExitCount === 0 && !p2SwingSnapAnim && !p2SwingBounceAnim) {
@@ -5548,6 +5722,18 @@
   }
 
   function clearP2SwingTransient(clearPreload) {
+    if (p2SwingDragRafId) {
+      cancelAnimationFrame(p2SwingDragRafId);
+      p2SwingDragRafId = 0;
+    }
+    if (p2PaletteDeferTimer) {
+      clearTimeout(p2PaletteDeferTimer);
+      p2PaletteDeferTimer = null;
+    }
+    if (p2DeferredSelectTimer) {
+      clearTimeout(p2DeferredSelectTimer);
+      p2DeferredSelectTimer = null;
+    }
     cancelP2SwingSlotAnims();
     cancelP2MetaAnims();
     var els = getP2SwingEls();
@@ -5582,11 +5768,13 @@
     p2SwingDragging = false;
     p2SwingSuppressSyncAnim = false;
     p2SwingPose = { tx: 0, ty: P2_SWING_BASE_Y, rot: 0, scale: 1 };
+    p2SwingOpacity = 1;
     p2MetaTx = 0;
     p2MetaOpacity = 1;
     if (els.activeSlot) {
       els.activeSlot.classList.remove('is-dragging');
       els.activeSlot.style.transform = '';
+      els.activeSlot.style.opacity = '';
       els.activeSlot.style.transformOrigin = '';
     }
     if (els.activeCard) {
@@ -5608,6 +5796,9 @@
     if (clearPreload) {
       p2PreloadedCoverMap = Object.create(null);
       p2PreloadedCoverKeys = [];
+      p2PreloadedBackdropMap = Object.create(null);
+      p2BgCurrentSrc = '';
+      p2BgLoadToken++;
     }
   }
 
@@ -5750,6 +5941,7 @@
   function triggerP2SwingSnapBack() {
     var els = getP2SwingEls();
     var fromPose = { tx: p2SwingPose.tx, ty: p2SwingPose.ty, rot: p2SwingPose.rot, scale: p2SwingPose.scale };
+    var fromOpacity = p2SwingOpacity;
     var fromMetaTx = p2MetaTx;
     var fromMetaOp = p2MetaOpacity;
     var toPose = { tx: 0, ty: P2_SWING_BASE_Y, rot: 0, scale: 1 };
@@ -5760,6 +5952,7 @@
     cancelP2SwingSlotAnims();
     cancelP2MetaAnims();
     p2SwingPose = toPose;
+    p2SwingOpacity = 1;
     p2MetaTx = 0;
     p2MetaOpacity = 1;
 
@@ -5767,11 +5960,12 @@
       els.activeSlot.classList.remove('is-dragging');
       var toStr = formatP2SwingTransform(toPose);
       els.activeSlot.style.transform = toStr;
+      els.activeSlot.style.opacity = '';
       if (typeof els.activeSlot.animate === 'function' && !isReducedMotion()) {
         p2SwingSnapAnim = els.activeSlot.animate(
           [
-            { transform: formatP2SwingTransform(fromPose) },
-            { transform: toStr }
+            { transform: formatP2SwingTransform(fromPose), opacity: fromOpacity },
+            { transform: toStr, opacity: 1 }
           ],
           { duration: P2_SWING_SNAP_MS, easing: P2_SWING_SPRING_EASE }
         );
@@ -5906,7 +6100,10 @@
 
     var fromStr = formatP2SwingTransform(fromPose);
     var toStr = formatP2SwingTransform(computeP2SwingExitPose(dir));
+    var fromOp = (typeof fromPose.opacity === 'number') ? fromPose.opacity : 1;
+    var exitDur = Math.round(P2_SWING_EXIT_MS * remaining);
     exitSlot.style.transform = fromStr;
+    exitSlot.style.opacity = String(fromOp.toFixed(3));
     setP2SwingingBodyClass(true);
     els.layer.appendChild(exitSlot);
     p2SwingExitCount++;
@@ -5930,8 +6127,34 @@
         { transform: fromStr },
         { transform: toStr }
       ],
-      { duration: Math.round(P2_SWING_EXIT_MS * remaining), easing: P2_SWING_EXIT_EASE, fill: 'forwards' }
+      { duration: exitDur, easing: P2_SWING_EXIT_EASE, fill: 'forwards' }
     );
+    var isDesktop = isP2DesktopLayout();
+    var opFrames;
+    if (isDesktop && dir > 0) {
+      // Desktop/Tablet Prev swings right toward Title/Seekbar: fade out early so it vanishes gracefully before colliding
+      opFrames = [
+        { opacity: fromOp, offset: 0 },
+        { opacity: Math.min(fromOp, 0.92), offset: 0.12 },
+        { opacity: 0, offset: 0.72 },
+        { opacity: 0, offset: 1 }
+      ];
+    } else if (isDesktop) {
+      opFrames = [
+        { opacity: fromOp, offset: 0 },
+        { opacity: fromOp, offset: 0.35 },
+        { opacity: 0, offset: 0.92 },
+        { opacity: 0, offset: 1 }
+      ];
+    } else {
+      opFrames = [
+        { opacity: fromOp, offset: 0 },
+        { opacity: fromOp, offset: 0.40 },
+        { opacity: 0, offset: 0.95 },
+        { opacity: 0, offset: 1 }
+      ];
+    }
+    exitSlot.animate(opFrames, { duration: exitDur, easing: 'ease-out', fill: 'forwards' });
     exitAnim.onfinish = removeExit;
     exitAnim.oncancel = removeExit;
 
@@ -5943,9 +6166,11 @@
       p2SwingSuppressSyncAnim = false;
     }
 
-    // 4. Promote incoming album immediately onto activeSlot (no fade-in) & expand smoothly
+    // 4. Promote incoming album immediately onto activeSlot (solid opacity: 1, no fade-in) & expand smoothly
     p2SwingPose = { tx: 0, ty: P2_SWING_BASE_Y, rot: 0, scale: 1 };
+    p2SwingOpacity = 1;
     els.activeSlot.classList.remove('is-dragging');
+    els.activeSlot.style.opacity = '';
     els.activeSlot.style.transformOrigin = dir > 0 ? 'right bottom' : 'left bottom';
     els.activeSlot.style.transform = formatP2SwingTransform(p2SwingPose);
     if (els.underSlot) els.underSlot.style.visibility = 'hidden';
@@ -5981,20 +6206,29 @@
     captureP2SwingMetrics(els);
     cancelP2SwingSlotAnims();
     cancelP2MetaAnims();
+    if (p2SwingDragRafId) {
+      cancelAnimationFrame(p2SwingDragRafId);
+      p2SwingDragRafId = 0;
+    }
     p2SwingDragging = true;
     p2SwingLockedDir = 0;
     p2SwingCanCommit = false;
     p2SwingPose = { tx: 0, ty: P2_SWING_BASE_Y, rot: 0, scale: 1 };
+    p2SwingOpacity = 1;
+    p2SwingPendingDx = dx;
     p2MetaTx = 0;
     p2MetaOpacity = 1;
-    if (els.activeSlot) els.activeSlot.classList.add('is-dragging');
+    if (els.activeSlot) {
+      els.activeSlot.classList.add('is-dragging');
+      els.activeSlot.style.opacity = '';
+    }
     if (els.metaEl) els.metaEl.classList.add('is-swiping-x');
     if (Math.abs(dx) >= P2_SWING_LOCK_PX) {
-      p2SwingUpdateHorizontal(dx);
+      applyP2SwingDragFrame(dx);
     }
   }
 
-  function p2SwingUpdateHorizontal(dx) {
+  function applyP2SwingDragFrame(dx) {
     if (isReducedMotion()) return;
     var els = getP2SwingEls();
     if (p2SwingLockedDir === 0 && Math.abs(dx) >= P2_SWING_LOCK_PX) {
@@ -6015,7 +6249,17 @@
     if (p2SwingCanCommit) {
       var pose = computeP2SwingDragPose(dx, p2SwingLockedDir);
       p2SwingPose = { tx: pose.tx, ty: pose.ty, rot: pose.rot, scale: pose.scale };
-      if (els.activeSlot) els.activeSlot.style.transform = formatP2SwingTransform(p2SwingPose);
+      if (els.activeSlot) {
+        els.activeSlot.style.transform = formatP2SwingTransform(p2SwingPose);
+        if (isP2DesktopLayout() && p2SwingLockedDir > 0) {
+          var dragOp = Math.max(0.55, 1 - pose.progress * 0.45);
+          p2SwingOpacity = dragOp;
+          els.activeSlot.style.opacity = dragOp.toFixed(3);
+        } else {
+          p2SwingOpacity = 1;
+          els.activeSlot.style.opacity = '';
+        }
+      }
       if (els.underCard) {
         var restScale = getP2ArtRestScale();
         var revealScale = (P2_SWING_UNDER_SCALE + pose.progress * (1 - P2_SWING_UNDER_SCALE)) * restScale;
@@ -6036,7 +6280,11 @@
       var dampDx = dx * 0.16;
       var dampRot = Math.max(-12, Math.min(12, dampDx * 0.16));
       p2SwingPose = { tx: dampDx * 0.5, ty: P2_SWING_BASE_Y + Math.abs(dampRot) * 0.6, rot: dampRot, scale: 0.99 };
-      if (els.activeSlot) els.activeSlot.style.transform = formatP2SwingTransform(p2SwingPose);
+      p2SwingOpacity = 1;
+      if (els.activeSlot) {
+        els.activeSlot.style.transform = formatP2SwingTransform(p2SwingPose);
+        els.activeSlot.style.opacity = '';
+      }
       var metaDampX = Math.max(-10, Math.min(10, dx * 0.08));
       p2MetaTx = metaDampX;
       p2MetaOpacity = 1;
@@ -6047,7 +6295,23 @@
     }
   }
 
+  function p2SwingUpdateHorizontal(dx) {
+    if (isReducedMotion()) return;
+    p2SwingPendingDx = dx;
+    if (p2SwingDragRafId) return;
+    p2SwingDragRafId = requestAnimationFrame(function () {
+      p2SwingDragRafId = 0;
+      if (!p2SwingDragging) return;
+      applyP2SwingDragFrame(p2SwingPendingDx);
+    });
+  }
+
   function p2SwingFinishHorizontal(isCancel, finalDx, samples) {
+    if (p2SwingDragRafId) {
+      cancelAnimationFrame(p2SwingDragRafId);
+      p2SwingDragRafId = 0;
+      if (!isCancel && !isReducedMotion()) applyP2SwingDragFrame(finalDx);
+    }
     var dir = p2SwingLockedDir;
     var canCommit = p2SwingCanCommit;
     p2SwingDragging = false;
@@ -6080,10 +6344,12 @@
     var dirVel = vel * dir;
     var shouldCommit = dirDx >= P2_SWING_COMMIT_PX || (dirDx >= P2_SWING_FLICK_PX && dirVel >= P2_SWING_FLICK_VEL);
     if (shouldCommit && canCommit) {
-      var relPose = { tx: p2SwingPose.tx, ty: p2SwingPose.ty, rot: p2SwingPose.rot, scale: p2SwingPose.scale };
+      var relPose = { tx: p2SwingPose.tx, ty: p2SwingPose.ty, rot: p2SwingPose.rot, scale: p2SwingPose.scale, opacity: p2SwingOpacity };
       var relMeta = { tx: p2MetaTx, opacity: p2MetaOpacity };
       p2MetaTx = 0;
       p2MetaOpacity = 1;
+      p2SwingOpacity = 1;
+      if (els.activeSlot) els.activeSlot.style.opacity = '';
       if (els.metaEl) {
         els.metaEl.style.transform = '';
         els.metaEl.style.opacity = '';
@@ -6405,6 +6671,7 @@
     if (isReducedMotion()) {
       p2El.classList.add('is-focused');
       if (underEl) underEl.classList.add('is-p2-open');
+      syncP2BodyOverflow();
       updateP1TopScrim();
       syncNativeBarsForMusic();
       kickMgWaveLoop();
@@ -6418,6 +6685,7 @@
         p2OpenRafId = 0;
         p2El.classList.add('is-focused');
         if (underEl) underEl.classList.add('is-p2-open');
+        syncP2BodyOverflow();
         updateP1TopScrim();
         syncNativeBarsForMusic();
         kickMgWaveLoop();
@@ -11556,11 +11824,8 @@
         }
         return;
       }
-      if (img.id === 'p2ArtImg') {
-        img.hidden = true;
-        var fb2 = $('p2ArtFallback');
-        if (fb2) fb2.hidden = false;
-        updateNpStatusBarContrast(null);
+      if (img.id === 'p2ArtImg' || img.id === 'p2ArtImgB') {
+        img.classList.remove('is-bg-active');
         return;
       }
       img.hidden = true;
@@ -12652,6 +12917,14 @@
         msToast('Repeat: ' + mode);
       });
     }
+    window.addEventListener('resize', function () {
+      if (curPhoneId !== 'p2') return;
+      if (p2OverflowResizeTimer) clearTimeout(p2OverflowResizeTimer);
+      p2OverflowResizeTimer = setTimeout(function () {
+        p2OverflowResizeTimer = null;
+        if (curPhoneId === 'p2') syncP2BodyOverflow();
+      }, 120);
+    }, { passive: true });
     if ($('btnP2Queue')) $('btnP2Queue').addEventListener('click', function () { openMsSheet('msQueueSheet'); });
 
     if ($('btnP2ToggleLyrics')) {
