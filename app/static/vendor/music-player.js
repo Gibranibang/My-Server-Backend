@@ -96,8 +96,8 @@
   var MG_PREV_SVG = '<svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="19,5 8,12 19,19"/><rect x="4.5" y="5" width="2.6" height="14" rx="1"/></svg>';
   var DEF_NEXT_SVG = '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="5,4 16,12 5,20"/><rect x="16.7" y="4" width="2.8" height="16" rx="1"/></svg>';
   var MG_NEXT_SVG = '<svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="5,5 16,12 5,19"/><rect x="16.9" y="5" width="2.6" height="14" rx="1"/></svg>';
-  var DEF_P3_BACK = '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 18l-6-6 6-6"/></svg>';
   var MYSERVER_BACK_SVG = '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5m7-7-7 7 7 7"/></svg>';
+  var DEF_P3_BACK = MYSERVER_BACK_SVG;
   var TRASH_ICON_SVG = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg>';
   var DEF_DOCK_ICONS = [
     '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>',
@@ -4493,13 +4493,11 @@
       }
     };
     var sampleCanvas = function (el, safeForGl) {
-      if (!p2PaletteCanvas) {
-        p2PaletteCanvas = document.createElement('canvas');
-        p2PaletteCanvas.width = 24;
-        p2PaletteCanvas.height = 24;
-      }
-      var ctx = p2PaletteCanvas.getContext('2d');
-      ctx.clearRect(0, 0, 24, 24);
+      // Fresh 24x24 canvas per sample: never reuse a canvas that may have been tainted by a cross-origin drawImage
+      var cv = document.createElement('canvas');
+      cv.width = 24;
+      cv.height = 24;
+      var ctx = cv.getContext('2d');
       ctx.drawImage(el, 0, 0, 24, 24);
       var fullData = ctx.getImageData(0, 0, 24, 24).data;
       var sum = 0;
@@ -4545,19 +4543,25 @@
       updateNpAdaptiveBackdrop(null, false);
       return;
     }
-    if (nextUrl === p2BgCurrentSrc) return;
+    if (nextUrl === p2BgCurrentSrc) {
+      var curActive = getActiveP2BackdropImg();
+      if (curActive && curActive.classList.contains('is-bg-active')) return;
+    }
     p2BgCurrentSrc = nextUrl;
     var myToken = ++p2BgLoadToken;
     var nextSlot = p2BgActiveSlot === 0 ? 1 : 0;
     var inImg = (nextSlot === 1 && imgB) ? imgB : imgA;
     var outImg = (inImg === imgB) ? imgA : imgB;
     if (!inImg) return;
+    var swapped = false;
+    var shouldDefer = Boolean(deferPalette && mgNpPalette.hasDynamic);
     var commitSwap = function () {
-      if (myToken !== p2BgLoadToken) return;
+      if (swapped || myToken !== p2BgLoadToken) return;
+      swapped = true;
       p2BgActiveSlot = (inImg === imgB) ? 1 : 0;
       inImg.classList.add('is-bg-active');
       if (outImg) outImg.classList.remove('is-bg-active');
-      updateNpAdaptiveBackdrop(inImg, deferPalette);
+      updateNpAdaptiveBackdrop(inImg, shouldDefer);
     };
     if (inImg.dataset.mpSrc === nextUrl && inImg.complete && inImg.naturalWidth > 0) {
       commitSwap();
@@ -4568,11 +4572,7 @@
     inImg.dataset.mpSrc = nextUrl;
     inImg.onload = function () {
       if (myToken !== p2BgLoadToken || inImg.dataset.mpSrc !== nextUrl) return;
-      if (typeof inImg.decode === 'function') {
-        inImg.decode().then(commitSwap, commitSwap);
-      } else {
-        commitSwap();
-      }
+      commitSwap();
     };
     inImg.onerror = function () {
       if (myToken !== p2BgLoadToken || inImg.dataset.mpSrc !== nextUrl) return;
@@ -4582,11 +4582,7 @@
     };
     inImg.src = nextUrl;
     if (preReady || (inImg.complete && inImg.naturalWidth > 0)) {
-      if (typeof inImg.decode === 'function') {
-        inImg.decode().then(commitSwap, commitSwap);
-      } else {
-        commitSwap();
-      }
+      commitSwap();
     }
   }
 
@@ -5807,6 +5803,18 @@
     var wrongSideDx = dir < 0 ? Math.max(0, dx) : Math.min(0, dx);
     var dampedDx = effectiveDx + wrongSideDx * 0.08;
     var cardW = p2SwingCardW || 280;
+    if (isP2DesktopLayout() && dir > 0) {
+      // Desktop 2-col Prev: keep card inside Column 1 so it never collides with Title/Seekbar
+      var dProg = Math.min(1, Math.max(0, dampedDx / Math.max(120, cardW * 0.52)));
+      var dCurve = dProg * dProg;
+      return {
+        tx: Math.min(82, dampedDx * 0.22),
+        ty: P2_SWING_BASE_Y + dCurve * 44 + dProg * 8,
+        rot: dProg * 22,
+        scale: 1 - dProg * 0.04,
+        progress: dProg
+      };
+    }
     var rotRange = Math.max(160, cardW * 1.15);
     var rawRot = (dampedDx / rotRange) * P2_SWING_EXIT_DEG;
     var rot = dir < 0
@@ -5824,6 +5832,15 @@
     var cardW = p2SwingCardW || 280;
     var cardH = p2SwingCardH || cardW;
     var stageW = p2SwingStageW || window.innerWidth || 360;
+    if (isP2DesktopLayout() && dir > 0) {
+      // Desktop/Tablet Prev: short downward drop staying clear of Column 2 Title & Seekbar
+      return {
+        tx: Math.min(cardW * 0.26, 92),
+        ty: P2_SWING_BASE_Y + cardH * 0.30,
+        rot: 26,
+        scale: 0.94
+      };
+    }
     return {
       tx: dir * Math.max(cardW * 0.95, stageW * 0.68),
       ty: P2_SWING_BASE_Y + cardH * 0.58,
@@ -6131,19 +6148,20 @@
     );
     var isDesktop = isP2DesktopLayout();
     var opFrames;
+    var effectiveExitDur = exitDur;
     if (isDesktop && dir > 0) {
-      // Desktop/Tablet Prev swings right toward Title/Seekbar: fade out early so it vanishes gracefully before colliding
+      // Desktop/Tablet Prev: quick clean fade-out strictly inside Column 1 (never crosses Title/Seekbar)
+      effectiveExitDur = Math.round(300 * Math.max(0.55, remaining));
       opFrames = [
         { opacity: fromOp, offset: 0 },
-        { opacity: Math.min(fromOp, 0.92), offset: 0.12 },
-        { opacity: 0, offset: 0.72 },
+        { opacity: 0, offset: 0.86 },
         { opacity: 0, offset: 1 }
       ];
     } else if (isDesktop) {
       opFrames = [
         { opacity: fromOp, offset: 0 },
-        { opacity: fromOp, offset: 0.35 },
-        { opacity: 0, offset: 0.92 },
+        { opacity: fromOp, offset: 0.30 },
+        { opacity: 0, offset: 0.88 },
         { opacity: 0, offset: 1 }
       ];
     } else {
@@ -6154,7 +6172,7 @@
         { opacity: 0, offset: 1 }
       ];
     }
-    exitSlot.animate(opFrames, { duration: exitDur, easing: 'ease-out', fill: 'forwards' });
+    exitSlot.animate(opFrames, { duration: effectiveExitDur, easing: 'ease-out', fill: 'forwards' });
     exitAnim.onfinish = removeExit;
     exitAnim.oncancel = removeExit;
 
@@ -6252,7 +6270,7 @@
       if (els.activeSlot) {
         els.activeSlot.style.transform = formatP2SwingTransform(p2SwingPose);
         if (isP2DesktopLayout() && p2SwingLockedDir > 0) {
-          var dragOp = Math.max(0.55, 1 - pose.progress * 0.45);
+          var dragOp = Math.max(0.42, 1 - pose.progress * 0.58);
           p2SwingOpacity = dragOp;
           els.activeSlot.style.opacity = dragOp.toFixed(3);
         } else {
