@@ -40,7 +40,7 @@ _READY_BARRIER_MAX_SEC = 4.5
 _WS_PING_INTERVAL_SEC = 15.0
 _WS_DEAD_TIMEOUT_SEC = 30.0
 _BARRIER_STALE_SEC = 18.0
-_MAX_QUEUE_ITEMS = 50
+_MAX_QUEUE_ITEMS = 200
 _CAL_SLOT_SPACING_SEC = 1.05
 _CAL_PREP_SEC = 1.8
 _CAL_TAIL_SEC = 0.65
@@ -100,6 +100,9 @@ class _RoomState:
     expected_ready_devices: Set[str] = field(default_factory=set)
     ready_task: Optional[asyncio.Task] = None
     queue: List[Dict[str, Any]] = field(default_factory=list)
+    repeat_mode: int = 0
+    is_shuffle: bool = False
+    queue_title: str = ""
     members: Set[str] = field(default_factory=set)
     host_grace_task: Optional[asyncio.Task] = None
     cal_id: str = ""
@@ -112,6 +115,53 @@ class _RoomState:
     master_muted: bool = False
     device_volumes: Dict[str, int] = field(default_factory=dict)
     device_mutes: Dict[str, bool] = field(default_factory=dict)
+
+
+def _clamp_repeat_mode(raw: Any) -> int:
+    try:
+        v = int(raw)
+    except (TypeError, ValueError):
+        return 0
+    return v if v in (0, 1, 2) else 0
+
+
+def _sanitize_room_queue(
+    raw_queue: Any,
+    dev: _DeviceConn,
+    host_user_id: int,
+    host_username: str,
+    host_allowed_disks: List[str],
+    host_role: str,
+    check_cross_account: bool = False,
+) -> List[Dict[str, Any]]:
+    if not isinstance(raw_queue, list):
+        return []
+    out: List[Dict[str, Any]] = []
+    seen_paths: Set[str] = set()
+    same_owner = dev.user_id == host_user_id
+    for item in raw_queue:
+        if len(out) >= _MAX_QUEUE_ITEMS:
+            break
+        clean = _sanitize_server_track(item)
+        if not clean:
+            continue
+        path = clean["path"]
+        if path in seen_paths:
+            continue
+        if check_cross_account and not same_owner:
+            guest_forbidden = is_storage_path_forbidden(
+                path, dev.username, dev.allowed_disks, is_admin=(dev.role in ("admin", "root"))
+            )
+            host_forbidden = is_storage_path_forbidden(
+                path, host_username, host_allowed_disks, is_admin=(host_role in ("admin", "root"))
+            )
+            if guest_forbidden or host_forbidden:
+                continue
+        if not _track_exists_in_storage(path):
+            continue
+        seen_paths.add(path)
+        out.append(clean)
+    return out
 
 
 def _clamp_vol(raw: Any, default: int = 100) -> int:
@@ -336,6 +386,9 @@ def _serialize_room_state(
         "awaiting_ready": room.awaiting_ready,
         "ready_rev": room.ready_rev,
         "queue": room.queue[:_MAX_QUEUE_ITEMS],
+        "repeat_mode": int(room.repeat_mode),
+        "is_shuffle": bool(room.is_shuffle),
+        "queue_title": room.queue_title,
         "members": members_out,
     }
 
@@ -943,6 +996,12 @@ async def music_sync_ws(ws: WebSocket) -> None:
                             if isinstance(dentry, dict):
                                 saved_d_vols[did] = _clamp_vol(dentry.get("volume", 100), 100)
                                 saved_d_mutes[did] = bool(dentry.get("muted", False))
+                    init_queue = _sanitize_room_queue(
+                        msg.get("queue"), dev, user_id, username, user_allowed_disks, user_role, check_cross_account=False
+                    ) if "queue" in msg else []
+                    init_repeat = _clamp_repeat_mode(msg.get("repeat_mode"))
+                    init_shuffle = bool(msg.get("is_shuffle", False))
+                    init_q_title = _clean_text(msg.get("queue_title"), 80)
                     room = _RoomState(
                         code=code,
                         host_user_id=user_id,
@@ -959,6 +1018,10 @@ async def music_sync_ws(ws: WebSocket) -> None:
                         position_sec=max(0.0, float(msg.get("position_sec") or 0.0)),
                         server_ts=now,
                         play_at_ts=0.0,
+                        queue=init_queue,
+                        repeat_mode=init_repeat,
+                        is_shuffle=init_shuffle,
+                        queue_title=init_q_title,
                         members={dev.device_id},
                         master_volume=saved_m_vol,
                         master_muted=saved_m_mute,
@@ -1045,6 +1108,35 @@ async def music_sync_ws(ws: WebSocket) -> None:
                                     break
                         except Exception:
                             pass
+                    room.state_rev += 1
+                    await _broadcast_room_state(room, meta_only=True, actor_device_id=dev.device_id)
+                continue
+
+            if mtype == "room_queue_sync":
+                async with _LOCK:
+                    room = _ROOMS.get(dev.room_code) if dev.room_code else None
+                    if not room:
+                        continue
+                    is_host = dev.device_id == room.host_device_id
+                    if not is_host and not room.allow_guest_control:
+                        await _safe_send(ws, {"type": "error", "code": "forbidden", "message": "Only host can control queue"})
+                        continue
+                    if "queue" in msg:
+                        room.queue = _sanitize_room_queue(
+                            msg.get("queue"),
+                            dev,
+                            room.host_user_id,
+                            room.host_username,
+                            room.host_allowed_disks,
+                            room.host_role,
+                            check_cross_account=(not is_host),
+                        )
+                    if "is_shuffle" in msg:
+                        room.is_shuffle = bool(msg.get("is_shuffle"))
+                    if "repeat_mode" in msg:
+                        room.repeat_mode = _clamp_repeat_mode(msg.get("repeat_mode"))
+                    if "queue_title" in msg:
+                        room.queue_title = _clean_text(msg.get("queue_title"), 80)
                     room.state_rev += 1
                     await _broadcast_room_state(room, meta_only=True, actor_device_id=dev.device_id)
                 continue
@@ -1346,6 +1438,22 @@ async def music_sync_ws(ws: WebSocket) -> None:
                         room.position_sec = max(0.0, float(msg.get("position_sec") or 0.0))
                     else:
                         room.position_sec = old_pos
+                    if "queue" in msg:
+                        room.queue = _sanitize_room_queue(
+                            msg.get("queue"),
+                            dev,
+                            room.host_user_id,
+                            room.host_username,
+                            room.host_allowed_disks,
+                            room.host_role,
+                            check_cross_account=(not is_host),
+                        )
+                    if "is_shuffle" in msg:
+                        room.is_shuffle = bool(msg.get("is_shuffle"))
+                    if "repeat_mode" in msg:
+                        room.repeat_mode = _clamp_repeat_mode(msg.get("repeat_mode"))
+                    if "queue_title" in msg:
+                        room.queue_title = _clean_text(msg.get("queue_title"), 80)
                     action_name = str(msg.get("action") or "").strip().lower()
                     is_seek = (action_name == "seek") or (abs(room.position_sec - old_pos) > 1.5)
                     room.server_ts = now

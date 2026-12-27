@@ -9690,6 +9690,7 @@ _AUDIO_EXTRA_COLUMNS = (
     ("comment", "TEXT NOT NULL DEFAULT ''"),
     ("lyrics", "TEXT NOT NULL DEFAULT ''"),
     ("is_override", "INTEGER NOT NULL DEFAULT 0"),
+    ("is_auto_tagged", "INTEGER NOT NULL DEFAULT 0"),
 )
 
 _WRITABLE_AUDIO_EXTS = {
@@ -10336,7 +10337,7 @@ def get_audio_metadata_batch(
         placeholders = ",".join("?" for _ in rels)
         rows = conn.execute(
             f"SELECT rel_path, file_size, mtime_ms, title, artist, album, album_artist, "
-            f"track_no, disc_no, year, genre, composer, comment, lyrics, is_override "
+            f"track_no, disc_no, year, genre, composer, comment, lyrics, is_override, is_auto_tagged "
             f"FROM audio_track_tags WHERE rel_path IN ({placeholders})",
             rels,
         ).fetchall()
@@ -10356,6 +10357,7 @@ def get_audio_metadata_batch(
                 "comment": r[12] or "",
                 "lyrics": r[13] or "",
                 "is_override": bool(r[14] or 0),
+                "is_auto_tagged": bool(r[15] or 0),
             }
 
     items: Dict[str, Dict[str, Any]] = {}
@@ -10378,10 +10380,12 @@ def get_audio_metadata_batch(
                 "comment": c["comment"],
                 "lyrics": c["lyrics"],
                 "is_override": c["is_override"],
+                "is_auto_tagged": c.get("is_auto_tagged", False),
             }
             continue
         tags = _extract_audio_text_tags(abs_path)
         tags["is_override"] = False
+        tags["is_auto_tagged"] = False
         items[rel] = tags
         to_upsert.append((
             rel, fsize, mtime_ms,
@@ -10441,6 +10445,9 @@ class AudioMetaOnlineLookupRequest(BaseModel):
     album: str = ""
     duration: float = 0.0
     query: str = ""
+    title_only: bool = False
+    album_hint: str = ""
+    artist_hint: str = ""
 
 
 class AudioArtworkUpdateRequest(BaseModel):
@@ -10486,18 +10493,99 @@ def _validate_image_magic(raw: bytes) -> Optional[str]:
     return None
 
 
+_GENERIC_FOLDER_NAMES = {
+    "music", "audio", "songs", "downloads", "download", "server", "server music",
+    "phone", "phone music", "internal", "storage", "media", "mp3", "flac", "tracks",
+    "sound", "sounds", "library", "unknown", "misc", "other", "root",
+}
+
+
 def _clean_search_term(s: str) -> str:
     txt = str(s or "").replace("_", " ")
     txt = re.sub(r"\.(?:mp3|flac|m4a|m4b|ogg|oga|opus|wav|wma|aac|aiff|aif)$", "", txt, flags=re.IGNORECASE)
+    txt = re.sub(r"^\s*\d{1,2}\s*-\s*\d{1,2}\s*[-._)]?\s*", "", txt)
+    txt = re.sub(r"^\s*(?:\d{1,3}\s*[-._)]\s*|\d{1,2}\s+(?=[A-Za-z]))", "", txt)
     txt = re.sub(
         r"(\(\s*\d{2,3}\s*k(?:bps)?\s*\)|\[\s*\d{2,3}\s*k(?:bps)?\s*\]|"
-        r"\(\s*(?:official\s*(?:music\s*)?(?:video|audio|lyric(?:s)?|visualizer|mv)|lyric(?:s)?|audio|hd|hq|4k|remaster(?:ed)?)\s*\)|"
-        r"\[\s*(?:official\s*(?:music\s*)?(?:video|audio|lyric(?:s)?|visualizer|mv)|lyric(?:s)?|audio|hd|hq|4k|mv)\s*\])",
+        r"\(\s*(?:official\s*(?:music\s*)?(?:video|audio|lyric(?:s)?|visualizer|mv)|lyric(?:s)?|audio|hd|hq|4k|remaster(?:ed)?|bonus\s*track|explicit|clean|deluxe(?:\s*edition)?)\s*\)|"
+        r"\[\s*(?:official\s*(?:music\s*)?(?:video|audio|lyric(?:s)?|visualizer|mv)|lyric(?:s)?|audio|hd|hq|4k|mv|flac|mp3|wav|m4a|aac|opus|ogg|explicit|clean|deluxe(?:\s*edition)?|bonus\s*track)\s*\])",
         " ",
         txt,
         flags=re.IGNORECASE,
     )
     return re.sub(r"\s+", " ", txt).strip(" -·|")
+
+
+def _extract_path_hints(rel_path: str) -> Dict[str, str]:
+    raw = str(rel_path or "").replace("\\", "/").strip("/")
+    parts = [p.strip() for p in raw.split("/") if p.strip()]
+    filename = parts[-1] if parts else ""
+    dirs = [d for d in parts[:-1] if d.lower() not in _GENERIC_FOLDER_NAMES]
+    folder_album = ""
+    folder_artist = ""
+    if len(dirs) >= 2:
+        folder_album = _clean_search_term(dirs[-1])
+        folder_artist = _clean_search_term(dirs[-2])
+    elif len(dirs) == 1:
+        folder_album = _clean_search_term(dirs[-1])
+    return {
+        "folder_album": folder_album,
+        "folder_artist": folder_artist,
+        "filename": _clean_search_term(filename),
+    }
+
+
+def _norm_compare_text(s: str) -> str:
+    txt = _clean_search_term(s).lower()
+    txt = re.sub(r"[^a-z0-9\u00c0-\u024f\u0400-\u04ff\u3040-\u30ff\u4e00-\u9fff\uac00-\ud7af]+", " ", txt)
+    return re.sub(r"\s+", " ", txt).strip()
+
+
+def _text_similarity(a: str, b: str) -> float:
+    from difflib import SequenceMatcher
+    na = _norm_compare_text(a)
+    nb = _norm_compare_text(b)
+    if not na or not nb:
+        return 0.0
+    if na == nb:
+        return 1.0
+    seq = SequenceMatcher(None, na, nb).ratio()
+    ta = set(na.split())
+    tb = set(nb.split())
+    jac = (len(ta & tb) / max(1, len(ta | tb))) if (ta and tb) else 0.0
+    return max(seq, 0.55 * seq + 0.45 * jac)
+
+
+def _score_lookup_candidate(
+    title_ref: str,
+    artist_ref: str,
+    album_ref: str,
+    duration_sec: float,
+    cand: Dict[str, Any],
+) -> Tuple[int, Optional[float]]:
+    t_sim = _text_similarity(title_ref, cand.get("title") or "") if title_ref else 0.5
+    a_sim = _text_similarity(artist_ref, cand.get("artist") or "") if artist_ref else -1.0
+    alb_sim = _text_similarity(album_ref, cand.get("album") or "") if album_ref else -1.0
+    c_dur = float(cand.get("duration") or 0.0)
+    dur_diff: Optional[float] = None
+    has_dur = duration_sec > 0 and c_dur > 0
+    if has_dur:
+        dur_diff = round(abs(duration_sec - c_dur), 1)
+        if dur_diff <= 2.5:
+            d_pts = 30.0
+        elif dur_diff <= 5.0:
+            d_pts = 18.0
+        elif dur_diff <= 10.0:
+            d_pts = 6.0
+        elif dur_diff <= 15.0:
+            d_pts = -4.0
+        else:
+            d_pts = -16.0
+        score = t_sim * 45.0 + d_pts + (a_sim * 18.0 if a_sim >= 0 else 9.0) + (alb_sim * 7.0 if alb_sim >= 0 else 3.5)
+    else:
+        score = t_sim * 56.0 + (a_sim * 20.0 if a_sim >= 0 else 10.0) + (alb_sim * 8.0 if alb_sim >= 0 else 4.0)
+        score = min(84.0, score)
+    return max(0, min(100, int(round(score)))), dur_diff
 
 
 def _http_get_bytes_safe(
@@ -10602,29 +10690,91 @@ def _embed_cover_via_ffmpeg(abs_audio_path: str, cover_img_path: str) -> bool:
                 pass
 
 
-@router.post("/audio-meta/lookup-online")
-def lookup_audio_metadata_online(
-    payload: AudioMetaOnlineLookupRequest,
-    current_user: Dict[str, Any] = Depends(get_current_user),
-):
-    """Pencarian otomatis metadata lagu & album art dari iTunes Search + MusicBrainz/Cover Art Archive."""
+def _extract_mb_genre(rec: Dict[str, Any], rel: Dict[str, Any]) -> str:
+    for src in (rec.get("tags"), rel.get("tags")):
+        if not isinstance(src, list) or not src:
+            continue
+        best = sorted(
+            [t for t in src if isinstance(t, dict) and str(t.get("name") or "").strip()],
+            key=lambda x: int(x.get("count") or 0),
+            reverse=True,
+        )
+        if best:
+            name = _clean_tag_text(best[0].get("name") or "", 80)
+            if name:
+                return name.title()
+    return ""
+
+
+def _extract_mb_track_disc(rel: Dict[str, Any]) -> Tuple[int, int]:
+    media = rel.get("media") if isinstance(rel, dict) else None
+    if not isinstance(media, list) or not media:
+        return 0, 0
+    m0 = media[0] if isinstance(media[0], dict) else {}
+    disc_no = 0
+    try:
+        d = int(m0.get("position") or 0)
+        disc_no = d if 1 <= d < 100 else 0
+    except Exception:
+        disc_no = 0
+    track_no = 0
+    tracks = m0.get("track")
+    if isinstance(tracks, list) and tracks and isinstance(tracks[0], dict):
+        raw_num = str(tracks[0].get("number") or "").strip()
+        num_m = re.match(r"(\d{1,3})", raw_num)
+        if num_m:
+            tn = int(num_m.group(1))
+            track_no = tn if 1 <= tn < 1000 else 0
+    if track_no == 0 and m0.get("track-offset") is not None:
+        try:
+            tn = int(m0.get("track-offset")) + 1
+            track_no = tn if 1 <= tn < 1000 else 0
+        except Exception:
+            track_no = 0
+    return track_no, disc_no
+
+
+def _lookup_audio_candidates_core(
+    title: str = "",
+    artist: str = "",
+    album: str = "",
+    duration: float = 0.0,
+    query: str = "",
+    title_only: bool = False,
+    album_hint: str = "",
+    artist_hint: str = "",
+    timeout: float = 5.0,
+) -> Tuple[str, List[Dict[str, Any]]]:
     from urllib.parse import urlencode
     import json as _json
 
-    title_q = _clean_search_term(payload.title)
-    artist_q = _clean_search_term(payload.artist)
+    title_q = _clean_search_term(title)
+    raw_artist = "" if title_only else artist
+    artist_q = _clean_search_term(raw_artist)
     if artist_q.lower() in ("unknown artist", "server storage", "phone storage", "all music"):
         artist_q = ""
-    raw_q = _clean_search_term(payload.query)
-    term = raw_q or (f"{artist_q} {title_q}".strip() if artist_q and title_q else (title_q or artist_q or _clean_search_term(payload.album)))
+    album_q = _clean_search_term(album or album_hint)
+    if not artist_q and not title_only and artist_hint:
+        ah = _clean_search_term(artist_hint)
+        if ah.lower() not in ("unknown artist", "server storage", "phone storage", "all music"):
+            artist_q = ah
+    raw_q = _clean_search_term(query)
+    if raw_q:
+        term = raw_q
+    elif title_only and title_q:
+        term = title_q
+    elif artist_q and title_q:
+        term = f"{artist_q} {title_q}".strip()
+    else:
+        term = title_q or artist_q or album_q
     if not term:
-        raise HTTPException(status_code=400, detail="Masukkan minimal judul lagu untuk mencari metadata.")
+        return "", []
 
     candidates: List[Dict[str, Any]] = []
     # 1. iTunes Search API (free, fast, rich metadata + 600x600 cover art)
     try:
         it_url = "https://itunes.apple.com/search?" + urlencode({"term": term, "entity": "song", "limit": "8"})
-        code, body = _http_get_bytes_safe(it_url, timeout=5.0, max_bytes=512 * 1024)
+        code, body = _http_get_bytes_safe(it_url, timeout=timeout, max_bytes=512 * 1024)
         if code == 200 and body:
             data = _json.loads(body.decode("utf-8", errors="ignore"))
             for r in (data.get("results") or [])[:8]:
@@ -10635,6 +10785,8 @@ def lookup_audio_metadata_online(
                 rel_date = str(r.get("releaseDate") or "")
                 yr_m = re.match(r"(\d{4})", rel_date)
                 yr = int(yr_m.group(1)) if yr_m else 0
+                tn_raw = int(r.get("trackNumber") or 0)
+                dn_raw = int(r.get("discNumber") or 0)
                 candidates.append({
                     "source": "iTunes",
                     "title": _clean_tag_text(r.get("trackName") or "", 240),
@@ -10643,8 +10795,8 @@ def lookup_audio_metadata_online(
                     "album_artist": _clean_tag_text(r.get("artistName") or "", 240),
                     "genre": _clean_tag_text(r.get("primaryGenreName") or "", 120),
                     "year": yr if 1900 <= yr <= 2100 else 0,
-                    "track_no": int(r.get("trackNumber") or 0) if 0 < int(r.get("trackNumber") or 0) < 1000 else 0,
-                    "disc_no": int(r.get("discNumber") or 0) if 0 < int(r.get("discNumber") or 0) < 100 else 0,
+                    "track_no": tn_raw if 0 < tn_raw < 1000 else 0,
+                    "disc_no": dn_raw if 0 < dn_raw < 100 else 0,
                     "duration": round(float(r.get("trackTimeMillis") or 0) / 1000.0, 1),
                     "artwork_thumb_url": art100,
                     "artwork_url": art600 or art100,
@@ -10652,13 +10804,13 @@ def lookup_audio_metadata_online(
     except Exception:
         pass
 
-    # 2. MusicBrainz + Cover Art Archive fallback/complement
+    # 2. MusicBrainz + Cover Art Archive complement
     try:
-        mb_query = f'recording:"{title_q}"' if title_q else term
-        if artist_q and title_q:
+        mb_query = f'recording:"{title_q}"' if (title_only and title_q) else (f'recording:"{title_q}"' if title_q else term)
+        if not title_only and artist_q and title_q:
             mb_query = f'recording:"{title_q}" AND artist:"{artist_q}"'
-        mb_url = "https://musicbrainz.org/ws/2/recording/?" + urlencode({"query": mb_query, "fmt": "json", "limit": "5"})
-        code, body = _http_get_bytes_safe(mb_url, timeout=5.0, max_bytes=512 * 1024)
+        mb_url = "https://musicbrainz.org/ws/2/recording/?" + urlencode({"query": mb_query, "fmt": "json", "limit": "5", "inc": "tags+releases+media"})
+        code, body = _http_get_bytes_safe(mb_url, timeout=timeout, max_bytes=512 * 1024)
         if code == 200 and body:
             data = _json.loads(body.decode("utf-8", errors="ignore"))
             for rec in (data.get("recordings") or [])[:5]:
@@ -10676,16 +10828,18 @@ def lookup_audio_metadata_online(
                 yr_m = re.match(r"(\d{4})", str(rel.get("date") or rec.get("first-release-date") or ""))
                 yr = int(yr_m.group(1)) if yr_m else 0
                 art_url = f"https://coverartarchive.org/release/{mb_id}/front-500" if mb_id else ""
+                mb_track_no, mb_disc_no = _extract_mb_track_disc(rel)
+                mb_genre = _extract_mb_genre(rec, rel)
                 candidates.append({
                     "source": "MusicBrainz",
                     "title": _clean_tag_text(rec.get("title") or "", 240),
                     "artist": _clean_tag_text(mb_artist, 240),
                     "album": _clean_tag_text(mb_album, 240),
                     "album_artist": _clean_tag_text(mb_artist, 240),
-                    "genre": "",
+                    "genre": mb_genre,
                     "year": yr if 1900 <= yr <= 2100 else 0,
-                    "track_no": 0,
-                    "disc_no": 0,
+                    "track_no": mb_track_no,
+                    "disc_no": mb_disc_no,
                     "duration": round(float(rec.get("length") or 0) / 1000.0, 1),
                     "artwork_thumb_url": art_url,
                     "artwork_url": art_url,
@@ -10693,6 +10847,36 @@ def lookup_audio_metadata_online(
     except Exception:
         pass
 
+    score_title = title_q or raw_q
+    score_artist = "" if title_only else artist_q
+    score_album = album_q
+    for c in candidates:
+        sc, dd = _score_lookup_candidate(score_title, score_artist, score_album, float(duration or 0.0), c)
+        c["confidence"] = sc
+        c["duration_diff_sec"] = dd
+    candidates.sort(key=lambda x: (x.get("confidence", 0), 1 if x.get("artwork_url") else 0), reverse=True)
+    return term, candidates
+
+
+@router.post("/audio-meta/lookup-online")
+def lookup_audio_metadata_online(
+    payload: AudioMetaOnlineLookupRequest,
+    current_user: Dict[str, Any] = Depends(get_current_user),
+):
+    """Pencarian otomatis metadata lagu & album art dari iTunes Search + MusicBrainz/Cover Art Archive."""
+    term, candidates = _lookup_audio_candidates_core(
+        title=payload.title,
+        artist=payload.artist,
+        album=payload.album,
+        duration=payload.duration,
+        query=payload.query,
+        title_only=payload.title_only,
+        album_hint=payload.album_hint,
+        artist_hint=payload.artist_hint,
+        timeout=5.0,
+    )
+    if not term:
+        raise HTTPException(status_code=400, detail="Masukkan minimal judul lagu untuk mencari metadata.")
     return {"status": "ok", "query_used": term, "candidates": candidates}
 
 
@@ -10822,8 +11006,8 @@ def update_audio_metadata(
                 """
                 INSERT INTO audio_track_tags
                     (rel_path, file_size, mtime_ms, title, artist, album, album_artist,
-                     track_no, disc_no, year, genre, composer, comment, lyrics, is_override, updated_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)
+                     track_no, disc_no, year, genre, composer, comment, lyrics, is_override, is_auto_tagged, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?)
                 ON CONFLICT(rel_path) DO UPDATE SET
                     file_size=excluded.file_size,
                     mtime_ms=excluded.mtime_ms,
@@ -10839,6 +11023,7 @@ def update_audio_metadata(
                     comment=excluded.comment,
                     lyrics=excluded.lyrics,
                     is_override=0,
+                    is_auto_tagged=0,
                     updated_at=excluded.updated_at
                 """,
                 (
@@ -10851,6 +11036,7 @@ def update_audio_metadata(
             )
             conn.commit()
         tags["is_override"] = False
+        tags["is_auto_tagged"] = False
         return {
             "status": "ok",
             "path": canonical_rel,
@@ -10875,8 +11061,8 @@ def update_audio_metadata(
             """
             INSERT INTO audio_track_tags
                 (rel_path, file_size, mtime_ms, title, artist, album, album_artist,
-                 track_no, disc_no, year, genre, composer, comment, lyrics, is_override, updated_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                 track_no, disc_no, year, genre, composer, comment, lyrics, is_override, is_auto_tagged, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)
             ON CONFLICT(rel_path) DO UPDATE SET
                 file_size=excluded.file_size,
                 mtime_ms=excluded.mtime_ms,
@@ -10892,6 +11078,7 @@ def update_audio_metadata(
                 comment=excluded.comment,
                 lyrics=excluded.lyrics,
                 is_override=excluded.is_override,
+                is_auto_tagged=0,
                 updated_at=excluded.updated_at
             """,
             (
@@ -10905,6 +11092,7 @@ def update_audio_metadata(
         conn.commit()
 
     tags["is_override"] = bool(is_override_flag)
+    tags["is_auto_tagged"] = False
     return {
         "status": "ok",
         "path": canonical_rel,

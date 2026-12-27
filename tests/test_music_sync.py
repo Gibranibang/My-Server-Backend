@@ -969,6 +969,70 @@ class MusicSyncTests(unittest.TestCase):
         future_payload = music_sync._serialize_room_state(room)
         self.assertGreater(future_payload["play_at_ts"], now)
 
+    def test_queue_repeat_shuffle_sync_and_guest_lock(self):
+        t1 = {"source": "server", "path": "Music/demo.mp3", "title": "Demo 1", "artist": "Artist", "duration": 180}
+        t2 = {"source": "server", "path": "Music/demo2.mp3", "title": "Demo 2", "artist": "Artist", "duration": 200}
+        phone_t = {"source": "phone", "path": "/sdcard/local.mp3", "title": "Local", "artist": "Phone", "duration": 120}
+
+        def recv_until(ws, expected, predicate=None):
+            for _ in range(24):
+                m = ws.receive_json()
+                if m.get("type") == expected and (predicate is None or predicate(m)):
+                    return m
+            self.fail(f"Did not receive {expected}")
+
+        with self.client.websocket_connect(
+            f"/api/v1/music-sync/ws?token={self.alice_tok}&device_id=h_q&device_name=Host&platform=android"
+        ) as ws_host, self.client.websocket_connect(
+            f"/api/v1/music-sync/ws?token={self.bob_tok}&device_id=g_q&device_name=Guest&platform=web"
+        ) as ws_guest:
+            recv_until(ws_host, "hello_ack")
+            recv_until(ws_guest, "hello_ack")
+
+            ws_host.send_json({
+                "type": "room_create",
+                "track": t1,
+                "is_playing": False,
+                "position_sec": 0,
+                "queue": [t1, phone_t],
+                "is_shuffle": True,
+                "repeat_mode": 2,
+                "queue_title": "Host Mix",
+            })
+            rs_h = recv_until(ws_host, "room_state")
+            self.assertEqual(rs_h["is_shuffle"], True)
+            self.assertEqual(rs_h["repeat_mode"], 2)
+            self.assertEqual(rs_h["queue_title"], "Host Mix")
+            self.assertEqual(len(rs_h["queue"]), 1)
+            self.assertEqual(rs_h["queue"][0]["path"], "Music/demo.mp3")
+
+            ws_guest.send_json({"type": "room_join", "code": rs_h["code"]})
+            rs_g = recv_until(ws_guest, "room_state")
+            self.assertEqual(rs_g["is_shuffle"], True)
+            self.assertEqual(rs_g["repeat_mode"], 2)
+            self.assertEqual(rs_g["queue_title"], "Host Mix")
+
+            # Locked guest MUST be rejected on room_queue_sync
+            ws_guest.send_json({"type": "room_queue_sync", "repeat_mode": 1, "is_shuffle": False})
+            err = recv_until(ws_guest, "error")
+            self.assertEqual(err["code"], "forbidden")
+
+            # Host enables guest control -> guest can sync queue/repeat/shuffle non-disruptively
+            ws_host.send_json({"type": "room_settings", "allow_guest_control": True})
+            recv_until(ws_guest, "room_state", lambda m: m.get("allow_guest_control") is True)
+            ws_guest.send_json({
+                "type": "room_queue_sync",
+                "queue": [t1, phone_t],
+                "repeat_mode": 1,
+                "is_shuffle": False,
+            })
+            rs_h2 = recv_until(ws_host, "room_state", lambda m: m.get("repeat_mode") == 1)
+            self.assertTrue(rs_h2["meta_only"])
+            self.assertEqual(rs_h2["is_shuffle"], False)
+            self.assertEqual(rs_h2["repeat_mode"], 1)
+            self.assertEqual(len(rs_h2["queue"]), 1)
+            ws_host.send_json({"type": "room_end"})
+
 
 if __name__ == "__main__":
     unittest.main()
