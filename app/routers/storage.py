@@ -3483,11 +3483,19 @@ class DeleteRequest(BaseModel):
     paths: Optional[List[str]] = None
     username: Optional[str] = None
     permanent: Optional[bool] = False
+    job_id: Optional[str] = None
 
 
 class TrashRestoreRequest(BaseModel):
     path: Optional[str] = None
     paths: Optional[List[str]] = None
+    username: Optional[str] = None
+
+
+class CheckConflictsRequest(BaseModel):
+    src_paths: List[str]
+    dest_dir: str
+    op: Optional[str] = "copy"
     username: Optional[str] = None
 
 
@@ -3497,6 +3505,7 @@ class CopyMoveRequest(BaseModel):
     username: Optional[str] = None
     conflict_mode: Optional[str] = "rename"
     job_id: Optional[str] = None
+    custom_names: Optional[Dict[str, str]] = None
 
 
 _CLIPBOARD_JOBS: Dict[str, Dict[str, Any]] = {}
@@ -3548,6 +3557,129 @@ def _clipboard_job_is_cancelled(job_id: Optional[str]) -> bool:
     with _CLIPBOARD_JOBS_LOCK:
         rec = _CLIPBOARD_JOBS.get(clean_id)
         return bool(rec and rec.get("cancel_requested"))
+
+
+def _sanitize_custom_base_name(raw_name: Any) -> str:
+    clean = str(raw_name or "").strip()
+    if (
+        not clean
+        or clean in (".", "..")
+        or "/" in clean
+        or "\\" in clean
+        or "\x00" in clean
+    ):
+        raise HTTPException(status_code=400, detail="Nama baru tidak valid.")
+    return clean
+
+
+def _calc_dir_info_bounded(target_abs: str, max_entries: int = 20000, max_sec: float = 1.5) -> Tuple[int, int, int, bool]:
+    total_size = 0
+    file_count = 0
+    folder_count = 0
+    truncated = False
+    deadline = time.monotonic() + max_sec
+    stack = [target_abs]
+    visited = 0
+    while stack:
+        cur = stack.pop()
+        try:
+            with os.scandir(cur) as it:
+                for entry in it:
+                    visited += 1
+                    if visited > max_entries or time.monotonic() > deadline:
+                        truncated = True
+                        return total_size, file_count, folder_count, truncated
+                    try:
+                        if entry.is_symlink():
+                            continue
+                        if entry.is_dir(follow_symlinks=False):
+                            folder_count += 1
+                            stack.append(entry.path)
+                        elif entry.is_file(follow_symlinks=False):
+                            file_count += 1
+                            total_size += max(0, int(entry.stat(follow_symlinks=False).st_size))
+                    except OSError:
+                        pass
+        except OSError:
+            pass
+    return total_size, file_count, folder_count, truncated
+
+
+def _count_delete_entries(resolved_targets: List[Tuple[str, str]], root_real: str, force_permanent: bool, max_entries: int = 50000, max_sec: float = 2.0) -> Tuple[int, int]:
+    total_bytes = 0
+    total_items = 0
+    deadline = time.monotonic() + max_sec
+    for canonical_rel, target_path in resolved_targets:
+        if not canonical_rel or not os.path.exists(target_path) or target_path == root_real:
+            continue
+        in_trash = canonical_rel.startswith(".trash/")
+        do_permanent = force_permanent or in_trash
+        if not do_permanent or not os.path.isdir(target_path) or os.path.islink(target_path):
+            total_items += 1
+            try:
+                if os.path.isfile(target_path) and not os.path.islink(target_path):
+                    total_bytes += max(0, int(os.path.getsize(target_path)))
+            except OSError:
+                pass
+            continue
+        # Permanent directory delete: count nested entries for real progress
+        dir_counted = False
+        for root, dirs, files in os.walk(target_path, followlinks=False):
+            if time.monotonic() > deadline or total_items > max_entries:
+                total_items += 1
+                dir_counted = True
+                break
+            for fname in files:
+                total_items += 1
+                fpath = os.path.join(root, fname)
+                if not os.path.islink(fpath):
+                    try:
+                        total_bytes += max(0, int(os.path.getsize(fpath)))
+                    except OSError:
+                        pass
+            total_items += len(dirs)
+        if not dir_counted:
+            total_items += 1
+    return total_bytes, max(1, total_items)
+
+
+def _rmtree_tracked(target_path: str, on_step=None, should_cancel=None) -> None:
+    if should_cancel is not None and should_cancel():
+        raise _ClipboardCancelledError("Cancelled")
+    if os.path.islink(target_path):
+        os.unlink(target_path)
+        if on_step is not None:
+            on_step(0, os.path.basename(target_path))
+        return
+    for root, dirs, files in os.walk(target_path, topdown=False, followlinks=False):
+        for fname in files:
+            if should_cancel is not None and should_cancel():
+                raise _ClipboardCancelledError("Cancelled")
+            fpath = os.path.join(root, fname)
+            fsize = 0
+            try:
+                if not os.path.islink(fpath):
+                    fsize = max(0, int(os.path.getsize(fpath)))
+            except OSError:
+                fsize = 0
+            os.remove(fpath)
+            if on_step is not None:
+                on_step(fsize, fname)
+        for dname in dirs:
+            if should_cancel is not None and should_cancel():
+                raise _ClipboardCancelledError("Cancelled")
+            dpath = os.path.join(root, dname)
+            if os.path.islink(dpath):
+                os.unlink(dpath)
+            else:
+                os.rmdir(dpath)
+            if on_step is not None:
+                on_step(0, dname)
+    if should_cancel is not None and should_cancel():
+        raise _ClipboardCancelledError("Cancelled")
+    os.rmdir(target_path)
+    if on_step is not None:
+        on_step(0, os.path.basename(target_path))
 
 
 def _clipboard_job_add_bytes(job_id: Optional[str], delta_bytes: int, current_item: Optional[str] = None, done_items: Optional[int] = None) -> None:
@@ -3787,6 +3919,101 @@ def create_empty_file(
     return {"success": True, "created_path": actual_rel, "filename": os.path.basename(actual_rel)}
 
 
+@router.post("/check-conflicts")
+def check_copy_move_conflicts(
+    req: CheckConflictsRequest,
+    username: Optional[str] = Query(default=None),
+    allowed_disks: Optional[str] = Query(default=None),
+    current_user: Dict[str, Any] = Depends(get_current_user),
+):
+    """Mendeteksi konflik nama atau folder-dalam-dirinya-sendiri sebelum Copy/Move."""
+    if not req.src_paths:
+        raise HTTPException(status_code=400, detail="Daftar berkas sumber tidak boleh kosong")
+
+    op = str(req.op or "copy").strip().lower()
+    if op not in ("copy", "move"):
+        op = "copy"
+
+    storage_root = _storage_dir()
+    eff_req_user = (username if isinstance(username, str) else None) or req.username
+    eff_allowed = allowed_disks if isinstance(allowed_disks, str) else None
+    eff_user, allowed_list, is_admin = _resolve_authenticated_acl(
+        current_user, eff_req_user, eff_allowed
+    )
+    user_rec = _resolve_caller_user_record(current_user, eff_user)
+    db_path = _db_path()
+
+    dest_rel, dest_full = _resolve_storage_or_400(storage_root, req.dest_dir)
+    dest_perm = resolve_effective_path_permission(dest_rel, user_rec, allowed_list, is_admin, db_path=db_path)
+    allowed_dest_levels = ("system_admin", "owner", "administrator") if op == "move" else ("system_admin", "owner", "administrator", "editor")
+    if (not is_admin and not dest_rel) or dest_perm["level"] not in allowed_dest_levels:
+        raise HTTPException(status_code=403, detail="Tidak diizinkan ke direktori tujuan.")
+
+    conflicts = []
+    blocked_into_self = []
+    same_dir_move = []
+    dest_abs = os.path.abspath(dest_full)
+
+    for s in req.src_paths:
+        src_rel, src_full = _resolve_storage_or_400(storage_root, s)
+        if not src_rel or not os.path.exists(src_full):
+            continue
+        src_perm = resolve_effective_path_permission(src_rel, user_rec, allowed_list, is_admin, db_path=db_path)
+        if (not is_admin and not src_rel) or src_perm["level"] == "none":
+            raise HTTPException(status_code=403, detail="Tidak diizinkan mengakses berkas sumber terlarang.")
+
+        src_abs = os.path.abspath(src_full)
+        base_name = os.path.basename(src_abs)
+        is_src_dir = os.path.isdir(src_abs)
+
+        if is_src_dir and (dest_abs == src_abs or dest_abs.startswith(src_abs + os.sep)):
+            blocked_into_self.append(src_rel)
+            continue
+
+        if op == "move" and os.path.dirname(src_abs) == dest_abs:
+            same_dir_move.append(src_rel)
+            continue
+
+        target_rel = f"{dest_rel}/{base_name}" if dest_rel else base_name
+        _, target_item = _resolve_storage_or_400(storage_root, target_rel)
+        if os.path.exists(target_item):
+            tgt_abs = os.path.abspath(target_item)
+            is_dst_dir = os.path.isdir(tgt_abs)
+            try:
+                src_st = os.stat(src_abs)
+                src_size = 0 if is_src_dir else int(src_st.st_size)
+                src_mtime = int(src_st.st_mtime)
+            except OSError:
+                src_size = 0
+                src_mtime = 0
+            try:
+                dst_st = os.stat(tgt_abs)
+                dst_size = 0 if is_dst_dir else int(dst_st.st_size)
+                dst_mtime = int(dst_st.st_mtime)
+            except OSError:
+                dst_size = 0
+                dst_mtime = 0
+            conflicts.append({
+                "name": base_name,
+                "src_path": src_rel,
+                "target_path": target_rel,
+                "src_is_dir": is_src_dir,
+                "dst_is_dir": is_dst_dir,
+                "src_size": src_size,
+                "dst_size": dst_size,
+                "src_mtime": src_mtime,
+                "dst_mtime": dst_mtime,
+                "same_path": src_abs == tgt_abs,
+            })
+
+    return {
+        "has_conflicts": len(conflicts) > 0,
+        "conflicts": conflicts,
+        "blocked_into_self": blocked_into_self,
+        "same_dir_move": same_dir_move,
+    }
+
+
 @router.post("/copy")
 def copy_files_or_folders(
     req: CopyMoveRequest,
@@ -3836,12 +4063,20 @@ def copy_files_or_folders(
         total_bytes = sum(_calc_path_bytes(sf) for sf in existing_srcs)
         _clipboard_job_init(job_id, owner_key, "copy", total_bytes, len(existing_srcs))
 
+    raw_custom_names = req.custom_names if isinstance(req.custom_names, dict) else {}
+    custom_names: Dict[str, str] = {}
+    for k, v in raw_custom_names.items():
+        if v is not None and str(v).strip():
+            norm_k = str(k or "").replace("\\", "/").strip("/")
+            custom_names[norm_k] = _sanitize_custom_base_name(v)
+
     caller_uid = user_rec.get("id") if user_rec else None
     copied_items = []
     skipped_items = []
     failed_err = None
     cancelled = False
     _should_cancel = (lambda: _clipboard_job_is_cancelled(job_id)) if job_id else None
+    dest_abs_root = os.path.abspath(dest_full)
     try:
         for src_rel, src_full in validated_srcs:
             if _should_cancel is not None and _should_cancel():
@@ -3850,7 +4085,12 @@ def copy_files_or_folders(
             if not os.path.exists(src_full):
                 continue
 
-            base_name = os.path.basename(src_full)
+            src_abs_check = os.path.abspath(src_full)
+            if os.path.isdir(src_abs_check) and (dest_abs_root == src_abs_check or dest_abs_root.startswith(src_abs_check + os.sep)):
+                skipped_items.append(os.path.basename(src_full))
+                continue
+
+            base_name = custom_names.get(src_rel) or os.path.basename(src_full)
             target_rel = f"{dest_rel}/{base_name}" if dest_rel else base_name
             target_rel_checked, target_item = _resolve_storage_or_400(storage_root, target_rel)
             target_perm = resolve_effective_path_permission(target_rel_checked, user_rec, allowed_list, is_admin, db_path=db_path)
@@ -4937,7 +5177,19 @@ def move_files_or_folders(
         total_bytes = sum(_calc_path_bytes(sf) for sf in existing_srcs)
         _clipboard_job_init(job_id, owner_key, "move", total_bytes, len(existing_srcs))
 
+    raw_mode = str(req.conflict_mode or "rename").strip().lower()
+    if raw_mode not in ("rename", "overwrite", "skip"):
+        raise HTTPException(status_code=400, detail="conflict_mode tidak valid (gunakan rename, overwrite, atau skip).")
+
+    raw_custom_names = req.custom_names if isinstance(req.custom_names, dict) else {}
+    custom_names: Dict[str, str] = {}
+    for k, v in raw_custom_names.items():
+        if v is not None and str(v).strip():
+            norm_k = str(k or "").replace("\\", "/").strip("/")
+            custom_names[norm_k] = _sanitize_custom_base_name(v)
+
     moved_items = []
+    skipped_items = []
     failed_err = None
     cancelled = False
     _should_cancel = (lambda: _clipboard_job_is_cancelled(job_id)) if job_id else None
@@ -4951,10 +5203,13 @@ def move_files_or_folders(
 
             if os.path.isdir(src_full):
                 if dest_full == src_full or dest_full.startswith(src_full + os.sep):
+                    skipped_items.append(os.path.basename(src_full))
                     continue
 
-            base_name = os.path.basename(src_full)
-            if os.path.dirname(src_full) == dest_full:
+            custom_base = custom_names.get(src_rel)
+            base_name = custom_base or os.path.basename(src_full)
+            if not custom_base and os.path.dirname(src_full) == dest_full:
+                skipped_items.append(base_name)
                 continue
 
             target_rel = f"{dest_rel}/{base_name}" if dest_rel else base_name
@@ -4964,12 +5219,34 @@ def move_files_or_folders(
                 raise HTTPException(status_code=403, detail="Tidak diizinkan memindahkan ke target terlarang.")
 
             if os.path.exists(target_item):
-                name_no_ext, ext = os.path.splitext(base_name)
-                counter = 1
-                while os.path.exists(target_item):
-                    cand = f"{name_no_ext} ({counter}){ext}"
-                    target_rel_checked, target_item = _resolve_storage_or_400(storage_root, f"{dest_rel}/{cand}" if dest_rel else cand)
-                    counter += 1
+                src_abs = os.path.abspath(src_full)
+                tgt_abs = os.path.abspath(target_item)
+                if raw_mode == "skip":
+                    skipped_items.append(base_name)
+                    if job_id:
+                        _clipboard_job_add_bytes(job_id, _calc_path_bytes(src_full), current_item=base_name, done_items=len(moved_items) + len(skipped_items))
+                    continue
+                elif raw_mode == "overwrite":
+                    if src_abs == tgt_abs:
+                        skipped_items.append(base_name)
+                        continue
+                    if os.path.isdir(src_abs) and os.path.commonpath([src_abs, tgt_abs]) == src_abs:
+                        skipped_items.append(base_name)
+                        continue
+                    if os.path.isdir(tgt_abs) != os.path.isdir(src_abs):
+                        skipped_items.append(base_name)
+                        continue
+                    if os.path.isdir(tgt_abs):
+                        shutil.rmtree(tgt_abs)
+                    else:
+                        os.remove(tgt_abs)
+                else:
+                    name_no_ext, ext = os.path.splitext(base_name)
+                    counter = 1
+                    while os.path.exists(target_item):
+                        cand = f"{name_no_ext} ({counter}){ext}"
+                        target_rel_checked, target_item = _resolve_storage_or_400(storage_root, f"{dest_rel}/{cand}" if dest_rel else cand)
+                        counter += 1
 
             try:
                 was_dir = os.path.isdir(src_full)
@@ -4977,7 +5254,7 @@ def move_files_or_folders(
                 try:
                     os.rename(src_full, target_item)
                     if job_id:
-                        _clipboard_job_add_bytes(job_id, item_bytes, current_item=base_name, done_items=len(moved_items) + 1)
+                        _clipboard_job_add_bytes(job_id, item_bytes, current_item=base_name, done_items=len(moved_items) + len(skipped_items) + 1)
                 except OSError:
                     _on_b = (lambda n, _bn=base_name: _clipboard_job_add_bytes(job_id, n, current_item=_bn)) if job_id else None
                     if was_dir:
@@ -4987,7 +5264,7 @@ def move_files_or_folders(
                         _copy_file_chunked(src_full, target_item, on_bytes=_on_b, should_cancel=_should_cancel)
                         os.remove(src_full)
                     if job_id:
-                        _clipboard_job_add_bytes(job_id, 0, current_item=base_name, done_items=len(moved_items) + 1)
+                        _clipboard_job_add_bytes(job_id, 0, current_item=base_name, done_items=len(moved_items) + len(skipped_items) + 1)
                 moved_items.append(os.path.basename(target_item))
                 move_internal_upload_records(src_rel, target_rel_checked, is_dir=was_dir, db_path=db_path)
             except _ClipboardCancelledError:
@@ -5003,20 +5280,26 @@ def move_files_or_folders(
         raise
     finally:
         if job_id:
-            final_st = "cancelled" if cancelled else ("error" if (failed_err and not moved_items) else "done")
+            final_st = "cancelled" if cancelled else ("error" if (failed_err and not moved_items and not skipped_items) else "done")
             _clipboard_job_finish(job_id, status=final_st, error=failed_err)
 
     if cancelled:
         invalidate_disk_usage_cache()
-        return {"success": False, "cancelled": True, "moved_count": len(moved_items), "items": moved_items, "detail": "Transfer cancelled."}
+        return {"success": False, "cancelled": True, "moved_count": len(moved_items), "skipped_count": len(skipped_items), "items": moved_items, "detail": "Transfer cancelled."}
 
     try:
-        log_activity(None, None, "STORAGE_MOVE", f"User '{eff_user or 'anonymous'}' memindahkan {len(moved_items)} item ke '{dest_rel}'", {"count": len(moved_items), "dest": dest_rel})
+        log_activity(None, None, "STORAGE_MOVE", f"User '{eff_user or 'anonymous'}' memindahkan {len(moved_items)} item ke '{dest_rel}'", {"count": len(moved_items), "dest": dest_rel, "conflict_mode": raw_mode})
     except Exception:
         pass
 
     invalidate_disk_usage_cache()
-    return {"success": True, "moved_count": len(moved_items), "items": moved_items}
+    return {
+        "success": True,
+        "moved_count": len(moved_items),
+        "items": moved_items,
+        "skipped_items": skipped_items,
+        "conflict_mode": raw_mode,
+    }
 
 
 @router.post("/rename")
@@ -5188,59 +5471,115 @@ def delete_file_or_folder(
 
     deleted_paths = []
     trashed_paths = []
+    job_id = str(getattr(req, "job_id", None) or "").strip() or None
+    owner_key = str(current_user.get("username") or current_user.get("id") or "")
+    _should_cancel = (lambda: _clipboard_job_is_cancelled(job_id)) if job_id else None
+    done_entries = 0
+    cancelled = False
+    failed_err = None
+
+    if job_id:
+        total_bytes, total_items = _count_delete_entries(resolved_targets, root_real, force_permanent)
+        _clipboard_job_init(job_id, owner_key, "delete", total_bytes, total_items)
+
+    def _on_del_step(delta_b: int, item_name: str) -> None:
+        nonlocal done_entries
+        done_entries += 1
+        if job_id:
+            _clipboard_job_add_bytes(job_id, delta_b, current_item=item_name, done_items=done_entries)
+
     os.makedirs(trash_dir, exist_ok=True)
-    with _TRASH_META_LOCK:
-        meta = _load_trash_meta(storage_root)
-        meta_dirty = False
-        for canonical_rel, target_path in resolved_targets:
-            if not canonical_rel or not os.path.exists(target_path) or target_path == root_real:
-                continue
+    try:
+        with _TRASH_META_LOCK:
+            meta = _load_trash_meta(storage_root)
+            meta_dirty = False
+            for canonical_rel, target_path in resolved_targets:
+                if _should_cancel is not None and _should_cancel():
+                    cancelled = True
+                    break
+                if not canonical_rel or not os.path.exists(target_path) or target_path == root_real:
+                    continue
 
-            is_dir = os.path.isdir(target_path)
-            in_trash = canonical_rel.startswith(".trash/")
-            do_permanent = force_permanent or in_trash
-            try:
-                if do_permanent:
-                    if is_dir:
-                        shutil.rmtree(target_path)
+                is_dir = os.path.isdir(target_path)
+                in_trash = canonical_rel.startswith(".trash/")
+                do_permanent = force_permanent or in_trash
+                orig_name = os.path.basename(target_path)
+                try:
+                    if do_permanent:
+                        if is_dir:
+                            if job_id:
+                                _rmtree_tracked(target_path, on_step=_on_del_step, should_cancel=_should_cancel)
+                            else:
+                                shutil.rmtree(target_path)
+                        else:
+                            fsize = 0
+                            if job_id and not os.path.islink(target_path):
+                                try:
+                                    fsize = max(0, int(os.path.getsize(target_path)))
+                                except OSError:
+                                    fsize = 0
+                            os.remove(target_path)
+                            if job_id:
+                                _on_del_step(fsize, orig_name)
+                        if in_trash:
+                            t_key = os.path.basename(target_path)
+                            if t_key in meta:
+                                meta.pop(t_key, None)
+                                meta_dirty = True
+                        deleted_paths.append(canonical_rel)
                     else:
-                        os.remove(target_path)
-                    if in_trash:
-                        t_key = os.path.basename(target_path)
-                        if t_key in meta:
-                            meta.pop(t_key, None)
-                            meta_dirty = True
-                    deleted_paths.append(canonical_rel)
-                else:
-                    orig_name = os.path.basename(target_path)
-                    trash_key = f"{uuid.uuid4().hex[:8]}__{orig_name}"
-                    dest_path = _unique_dest_path(trash_dir, trash_key)
-                    final_key = os.path.basename(dest_path)
-                    try:
-                        size_val = 0 if is_dir else int(os.path.getsize(target_path))
-                    except OSError:
-                        size_val = 0
-                    shutil.move(target_path, dest_path)
-                    meta[final_key] = {
-                        "original_path": canonical_rel,
-                        "original_name": orig_name,
-                        "deleted_at": int(time.time()),
-                        "deleted_by": eff_user or "",
-                        "is_dir": is_dir,
-                        "size": size_val,
-                    }
-                    meta_dirty = True
-                    trashed_paths.append(canonical_rel)
-                    deleted_paths.append(canonical_rel)
+                        trash_key = f"{uuid.uuid4().hex[:8]}__{orig_name}"
+                        dest_path = _unique_dest_path(trash_dir, trash_key)
+                        final_key = os.path.basename(dest_path)
+                        try:
+                            size_val = 0 if is_dir else int(os.path.getsize(target_path))
+                        except OSError:
+                            size_val = 0
+                        shutil.move(target_path, dest_path)
+                        meta[final_key] = {
+                            "original_path": canonical_rel,
+                            "original_name": orig_name,
+                            "deleted_at": int(time.time()),
+                            "deleted_by": eff_user or "",
+                            "is_dir": is_dir,
+                            "size": size_val,
+                        }
+                        meta_dirty = True
+                        trashed_paths.append(canonical_rel)
+                        deleted_paths.append(canonical_rel)
+                        if job_id:
+                            _on_del_step(size_val, orig_name)
 
-                remove_internal_upload_records(canonical_rel, is_dir=is_dir, db_path=db_path)
-                delete_internal_shares_under_path(canonical_rel, is_dir=is_dir, db_path=db_path)
-                remove_media_metadata_and_favorites(canonical_rel, is_dir=is_dir, db_path=db_path)
-                remove_music_library_paths(canonical_rel, is_dir=is_dir, db_path=db_path)
-            except Exception as e:
-                logger.error(f"Gagal menghapus target: {str(e)}")
-        if meta_dirty:
-            _save_trash_meta(storage_root, meta)
+                    remove_internal_upload_records(canonical_rel, is_dir=is_dir, db_path=db_path)
+                    delete_internal_shares_under_path(canonical_rel, is_dir=is_dir, db_path=db_path)
+                    remove_media_metadata_and_favorites(canonical_rel, is_dir=is_dir, db_path=db_path)
+                    remove_music_library_paths(canonical_rel, is_dir=is_dir, db_path=db_path)
+                except _ClipboardCancelledError:
+                    cancelled = True
+                    break
+                except Exception as e:
+                    failed_err = str(e)
+                    logger.error(f"Gagal menghapus target: {str(e)}")
+            if meta_dirty:
+                _save_trash_meta(storage_root, meta)
+    finally:
+        if job_id:
+            final_st = "cancelled" if cancelled else ("error" if (failed_err and not deleted_paths) else "done")
+            _clipboard_job_finish(job_id, status=final_st, error=failed_err)
+
+    if cancelled:
+        if deleted_paths:
+            invalidate_gallery_scan_cache()
+        invalidate_disk_usage_cache()
+        return {
+            "success": False,
+            "cancelled": True,
+            "deleted_count": len(deleted_paths),
+            "deleted_paths": deleted_paths,
+            "trashed_count": len(trashed_paths),
+            "permanent": force_permanent,
+            "detail": "Delete cancelled.",
+        }
 
     try:
         action_label = "STORAGE_DELETE_PERMANENT" if force_permanent else "STORAGE_DELETE"
@@ -9070,13 +9409,27 @@ def _build_storage_info_payload(
             )
         )
     )
+    dir_total_size = 0
+    dir_file_count = 0
+    dir_folder_count = 0
+    dir_stats_truncated = False
+    if is_dir:
+        dir_total_size, dir_file_count, dir_folder_count, dir_stats_truncated = _calc_dir_info_bounded(target_abs)
+
     return {
         "name": os.path.basename(target_abs),
         "relative_path": canonical_rel,
         "folder": folder,
         "is_dir": is_dir,
-        "size": 0 if is_dir else int(st.st_size),
+        "size": dir_total_size if is_dir else int(st.st_size),
+        "total_size": dir_total_size if is_dir else int(st.st_size),
+        "file_count": dir_file_count if is_dir else None,
+        "folder_count": dir_folder_count if is_dir else None,
+        "stats_truncated": dir_stats_truncated if is_dir else False,
+        "mtime": int(st.st_mtime),
+        "ctime": int(st.st_ctime),
         "fs_mtime": int(st.st_mtime),
+        "permission_level": perm.get("level"),
         "taken_at": details.get("taken_at"),
         "extension": ext,
         "mime_type": "inode/directory" if is_dir else _guess_media_mime(target_abs),

@@ -9515,6 +9515,324 @@
       grid-column: 1 / -1;
     }
 
+    /* File Manager: Delete Progress, Conflict Resolution & Item Properties */
+    .fm-del-progress {
+      margin-top: 12px;
+      padding: 12px 14px;
+      border-radius: 16px;
+      background: var(--card-alt);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .fm-del-progress[hidden] {
+      display: none !important;
+    }
+    .fm-del-progress-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      min-width: 0;
+    }
+    .fm-del-progress-label {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--ink);
+      min-width: 0;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .fm-del-progress-pct {
+      font-family: var(--font-doto), ui-monospace, monospace;
+      font-variant-numeric: tabular-nums;
+      font-size: 12px;
+      font-weight: 800;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: var(--accent-card);
+      color: var(--accent-card-ink);
+      flex-shrink: 0;
+    }
+    .fm-del-progress-pct.is-danger {
+      background: var(--danger-bg, rgba(220, 38, 38, 0.14));
+      color: var(--danger-ink, #B42318);
+    }
+    .fm-del-track {
+      width: 100%;
+      height: 8px;
+      border-radius: 999px;
+      overflow: hidden;
+      background: rgba(20, 22, 25, 0.08);
+    }
+    html[data-theme="dark"] .fm-del-track {
+      background: rgba(255, 255, 255, 0.10);
+    }
+    .fm-del-fill {
+      height: 100%;
+      width: 0%;
+      border-radius: 999px;
+      background: var(--brand-green);
+      transition: width 180ms cubic-bezier(0.32, 0.72, 0, 1);
+    }
+    .fm-del-fill.is-danger {
+      background: var(--danger, #DC2626);
+    }
+    .fm-del-meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 11.5px;
+      color: var(--ink-muted);
+      min-width: 0;
+    }
+    .fm-del-current {
+      min-width: 0;
+      flex: 1 1 auto;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .fm-del-counts {
+      flex-shrink: 0;
+      font-variant-numeric: tabular-nums;
+      font-weight: 700;
+    }
+
+    #explorerConflictModal .modal-dialog {
+      background: var(--canvas);
+      border: none;
+    }
+    .fm-conflict-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-top: 10px;
+      max-height: 220px;
+      overflow-y: auto;
+    }
+    .fm-conflict-card {
+      background: var(--card);
+      border-radius: 16px;
+      padding: 11px 13px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+      box-shadow: var(--shadow-card, 0 2px 10px rgba(15, 23, 42, 0.025));
+    }
+    html[data-theme="dark"] .fm-conflict-card {
+      border: 1px solid var(--line, rgba(255, 255, 255, 0.08));
+      box-shadow: none;
+    }
+    .fm-conflict-copy {
+      flex: 1 1 auto;
+      min-width: 0;
+    }
+    .fm-conflict-name {
+      font-size: 13.5px;
+      font-weight: 700;
+      color: var(--ink);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .fm-conflict-sub {
+      margin-top: 2px;
+      font-size: 11.5px;
+      color: var(--ink-muted);
+      line-height: 1.3;
+    }
+    .fm-conflict-rename-box {
+      margin-top: 12px;
+      padding: 12px;
+      border-radius: 16px;
+      background: var(--card);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    html[data-theme="dark"] .fm-conflict-rename-box {
+      border: 1px solid var(--line, rgba(255, 255, 255, 0.08));
+    }
+    .fm-conflict-rename-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+    .fm-conflict-rename-row .form-input {
+      flex: 1 1 auto;
+      min-width: 0;
+    }
+    .fm-conflict-rename-row .btn-sm {
+      flex-shrink: 0;
+      height: 38px;
+      padding: 0 14px;
+      white-space: nowrap;
+    }
+    .fm-conflict-actions {
+      display: grid !important;
+      grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+      gap: 8px !important;
+      width: 100%;
+    }
+    .fm-conflict-actions > button {
+      width: 100%;
+      min-height: 42px;
+      padding: 0 10px;
+      font-size: 13px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .fm-conflict-actions > .fm-conflict-full {
+      grid-column: 1 / -1;
+    }
+    .fm-conflict-more {
+      text-align: center;
+      font-size: 12px;
+      color: var(--ink-muted);
+      padding: 4px 0;
+    }
+
+    #mediaInfoModal .modal-dialog {
+      background: var(--canvas);
+      border: none;
+    }
+    .fm-info-hero {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      background: var(--card);
+      border-radius: 18px;
+      padding: 12px 14px;
+      margin-bottom: 10px;
+      min-width: 0;
+      box-shadow: var(--shadow-card, 0 2px 10px rgba(15, 23, 42, 0.025));
+    }
+    html[data-theme="dark"] .fm-info-hero {
+      border: 1px solid var(--line, rgba(255, 255, 255, 0.08));
+      box-shadow: none;
+    }
+    .fm-info-hero-copy {
+      flex: 1 1 auto;
+      min-width: 0;
+    }
+    .fm-info-hero-name {
+      font-size: 14.5px;
+      font-weight: 800;
+      color: var(--ink);
+      line-height: 1.3;
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+      overflow: hidden;
+      overflow-wrap: anywhere;
+    }
+    .fm-info-hero-sub {
+      margin-top: 3px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+      font-size: 12px;
+      color: var(--ink-muted);
+    }
+    .fm-info-pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      background: var(--accent-card);
+      color: var(--accent-card-ink);
+      text-transform: uppercase;
+    }
+    .fm-info-path-card {
+      background: var(--card);
+      border-radius: 18px;
+      padding: 11px 14px;
+      margin-bottom: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      min-width: 0;
+      box-shadow: var(--shadow-card, 0 2px 10px rgba(15, 23, 42, 0.025));
+    }
+    html[data-theme="dark"] .fm-info-path-card {
+      border: 1px solid var(--line, rgba(255, 255, 255, 0.08));
+      box-shadow: none;
+    }
+    .fm-info-path-text {
+      flex: 1 1 auto;
+      min-width: 0;
+      font-size: 12px;
+      color: var(--ink);
+      line-height: 1.35;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+    }
+    .fm-info-copy-btn {
+      flex-shrink: 0;
+      height: 34px;
+      padding: 0 12px;
+      border-radius: 999px;
+      border: none;
+      background: var(--card-alt);
+      color: var(--ink);
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    html[data-theme="dark"] .fm-info-copy-btn {
+      border: 1px solid var(--line, rgba(255, 255, 255, 0.08));
+    }
+    .fm-info-card {
+      background: var(--card);
+      border-radius: 18px;
+      padding: 4px 14px;
+      box-shadow: var(--shadow-card, 0 2px 10px rgba(15, 23, 42, 0.025));
+    }
+    html[data-theme="dark"] .fm-info-card {
+      border: 1px solid var(--line, rgba(255, 255, 255, 0.08));
+      box-shadow: none;
+    }
+    .fm-info-row {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 10px 0;
+      border-bottom: 1px solid rgba(20, 22, 25, 0.06);
+      font-size: 13px;
+      min-width: 0;
+    }
+    html[data-theme="dark"] .fm-info-row {
+      border-bottom-color: rgba(255, 255, 255, 0.07);
+    }
+    .fm-info-row:last-child {
+      border-bottom: none;
+    }
+    .fm-info-k {
+      color: var(--ink-muted);
+      font-weight: 600;
+      flex-shrink: 0;
+    }
+    .fm-info-v {
+      color: var(--ink);
+      font-weight: 600;
+      text-align: right;
+      min-width: 0;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+    }
+
     /* Files Grid & Flat List Cards (Exact Prototype Match) */
     #gridView.files-grid,
     #explorerLoadingSkeleton.files-grid {
@@ -13523,6 +13841,129 @@
     #deleteConfirmModal .modal-footer.delete-modal-actions-grid.is-single-action > .btn {
       grid-column: auto !important;
     }
+    #deleteConfirmModal .modal-footer.delete-modal-actions-grid.is-deleting > button,
+    #deleteConfirmModal .modal-footer.delete-modal-actions-grid.is-deleting > .btn {
+      grid-column: 1 / -1 !important;
+      width: 100% !important;
+    }
+    #explorerConflictModal .modal-dialog,
+    #mediaInfoModal .modal-dialog {
+      background: var(--canvas) !important;
+      border: none !important;
+    }
+    #explorerConflictModal .modal-header,
+    #explorerConflictModal .modal-body,
+    #explorerConflictModal .modal-footer,
+    #mediaInfoModal .modal-header,
+    #mediaInfoModal .modal-body,
+    #mediaInfoModal .modal-footer {
+      background: var(--canvas) !important;
+      border: none !important;
+    }
+    #explorerConflictModal .modal-footer.fm-conflict-actions {
+      display: grid !important;
+      grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+      gap: 10px !important;
+      width: 100% !important;
+    }
+    #explorerConflictModal .modal-footer.fm-conflict-actions > button {
+      width: 100% !important;
+      min-height: 44px !important;
+      padding: 0 12px !important;
+      margin: 0 !important;
+    }
+    #mediaInfoModal .modal-dialog > .sheet-handle,
+    #explorerConflictModal .modal-dialog > .sheet-handle,
+    #deleteConfirmModal .modal-dialog > .sheet-handle {
+      width: 40px;
+      height: 4px;
+      border-radius: 999px;
+      background: rgba(20, 22, 25, 0.16);
+      margin: 10px auto 2px;
+      flex-shrink: 0;
+    }
+    html[data-theme="dark"] #mediaInfoModal .modal-dialog > .sheet-handle,
+    html[data-theme="dark"] #explorerConflictModal .modal-dialog > .sheet-handle,
+    html[data-theme="dark"] #deleteConfirmModal .modal-dialog > .sheet-handle {
+      background: rgba(255, 255, 255, 0.20);
+    }
+    @media (min-width: 861px) {
+      #mediaInfoModal .modal-dialog > .sheet-handle,
+      #explorerConflictModal .modal-dialog > .sheet-handle,
+      #deleteConfirmModal .modal-dialog > .sheet-handle {
+        display: none !important;
+      }
+    }
+    #deleteConfirmModal .modal-dialog,
+    #deleteConfirmModal .modal-header,
+    #deleteConfirmModal .modal-body,
+    #deleteConfirmModal .modal-footer {
+      background: var(--canvas) !important;
+      border: none !important;
+    }
+    #mediaInfoModal .modal-header .t-heading,
+    #explorerConflictModal .modal-header .t-heading,
+    #deleteConfirmModal .modal-header .t-heading {
+      font-family: var(--font-display) !important;
+      font-size: 22px !important;
+      font-weight: 800 !important;
+      letter-spacing: -0.025em !important;
+      color: var(--ink) !important;
+    }
+    #deleteConfirmModal #deleteConfirmMessage,
+    #deleteConfirmModal #deleteProgressBox {
+      margin: 0 !important;
+      background: var(--card) !important;
+      border-radius: 20px !important;
+      padding: 14px !important;
+      box-shadow: var(--shadow-card, 0 2px 10px rgba(15, 23, 42, 0.025)) !important;
+    }
+    html[data-theme="dark"] #deleteConfirmModal #deleteConfirmMessage,
+    html[data-theme="dark"] #deleteConfirmModal #deleteProgressBox {
+      border: 1px solid var(--line, rgba(255, 255, 255, 0.08)) !important;
+      box-shadow: none !important;
+    }
+    #explorerConflictModal #conflictCustomNameInput {
+      background: var(--card-alt) !important;
+      border: none !important;
+      border-radius: 14px !important;
+      height: 40px !important;
+      box-shadow: none !important;
+    }
+    #explorerConflictModal #conflictCustomNameInput:focus {
+      outline: none !important;
+      box-shadow: inset 0 0 0 1.5px var(--brand-green) !important;
+    }
+    #mediaInfoModal .modal-footer .btn-sec,
+    #explorerConflictModal .modal-footer .btn-sec,
+    #deleteConfirmModal .modal-footer .btn-sec {
+      background: var(--card) !important;
+      color: var(--ink) !important;
+      border: none !important;
+      border-radius: 999px !important;
+      box-shadow: var(--shadow-card, 0 2px 10px rgba(15, 23, 42, 0.025)) !important;
+    }
+    html[data-theme="dark"] #mediaInfoModal .modal-footer .btn-sec,
+    html[data-theme="dark"] #explorerConflictModal .modal-footer .btn-sec,
+    html[data-theme="dark"] #deleteConfirmModal .modal-footer .btn-sec {
+      background: var(--card-alt) !important;
+      border: 1px solid var(--line, rgba(255, 255, 255, 0.08)) !important;
+      box-shadow: none !important;
+    }
+    #mediaInfoModal .modal-footer .btn,
+    #explorerConflictModal .modal-footer .btn,
+    #deleteConfirmModal .modal-footer .btn {
+      border-radius: 999px !important;
+      min-height: 44px !important;
+      font-weight: 700 !important;
+      border: none !important;
+    }
+    @media (max-width: 860px) {
+      body:has(.modal-backdrop.active) .hud-stack {
+        top: calc(14px + env(safe-area-inset-top, 0px)) !important;
+        bottom: auto !important;
+      }
+    }
 
     @media (max-width: 639px) {
       #accountSettingsModal .modal-footer {
@@ -14661,7 +15102,7 @@
       }
     }
   </style>
-  <link rel="stylesheet" href="/static/vendor/music-player.css?v=3.5.0">
+  <link rel="stylesheet" href="/static/vendor/music-player.css?v=3.6.0">
 </head>
 <body>
   <canvas id="myserverAmbientBgCanvas" aria-hidden="true"></canvas>
@@ -16181,11 +16622,11 @@
                   <h2 id="hdrSetUpdates" class="t-heading" style="margin:0; font-size:15px;">Updates &amp; Diagnostics</h2>
                 </div>
               </div>
-              <span class="status-pill neutral mono" id="settingsBackendVersionChip">v3.5.0</span>
+              <span class="status-pill neutral mono" id="settingsBackendVersionChip">v3.6.0</span>
             </div>
             <div class="sheet-field-group">
               <div class="sheet-field-head">
-                <div class="switch-info"><strong>My-Server Backend</strong><span id="v3SettingsVerText">v3.5.0 · Running live</span></div>
+                <div class="switch-info"><strong>My-Server Backend</strong><span id="v3SettingsVerText">v3.6.0 · Running live</span></div>
               </div>
               <div id="settingsBackendUpdateBtns" class="settings-btn-flex-row">
                 <button type="button" class="btn-sm primary" id="btnSettingsCheckBackendUpdate" onclick="settingsCheckBackendUpdate()">Check Update</button>
@@ -16619,19 +17060,64 @@
 
   <div class="modal-backdrop" id="deleteConfirmModal" role="dialog" aria-modal="true">
     <div class="modal-dialog" onclick="stopSheetProp(event)">
+      <div class="sheet-handle" aria-hidden="true"></div>
       <div class="modal-header">
         <span class="t-heading" id="lblDeleteModalTitle">Delete Item</span>
-        <button type="button" class="icon-btn" aria-label="Close" onclick="closeDeleteConfirmModal()">
+        <button type="button" class="icon-sm-btn sheet-close-btn" aria-label="Close" onclick="closeDeleteConfirmModal()">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
         </button>
       </div>
       <div class="modal-body">
         <p class="t-body" id="deleteConfirmMessage"></p>
+        <div class="fm-del-progress" id="deleteProgressBox" hidden>
+          <div class="fm-del-progress-head">
+            <span class="fm-del-progress-label" id="deleteProgressLabel">Deleting...</span>
+            <span class="fm-del-progress-pct" id="deleteProgressPct">0%</span>
+          </div>
+          <div class="fm-del-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="deleteProgressTrack">
+            <div class="fm-del-fill" id="deleteProgressFill"></div>
+          </div>
+          <div class="fm-del-meta">
+            <span class="fm-del-current" id="deleteProgressCurrent">Preparing...</span>
+            <span class="fm-del-counts" id="deleteProgressCounts">0 / 0</span>
+          </div>
+        </div>
       </div>
       <div class="modal-footer delete-modal-actions-grid" id="deleteModalActionsFooter">
         <button type="button" class="btn btn-primary" id="btnConfirmTrashItem" onclick="submitDelete(false)">Move to Trash</button>
         <button type="button" class="btn btn-danger" id="btnConfirmDeleteItem" onclick="submitDelete(true)">Delete Forever</button>
-        <button type="button" class="btn btn-sec delete-keep-full" id="btnKeepFile" onclick="closeDeleteConfirmModal()">Keep File</button>
+        <button type="button" class="btn btn-sec delete-keep-full" id="btnKeepFile" onclick="handleDeleteCancelOrKeep()">Keep File</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Copy/Move Conflict Resolution Modal -->
+  <div class="modal-backdrop" id="explorerConflictModal" role="dialog" aria-modal="true" aria-labelledby="lblConflictModalTitle" onclick="if(event.target===this)resolveExplorerConflict(null)">
+    <div class="modal-dialog" onclick="stopSheetProp(event)">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div class="modal-header">
+        <span class="t-heading" id="lblConflictModalTitle">Name Conflict</span>
+        <button type="button" class="icon-sm-btn sheet-close-btn" aria-label="Close" onclick="resolveExplorerConflict(null)">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="modal-body">
+        <p class="t-body" id="conflictModalDesc" style="margin:0;color:var(--ink-muted);"></p>
+        <div class="fm-conflict-list" id="conflictItemsList"></div>
+        <div class="fm-conflict-rename-box" id="conflictSingleRenameBox" hidden>
+          <label class="form-label" for="conflictCustomNameInput" style="margin:0;">Save with a new name</label>
+          <div class="fm-conflict-rename-row">
+            <input type="text" class="form-input" id="conflictCustomNameInput" autocomplete="off" onkeydown="if(event.key==='Enter')submitConflictCustomName()">
+            <button type="button" class="btn-sm primary" id="btnConflictUseNewName" onclick="submitConflictCustomName()">Use Name</button>
+          </div>
+          <div class="alert-inline" id="conflictRenameError" role="alert"></div>
+        </div>
+      </div>
+      <div class="modal-footer fm-conflict-actions">
+        <button type="button" class="btn btn-primary" id="btnConflictKeepBoth" onclick="resolveExplorerConflict({ mode: 'rename' })">Keep Both</button>
+        <button type="button" class="btn btn-danger" id="btnConflictReplace" onclick="resolveExplorerConflict({ mode: 'overwrite' })">Replace</button>
+        <button type="button" class="btn btn-sec" id="btnConflictSkip" onclick="resolveExplorerConflict({ mode: 'skip' })">Skip</button>
+        <button type="button" class="btn btn-sec" id="btnConflictCancel" onclick="resolveExplorerConflict(null)">Cancel</button>
       </div>
     </div>
   </div>
@@ -17184,9 +17670,10 @@
 
   <div class="modal-backdrop" id="mediaInfoModal" role="dialog" aria-modal="true" onclick="handleMediaInfoBackdropClick(event)">
     <div class="modal-dialog" onclick="stopSheetProp(event)">
+      <div class="sheet-handle" aria-hidden="true"></div>
       <div class="modal-header">
-        <span class="t-heading" id="lblMediaInfoTitle">Media Info &amp; EXIF</span>
-        <button type="button" class="icon-btn" id="btnCloseMediaInfo" aria-label="Close" onclick="closeMediaInfoModal()">
+        <span class="t-heading" id="lblMediaInfoTitle">Folder Info</span>
+        <button type="button" class="icon-sm-btn sheet-close-btn" id="btnCloseMediaInfo" aria-label="Close" onclick="closeMediaInfoModal()">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
         </button>
       </div>
@@ -25253,6 +25740,7 @@
       if (activeView === 'explorer' && currentPath === '.trash') {
         return [
           { id: 'restore', label: currentLang === 'id' ? 'Pulihkan' : 'Restore', fn: () => restoreTrashItems([item.relative_path]) },
+          { id: 'details', label: 'Info', fn: () => openMediaInfoModal(item) },
           { id: 'delete', label: currentLang === 'id' ? 'Hapus Permanen' : 'Delete Permanently', danger: true, fn: () => openDeleteConfirm(item) },
         ];
       }
@@ -25288,9 +25776,7 @@
             actions.push({ id: 'extract_zip', label: t('extractZip'), fn: () => openArchiveExtractModal(item) });
           }
           actions.push({ id: 'compress_zip', label: t('compressToZip'), fn: () => triggerCompressToZip([item.relative_path], item.name) });
-          if (!item.is_dir && item.relative_path) {
-            actions.push({ id: 'details', label: t('detailsAction'), fn: () => openMediaInfoModal(item) });
-          }
+          /* universal info added below */
         }
       }
       if (!item.is_dir && urlParams.get('companion') === '1') {
@@ -25304,6 +25790,13 @@
         (canManage && !(currentEffectiveRole === 'administrator' && currentIsShareRoot && item.relative_path === currentPath)) ||
         (currentEffectiveRole === 'editor' && item.can_delete === true)
       );
+      if (!item.is_local && item.relative_path && !actions.some((a) => a.id === 'details')) {
+        actions.push({
+          id: 'details',
+          label: currentLang === 'id' ? 'Info' : 'Info',
+          fn: () => openMediaInfoModal(item)
+        });
+      }
       if (canDelete) {
         actions.push({ id: 'delete', label: t('deleteItem'), danger: true, fn: () => openDeleteConfirm(item) });
       }
@@ -29538,13 +30031,29 @@
       syncViewerBodyLock();
     }
 
+    function formatFileRoleLabel(lvl) {
+      const m = {
+        system_admin: 'Admin',
+        owner: 'Owner',
+        administrator: 'Administrator',
+        editor: 'Editor',
+        viewer: 'Viewer'
+      };
+      return m[String(lvl || '').toLowerCase()] || (lvl ? String(lvl) : '');
+    }
+
     async function openMediaInfoModal(item) {
       if (!item || !item.relative_path) return;
       const modal = document.getElementById('mediaInfoModal');
       const body = document.getElementById('mediaInfoBody');
+      const titleEl = document.getElementById('lblMediaInfoTitle');
       if (!modal || !body) return;
+      if (titleEl) titleEl.textContent = item.is_dir
+        ? (currentLang === 'id' ? 'Info Folder' : 'Folder Info')
+        : (currentLang === 'id' ? 'Info File' : 'File Info');
       body.innerHTML = `<div class="state-center active"><div class="spinner"></div><span class="t-meta">${escapeHtml(t('loadingInfo'))}</span></div>`;
       modal.classList.add('active');
+      syncViewerBodyLock();
       try {
         const res = await authFetch(`${backendOrigin}/api/v1/storage/info?path=${encodeURIComponent(item.relative_path)}`);
         if (!res.ok) {
@@ -29553,15 +30062,37 @@
           return;
         }
         const info = await res.json();
+        const isDir = Boolean(info.is_dir);
+        const ico = typeof v3FileBadgeSpec === 'function' ? v3FileBadgeSpec({ name: info.name || item.name, is_dir: isDir }, false) : { tone: 'is-file', svg: '' };
+        const typePill = isDir ? 'FOLDER' : (info.extension ? String(info.extension).replace(/^\./, '').toUpperCase() : 'FILE');
+        const fullRel = String(info.relative_path || item.relative_path || '');
         const rows = [];
-        rows.push([t('colName'), info.name || item.name || '']);
-        rows.push([t('pathLabel'), info.folder || item.source_folder || '/']);
-        if (info.size != null) rows.push([t('colSize'), formatBytes(info.size)]);
+        if (isDir) {
+          const szVal = Number(info.total_size != null ? info.total_size : (info.size || 0));
+          const szText = formatBytes(szVal) + (info.stats_truncated ? '+' : '');
+          rows.push([currentLang === 'id' ? 'Total Ukuran' : 'Total Size', szText]);
+          const fCnt = Number(info.file_count || 0);
+          const dCnt = Number(info.folder_count || 0);
+          const parts = [];
+          parts.push(`${dCnt} ${dCnt === 1 ? 'folder' : 'folders'}`);
+          parts.push(`${fCnt} ${fCnt === 1 ? 'file' : 'files'}`);
+          rows.push([currentLang === 'id' ? 'Isi' : 'Contents', parts.join(', ') + (info.stats_truncated ? ' (partial)' : '')]);
+        } else {
+          const szVal = Number(info.size || 0);
+          const exactBytes = szVal.toLocaleString ? szVal.toLocaleString() : String(szVal);
+          rows.push([t('colSize'), `${formatBytes(szVal)} (${exactBytes} B)`]);
+          if (info.mime_type) rows.push([currentLang === 'id' ? 'Tipe' : 'Type', String(info.mime_type)]);
+        }
+        rows.push([currentLang === 'id' ? 'Lokasi' : 'Location', info.folder || '/']);
+        const modTs = info.mtime || info.fs_mtime;
+        if (modTs) rows.push([currentLang === 'id' ? 'Diubah' : 'Modified', formatDate(modTs)]);
+        if (info.ctime) rows.push([currentLang === 'id' ? 'Dibuat' : 'Created', formatDate(info.ctime)]);
+        if (info.taken_at) rows.push([t('takenAtLabel'), formatDate(info.taken_at)]);
+        const roleTxt = formatFileRoleLabel(info.permission_level);
+        if (roleTxt) rows.push([currentLang === 'id' ? 'Akses' : 'Access', roleTxt]);
         if (info.width && info.height) rows.push([t('dimensionsLabel'), `${info.width} x ${info.height}`]);
         if (info.duration_sec != null) rows.push([t('durationLabel'), `${info.duration_sec}s`]);
-        if (info.taken_at) rows.push([t('takenAtLabel'), formatDate(info.taken_at)]);
-        else if (info.mtime) rows.push([t('colDate'), formatDate(info.mtime)]);
-        if (info.location_name) rows.push([currentLang === 'id' ? 'Lokasi' : 'Location', info.location_name]);
+        if (info.location_name) rows.push([currentLang === 'id' ? 'Lokasi GPS' : 'GPS Location', info.location_name]);
         const camParts = [info.camera_make, info.camera_model].filter(Boolean);
         if (camParts.length) rows.push([t('cameraLabel'), camParts.join(' ')]);
         if (info.lens_model) rows.push([t('lensLabel'), info.lens_model]);
@@ -29572,7 +30103,33 @@
         if (info.focal_length != null) expParts.push(`${info.focal_length}mm`);
         if (expParts.length) rows.push(['EXIF', expParts.join(' · ')]);
 
-        body.innerHTML = `<div class="media-info-grid">${rows.map(([k, v]) => `<div class="media-info-k">${escapeHtml(String(k))}</div><div class="media-info-v">${escapeHtml(String(v))}</div>`).join('')}</div>`;
+        const subSummary = isDir
+          ? `${formatBytes(Number(info.total_size || info.size || 0))}${info.stats_truncated ? '+' : ''} · ${Number(info.file_count || 0)} files`
+          : formatBytes(Number(info.size || 0));
+
+        body.innerHTML = `
+          <div class="fm-info-hero">
+            <div class="file-badge ${ico.tone}" style="flex-shrink:0;">${ico.svg}</div>
+            <div class="fm-info-hero-copy">
+              <div class="fm-info-hero-name">${escapeHtml(info.name || item.name || '')}</div>
+              <div class="fm-info-hero-sub">
+                <span class="fm-info-pill">${escapeHtml(typePill)}</span>
+                <span>${escapeHtml(subSummary)}</span>
+              </div>
+            </div>
+          </div>
+          <div class="fm-info-path-card">
+            <div class="fm-info-path-text">${escapeHtml('/' + fullRel.replace(/^\/+/, ''))}</div>
+            <button type="button" class="fm-info-copy-btn" id="btnFmCopyPath">${currentLang === 'id' ? 'Salin' : 'Copy Path'}</button>
+          </div>
+          <div class="fm-info-card">
+            ${rows.map(([k, v]) => `<div class="fm-info-row"><span class="fm-info-k">${escapeHtml(String(k))}</span><span class="fm-info-v">${escapeHtml(String(v))}</span></div>`).join('')}
+          </div>
+        `;
+        const copyBtn = document.getElementById('btnFmCopyPath');
+        if (copyBtn) {
+          copyBtn.onclick = () => copyTextToClipboard('/' + fullRel.replace(/^\/+/, ''), currentLang === 'id' ? 'Path disalin' : 'Path copied');
+        }
       } catch (e) {
         body.innerHTML = `<div class="t-body">${escapeHtml(t('connFailed'))}</div>`;
       }
@@ -30786,9 +31343,22 @@
     function openRenameModal(item) {
       itemToRename = item;
       showAuthError('renameModalError', '');
-      document.getElementById('renameNameInput').value = item.name || '';
+      const inp = document.getElementById('renameNameInput');
+      const curName = String(item.name || '');
+      inp.value = curName;
       document.getElementById('renameModal').classList.add('active');
-      setTimeout(() => document.getElementById('renameNameInput').focus(), 60);
+      setTimeout(() => {
+        inp.focus();
+        try {
+          if (!item.is_dir) {
+            const dot = curName.lastIndexOf('.');
+            if (dot > 0) inp.setSelectionRange(0, dot);
+            else inp.select();
+          } else {
+            inp.select();
+          }
+        } catch (_) {}
+      }, 60);
     }
     function closeRenameModal() {
       document.getElementById('renameModal').classList.remove('active');
@@ -30801,6 +31371,14 @@
       const newName = document.getElementById('renameNameInput').value.trim();
       if (!newName) {
         showAuthError('renameModalError', t('renameNameRequired'));
+        return;
+      }
+      if (newName === '.' || newName === '..' || /[\\/:*?"<>|]/.test(newName)) {
+        showAuthError('renameModalError', currentLang === 'id' ? 'Nama tidak boleh mengandung karakter \\ / : * ? " < > |' : 'Name cannot contain \\ / : * ? " < > |');
+        return;
+      }
+      if (newName === String(targetItem.name || '')) {
+        closeRenameModal();
         return;
       }
       showAuthError('renameModalError', '');
@@ -30857,9 +31435,86 @@
       }
     }
 
+    let _fmDeleteBusy = false;
+    let _fmDeleteJobId = '';
+    let _fmDeleteAbortCtrl = null;
+    let _fmDeletePollTimer = null;
+    let _fmDeleteCancelling = false;
+    let _fmPendingLocalDeletePaths = null;
+
+    function _setDeleteProgressUi(pct, doneItems, totalItems, currentItem, label, isDanger) {
+      const box = document.getElementById('deleteProgressBox');
+      const lblEl = document.getElementById('deleteProgressLabel');
+      const pctEl = document.getElementById('deleteProgressPct');
+      const trackEl = document.getElementById('deleteProgressTrack');
+      const fillEl = document.getElementById('deleteProgressFill');
+      const curEl = document.getElementById('deleteProgressCurrent');
+      const cntEl = document.getElementById('deleteProgressCounts');
+      const safePct = Math.max(0, Math.min(100, Math.round(Number(pct || 0))));
+      if (box) box.hidden = false;
+      if (lblEl && label) lblEl.textContent = label;
+      if (pctEl) {
+        pctEl.textContent = `${safePct}%`;
+        pctEl.classList.toggle('is-danger', Boolean(isDanger));
+      }
+      if (fillEl) {
+        fillEl.style.width = `${safePct}%`;
+        fillEl.classList.toggle('is-danger', Boolean(isDanger));
+      }
+      if (trackEl) trackEl.setAttribute('aria-valuenow', String(safePct));
+      if (curEl) curEl.textContent = currentItem || (currentLang === 'id' ? 'Memproses...' : 'Working...');
+      if (cntEl) cntEl.textContent = `${Number(doneItems || 0)} / ${Number(totalItems || 0)}`;
+    }
+
+    function _resetDeleteModalUi() {
+      if (_fmDeletePollTimer) { clearInterval(_fmDeletePollTimer); _fmDeletePollTimer = null; }
+      _fmDeleteBusy = false;
+      _fmDeleteJobId = '';
+      _fmDeleteAbortCtrl = null;
+      _fmDeleteCancelling = false;
+      const box = document.getElementById('deleteProgressBox');
+      if (box) box.hidden = true;
+      const msg = document.getElementById('deleteConfirmMessage');
+      if (msg) msg.style.display = '';
+      const trashBtn = document.getElementById('btnConfirmTrashItem');
+      const permBtn = document.getElementById('btnConfirmDeleteItem');
+      const keepBtn = document.getElementById('btnKeepFile');
+      if (trashBtn) trashBtn.disabled = false;
+      if (permBtn) { permBtn.disabled = false; permBtn.style.display = ''; }
+      if (keepBtn) { keepBtn.disabled = false; keepBtn.textContent = currentLang === 'id' ? 'Batal' : 'Keep File'; }
+      const fReset = document.getElementById('deleteModalActionsFooter');
+      if (fReset) fReset.classList.remove('is-deleting');
+    }
+
+    function handleDeleteCancelOrKeep() {
+      if (_fmDeleteBusy) {
+        cancelActiveDeleteJob();
+      } else {
+        closeDeleteConfirmModal();
+      }
+    }
+
+    function cancelActiveDeleteJob() {
+      if (!_fmDeleteBusy || _fmDeleteCancelling) return;
+      _fmDeleteCancelling = true;
+      if (_fmDeletePollTimer) { clearInterval(_fmDeletePollTimer); _fmDeletePollTimer = null; }
+      const keepBtn = document.getElementById('btnKeepFile');
+      if (keepBtn) { keepBtn.disabled = true; keepBtn.textContent = currentLang === 'id' ? 'Membatalkan...' : 'Cancelling...'; }
+      const lblEl = document.getElementById('deleteProgressLabel');
+      if (lblEl) lblEl.textContent = currentLang === 'id' ? 'Membatalkan...' : 'Cancelling...';
+      if (_fmDeleteJobId && authToken && backendOrigin) {
+        authFetch(`${backendOrigin}/api/v1/storage/clipboard-cancel/${encodeURIComponent(_fmDeleteJobId)}`, { method: 'POST' }).catch(() => {});
+      }
+      if (_fmDeleteAbortCtrl) {
+        try { _fmDeleteAbortCtrl.abort(); } catch (_) {}
+      }
+    }
+
     function openDeleteConfirm(item) {
       pendingBatchDeletePaths = null;
+      _fmPendingLocalDeletePaths = null;
       itemToDelete = item;
+      _resetDeleteModalUi();
       const inTrash = currentPath === '.trash';
       const titleEl = document.getElementById('lblDeleteModalTitle');
       const trashBtn = document.getElementById('btnConfirmTrashItem');
@@ -30875,9 +31530,15 @@
       document.getElementById('deleteConfirmModal').classList.add('active');
     }
     function closeDeleteConfirmModal() {
+      if (_fmDeleteBusy) {
+        cancelActiveDeleteJob();
+        return;
+      }
+      _resetDeleteModalUi();
       document.getElementById('deleteConfirmModal').classList.remove('active');
       itemToDelete = null;
       pendingBatchDeletePaths = null;
+      _fmPendingLocalDeletePaths = null;
     }
 
     async function restoreTrashItems(paths) {
@@ -30890,13 +31551,13 @@
         });
         if (!res.ok) {
           const err = await res.json().catch(() => ({}));
-          showToast('Restore failed', err.detail || t('permDenied'), 'err');
+          showToast('Restore failed', err.detail || t('permDenied'), 'err', { center: true, category: 'storage', action: { view: 'trash' } });
           return;
         }
         showToast(currentLang === 'id' ? 'Dipulihkan' : 'Restored', currentLang === 'id' ? `${paths.length} item dikembalikan.` : `${paths.length} item(s) restored.`, 'ok');
         refreshCurrentFolder();
       } catch (e) {
-        showToast('Restore failed', t('connFailed'), 'err');
+        showToast('Restore failed', t('connFailed'), 'err', { center: true, category: 'storage', action: { view: 'trash' } });
       }
     }
 
@@ -30916,36 +31577,97 @@
     }
 
     async function submitDelete(forcePermanent = false) {
+      if (_fmDeleteBusy) return;
+      // Local Android batch delete via confirmation modal
+      if (_fmPendingLocalDeletePaths && _fmPendingLocalDeletePaths.length) {
+        const localPaths = _fmPendingLocalDeletePaths.slice();
+        _fmDeleteBusy = true;
+        _fmDeleteCancelling = false;
+        const trashBtnL = document.getElementById('btnConfirmTrashItem');
+        const permBtnL = document.getElementById('btnConfirmDeleteItem');
+        const keepBtnL = document.getElementById('btnKeepFile');
+        const msgL = document.getElementById('deleteConfirmMessage');
+        if (msgL) msgL.style.display = 'none';
+        if (trashBtnL) trashBtnL.style.display = 'none';
+        if (permBtnL) permBtnL.style.display = 'none';
+        if (keepBtnL) keepBtnL.textContent = currentLang === 'id' ? 'Batalkan' : 'Cancel';
+        const fLoc = document.getElementById('deleteModalActionsFooter');
+        if (fLoc) fLoc.classList.add('is-deleting');
+        let okCount = 0;
+        for (let i = 0; i < localPaths.length; i++) {
+          if (_fmDeleteCancelling) break;
+          const p = localPaths[i];
+          const base = String(p).split('/').pop() || p;
+          const pct = Math.round((i / localPaths.length) * 100);
+          _setDeleteProgressUi(pct, i, localPaths.length, base, currentLang === 'id' ? 'Menghapus...' : 'Deleting...', true);
+          const r = window.MyServerAndroidBridge?.localFiles?.deleteItem(p);
+          if (r && r.ok) okCount++;
+        }
+        _setDeleteProgressUi(100, okCount, localPaths.length, '', currentLang === 'id' ? 'Selesai' : 'Done', true);
+        _resetDeleteModalUi();
+        document.getElementById('deleteConfirmModal').classList.remove('active');
+        _fmPendingLocalDeletePaths = null;
+        exitExplorerSelectMode();
+        showToast(currentLang === 'id' ? 'Dihapus' : 'Deleted', `${okCount}/${localPaths.length} phone item(s) deleted.`, okCount ? 'ok' : 'err');
+        navigatePhonePath(phoneCurrentPath || phoneRootPath);
+        return;
+      }
+
       if (!itemToDelete && (!pendingBatchDeletePaths || !pendingBatchDeletePaths.length)) return;
       const batchPaths = pendingBatchDeletePaths ? pendingBatchDeletePaths.slice() : null;
       const item = itemToDelete;
       const inTrash = currentPath === '.trash';
       const isPermanent = Boolean(forcePermanent || inTrash);
-      const btn = document.getElementById('btnConfirmDeleteItem');
+      const totalSelected = batchPaths ? batchPaths.length : 1;
+      const jobId = 'del_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8);
+      const abortCtrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+
+      _fmDeleteBusy = true;
+      _fmDeleteJobId = jobId;
+      _fmDeleteAbortCtrl = abortCtrl;
+      _fmDeleteCancelling = false;
+
+      const msgEl = document.getElementById('deleteConfirmMessage');
       const trashBtn = document.getElementById('btnConfirmTrashItem');
-      if (btn) btn.disabled = true;
-      if (trashBtn) trashBtn.disabled = true;
-      try {
-        const payload = batchPaths
-          ? { paths: batchPaths, permanent: isPermanent }
-          : { path: item.relative_path, permanent: isPermanent };
-        const res = await authFetch(`${backendOrigin}/api/v1/storage/delete`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload)
-        });
-        if (!res.ok) {
-          const err = await res.json().catch(() => ({}));
-          showToast(t('deleteItem'), err.detail || t('permDenied'), 'err');
-          return;
+      const permBtn = document.getElementById('btnConfirmDeleteItem');
+      const keepBtn = document.getElementById('btnKeepFile');
+      const footerEl = document.getElementById('deleteModalActionsFooter');
+      if (msgEl) msgEl.style.display = 'none';
+      if (trashBtn) trashBtn.style.display = 'none';
+      if (permBtn) permBtn.style.display = 'none';
+      if (footerEl) footerEl.classList.add('is-single-action', 'is-deleting');
+      if (keepBtn) { keepBtn.disabled = false; keepBtn.textContent = currentLang === 'id' ? 'Batalkan' : 'Cancel'; }
+      const verbLabel = isPermanent
+        ? (currentLang === 'id' ? 'Menghapus permanen...' : 'Deleting permanently...')
+        : (currentLang === 'id' ? 'Memindahkan ke Trash...' : 'Moving to Trash...');
+      _setDeleteProgressUi(0, 0, totalSelected, item ? item.name : `${totalSelected} items`, verbLabel, isPermanent);
+
+      let pollInFlight = false;
+      _fmDeletePollTimer = setInterval(async () => {
+        if (!_fmDeleteBusy || _fmDeleteCancelling || pollInFlight) return;
+        pollInFlight = true;
+        try {
+          const pRes = await authFetch(`${backendOrigin}/api/v1/storage/clipboard-progress/${encodeURIComponent(jobId)}`);
+          if (pRes && pRes.ok) {
+            const pData = await pRes.json().catch(() => ({}));
+            if (pData && pData.found && _fmDeleteBusy && !_fmDeleteCancelling) {
+              _setDeleteProgressUi(
+                pData.percent || 0,
+                pData.done_items || 0,
+                pData.total_items || totalSelected,
+                pData.current_item || '',
+                verbLabel,
+                isPermanent
+              );
+            }
+          }
+        } catch (_) {} finally {
+          pollInFlight = false;
         }
-        closeDeleteConfirmModal();
-        showToast(
-          isPermanent ? (currentLang === 'id' ? 'Dihapus Permanen' : 'Deleted Permanently') : (currentLang === 'id' ? 'Dipindahkan ke Trash' : 'Moved to Trash'),
-          isPermanent ? (currentLang === 'id' ? 'Item dihapus permanen.' : 'Item permanently removed.') : (currentLang === 'id' ? 'Item dipindahkan ke Trash Bin.' : 'Item moved to Trash Bin.'),
-          'ok'
-        );
-        const removedSet = new Set(batchPaths || [item.relative_path]);
+      }, 200);
+
+      const applyPostDeleteRefresh = (removedList) => {
+        const removedSet = new Set(removedList);
         const viewerOpen = document.getElementById('mediaViewerModal')?.classList.contains('active');
         if (activeView === 'gallery' || viewerOpen) {
           galleryItems = galleryItems.filter((it) => it && !removedSet.has(it.relative_path));
@@ -30970,13 +31692,77 @@
           }
         }
         if (activeView !== 'gallery') {
+          if (batchPaths && activeView === 'explorer') {
+            exitExplorerSelectMode();
+          }
           refreshCurrentFolder();
         }
-      } catch (err) {
+      };
+
+      try {
+        const payload = batchPaths
+          ? { paths: batchPaths, permanent: isPermanent, job_id: jobId }
+          : { path: item.relative_path, permanent: isPermanent, job_id: jobId };
+        const res = await authFetch(`${backendOrigin}/api/v1/storage/delete`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          signal: abortCtrl ? abortCtrl.signal : undefined,
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json().catch(() => ({}));
+        if (_fmDeletePollTimer) { clearInterval(_fmDeletePollTimer); _fmDeletePollTimer = null; }
+        if (data && data.cancelled) {
+          const delCount = Number(data.deleted_count || 0);
+          _resetDeleteModalUi();
+          document.getElementById('deleteConfirmModal').classList.remove('active');
+          itemToDelete = null;
+          pendingBatchDeletePaths = null;
+          showToast(
+            currentLang === 'id' ? 'Dibatalkan' : 'Cancelled',
+            currentLang === 'id' ? `Dibatalkan setelah ${delCount} item dihapus.` : `Cancelled after ${delCount} item(s).`,
+            'info'
+          );
+          if (Array.isArray(data.deleted_paths) && data.deleted_paths.length) applyPostDeleteRefresh(data.deleted_paths);
+          else refreshCurrentFolder();
+          return;
+        }
+        if (!res.ok) {
+          _resetDeleteModalUi();
+          document.getElementById('deleteConfirmModal').classList.remove('active');
+          showToast(t('deleteItem'), data.detail || t('permDenied'), 'err');
+          return;
+        }
+        const delPaths = Array.isArray(data.deleted_paths) && data.deleted_paths.length
+          ? data.deleted_paths
+          : (batchPaths || [item.relative_path]);
+        const delCnt = Number(data.deleted_count || delPaths.length);
+        _setDeleteProgressUi(100, delCnt, delCnt, '', currentLang === 'id' ? 'Selesai' : 'Done', isPermanent);
+        await new Promise((r) => setTimeout(r, 220));
+        _resetDeleteModalUi();
+        document.getElementById('deleteConfirmModal').classList.remove('active');
+        itemToDelete = null;
+        pendingBatchDeletePaths = null;
+        showToast(
+          isPermanent ? (currentLang === 'id' ? 'Dihapus Permanen' : 'Deleted Permanently') : (currentLang === 'id' ? 'Dipindahkan ke Trash' : 'Moved to Trash'),
+          isPermanent
+            ? (currentLang === 'id' ? `${delCnt} item dihapus permanen.` : `${delCnt} item(s) permanently removed.`)
+            : (currentLang === 'id' ? `${delCnt} item dipindahkan ke Trash Bin.` : `${delCnt} item(s) moved to Trash Bin.`),
+          'ok'
+        );
+        applyPostDeleteRefresh(delPaths);
+      } catch (e) {
+        if (_fmDeletePollTimer) { clearInterval(_fmDeletePollTimer); _fmDeletePollTimer = null; }
+        const wasAbort = _fmDeleteCancelling || (e && e.name === 'AbortError');
+        _resetDeleteModalUi();
+        document.getElementById('deleteConfirmModal').classList.remove('active');
+        itemToDelete = null;
+        pendingBatchDeletePaths = null;
+        if (wasAbort) {
+          showToast(currentLang === 'id' ? 'Dibatalkan' : 'Cancelled', currentLang === 'id' ? 'Operasi hapus dibatalkan.' : 'Delete cancelled.', 'info');
+          refreshCurrentFolder();
+          return;
+        }
         showToast(t('deleteItem'), t('connFailed'), 'err');
-      } finally {
-        if (btn) btn.disabled = false;
-        if (trashBtn) trashBtn.disabled = false;
       }
     }
 
@@ -34260,16 +35046,146 @@
       }
     }
 
+    let _fmConflictResolver = null;
+    let _fmActiveConflictData = null;
+
+    function resolveExplorerConflict(choice) {
+      const modal = document.getElementById('explorerConflictModal');
+      if (modal) modal.classList.remove('active');
+      syncViewerBodyLock();
+      const fn = _fmConflictResolver;
+      _fmConflictResolver = null;
+      _fmActiveConflictData = null;
+      if (typeof fn === 'function') fn(choice || null);
+    }
+
+    function submitConflictCustomName() {
+      if (!_fmActiveConflictData || !Array.isArray(_fmActiveConflictData.conflicts) || _fmActiveConflictData.conflicts.length !== 1) return;
+      const inp = document.getElementById('conflictCustomNameInput');
+      const val = String((inp && inp.value) || '').trim();
+      if (!val || val === '.' || val === '..' || /[\\/:*?"<>|]/.test(val)) {
+        showAuthError('conflictRenameError', currentLang === 'id' ? 'Masukkan nama baru yang valid.' : 'Enter a valid new name.');
+        return;
+      }
+      const c = _fmActiveConflictData.conflicts[0];
+      if (val === c.name) {
+        showAuthError('conflictRenameError', currentLang === 'id' ? 'Nama baru harus berbeda.' : 'New name must be different.');
+        return;
+      }
+      showAuthError('conflictRenameError', '');
+      const customNames = {};
+      customNames[c.src_path] = val;
+      resolveExplorerConflict({ mode: 'rename', customNames });
+    }
+
+    function promptExplorerConflict(checkData, wasCut) {
+      return new Promise((resolve) => {
+        const modal = document.getElementById('explorerConflictModal');
+        const listEl = document.getElementById('conflictItemsList');
+        const descEl = document.getElementById('conflictModalDesc');
+        const titleEl = document.getElementById('lblConflictModalTitle');
+        const renameBox = document.getElementById('conflictSingleRenameBox');
+        const renameInp = document.getElementById('conflictCustomNameInput');
+        if (!modal || !listEl) {
+          resolve({ mode: 'rename' });
+          return;
+        }
+        const conflicts = Array.isArray(checkData && checkData.conflicts) ? checkData.conflicts : [];
+        _fmConflictResolver = resolve;
+        _fmActiveConflictData = checkData;
+        showAuthError('conflictRenameError', '');
+        if (titleEl) {
+          titleEl.textContent = conflicts.length === 1
+            ? (currentLang === 'id' ? 'Nama Sudah Ada' : 'Item Already Exists')
+            : (currentLang === 'id' ? `${conflicts.length} Item Bentrok` : `${conflicts.length} Conflicting Items`);
+        }
+        if (descEl) {
+          const opWord = wasCut ? (currentLang === 'id' ? 'memindahkan' : 'moving') : (currentLang === 'id' ? 'menyalin' : 'copying');
+          descEl.textContent = currentLang === 'id'
+            ? `Item dengan nama yang sama sudah ada di tujuan saat ${opWord}. Pilih tindakan:`
+            : `An item with the same name already exists here while ${opWord}. Choose how to proceed:`;
+        }
+        const visible = conflicts.slice(0, 5);
+        listEl.innerHTML = visible.map((c) => {
+          const ico = typeof v3FileBadgeSpec === 'function' ? v3FileBadgeSpec({ name: c.name, is_dir: Boolean(c.src_is_dir || c.dst_is_dir) }, false) : { tone: 'is-file', svg: '' };
+          const srcInfo = c.src_is_dir ? 'Folder' : formatBytes(Number(c.src_size || 0));
+          const dstInfo = c.dst_is_dir ? 'Folder' : formatBytes(Number(c.dst_size || 0));
+          return `
+            <div class="fm-conflict-card">
+              <div class="file-badge ${ico.tone}" style="flex-shrink:0;">${ico.svg}</div>
+              <div class="fm-conflict-copy">
+                <div class="fm-conflict-name">${escapeHtml(c.name || '')}</div>
+                <div class="fm-conflict-sub">${currentLang === 'id' ? 'Sumber' : 'Source'}: ${escapeHtml(srcInfo)} &middot; ${currentLang === 'id' ? 'Ada di tujuan' : 'Existing'}: ${escapeHtml(dstInfo)}</div>
+              </div>
+            </div>
+          `;
+        }).join('') + (conflicts.length > 5 ? `<div class="fm-conflict-more">+${conflicts.length - 5} ${currentLang === 'id' ? 'item lainnya' : 'more item(s)'}</div>` : '');
+
+        if (renameBox && renameInp) {
+          if (conflicts.length === 1) {
+            const origName = String(conflicts[0].name || '');
+            const dot = !conflicts[0].src_is_dir ? origName.lastIndexOf('.') : -1;
+            const suggested = dot > 0 ? `${origName.slice(0, dot)} (copy)${origName.slice(dot)}` : `${origName} (copy)`;
+            renameBox.hidden = false;
+            renameInp.value = suggested;
+          } else {
+            renameBox.hidden = true;
+            renameInp.value = '';
+          }
+        }
+        const replaceBtn = document.getElementById('btnConflictReplace');
+        if (replaceBtn) {
+          const hasSameOrMismatch = conflicts.some((c) => c.same_path || Boolean(c.src_is_dir) !== Boolean(c.dst_is_dir));
+          replaceBtn.style.display = hasSameOrMismatch ? 'none' : '';
+        }
+        modal.classList.add('active');
+        syncViewerBodyLock();
+      });
+    }
+
     async function pasteExplorerClipboard() {
       if (!authToken || !explorerClipboard || !explorerClipboard.paths.length || explorerClipboardBusy) return;
       stopExplorerClipTimers();
       resetExplorerClipboardJobMeta();
+      const wasCut = explorerClipboard.op === 'cut';
+      let conflictMode = 'rename';
+      let customNames = null;
+      try {
+        const chkRes = await authFetch(`${backendOrigin}/api/v1/storage/check-conflicts`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            src_paths: explorerClipboard.paths,
+            dest_dir: currentPath || '',
+            op: wasCut ? 'move' : 'copy',
+          }),
+        });
+        if (chkRes && chkRes.ok) {
+          const chkData = await chkRes.json().catch(() => ({}));
+          if (Array.isArray(chkData.blocked_into_self) && chkData.blocked_into_self.length > 0) {
+            showToast(t('pasteHere'), currentLang === 'id' ? 'Tidak bisa menyalin/memindahkan folder ke dalam dirinya sendiri.' : 'Cannot copy or move a folder into itself.', 'err');
+            return;
+          }
+          if (wasCut && Array.isArray(chkData.same_dir_move) && chkData.same_dir_move.length === explorerClipboard.paths.length) {
+            showToast(t('pasteHere'), currentLang === 'id' ? 'Item sudah berada di folder ini.' : 'Items are already in this folder.', 'info');
+            explorerClipboard = null;
+            syncExplorerClipboardUi();
+            return;
+          }
+          if (chkData.has_conflicts) {
+            const choice = await promptExplorerConflict(chkData, wasCut);
+            if (!choice) return;
+            conflictMode = choice.mode || 'rename';
+            if (choice.customNames) customNames = choice.customNames;
+          }
+        }
+      } catch (_) {}
+
       const jobId = 'clip_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8);
       const abortCtrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
       _explorerClipActiveJobId = jobId;
       _explorerClipAbortController = abortCtrl;
       explorerClipboardBusy = true;
-      const wasCut = explorerClipboard.op === 'cut';
       const cnt = explorerClipboard.paths.length;
       const verb = wasCut ? (currentLang === 'id' ? 'Memindahkan' : 'Moving') : (currentLang === 'id' ? 'Menyalin' : 'Copying');
       syncExplorerClipboardUi();
@@ -34298,16 +35214,18 @@
       }, 220);
       const endpoint = wasCut ? '/api/v1/storage/move' : '/api/v1/storage/copy';
       try {
+        const reqPayload = {
+          src_paths: explorerClipboard.paths,
+          dest_dir: currentPath || '',
+          conflict_mode: conflictMode,
+          job_id: jobId,
+        };
+        if (customNames) reqPayload.custom_names = customNames;
         const res = await authFetch(`${backendOrigin}${endpoint}`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           signal: abortCtrl ? abortCtrl.signal : undefined,
-          body: JSON.stringify({
-            src_paths: explorerClipboard.paths,
-            dest_dir: currentPath || '',
-            conflict_mode: 'rename',
-            job_id: jobId,
-          }),
+          body: JSON.stringify(reqPayload),
         });
         const data = await res.json().catch(() => ({}));
         stopExplorerClipTimers();
@@ -34331,8 +35249,13 @@
           showToast(t('pasteHere'), data.detail || t('connFailed'), 'err', { center: true, category: 'transfer', action: { view: 'explorer' } });
           return;
         }
-        setExplorerClipboardProgress(100, '100%', true, `${wasCut ? 'Moved' : 'Copied'} ${cnt} ${t(cnt === 1 ? 'itemSingular' : 'itemsPlural')}`);
-        showToast(t('pasteHere'), `${wasCut ? 'Moved' : 'Copied'} ${cnt} ${t(cnt === 1 ? 'itemSingular' : 'itemsPlural')}.`);
+        const doneCnt = Number(wasCut ? (data.moved_count != null ? data.moved_count : cnt) : (data.copied_count != null ? data.copied_count : cnt));
+        const skipCnt = Array.isArray(data.skipped_items) ? data.skipped_items.length : 0;
+        const summary = skipCnt > 0
+          ? `${wasCut ? 'Moved' : 'Copied'} ${doneCnt}, skipped ${skipCnt}`
+          : `${wasCut ? 'Moved' : 'Copied'} ${doneCnt} ${t(doneCnt === 1 ? 'itemSingular' : 'itemsPlural')}`;
+        setExplorerClipboardProgress(100, '100%', true, summary);
+        showToast(t('pasteHere'), `${summary}.`, skipCnt > 0 && doneCnt === 0 ? 'info' : 'ok');
         await refreshCurrentFolder();
         _explorerClipDismissTimer = setTimeout(() => {
           _explorerClipDismissTimer = null;
@@ -34433,21 +35356,23 @@
     async function deleteSelectedExplorerItems() {
       const paths = [...explorerSelectedPaths];
       if (!paths.length || !authToken) return;
-      if (!window.confirm(`Delete ${paths.length} selected item(s)?`)) return;
-      let deleted = 0;
-      for (const p of paths) {
-        try {
-          const res = await authFetch(`${backendOrigin}/api/v1/storage/delete`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ path: p }),
-          });
-          if (res.ok) deleted += 1;
-        } catch (e) {}
-      }
-      exitExplorerSelectMode();
-      showToast(t('deleteItem'), `Deleted ${deleted} item(s).`);
-      await refreshCurrentFolder();
+      pendingBatchDeletePaths = paths;
+      _fmPendingLocalDeletePaths = null;
+      itemToDelete = null;
+      _resetDeleteModalUi();
+      const inTrash = currentPath === '.trash';
+      const titleEl = document.getElementById('lblDeleteModalTitle');
+      const trashBtn = document.getElementById('btnConfirmTrashItem');
+      const permBtn = document.getElementById('btnConfirmDeleteItem');
+      if (titleEl) titleEl.textContent = inTrash ? (currentLang === 'id' ? 'Hapus Permanen?' : 'Delete Permanently?') : (currentLang === 'id' ? 'Hapus Item' : 'Delete Items');
+      if (trashBtn) trashBtn.style.display = inTrash ? 'none' : '';
+      if (permBtn) permBtn.textContent = currentLang === 'id' ? 'Hapus Permanen' : 'Delete Forever';
+      const footerEl = document.getElementById('deleteModalActionsFooter');
+      if (footerEl) footerEl.classList.toggle('is-single-action', inTrash);
+      document.getElementById('deleteConfirmMessage').textContent = inTrash
+        ? (currentLang === 'id' ? `Hapus permanen ${paths.length} item? Tindakan ini tidak dapat dibatalkan.` : `Permanently delete ${paths.length} item(s)? This cannot be undone.`)
+        : (currentLang === 'id' ? `Pindahkan ${paths.length} item ke Trash Bin, atau hapus permanen?` : `Move ${paths.length} item(s) to Trash Bin, or delete permanently?`);
+      document.getElementById('deleteConfirmModal').classList.add('active');
     }
 
     let archiveExtractTargetItem = null;
@@ -40106,6 +41031,7 @@
       if (window.MusicPlayerUI && typeof window.MusicPlayerUI.handleBack === 'function' && window.MusicPlayerUI.handleBack()) {
         return true;
       }
+      if (document.getElementById('explorerConflictModal')?.classList.contains('active')) { resolveExplorerConflict(null); return true; }
       if (document.getElementById('notifCenterPanel')?.classList.contains('active')) { v3CloseNotifCenter(); return true; }
       if (document.getElementById('mediaViewerModal')?.classList.contains('active')) { closeMediaViewer(); return true; }
       if (document.getElementById('actionSheetBackdrop')?.classList.contains('active')) { closeActionSheet(); return true; }
@@ -40330,7 +41256,7 @@
           if (res.status === 401) return;
           if (!res.ok) throw new Error(`HTTP ${res.status}`);
           const data = await res.json();
-          const curVer = data.current_version || (dashboardSummary && dashboardSummary.version) || '3.5.0';
+          const curVer = data.current_version || (dashboardSummary && dashboardSummary.version) || '3.6.0';
           if (chip) chip.textContent = `v${curVer}`;
           if (data.status !== 'ok') {
             if (!silent && detail) detail.textContent = `v${curVer} · Offline / check failed`;
@@ -40358,7 +41284,7 @@
         } else if (!silent) {
           const res = await authFetch(`${backendOrigin}/api/v1/dashboard/summary`);
           const data = res.ok ? await res.json() : null;
-          const curVer = (data && data.version) || (dashboardSummary && dashboardSummary.version) || '3.5.0';
+          const curVer = (data && data.version) || (dashboardSummary && dashboardSummary.version) || '3.6.0';
           if (chip) chip.textContent = `v${curVer}`;
           if (detail) detail.textContent = `v${curVer} · Running live (admin required for OTA)`;
           if (updBtn) updBtn.style.display = 'none';
@@ -42224,6 +43150,15 @@
               </div>
               <div class="ms-set-row">
                 <div class="ms-set-info">
+                  <strong>Auto-Move Downloads</strong>
+                  <span>Move finished SSD downloads to your HDD</span>
+                </div>
+                <button type="button" class="ms-set-pill-btn" id="btnProfileAutoMove" aria-label="Configure auto-move downloads">
+                  <span id="profileAutoMoveBadge">Off</span>
+                </button>
+              </div>
+              <div class="ms-set-row">
+                <div class="ms-set-info">
                   <strong>Rescan Library</strong>
                   <span>Refresh indexed songs from ZimaOS</span>
                 </div>
@@ -42470,17 +43405,6 @@
           </span>
           <span class="ms-menu-badge" id="menuTimerBadge">1.0x</span>
         </button>
-        <button type="button" class="ms-menu-row" data-open-ms="msLyricsSheet">
-          <span class="ms-menu-left">
-            <span class="ms-menu-icon" aria-hidden="true">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M5 7h10M5 12h14M5 17h8"></path>
-                <circle cx="18" cy="17" r="1.1" fill="currentColor" stroke="none"></circle>
-              </svg>
-            </span>
-            <span>Full Synced Lyrics</span>
-          </span>
-        </button>
         <button type="button" class="ms-menu-row" data-open-ms="msLyricsProvidersSheet">
           <span class="ms-menu-left">
             <span class="ms-menu-icon" aria-hidden="true">
@@ -42493,44 +43417,6 @@
             <span>Lyrics Settings &amp; Providers</span>
           </span>
           <span class="ms-menu-badge" id="menuLyricsRomBadge">Rom Off</span>
-        </button>
-        <button type="button" class="ms-menu-row" id="btnMoreToggleInlineLyrics">
-          <span class="ms-menu-left">
-            <span class="ms-menu-icon" aria-hidden="true">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M4 7h16"></path>
-                <path d="M4 12h12"></path>
-                <path d="M4 17h8"></path>
-              </svg>
-            </span>
-            <span>Inline Lyrics</span>
-          </span>
-          <span class="ms-menu-badge" id="menuInlineLyricsBadge">On</span>
-        </button>
-        <button type="button" class="ms-menu-row" id="btnMoreToggleRom">
-          <span class="ms-menu-left">
-            <span class="ms-menu-icon" aria-hidden="true">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-                <path d="m5 8 6 6"></path><path d="m4 14 6-6 2-3"></path>
-                <path d="M2 5h12"></path><path d="M7 2h1"></path>
-                <path d="m22 22-5-10-5 10"></path><path d="M14 18h6"></path>
-              </svg>
-            </span>
-            <span>Romanization</span>
-          </span>
-          <span class="ms-menu-badge" id="menuRomStateBadge">Off</span>
-        </button>
-        <button type="button" class="ms-menu-row" id="btnMoreToggleRomBoth" hidden>
-          <span class="ms-menu-left">
-            <span class="ms-menu-icon" aria-hidden="true">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-                <rect x="4" y="4" width="16" height="6" rx="2"></rect>
-                <rect x="4" y="14" width="16" height="6" rx="2"></rect>
-              </svg>
-            </span>
-            <span>Original + Romanization</span>
-          </span>
-          <span class="ms-menu-badge" id="menuRomBothBadge">On</span>
         </button>
         <button type="button" class="ms-menu-row" data-open-ms="msQueueSheet">
           <span class="ms-menu-left">
@@ -42652,6 +43538,13 @@
         </div>
       </div>
       <div class="ms-lp-timing-card ms-lp-rom-card">
+        <div class="ms-switch-row">
+          <span>
+            <div class="ms-row-title">Inline Lyrics</div>
+            <div class="ms-row-sub">Show current lyric line below track title</div>
+          </span>
+          <button type="button" class="ms-toggle is-on" id="msLpToggleInline" role="switch" aria-checked="true" aria-label="Show inline lyrics"><span></span></button>
+        </div>
         <div class="ms-switch-row">
           <span>
             <div class="ms-row-title">Romanization</div>
@@ -43236,6 +44129,123 @@
       </div>
     </section>
 
+    <!-- AUTO-MOVE DOWNLOADS WATCH FOLDER SHEET -->
+    <section class="ms-sheet ms-sheet-tall" id="msAutoMoveSheet" role="dialog" aria-modal="true" aria-label="Auto-move downloads settings" hidden>
+      <div class="ms-sheet-handle" aria-hidden="true"><span></span></div>
+      <div class="ms-sheet-head">
+        <div style="min-width:0;flex:1 1 auto;">
+          <h3 class="ms-sheet-title">Auto-Move Downloads</h3>
+          <p class="ms-sheet-sub">Move settled SSD downloads to your HDD safely</p>
+        </div>
+        <button type="button" class="ms-sheet-close" data-close-ms="msAutoMoveSheet" aria-label="Close"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+      </div>
+      <div class="ms-am-stack">
+        <p class="ms-em-error" id="msAmError" role="alert" hidden></p>
+
+        <div class="ms-em-card ms-gm-opts-card">
+          <p class="ms-em-sec-label">Auto-Move Rule</p>
+          <div class="ms-em-field" id="msAmUserSelectRow" style="margin-top:0;margin-bottom:4px;" hidden>
+            <span class="ms-em-label">Target Account</span>
+            <div class="ms-select-wrap settings-select-full">
+              <select class="ms-text-input" id="msAmUserSelect" style="width:100%"></select>
+            </div>
+          </div>
+          <div class="ms-switch-row">
+            <span>
+              <div class="ms-row-title">Auto-Move Enabled</div>
+              <div class="ms-row-sub">Runs automatically after a 45s settle window</div>
+            </span>
+            <button type="button" role="switch" aria-checked="false" class="ms-toggle" id="msAmToggleEnabled"><span></span></button>
+          </div>
+          <div class="ms-em-field">
+            <span class="ms-em-label">Source Watch Folder (SSD)</span>
+            <div class="ms-am-path-row">
+              <input type="text" class="ms-em-input" id="msAmSourcePath" placeholder="e.g. SSD/Downtify/UserA" autocomplete="off" />
+              <button type="button" class="ms-em-mini-btn" id="btnMsAmPickSource">Browse</button>
+            </div>
+          </div>
+          <div class="ms-em-field">
+            <span class="ms-em-label">Destination Folder (HDD)</span>
+            <div class="ms-am-path-row">
+              <input type="text" class="ms-em-input" id="msAmDestPath" placeholder="e.g. HDD_A/Music" autocomplete="off" />
+              <button type="button" class="ms-em-mini-btn" id="btnMsAmPickDest">Browse</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="ms-em-card ms-gm-opts-card">
+          <p class="ms-em-sec-label">Schedule &amp; Server Performance</p>
+          <div class="ms-em-field">
+            <span class="ms-em-label">Check Interval</span>
+            <div class="ms-select-wrap settings-select-full">
+              <select class="ms-text-input" id="msAmInterval" style="width:100%">
+                <option value="5">Every 5 minutes</option>
+                <option value="15" selected>Every 15 minutes</option>
+                <option value="30">Every 30 minutes</option>
+                <option value="60">Every 1 hour</option>
+                <option value="360">Every 6 hours</option>
+              </select>
+            </div>
+          </div>
+          <div class="ms-em-field">
+            <span class="ms-em-label">Conflict Policy</span>
+            <div class="ms-select-wrap settings-select-full">
+              <select class="ms-text-input" id="msAmConflictMode" style="width:100%">
+                <option value="replace_always" selected>Replace Always (Atomic)</option>
+                <option value="replace_if_better">Replace if Larger / Newer</option>
+                <option value="skip_existing">Skip Existing</option>
+              </select>
+            </div>
+          </div>
+          <div class="ms-em-field">
+            <span class="ms-em-label">Server I/O Pacing</span>
+            <div class="ms-select-wrap settings-select-full">
+              <select class="ms-text-input" id="msAmBandwidth" style="width:100%">
+                <option value="20">20 MB/s (Quiet)</option>
+                <option value="40" selected>40 MB/s (Balanced)</option>
+                <option value="80">80 MB/s (Fast)</option>
+                <option value="0">Unlimited</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <div class="ms-em-card">
+          <div class="ms-am-status-head">
+            <span class="ms-em-sec-label" style="margin:0;">Status &amp; Actions</span>
+            <span class="ms-status-pill" id="msAmStatusBadge">Idle</span>
+          </div>
+          <p class="ms-am-status-sum" id="msAmLastSummary">Waits 45s after download finishes before moving.</p>
+          <div class="ms-btn-row" style="margin:0;">
+            <button type="button" class="ms-action-btn is-primary" id="btnMsAmSave">Save Rule</button>
+            <button type="button" class="ms-action-btn" id="btnMsAmRunNow">Run Now</button>
+          </div>
+        </div>
+
+        <div class="ms-em-card" id="msAmAdminCard" hidden>
+          <p class="ms-em-sec-label">Admin Server Controls</p>
+          <div class="ms-em-field">
+            <span class="ms-em-label">Max Parallel Jobs</span>
+            <div class="ms-select-wrap settings-select-full">
+              <select class="ms-text-input" id="msAmMaxParallel" style="width:100%">
+                <option value="1" selected>1 job (HDD Safe)</option>
+                <option value="2">2 parallel jobs</option>
+                <option value="3">3 parallel jobs</option>
+              </select>
+            </div>
+          </div>
+          <div class="ms-am-rule-list" id="msAmAllRulesList"></div>
+        </div>
+
+        <div class="ms-em-card">
+          <p class="ms-em-sec-label">Recent Activity</p>
+          <div class="ms-am-rule-list" id="msAmLogsList">
+            <div class="ms-am-empty">No runs recorded yet.</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <!-- GROUP METADATA, BULK AUTO-TAG & HISTORY SHEET -->
     <section class="ms-sheet ms-sheet-tall" id="msGroupMetaSheet" role="dialog" aria-modal="true" aria-label="Group metadata and auto-tag" hidden>
       <div class="ms-sheet-handle" aria-hidden="true"><span></span></div>
@@ -43262,20 +44272,22 @@
               <span class="ms-em-sec-label" style="margin:0;">Shared Cover Art</span>
             </label>
           </div>
-          <div class="ms-em-art-row">
+          <div class="ms-gm-art-summary">
             <div class="ms-em-art-preview" id="gmArtPreviewBox">
               <img id="gmArtPreviewImg" alt="Shared cover preview" hidden />
               <span class="mp-art-fallback" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="2.6"/><circle cx="18" cy="16" r="2.6"/></svg></span>
             </div>
-            <div class="ms-em-art-btns">
-              <div class="ms-em-art-btn-pair">
-                <button type="button" class="ms-em-mini-btn" id="btnGmChoosePhoto">Choose Photo</button>
-                <button type="button" class="ms-em-mini-btn is-accent" id="btnGmFindCover">Search Cover</button>
-              </div>
-              <button type="button" class="ms-em-mini-btn is-danger" id="btnGmRemoveCover">Remove Cover</button>
-              <input type="file" id="gmArtFileInput" accept="image/jpeg,image/png,image/webp" hidden />
+            <div class="ms-gm-art-status">
+              <div class="ms-gm-art-status-title" id="gmCoverStatusText">Keep existing cover</div>
+              <div class="ms-gm-art-status-sub">Choose a photo or search online cover art</div>
             </div>
           </div>
+          <div class="ms-gm-art-actions">
+            <button type="button" class="ms-em-mini-btn" id="btnGmChoosePhoto">Choose Photo</button>
+            <button type="button" class="ms-em-mini-btn is-accent" id="btnGmFindCover">Search Cover</button>
+          </div>
+          <button type="button" class="ms-em-mini-btn is-danger ms-gm-art-remove-btn" id="btnGmRemoveCover">Remove Cover</button>
+          <input type="file" id="gmArtFileInput" accept="image/jpeg,image/png,image/webp" hidden />
           <div class="ms-em-results" id="gmCoverResults" hidden></div>
         </div>
         <div class="ms-em-card">
@@ -43321,6 +44333,7 @@
       </div>
 
       <div class="ms-gm-panel" id="msGmPanelAutoTag" hidden>
+        <p class="ms-em-note ms-gm-scope-note" id="msGmAtIntroNote">Scans online databases in the background. Nothing changes until you review and tap Apply.</p>
         <div class="ms-em-card ms-gm-opts-card" id="msGmAtConfig">
           <div class="ms-switch-row">
             <span><div class="ms-row-title">Missing metadata only</div><div class="ms-row-sub">Skip tracks that already have artist, album, year &amp; cover</div></span>
@@ -43372,8 +44385,9 @@
       </div>
 
       <div class="ms-gm-panel" id="msGmPanelHistory" hidden>
+        <p class="ms-em-note ms-gm-scope-note">Every edit saves a snapshot so you can inspect changes or Undo anytime.</p>
         <div class="ms-gm-review-toolbar" style="margin-top:0;">
-          <span class="ms-row-sub">Undo any batch or revert individual tracks</span>
+          <span class="ms-row-sub">Saved batches</span>
           <button type="button" class="ms-em-mini-btn" id="btnGmHistoryRefresh">Refresh</button>
         </div>
         <div class="ms-gm-items-list" id="msGmHistoryList"></div>
@@ -43385,6 +44399,6 @@
 
     <div class="ms-toast-box" id="msToastBox" aria-live="polite"></div>
   </div>
-  <script src="/static/vendor/music-player.js?v=3.5.0"></script>
+  <script src="/static/vendor/music-player.js?v=3.6.0"></script>
 </body>
 </html>

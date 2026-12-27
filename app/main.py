@@ -25,7 +25,7 @@ from app.auth import (
 )
 from app.config import SERVER_VERSION, DB_PATH
 from app.database import init_db, cleanup_database_retention, backup_sqlite_database
-from app.routers import system, auth, devices, tasks, backup, storage, vms, smb, share, clipboard, mobile_share, ssh, remote, notifications, music_sync, music_library, lyrics, music_autotag
+from app.routers import system, auth, devices, tasks, backup, storage, vms, smb, share, clipboard, mobile_share, ssh, remote, notifications, music_sync, music_library, lyrics, music_autotag, music_automove
 from app.services.dashboard_service import (
     build_pwa_manifest,
     build_service_worker_js,
@@ -164,8 +164,14 @@ async def lifespan(app: FastAPI):
     gc_t = threading.Thread(target=_bg_maintenance_worker, daemon=True, name="myserver-maintenance")
     gc_t.start()
     start_vm_scheduler()
+    try:
+        music_automove.init_automove_tables(DB_PATH)
+        music_automove.start_automove_scheduler()
+    except Exception as exc:
+        logger.warning(f"Inisialisasi Music Auto-Move scheduler dilewati: {exc}")
     yield
     _STOP_MAINTENANCE.set()
+    music_automove.stop_automove_scheduler()
     stop_vm_scheduler()
     try:
         stop_backend_smbd()
@@ -397,6 +403,7 @@ app.include_router(music_sync.router)
 app.include_router(music_library.router)
 app.include_router(lyrics.router)
 app.include_router(music_autotag.router)
+app.include_router(music_automove.router)
 
 
 def serve_static_bundle(subdir: str, asset_path: str) -> FileResponse:
