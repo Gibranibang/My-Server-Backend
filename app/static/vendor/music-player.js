@@ -582,7 +582,11 @@
   var P2_SWING_EXIT_DEG = 120;
   var P2_SWING_UNDER_SCALE = 0.962;
   var P2_SWING_EXIT_EASE = 'cubic-bezier(0.22, 1, 0.36, 1)';
+  var P2_SWING_GRAVITY_EASE = 'cubic-bezier(0.32, 0.04, 0.72, 0.62)';
   var P2_SWING_SPRING_EASE = 'cubic-bezier(0.16, 1, 0.3, 1)';
+  var lastP1ListHtml = '';
+  var lastP1RailHtml = '';
+  var lastP1PlHtml = '';
   var P2_SWING_EXIT_MS = 520;
   var P2_SWING_SNAP_MS = 420;
   var P2_SWING_META_OUT_MS = 220;
@@ -4275,7 +4279,16 @@
       '</div>';
     }).join('');
 
+    var p1PhoneRail = $('phone-p1');
+    if (html === lastP1RailHtml && rail.children.length) return;
+    if (p1PhoneRail && p1PhoneRail.classList.contains('is-entering') && rail.dataset.enterRendered === '1') {
+      rail.classList.add('mp-stagger-settled');
+    }
+    lastP1RailHtml = html;
     rail.innerHTML = html;
+    if (p1PhoneRail && p1PhoneRail.classList.contains('is-entering') && rail.querySelector('.discover-card')) {
+      rail.dataset.enterRendered = '1';
+    }
   }
 
   function updateSourceTabCounts() {
@@ -4577,6 +4590,7 @@
     var likedItems = getLikedPlaylistItems();
     if (!likedItems.length && !msPlaylists.length) {
       sec.hidden = true;
+      lastP1PlHtml = '';
       rail.innerHTML = '';
       return;
     }
@@ -4629,7 +4643,16 @@
         '<div class="p1-playlist-sub">' + totalCount + (totalCount === 1 ? ' track' : ' tracks') + '</div>' +
       '</button>';
     }
+    var p1PhonePl = $('phone-p1');
+    if (html === lastP1PlHtml && rail.children.length) return;
+    if (p1PhonePl && p1PhonePl.classList.contains('is-entering') && rail.dataset.enterRendered === '1') {
+      rail.classList.add('mp-stagger-settled');
+    }
+    lastP1PlHtml = html;
     rail.innerHTML = html;
+    if (p1PhonePl && p1PhonePl.classList.contains('is-entering') && rail.querySelector('.p1-playlist-card')) {
+      rail.dataset.enterRendered = '1';
+    }
   }
 
   function renderLists() {
@@ -4695,7 +4718,18 @@
           false
         );
       } else {
-        p1List.innerHTML = p1Items.slice(0, P1_HOME_TRACK_CAP).map(function (x, pos) { return renderRow(x.t, x.i, false, { seqNum: pos + 1 }); }).join('');
+        var nextP1ListHtml = p1Items.slice(0, P1_HOME_TRACK_CAP).map(function (x, pos) { return renderRow(x.t, x.i, false, { seqNum: pos + 1 }); }).join('');
+        if (nextP1ListHtml !== lastP1ListHtml || !p1List.children.length) {
+          var p1PhoneEnter = $('phone-p1');
+          if (p1PhoneEnter && p1PhoneEnter.classList.contains('is-entering') && p1List.dataset.enterRendered === '1') {
+            p1List.classList.add('mp-stagger-settled');
+          }
+          lastP1ListHtml = nextP1ListHtml;
+          p1List.innerHTML = nextP1ListHtml;
+          if (p1PhoneEnter && p1PhoneEnter.classList.contains('is-entering') && p1List.querySelector('.track-row')) {
+            p1List.dataset.enterRendered = '1';
+          }
+        }
       }
       if (p1WasSkel && !p1ShowingSkel && !isReducedMotion()) {
         var p1PhoneEl = $('phone-p1');
@@ -7964,6 +7998,30 @@
     return { tx: tx, ty: ty, rot: rot, scale: scale, progress: progress };
   }
 
+  function buildP2SwingExitKeyframes(dir, fromPose, endPose) {
+    var offsets = [0, 0.25, 0.5, 0.75, 1];
+    var fTx = fromPose.tx;
+    var fTy = fromPose.ty;
+    var fRot = fromPose.rot;
+    var fScale = (typeof fromPose.scale === 'number') ? fromPose.scale : 1;
+    var eScale = (typeof endPose.scale === 'number') ? endPose.scale : 1;
+    var frames = [];
+    for (var i = 0; i < offsets.length; i++) {
+      var u = offsets[i];
+      var grav = u * u;
+      frames.push({
+        offset: u,
+        transform: formatP2SwingTransform({
+          tx: fTx + (endPose.tx - fTx) * u,
+          ty: fTy + (endPose.ty - fTy) * grav,
+          rot: fRot + (endPose.rot - fRot) * u,
+          scale: fScale + (eScale - fScale) * u
+        })
+      });
+    }
+    return frames;
+  }
+
   function computeP2SwingExitPose(dir) {
     var cardW = p2SwingCardW || 280;
     var cardH = p2SwingCardH || cardW;
@@ -8167,15 +8225,18 @@
         );
         var onSnapDone = function () {
           p2SwingSnapAnim = null;
+          if (els.activeSlot) els.activeSlot.style.transformOrigin = '';
           if (els.underSlot && !p2SwingDragging) els.underSlot.style.visibility = 'hidden';
           setP2SwingingBodyClass(false);
         };
         p2SwingSnapAnim.onfinish = onSnapDone;
         p2SwingSnapAnim.oncancel = function () {
           p2SwingSnapAnim = null;
+          if (els.activeSlot) els.activeSlot.style.transformOrigin = '';
           setP2SwingingBodyClass(false);
         };
       } else {
+        els.activeSlot.style.transformOrigin = '';
         if (els.underSlot) els.underSlot.style.visibility = 'hidden';
         setP2SwingingBodyClass(false);
       }
@@ -8237,6 +8298,7 @@
     );
     var onBounceDone = function () {
       p2SwingBounceAnim = null;
+      if (els.activeSlot) els.activeSlot.style.transformOrigin = '';
       setP2SwingingBodyClass(false);
     };
     p2SwingBounceAnim.onfinish = onBounceDone;
@@ -8307,7 +8369,7 @@
     exitSlot.appendChild(exitInner);
 
     var fromStr = formatP2SwingTransform(fromPose);
-    var toStr = formatP2SwingTransform(computeP2SwingExitPose(dir));
+    var endPose = computeP2SwingExitPose(dir);
     var fromOp = (typeof fromPose.opacity === 'number') ? fromPose.opacity : 1;
     var exitDur = Math.round(P2_SWING_EXIT_MS * remaining);
     exitSlot.style.transform = fromStr;
@@ -8327,15 +8389,13 @@
       p2SwingExitCount = Math.max(0, p2SwingExitCount - 1);
       if (p2SwingExitCount === 0) {
         p2SwingZSeed = 30;
+        if (els.activeSlot) els.activeSlot.style.transformOrigin = '';
         setP2SwingingBodyClass(false);
       }
     };
     var exitAnim = exitSlot.animate(
-      [
-        { transform: fromStr },
-        { transform: toStr }
-      ],
-      { duration: exitDur, easing: P2_SWING_EXIT_EASE, fill: 'forwards' }
+      buildP2SwingExitKeyframes(dir, fromPose, endPose),
+      { duration: exitDur, easing: P2_SWING_GRAVITY_EASE, fill: 'forwards' }
     );
     var isDesktop = isP2DesktopLayout();
     var opFrames;
@@ -8411,10 +8471,12 @@
     p2SwingUnderScaleAnim.onfinish = function () {
       p2SwingUnderScaleAnim = null;
       if (els.activeCard) els.activeCard.style.transform = '';
+      if (els.activeSlot && !p2SwingDragging) els.activeSlot.style.transformOrigin = '';
     };
     p2SwingUnderScaleAnim.oncancel = function () {
       p2SwingUnderScaleAnim = null;
       if (els.activeCard) els.activeCard.style.transform = '';
+      if (els.activeSlot && !p2SwingDragging) els.activeSlot.style.transformOrigin = '';
     };
 
     // 5. Slide incoming .p2-meta in from opposite side
@@ -9304,11 +9366,28 @@
     if (isReducedMotion()) return;
     if (id === 'p1') {
       if (p1SwitchTimer) { clearTimeout(p1SwitchTimer); p1SwitchTimer = null; }
-      var p1L = $('p1TrackList'); if (p1L) p1L.classList.remove('is-switching', 'mp-reveal-content');
-      var p1R = $('p1CuratedRail'); if (p1R) p1R.classList.remove('is-switching');
+      var p1L = $('p1TrackList');
+      if (p1L) {
+        p1L.classList.remove('is-switching', 'mp-reveal-content', 'mp-stagger-settled');
+        p1L.dataset.enterRendered = p1L.querySelector('.track-row') ? '1' : '';
+      }
+      var p1R = $('p1CuratedRail');
+      if (p1R) {
+        p1R.classList.remove('is-switching', 'mp-stagger-settled');
+        p1R.dataset.enterRendered = p1R.querySelector('.discover-card') ? '1' : '';
+      }
+      var p1P = $('p1PlaylistsRail');
+      if (p1P) {
+        p1P.classList.remove('mp-stagger-settled');
+        p1P.dataset.enterRendered = p1P.querySelector('.p1-playlist-card') ? '1' : '';
+      }
     } else if (id === 'p3') {
       if (p3SwitchTimer) { clearTimeout(p3SwitchTimer); p3SwitchTimer = null; }
-      var p3L = $('p3TrackList'); if (p3L) p3L.classList.remove('is-switching', 'mp-reveal-content');
+      var p3L = $('p3TrackList');
+      if (p3L) {
+        p3L.classList.remove('is-switching', 'mp-reveal-content', 'mp-stagger-settled');
+        p3L.dataset.enterRendered = p3L.querySelector('.track-row, .p3-album-card') ? '1' : '';
+      }
     }
     var el = $('phone-' + id);
     if (el) {
@@ -9328,10 +9407,13 @@
       }
       var setT = function (timerRef, fn) {
         if (timerRef) clearTimeout(timerRef);
-        return setTimeout(fn, 860);
+        return setTimeout(fn, 500);
       };
       var clearEnter = function () {
         el.classList.remove('is-entering');
+        el.querySelectorAll('.mp-stagger-settled').forEach(function (node) {
+          node.classList.remove('mp-stagger-settled');
+        });
         titleEls.forEach(function (tn) {
           tn.classList.remove('mp-text-reveal', 'is-sub', 'is-open-delay');
         });
