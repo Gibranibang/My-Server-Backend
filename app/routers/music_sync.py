@@ -10,6 +10,7 @@ Multi-Device Music Playback & Listen Together WebSocket Router.
 from __future__ import annotations
 
 import asyncio
+import json
 import os
 import secrets
 import time
@@ -700,9 +701,19 @@ async def music_sync_ws(ws: WebSocket) -> None:
     user_id = int(user_rec.get("id") or 0)
     token_version = int(user_rec.get("token_version") or 1)
     user_role = str(user_rec.get("role") or "user").strip().lower()
-    raw_allowed = user_rec.get("allowed_disks") or []
+    raw_allowed = user_rec.get("allowed_disks", "[]")
     if isinstance(raw_allowed, list):
         user_allowed_disks = [str(d).strip() for d in raw_allowed if str(d).strip()]
+    elif isinstance(raw_allowed, str):
+        try:
+            parsed_allowed = json.loads(raw_allowed)
+            user_allowed_disks = (
+                [str(d).strip() for d in parsed_allowed if str(d).strip()]
+                if isinstance(parsed_allowed, list)
+                else []
+            )
+        except Exception:
+            user_allowed_disks = []
     else:
         user_allowed_disks = []
     platform = _clean_text(ws.query_params.get("platform") or "web", 24).lower()
