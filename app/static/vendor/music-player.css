@@ -2005,6 +2005,9 @@ html[data-theme="dark"] #musicPlayerOverlay .mp-search-results {
   pointer-events: auto;
   cursor: grab;
 }
+#musicPlayerOverlay #phone-p2.is-focused:not(.is-lyrics-mode) .p2-swing-slot.is-active {
+  transform: translate3d(0, 0, 0);
+}
 #musicPlayerOverlay #phone-p2 .p2-swing-slot.is-active.is-dragging {
   cursor: grabbing;
 }
@@ -2139,7 +2142,7 @@ html[data-theme="dark"] #musicPlayerOverlay .mp-search-results {
 }
 #musicPlayerOverlay .p2-lower {
   position: relative;
-  z-index: 5;
+  z-index: 10;
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -2147,6 +2150,7 @@ html[data-theme="dark"] #musicPlayerOverlay .mp-search-results {
 
 #musicPlayerOverlay .p2-meta-stage {
   position: relative;
+  z-index: 6;
   width: 100%;
   max-width: 100%;
   min-width: 0;

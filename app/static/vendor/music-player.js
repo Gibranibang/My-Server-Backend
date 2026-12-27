@@ -587,10 +587,12 @@
   var lastP1ListHtml = '';
   var lastP1RailHtml = '';
   var lastP1PlHtml = '';
-  var P2_SWING_EXIT_MS = 520;
-  var P2_SWING_SNAP_MS = 420;
-  var P2_SWING_META_OUT_MS = 220;
-  var P2_SWING_META_IN_MS = 380;
+  var P2_SWING_EXIT_MS = 360;
+  var P2_SWING_SNAP_MIN_MS = 180;
+  var P2_SWING_SNAP_MAX_MS = 260;
+  var P2_SWING_SNAP_EASE = 'cubic-bezier(0.22, 1, 0.36, 1)';
+  var P2_SWING_META_OUT_MS = 190;
+  var P2_SWING_META_IN_MS = 320;
   var P2_SWING_META_SHIFT_PX = 24;
   var P2_SWING_LOCK_PX = 5;
   var P2_SWING_COMMIT_PX = 56;
@@ -7814,7 +7816,8 @@
     return 'translate3d(' + p.tx.toFixed(2) + 'px, ' + p.ty.toFixed(2) + 'px, 0) rotate(' + p.rot.toFixed(2) + 'deg) scale(' + p.scale.toFixed(4) + ')';
   }
 
-  function captureP2SwingMetrics(els) {
+  function captureP2SwingMetrics(els, force) {
+    if (!force && p2SwingCardW > 0 && p2SwingCardH > 0 && p2SwingStageW > 0) return;
     if (!els) els = getP2SwingEls();
     var p2Rect = els.p2El ? els.p2El.getBoundingClientRect() : null;
     var layerRect = els.layer ? els.layer.getBoundingClientRect() : null;
@@ -7835,6 +7838,7 @@
     } else {
       p2Body.classList.remove('is-p2-scrollable', 'is-p2-swinging');
     }
+    captureP2SwingMetrics(null, true);
   }
 
   function setP2SwingingBodyClass(active) {
@@ -7848,16 +7852,44 @@
     }
   }
 
+  function resetP2SwingRestStyles(els) {
+    if (!els) els = getP2SwingEls();
+    p2SwingPose = { tx: 0, ty: P2_SWING_BASE_Y, rot: 0, scale: 1 };
+    p2SwingOpacity = 1;
+    p2MetaTx = 0;
+    p2MetaOpacity = 1;
+    if (els.activeSlot) {
+      els.activeSlot.classList.remove('is-dragging');
+      els.activeSlot.style.transform = '';
+      els.activeSlot.style.transformOrigin = '';
+      els.activeSlot.style.opacity = '';
+    }
+    if (els.underSlot) els.underSlot.style.visibility = 'hidden';
+    if (els.underCard) els.underCard.style.transform = '';
+    if (els.metaEl) {
+      els.metaEl.classList.remove('is-swiping-x');
+      els.metaEl.style.transform = '';
+      els.metaEl.style.opacity = '';
+    }
+    setP2SwingingBodyClass(false);
+  }
+
   function cancelP2SwingSlotAnims() {
     if (p2SwingSnapAnim) {
+      p2SwingSnapAnim.onfinish = null;
+      p2SwingSnapAnim.oncancel = null;
       try { p2SwingSnapAnim.cancel(); } catch (_) {}
       p2SwingSnapAnim = null;
     }
     if (p2SwingUnderScaleAnim) {
+      p2SwingUnderScaleAnim.onfinish = null;
+      p2SwingUnderScaleAnim.oncancel = null;
       try { p2SwingUnderScaleAnim.cancel(); } catch (_) {}
       p2SwingUnderScaleAnim = null;
     }
     if (p2SwingBounceAnim) {
+      p2SwingBounceAnim.onfinish = null;
+      p2SwingBounceAnim.oncancel = null;
       try { p2SwingBounceAnim.cancel(); } catch (_) {}
       p2SwingBounceAnim = null;
     }
@@ -7869,10 +7901,14 @@
 
   function cancelP2MetaAnims() {
     if (p2MetaInAnim) {
+      p2MetaInAnim.onfinish = null;
+      p2MetaInAnim.oncancel = null;
       try { p2MetaInAnim.cancel(); } catch (_) {}
       p2MetaInAnim = null;
     }
     if (p2MetaSnapAnim) {
+      p2MetaSnapAnim.onfinish = null;
+      p2MetaSnapAnim.oncancel = null;
       try { p2MetaSnapAnim.cancel(); } catch (_) {}
       p2MetaSnapAnim = null;
     }
@@ -7992,8 +8028,8 @@
       : Math.max(0, Math.min(P2_SWING_EXIT_DEG, rawRot));
     var progress = Math.min(1, Math.abs(rot) / P2_SWING_EXIT_DEG);
     var curve = progress * progress;
-    var tx = dampedDx * 0.36;
-    var ty = P2_SWING_BASE_Y + curve * (cardW * 0.52) + progress * 10;
+    var tx = dampedDx * 0.56;
+    var ty = P2_SWING_BASE_Y + curve * (cardW * 0.34) + progress * 6;
     var scale = 1 - progress * 0.03;
     return { tx: tx, ty: ty, rot: rot, scale: scale, progress: progress };
   }
@@ -8192,7 +8228,7 @@
     p2MetaInAnim.oncancel = function () { p2MetaInAnim = null; };
   }
 
-  function triggerP2SwingSnapBack() {
+  function triggerP2SwingSnapBack(onComplete) {
     var els = getP2SwingEls();
     var fromPose = { tx: p2SwingPose.tx, ty: p2SwingPose.ty, rot: p2SwingPose.rot, scale: p2SwingPose.scale };
     var fromOpacity = p2SwingOpacity;
@@ -8200,6 +8236,9 @@
     var fromMetaOp = p2MetaOpacity;
     var toPose = { tx: 0, ty: P2_SWING_BASE_Y, rot: 0, scale: 1 };
     var startProgress = Math.min(1, Math.abs(fromPose.rot) / P2_SWING_EXIT_DEG);
+    var dispRatio = Math.min(1, Math.abs(fromPose.tx) / 140);
+    var snapRatio = Math.max(startProgress, dispRatio);
+    var snapDur = Math.round(P2_SWING_SNAP_MIN_MS + snapRatio * (P2_SWING_SNAP_MAX_MS - P2_SWING_SNAP_MIN_MS));
     var restScale = getP2ArtRestScale();
     var fromScale = (P2_SWING_UNDER_SCALE + startProgress * (1 - P2_SWING_UNDER_SCALE)) * restScale;
     var underVisible = els.underSlot && els.underSlot.style.visibility === 'visible';
@@ -8210,66 +8249,70 @@
     p2MetaTx = 0;
     p2MetaOpacity = 1;
 
-    if (els.activeSlot) {
-      els.activeSlot.classList.remove('is-dragging');
-      var toStr = formatP2SwingTransform(toPose);
-      els.activeSlot.style.transform = toStr;
-      els.activeSlot.style.opacity = '';
-      if (typeof els.activeSlot.animate === 'function' && !isReducedMotion()) {
-        p2SwingSnapAnim = els.activeSlot.animate(
-          [
-            { transform: formatP2SwingTransform(fromPose), opacity: fromOpacity },
-            { transform: toStr, opacity: 1 }
-          ],
-          { duration: P2_SWING_SNAP_MS, easing: P2_SWING_SPRING_EASE }
-        );
-        var onSnapDone = function () {
-          p2SwingSnapAnim = null;
-          if (els.activeSlot) els.activeSlot.style.transformOrigin = '';
-          if (els.underSlot && !p2SwingDragging) els.underSlot.style.visibility = 'hidden';
-          setP2SwingingBodyClass(false);
-        };
-        p2SwingSnapAnim.onfinish = onSnapDone;
-        p2SwingSnapAnim.oncancel = function () {
-          p2SwingSnapAnim = null;
-          if (els.activeSlot) els.activeSlot.style.transformOrigin = '';
-          setP2SwingingBodyClass(false);
-        };
-      } else {
-        els.activeSlot.style.transformOrigin = '';
-        if (els.underSlot) els.underSlot.style.visibility = 'hidden';
-        setP2SwingingBodyClass(false);
+    var negligible = Math.abs(fromPose.tx) < 0.5 && Math.abs(fromPose.rot) < 0.25 && Math.abs(fromMetaTx) < 0.5 && fromOpacity >= 0.99;
+    if (negligible || !els.activeSlot || typeof els.activeSlot.animate !== 'function' || isReducedMotion()) {
+      resetP2SwingRestStyles(els);
+      if (typeof onComplete === 'function') {
+        try { onComplete(); } catch (_) {}
       }
+      return;
     }
 
-    if (underVisible && els.underCard && typeof els.underCard.animate === 'function' && !isReducedMotion()) {
+    els.activeSlot.classList.remove('is-dragging');
+    var toStr = formatP2SwingTransform(toPose);
+    els.activeSlot.style.transform = toStr;
+    els.activeSlot.style.opacity = '';
+    var snapAnim = els.activeSlot.animate(
+      [
+        { transform: formatP2SwingTransform(fromPose), opacity: fromOpacity },
+        { transform: toStr, opacity: 1 }
+      ],
+      { duration: snapDur, easing: P2_SWING_SNAP_EASE }
+    );
+    p2SwingSnapAnim = snapAnim;
+    var finishSnap = function () {
+      if (p2SwingSnapAnim !== snapAnim) return;
+      p2SwingSnapAnim = null;
+      if (!p2SwingDragging) resetP2SwingRestStyles(els);
+      if (typeof onComplete === 'function') {
+        var cb = onComplete;
+        onComplete = null;
+        try { cb(); } catch (_) {}
+      }
+    };
+    snapAnim.onfinish = finishSnap;
+    snapAnim.oncancel = finishSnap;
+
+    if (underVisible && els.underCard && typeof els.underCard.animate === 'function') {
       var idleUnder = 'scale(' + (P2_SWING_UNDER_SCALE * restScale).toFixed(4) + ')';
       els.underCard.style.transform = idleUnder;
-      p2SwingUnderScaleAnim = els.underCard.animate(
+      var uAnim = els.underCard.animate(
         [
           { transform: 'scale(' + fromScale.toFixed(4) + ')' },
           { transform: idleUnder }
         ],
-        { duration: P2_SWING_SNAP_MS, easing: P2_SWING_SPRING_EASE }
+        { duration: snapDur, easing: P2_SWING_SNAP_EASE }
       );
-      p2SwingUnderScaleAnim.onfinish = function () { p2SwingUnderScaleAnim = null; };
-      p2SwingUnderScaleAnim.oncancel = function () { p2SwingUnderScaleAnim = null; };
+      p2SwingUnderScaleAnim = uAnim;
+      uAnim.onfinish = function () { if (p2SwingUnderScaleAnim === uAnim) p2SwingUnderScaleAnim = null; };
+      uAnim.oncancel = function () { if (p2SwingUnderScaleAnim === uAnim) p2SwingUnderScaleAnim = null; };
     }
 
     if (els.metaEl) {
       els.metaEl.classList.remove('is-swiping-x');
       els.metaEl.style.transform = '';
       els.metaEl.style.opacity = '';
-      if (typeof els.metaEl.animate === 'function' && !isReducedMotion() && (Math.abs(fromMetaTx) > 0.5 || fromMetaOp < 0.99)) {
-        p2MetaSnapAnim = els.metaEl.animate(
+      if (typeof els.metaEl.animate === 'function' && (Math.abs(fromMetaTx) > 0.5 || fromMetaOp < 0.99)) {
+        var mAnim = els.metaEl.animate(
           [
             { transform: 'translate3d(' + fromMetaTx.toFixed(2) + 'px, 0, 0)', opacity: fromMetaOp },
             { transform: 'translate3d(0, 0, 0)', opacity: 1 }
           ],
-          { duration: P2_SWING_SNAP_MS, easing: P2_SWING_SPRING_EASE }
+          { duration: snapDur, easing: P2_SWING_SNAP_EASE }
         );
-        p2MetaSnapAnim.onfinish = function () { p2MetaSnapAnim = null; };
-        p2MetaSnapAnim.oncancel = function () { p2MetaSnapAnim = null; };
+        p2MetaSnapAnim = mAnim;
+        mAnim.onfinish = function () { if (p2MetaSnapAnim === mAnim) p2MetaSnapAnim = null; };
+        mAnim.oncancel = function () { if (p2MetaSnapAnim === mAnim) p2MetaSnapAnim = null; };
       }
     }
   }
@@ -8389,7 +8432,10 @@
       p2SwingExitCount = Math.max(0, p2SwingExitCount - 1);
       if (p2SwingExitCount === 0) {
         p2SwingZSeed = 30;
-        if (els.activeSlot) els.activeSlot.style.transformOrigin = '';
+        if (els.activeSlot && !p2SwingDragging) {
+          els.activeSlot.style.transform = '';
+          els.activeSlot.style.transformOrigin = '';
+        }
         setP2SwingingBodyClass(false);
       }
     };
@@ -8402,24 +8448,24 @@
     var effectiveExitDur = exitDur;
     if (isDesktop && dir > 0) {
       // Desktop/Tablet Prev: quick clean fade-out strictly inside Column 1 (never crosses Title/Seekbar)
-      effectiveExitDur = Math.round(300 * Math.max(0.55, remaining));
+      effectiveExitDur = Math.round(250 * Math.max(0.55, remaining));
       opFrames = [
         { opacity: fromOp, offset: 0 },
-        { opacity: 0, offset: 0.86 },
+        { opacity: 0, offset: 0.80 },
         { opacity: 0, offset: 1 }
       ];
     } else if (isDesktop) {
       opFrames = [
         { opacity: fromOp, offset: 0 },
-        { opacity: fromOp, offset: 0.30 },
-        { opacity: 0, offset: 0.88 },
+        { opacity: fromOp, offset: 0.20 },
+        { opacity: 0, offset: 0.80 },
         { opacity: 0, offset: 1 }
       ];
     } else {
       opFrames = [
         { opacity: fromOp, offset: 0 },
-        { opacity: fromOp, offset: 0.40 },
-        { opacity: 0, offset: 0.95 },
+        { opacity: fromOp, offset: 0.22 },
+        { opacity: 0, offset: 0.85 },
         { opacity: 0, offset: 1 }
       ];
     }
@@ -8466,27 +8512,33 @@
         { transform: 'scale(' + fromRevealScale.toFixed(4) + ')' },
         { transform: toRevealStr }
       ],
-      { duration: Math.round(440 * remaining + 80), easing: P2_SWING_SPRING_EASE }
+      { duration: Math.round(320 * remaining + 60), easing: P2_SWING_SPRING_EASE }
     );
     p2SwingUnderScaleAnim.onfinish = function () {
       p2SwingUnderScaleAnim = null;
       if (els.activeCard) els.activeCard.style.transform = '';
-      if (els.activeSlot && !p2SwingDragging) els.activeSlot.style.transformOrigin = '';
+      if (els.activeSlot && !p2SwingDragging) {
+        els.activeSlot.style.transform = '';
+        els.activeSlot.style.transformOrigin = '';
+      }
     };
     p2SwingUnderScaleAnim.oncancel = function () {
       p2SwingUnderScaleAnim = null;
       if (els.activeCard) els.activeCard.style.transform = '';
-      if (els.activeSlot && !p2SwingDragging) els.activeSlot.style.transformOrigin = '';
+      if (els.activeSlot && !p2SwingDragging) {
+        els.activeSlot.style.transform = '';
+        els.activeSlot.style.transformOrigin = '';
+      }
     };
 
     // 5. Slide incoming .p2-meta in from opposite side
     animateP2MetaIn(dir, remaining);
   }
 
-  function p2SwingBeginHorizontal(dx) {
+  function p2SwingBeginHorizontal(initialDir) {
     if (p2LyricsMode || isReducedMotion()) return;
     var els = getP2SwingEls();
-    captureP2SwingMetrics(els);
+    captureP2SwingMetrics(els, false);
     cancelP2SwingSlotAnims();
     cancelP2MetaAnims();
     if (p2SwingDragRafId) {
@@ -8494,21 +8546,30 @@
       p2SwingDragRafId = 0;
     }
     p2SwingDragging = true;
-    p2SwingLockedDir = 0;
-    p2SwingCanCommit = false;
+    p2SwingLockedDir = (initialDir === 1 || initialDir === -1) ? initialDir : 0;
+    p2SwingCanCommit = p2SwingLockedDir !== 0 ? canP2SwingDir(p2SwingLockedDir) : false;
     p2SwingPose = { tx: 0, ty: P2_SWING_BASE_Y, rot: 0, scale: 1 };
     p2SwingOpacity = 1;
-    p2SwingPendingDx = dx;
+    p2SwingPendingDx = 0;
     p2MetaTx = 0;
     p2MetaOpacity = 1;
     if (els.activeSlot) {
       els.activeSlot.classList.add('is-dragging');
       els.activeSlot.style.opacity = '';
+      els.activeSlot.style.transform = formatP2SwingTransform(p2SwingPose);
+      if (p2SwingLockedDir !== 0) {
+        els.activeSlot.style.transformOrigin = p2SwingLockedDir > 0 ? 'right bottom' : 'left bottom';
+      }
+    }
+    if (p2SwingLockedDir !== 0) {
+      if (p2SwingCanCommit) {
+        prepareP2SwingUnder(p2SwingLockedDir);
+      } else if (els.underSlot) {
+        els.underSlot.style.visibility = 'hidden';
+      }
+      setP2SwingingBodyClass(true);
     }
     if (els.metaEl) els.metaEl.classList.add('is-swiping-x');
-    if (Math.abs(dx) >= P2_SWING_LOCK_PX) {
-      applyP2SwingDragFrame(dx);
-    }
   }
 
   function applyP2SwingDragFrame(dx) {
@@ -8612,13 +8673,10 @@
       return;
     }
     if (isCancel || dir === 0) {
-      if (dir !== 0) triggerP2SwingSnapBack();
-      else {
-        if (els.metaEl) {
-          els.metaEl.style.transform = '';
-          els.metaEl.style.opacity = '';
-        }
-        setP2SwingingBodyClass(false);
+      if (dir !== 0) {
+        triggerP2SwingSnapBack();
+      } else {
+        resetP2SwingRestStyles(els);
       }
       return;
     }
@@ -8642,8 +8700,17 @@
       return;
     }
     if (shouldCommit && !canCommit && dir > 0 && curTime > 4) {
-      triggerP2SwingSnapBack();
-      prevTrack({ skipSwingBounce: true });
+      if (!applyingRemoteSync && syncRoom && syncRoom.code) {
+        unlockRoomAudioCtx();
+        sendUnifiedRoomSeek(0);
+        triggerP2SwingSnapBack();
+      } else if (audioEl) {
+        audioEl.currentTime = 0;
+        curTime = 0;
+        triggerP2SwingSnapBack(function () { syncNowPlaying(); });
+      } else {
+        triggerP2SwingSnapBack();
+      }
       return;
     }
     triggerP2SwingSnapBack();
@@ -18600,6 +18667,7 @@
       var p2PrevTs = 0;
       var p2LastY = 0;
       var p2LastTs = 0;
+      var p2StartDxOffset = 0;
       var p2CurDx = 0;
       var p2CurDy = 0;
       var p2Axis = '';
@@ -18618,6 +18686,7 @@
         p2LastY = p2StartY;
         p2PrevTs = now;
         p2LastTs = now;
+        p2StartDxOffset = 0;
         p2CurDx = 0;
         p2CurDy = 0;
         p2Axis = '';
@@ -18634,9 +18703,10 @@
             p2Axis = 'y';
             clearP2UnderSettled();
             p2El.classList.add('is-p2-dragging');
-          } else if (Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(dy) * 1.25) {
+          } else if (Math.abs(dx) > 7 && Math.abs(dx) > Math.abs(dy) * 1.25) {
             p2Axis = 'x';
-            p2SwingBeginHorizontal(dx);
+            p2StartDxOffset = dx;
+            p2SwingBeginHorizontal(dx > 0 ? 1 : -1);
           } else if (dy < -12) {
             p2StartY = 0;
             return;
@@ -18645,14 +18715,15 @@
           }
         }
         if (p2Axis === 'x') {
-          p2CurDx = dx;
+          var effDx = dx - p2StartDxOffset;
+          p2CurDx = effDx;
           var perfNow = (window.performance && performance.now) ? performance.now() : Date.now();
           p2TouchSamples.push({ x: x, t: perfNow });
           while (p2TouchSamples.length > 5 || (p2TouchSamples.length > 2 && perfNow - p2TouchSamples[0].t > 100)) {
             p2TouchSamples.shift();
           }
           if (e.cancelable) e.preventDefault();
-          p2SwingUpdateHorizontal(dx);
+          p2SwingUpdateHorizontal(effDx);
           return;
         }
         var clampedDy = Math.max(0, dy);
@@ -18675,6 +18746,7 @@
         var finalDx = p2CurDx;
         var finalSamples = p2TouchSamples;
         p2Axis = '';
+        p2StartDxOffset = 0;
         p2CurDx = 0;
         p2TouchSamples = [];
         if (!axis) return;
@@ -18701,6 +18773,7 @@
         var p2MouseActive = false;
         var p2MousePointerId = null;
         var p2MouseStartX = 0;
+        var p2MouseStartDxOffset = 0;
         var p2MouseDx = 0;
         var p2MouseEngaged = false;
         var p2MouseSamples = [];
@@ -18712,6 +18785,7 @@
           p2MouseActive = true;
           p2MousePointerId = e.pointerId;
           p2MouseStartX = e.clientX;
+          p2MouseStartDxOffset = 0;
           p2MouseDx = 0;
           p2MouseEngaged = false;
           var perfNow = (window.performance && performance.now) ? performance.now() : Date.now();
@@ -18728,24 +18802,26 @@
           }
           if (!p2MouseEngaged && Math.abs(p2MouseDx) >= P2_SWING_LOCK_PX) {
             p2MouseEngaged = true;
-            p2SwingBeginHorizontal(p2MouseDx);
+            p2MouseStartDxOffset = p2MouseDx;
+            p2SwingBeginHorizontal(p2MouseDx > 0 ? 1 : -1);
             return;
           }
-          if (p2MouseEngaged) p2SwingUpdateHorizontal(p2MouseDx);
+          if (p2MouseEngaged) p2SwingUpdateHorizontal(p2MouseDx - p2MouseStartDxOffset);
         });
         var endP2Mouse = function (e) {
           if (!p2MouseActive || e.pointerId !== p2MousePointerId) return;
           var isCancel = e.type === 'pointercancel';
           try { p2ArtStageEl.releasePointerCapture(e.pointerId); } catch (_) {}
           var engaged = p2MouseEngaged;
-          var dx = p2MouseDx;
+          var effDx = p2MouseDx - p2MouseStartDxOffset;
           var s = p2MouseSamples;
           p2MouseActive = false;
           p2MousePointerId = null;
           p2MouseEngaged = false;
+          p2MouseStartDxOffset = 0;
           p2MouseDx = 0;
           p2MouseSamples = [];
-          if (engaged) p2SwingFinishHorizontal(isCancel, dx, s);
+          if (engaged) p2SwingFinishHorizontal(isCancel, effDx, s);
         };
         p2ArtStageEl.addEventListener('pointerup', endP2Mouse);
         p2ArtStageEl.addEventListener('pointercancel', endP2Mouse);
