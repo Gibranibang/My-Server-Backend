@@ -970,8 +970,11 @@ class MusicSyncTests(unittest.TestCase):
         self.assertGreater(future_payload["play_at_ts"], now)
 
     def test_queue_repeat_shuffle_sync_and_guest_lock(self):
+        shared_file = self.storage_dir / "OtherDisk" / "demo2.mp3"
+        shared_file.parent.mkdir(parents=True, exist_ok=True)
+        shared_file.write_bytes(b"ID3" + b"\x00" * 64)
         t1 = {"source": "server", "path": "Music/demo.mp3", "title": "Demo 1", "artist": "Artist", "duration": 180}
-        t2 = {"source": "server", "path": "Music/demo2.mp3", "title": "Demo 2", "artist": "Artist", "duration": 200}
+        t2 = {"source": "server", "path": "OtherDisk/demo2.mp3", "title": "Demo 2", "artist": "Artist", "duration": 200}
         phone_t = {"source": "phone", "path": "/sdcard/local.mp3", "title": "Local", "artist": "Phone", "duration": 120}
 
         def recv_until(ws, expected, predicate=None):
@@ -1018,11 +1021,12 @@ class MusicSyncTests(unittest.TestCase):
             self.assertEqual(err["code"], "forbidden")
 
             # Host enables guest control -> guest can sync queue/repeat/shuffle non-disruptively
+            # Cross-account ACL still filters out host-only Music/demo.mp3 and local phone tracks
             ws_host.send_json({"type": "room_settings", "allow_guest_control": True})
             recv_until(ws_guest, "room_state", lambda m: m.get("allow_guest_control") is True)
             ws_guest.send_json({
                 "type": "room_queue_sync",
-                "queue": [t1, phone_t],
+                "queue": [t1, t2, phone_t],
                 "repeat_mode": 1,
                 "is_shuffle": False,
             })
@@ -1031,6 +1035,7 @@ class MusicSyncTests(unittest.TestCase):
             self.assertEqual(rs_h2["is_shuffle"], False)
             self.assertEqual(rs_h2["repeat_mode"], 1)
             self.assertEqual(len(rs_h2["queue"]), 1)
+            self.assertEqual(rs_h2["queue"][0]["path"], "OtherDisk/demo2.mp3")
             ws_host.send_json({"type": "room_end"})
 
 
