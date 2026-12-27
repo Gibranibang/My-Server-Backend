@@ -445,8 +445,19 @@ class MusicSyncTests(unittest.TestCase):
 
     def test_room_volume_universal_and_per_device_ws(self):
         track = {"key": "server:Music/demo.mp3", "title": "Demo", "artist": "Art", "format": "MP3", "folder": "Music", "path": "Music/demo.mp3", "source": "server", "duration": 180}
-        with self._connect(self.alice_tok, "host_dev", "Host iPad") as ws_host, \
-             self._connect(self.bob_tok, "guest_dev", "Guest Phone") as ws_guest:
+
+        def recv_until(ws, expected, predicate=None):
+            for _ in range(25):
+                m = ws.receive_json()
+                if m.get("type") == expected and (predicate is None or predicate(m)):
+                    return m
+            self.fail(f"Did not receive {expected}")
+
+        with self.client.websocket_connect(
+            f"/api/v1/music-sync/ws?token={self.alice_tok}&device_id=host_dev&device_name=Host%20iPad&platform=web"
+        ) as ws_host, self.client.websocket_connect(
+            f"/api/v1/music-sync/ws?token={self.bob_tok}&device_id=guest_dev&device_name=Guest%20Phone&platform=android"
+        ) as ws_guest:
             recv_until(ws_host, "hello_ack")
             recv_until(ws_guest, "hello_ack")
             ws_host.send_json({"type": "room_create", "track": track, "is_playing": False, "position_sec": 0})
