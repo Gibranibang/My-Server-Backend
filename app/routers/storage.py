@@ -2421,12 +2421,13 @@ def _save_raw_image_bytes_as_thumb(raw_bytes: bytes, size: int, webp_cache: str,
             elif im.mode != "RGB":
                 im = im.convert("RGB")
             try:
-                webp_q = 78 if size <= 256 else (90 if size >= 1024 else 84)
-                im.save(tmp_webp, format="WEBP", quality=webp_q, method=1)
+                webp_q = 78 if size <= 256 else (92 if size >= 1024 else 84)
+                webp_method = 2 if size >= 1024 else 1
+                im.save(tmp_webp, format="WEBP", quality=webp_q, method=webp_method)
                 os.replace(tmp_webp, webp_cache)
                 return webp_cache, "image/webp"
             except Exception:
-                jpg_q = 90 if size >= 1024 else 84
+                jpg_q = 92 if size >= 1024 else 84
                 im.save(tmp_jpg, format="JPEG", quality=jpg_q, optimize=True)
                 os.replace(tmp_jpg, jpg_cache)
                 return jpg_cache, "image/jpeg"

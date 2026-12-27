@@ -125,6 +125,11 @@
   var mgPillMode = 'match';
   var mgPillHex = '#A6D957';
   var mgWaveRafId = 0;
+  var mgWaveTimerId = 0;
+  var mgWaveCssW = 0;
+  var mgWaveResizeObs = null;
+  var mgWaveObservedCanvas = null;
+  var MG_WAVE_FRAME_MS = 33;
   var mgWaveAmp = 0;
   var mgWavePhase = 0;
   var mgWaveLastTs = 0;
@@ -485,6 +490,26 @@
   var currentBgOpacity = 0.44;
   var bgUserOverridden = false;
   var ambientInstances = [];
+  var ambientByScreen = Object.create(null);
+  var lastP2RepeatSvgKey = '';
+  var lastP1MiniSvgKey = '';
+  var lastP2PlaySvgKey = '';
+  var lastP3PlaySvgKey = '';
+  var lastP2LyricsTrioSig = '';
+  var lastP2ElapsedText = '';
+  var lastP2RemainText = '';
+  var lastP2SeekPctStr = '';
+  var lastP2SeekValStr = '';
+  var lastP2SeekMaxStr = '';
+  var lastMiniProgScaleStr = '';
+  var lastMediaSessionMetaSig = '';
+  var lastMediaSessionState = '';
+  var lastMediaSessionPosTs = 0;
+  var lastMediaSessionPosSig = '';
+  var lastAccountLastPlayedPushTs = 0;
+  var lastAccountLastPlayedKey = '';
+  var overlaySettleTimer = null;
+  var p2UnderSettleTimer = null;
   var themeObserver = null;
   var likedSet = Object.create(null);
   var msPlaylists = [];
@@ -620,6 +645,7 @@
 
   var audioEl = null;
   var audioCtx = null;
+  var eqCtxIdleTimer = null;
   var mediaSource = null;
   var bassFilter = null;
   var eqGainNode = null;
@@ -1283,7 +1309,7 @@
     if (!filePath) return '';
     var mParam = (Number(mtime) > 0) ? ('&m=' + encodeURIComponent(String(Math.floor(Number(mtime))))) : '';
     if (src === 'phone') {
-      return '/_local_audio_art?path=' + encodeURIComponent(filePath) + mParam;
+      return '/_local_audio_art?path=' + encodeURIComponent(filePath) + '&size=256' + mParam;
     }
     if (origin) {
       var artUrl = origin + '/api/v1/storage/thumbnail?path=' + encodeURIComponent(filePath) + '&size=256' + mParam + '&v=4';
@@ -1301,8 +1327,9 @@
   function getHdCoverUrl(t) {
     var base = getActiveCoverUrl(t);
     if (!base) return '';
-    if (base.indexOf('/api/v1/storage/thumbnail?') !== -1 && /size=\d+\b/.test(base) && base.indexOf('size=768') === -1) {
-      var hd = base.replace(/size=\d+\b/, 'size=768');
+    var isThumb = base.indexOf('/api/v1/storage/thumbnail?') !== -1 || base.indexOf('/_local_audio_art?') !== -1;
+    if (isThumb && /size=\d+\b/.test(base) && base.indexOf('size=1280') === -1) {
+      var hd = base.replace(/size=\d+\b/, 'size=1280');
       if (!failedCoverSet[hd]) return hd;
     }
     return base;
@@ -1832,9 +1859,13 @@
       localStorage.setItem(getStorageKey('last_played'), JSON.stringify(payload));
     } catch (_) {}
     if (payload.key.indexOf('server:') === 0) {
-      scheduleAccountStatePush({
-        last_played: { key: payload.key, time: payload.time, updated_at: now }
-      }, Boolean(force));
+      if (force || payload.key !== lastAccountLastPlayedKey || (now - lastAccountLastPlayedPushTs) >= 30000) {
+        lastAccountLastPlayedPushTs = now;
+        lastAccountLastPlayedKey = payload.key;
+        scheduleAccountStatePush({
+          last_played: { key: payload.key, time: payload.time, updated_at: now }
+        }, Boolean(force));
+      }
     }
   }
 
@@ -1923,7 +1954,8 @@
     var inTransition = Date.now() < trackTransitionKeepFgUntil;
     var keepFg = Boolean((inActiveRoom && (syncRoom.is_playing || syncRoom.awaiting_ready || isPlaying)) || isPlaying || inTransition);
     var effectivePlaying = Boolean(st.playing || (inActiveRoom && syncRoom.is_playing && syncRoom.awaiting_ready) || inTransition);
-    var sig = st.key + '|' + (effectivePlaying ? 1 : 0) + '|' + (keepFg ? 1 : 0) + '|' + st.coverUrl + '|' + Math.floor(st.duration) + '|' + st.speed;
+    var needWifiLock = Boolean(inActiveRoom || st.source !== 'phone');
+    var sig = st.key + '|' + (effectivePlaying ? 1 : 0) + '|' + (keepFg ? 1 : 0) + '|' + (needWifiLock ? 1 : 0) + '|' + st.coverUrl + '|' + Math.floor(st.duration) + '|' + st.speed;
     var now = Date.now();
     if (!force && sig === lastNativeNotifSig && (now - lastNativeNotifTs) < 5000) return;
     lastNativeNotifSig = sig;
@@ -1947,7 +1979,8 @@
         position: st.position,
         speed: st.speed,
         playing: effectivePlaying,
-        keepForeground: keepFg
+        keepForeground: keepFg,
+        needWifiLock: needWifiLock
       }));
     } catch (_) {}
   }
@@ -1989,7 +2022,7 @@
     }
   }
 
-  function syncMediaSession() {
+  function syncMediaSession(forcePos) {
     var t = (curIdx >= 0 && TRACKS[curIdx]) ? TRACKS[curIdx] : null;
     var activeCover = t ? getActiveCoverUrl(t) : '';
     syncNativeMusicNotification(false);
@@ -1997,25 +2030,44 @@
     if (typeof navigator === 'undefined' || !navigator.mediaSession) return;
     try {
       if (typeof MediaMetadata !== 'undefined') {
-        navigator.mediaSession.metadata = t ? new MediaMetadata({
-          title: t.title,
-          artist: t.artist,
-          album: t.metaAlbum || t.folder || 'My-Server Music',
-          artwork: activeCover ? [{ src: activeCover, sizes: '512x512' }] : []
-        }) : null;
+        var albumName = t ? (t.metaAlbum || t.folder || 'My-Server Music') : '';
+        var metaSig = t ? (t.key + '|' + t.title + '|' + t.artist + '|' + albumName + '|' + activeCover) : 'none';
+        if (metaSig !== lastMediaSessionMetaSig) {
+          lastMediaSessionMetaSig = metaSig;
+          navigator.mediaSession.metadata = t ? new MediaMetadata({
+            title: t.title,
+            artist: t.artist,
+            album: albumName,
+            artwork: activeCover ? [{ src: activeCover, sizes: '512x512' }] : []
+          }) : null;
+        }
       }
     } catch (_) {}
     try {
-      navigator.mediaSession.playbackState = !t ? 'none' : (isPlaying ? 'playing' : 'paused');
+      var nextState = !t ? 'none' : (isPlaying ? 'playing' : 'paused');
+      if (nextState !== lastMediaSessionState) {
+        lastMediaSessionState = nextState;
+        navigator.mediaSession.playbackState = nextState;
+      }
     } catch (_) {}
     try {
       var dur = t ? (Number(t.duration) || curDuration || 0) : 0;
       if (t && dur > 0 && typeof navigator.mediaSession.setPositionState === 'function') {
-        navigator.mediaSession.setPositionState({
-          duration: dur,
-          playbackRate: playbackSpeed || 1,
-          position: Math.max(0, Math.min(curTime || 0, dur))
-        });
+        var rate = playbackSpeed || 1;
+        var posSig = t.key + '|' + (isPlaying ? 1 : 0) + '|' + Math.floor(dur) + '|' + rate;
+        var nowMs = Date.now();
+        if (forcePos === true || posSig !== lastMediaSessionPosSig || (nowMs - lastMediaSessionPosTs) >= 5000) {
+          lastMediaSessionPosSig = posSig;
+          lastMediaSessionPosTs = nowMs;
+          navigator.mediaSession.setPositionState({
+            duration: dur,
+            playbackRate: rate,
+            position: Math.max(0, Math.min(curTime || 0, dur))
+          });
+        }
+      } else if (!t) {
+        lastMediaSessionPosSig = '';
+        lastMediaSessionPosTs = 0;
       }
     } catch (_) {}
   }
@@ -3154,17 +3206,69 @@
     kickMgWaveLoop();
   }
 
+  function stopMgWaveLoop() {
+    if (mgWaveTimerId) {
+      clearTimeout(mgWaveTimerId);
+      mgWaveTimerId = 0;
+    }
+    if (mgWaveRafId) {
+      cancelAnimationFrame(mgWaveRafId);
+      mgWaveRafId = 0;
+    }
+  }
+
+  function ensureMgWaveResizeObserver(canvas) {
+    if (!canvas || mgWaveObservedCanvas === canvas) return;
+    if (mgWaveResizeObs) {
+      try { mgWaveResizeObs.disconnect(); } catch (_) {}
+      mgWaveResizeObs = null;
+    }
+    mgWaveObservedCanvas = canvas;
+    var r = canvas.getBoundingClientRect ? canvas.getBoundingClientRect() : null;
+    mgWaveCssW = (r && r.width > 1) ? r.width : (canvas.parentElement ? canvas.parentElement.clientWidth : 280);
+    if (typeof ResizeObserver !== 'undefined') {
+      try {
+        mgWaveResizeObs = new ResizeObserver(function (entries) {
+          var ent = entries && entries[0];
+          var w = (ent && ent.contentRect && ent.contentRect.width) ? ent.contentRect.width : 0;
+          if (w > 1) mgWaveCssW = w;
+        });
+        mgWaveResizeObs.observe(canvas);
+      } catch (_) {}
+    }
+  }
+
+  function scheduleMgWaveNext(waitMs) {
+    if (!isOverlayOpen || !isWavySeekbarEnabled() || curPhoneId !== 'p2' || document.hidden) return;
+    if (waitMs > 1) {
+      mgWaveTimerId = setTimeout(function () {
+        mgWaveTimerId = 0;
+        if (!isOverlayOpen || !isWavySeekbarEnabled() || curPhoneId !== 'p2' || document.hidden) return;
+        mgWaveRafId = requestAnimationFrame(drawMgWavyFrame);
+      }, waitMs);
+    } else {
+      mgWaveRafId = requestAnimationFrame(drawMgWavyFrame);
+    }
+  }
+
   function drawMgWavyFrame(ts) {
     mgWaveRafId = 0;
-    if (!isOverlayOpen || !isWavySeekbarEnabled() || curPhoneId !== 'p2') return;
+    if (!isOverlayOpen || !isWavySeekbarEnabled() || curPhoneId !== 'p2' || document.hidden) {
+      stopMgWaveLoop();
+      return;
+    }
     var canvas = $('mgWavyCanvas');
     if (!canvas) return;
     var ctx = canvas.getContext('2d');
     if (!ctx) return;
-    var dt = mgWaveLastTs ? Math.min(0.032, (ts - mgWaveLastTs) / 1000) : 0.016;
+    var dt = mgWaveLastTs ? Math.min(0.05, (ts - mgWaveLastTs) / 1000) : 0.016;
     mgWaveLastTs = ts;
-    var rect = canvas.getBoundingClientRect();
-    var cssW = Math.max(1, rect.width || (canvas.parentElement ? canvas.parentElement.clientWidth : 280));
+    ensureMgWaveResizeObserver(canvas);
+    if (mgWaveCssW <= 1) {
+      var r0 = canvas.getBoundingClientRect ? canvas.getBoundingClientRect() : null;
+      mgWaveCssW = (r0 && r0.width > 1) ? r0.width : (canvas.parentElement ? canvas.parentElement.clientWidth : 280);
+    }
+    var cssW = Math.max(1, mgWaveCssW);
     var cssH = 36;
     var dpr = Math.min(window.devicePixelRatio || 1, 2);
     var cw = Math.max(1, Math.round(cssW * dpr));
@@ -3272,19 +3376,20 @@
     }
 
     if ((isPlaying && !isSeeking && !reduced && t) || mgWaveAmp !== targetAmp) {
-      mgWaveRafId = requestAnimationFrame(drawMgWavyFrame);
+      scheduleMgWaveNext(MG_WAVE_FRAME_MS);
     }
   }
 
-  function kickMgWaveLoop() {
-    if (!isOverlayOpen || !isWavySeekbarEnabled() || curPhoneId !== 'p2') {
-      if (mgWaveRafId) {
-        cancelAnimationFrame(mgWaveRafId);
-        mgWaveRafId = 0;
-      }
+  function kickMgWaveLoop(immediate) {
+    if (!isOverlayOpen || !isWavySeekbarEnabled() || curPhoneId !== 'p2' || document.hidden) {
+      stopMgWaveLoop();
       return;
     }
-    if (!mgWaveRafId) {
+    if (immediate === true && mgWaveTimerId) {
+      clearTimeout(mgWaveTimerId);
+      mgWaveTimerId = 0;
+    }
+    if (!mgWaveRafId && !mgWaveTimerId) {
       mgWaveLastTs = 0;
       mgWaveRafId = requestAnimationFrame(drawMgWavyFrame);
     }
@@ -3475,7 +3580,7 @@
         if (curIdx >= 0 && TRACKS[curIdx]) TRACKS[curIdx].duration = curDuration;
       }
       saveLastPlayed(false);
-      syncNowPlaying();
+      syncPlaybackProgressTick();
     });
     audioEl.addEventListener('waiting', function () {
       if (remoteDeviceId !== 'phone') return;
@@ -3490,6 +3595,7 @@
     });
     audioEl.addEventListener('playing', function () {
       if (remoteDeviceId !== 'phone') return;
+      cancelEqCtxIdleSuspend();
       scheduleBuffering(false);
       isPlaying = true;
       syncNowPlaying();
@@ -3513,6 +3619,7 @@
     });
     audioEl.addEventListener('play', function () {
       if (remoteDeviceId !== 'phone') return;
+      cancelEqCtxIdleSuspend();
       isPlaying = true;
       syncNowPlaying();
       updatePlayingRowState();
@@ -3524,6 +3631,7 @@
       }
       scheduleBuffering(false);
       isPlaying = false;
+      scheduleEqCtxIdleSuspend();
       saveLastPlayed(true);
       syncNowPlaying();
       updatePlayingRowState();
@@ -3557,6 +3665,7 @@
           if (audioEl) {
             try { audioEl.currentTime = 0; } catch (_) {}
           }
+          scheduleEqCtxIdleSuspend();
           syncNowPlaying();
           updatePlayingRowState();
           return;
@@ -3623,11 +3732,30 @@
     return audioEl;
   }
 
+  function cancelEqCtxIdleSuspend() {
+    if (eqCtxIdleTimer) {
+      clearTimeout(eqCtxIdleTimer);
+      eqCtxIdleTimer = null;
+    }
+  }
+
+  function scheduleEqCtxIdleSuspend() {
+    cancelEqCtxIdleSuspend();
+    if (!audioCtx || audioCtx.state !== 'running' || (syncRoom && syncRoom.code)) return;
+    eqCtxIdleTimer = setTimeout(function () {
+      eqCtxIdleTimer = null;
+      if (!audioCtx || audioCtx.state !== 'running' || isPlaying || (syncRoom && syncRoom.code)) return;
+      if (audioEl && !audioEl.paused) return;
+      try { audioCtx.suspend().catch(function () {}); } catch (_) {}
+    }, 15000);
+  }
+
   function connectWebAudioEq() {
     if (!audioEl || audioCtx) return;
     var AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return;
     try {
+      cancelEqCtxIdleSuspend();
       audioCtx = new AC();
       var thisEqCtx = audioCtx;
       if (typeof thisEqCtx.addEventListener === 'function') {
@@ -4913,6 +5041,139 @@
     } catch (_) {}
   }
 
+  var p2PreblurredBackdropCache = Object.create(null);
+  var p2PreblurredBackdropKeys = [];
+
+  function applyCachedBackdropPalette(fullData, srcUrl, isLightTop, deferPalette) {
+    var phone = $('phone-p2');
+    var token = ++mgNpSampleToken;
+    var applyNow = function () {
+      p2PaletteDeferTimer = null;
+      if (token !== mgNpSampleToken) return;
+      if (phone) phone.classList.toggle('is-light-top', Boolean(isLightTop));
+      extractAndApplyNpPalette(fullData, srcUrl, true);
+      syncNativeBarsForMusic();
+    };
+    if (p2PaletteDeferTimer) {
+      clearTimeout(p2PaletteDeferTimer);
+      p2PaletteDeferTimer = null;
+    }
+    if (deferPalette && !isReducedMotion()) {
+      p2PaletteDeferTimer = setTimeout(applyNow, 340);
+    } else {
+      applyNow();
+    }
+  }
+
+  function buildPreblurredBackdropAsset(imgEl) {
+    try {
+      var palCv = document.createElement('canvas');
+      palCv.width = 24;
+      palCv.height = 24;
+      var palCtx = palCv.getContext('2d');
+      if (!palCtx) return null;
+      palCtx.drawImage(imgEl, 0, 0, 24, 24);
+      var fullData = palCtx.getImageData(0, 0, 24, 24).data;
+      var sum = 0;
+      var topPixels = 24 * 5;
+      for (var pi = 0; pi < topPixels * 4; pi += 4) {
+        sum += 0.2126 * fullData[pi] + 0.7152 * fullData[pi + 1] + 0.0722 * fullData[pi + 2];
+      }
+      var isLightTop = (sum / topPixels) > 145;
+
+      var W = 96;
+      var H = 96;
+      var midCv = document.createElement('canvas');
+      midCv.width = 48;
+      midCv.height = 48;
+      var midCtx = midCv.getContext('2d');
+      if (!midCtx) return null;
+      midCtx.drawImage(imgEl, 0, 0, 48, 48);
+
+      var cv = document.createElement('canvas');
+      cv.width = W;
+      cv.height = H;
+      var ctx = cv.getContext('2d');
+      if (!ctx) return null;
+      ctx.drawImage(midCv, 0, 0, W, H);
+      var imgData = ctx.getImageData(0, 0, W, H);
+      var src = imgData.data;
+      var tmp = new Uint8ClampedArray(src.length);
+      var radius = 6;
+      var win = radius * 2 + 1;
+
+      for (var pass = 0; pass < 2; pass++) {
+        // Horizontal pass with edge clamping
+        for (var y = 0; y < H; y++) {
+          var rowOff = y * W;
+          var rSum = 0, gSum = 0, bSum = 0;
+          for (var dx = -radius; dx <= radius; dx++) {
+            var cx = dx < 0 ? 0 : (dx >= W ? W - 1 : dx);
+            var idx = (rowOff + cx) * 4;
+            rSum += src[idx]; gSum += src[idx + 1]; bSum += src[idx + 2];
+          }
+          for (var x = 0; x < W; x++) {
+            var outIdx = (rowOff + x) * 4;
+            tmp[outIdx] = rSum / win;
+            tmp[outIdx + 1] = gSum / win;
+            tmp[outIdx + 2] = bSum / win;
+            tmp[outIdx + 3] = 255;
+            var remX = x - radius; if (remX < 0) remX = 0;
+            var addX = x + radius + 1; if (addX >= W) addX = W - 1;
+            var rIdx = (rowOff + remX) * 4;
+            var aIdx = (rowOff + addX) * 4;
+            rSum += src[aIdx] - src[rIdx];
+            gSum += src[aIdx + 1] - src[rIdx + 1];
+            bSum += src[aIdx + 2] - src[rIdx + 2];
+          }
+        }
+        // Vertical pass with edge clamping
+        for (var vx = 0; vx < W; vx++) {
+          var vrSum = 0, vgSum = 0, vbSum = 0;
+          for (var dy = -radius; dy <= radius; dy++) {
+            var cy = dy < 0 ? 0 : (dy >= H ? H - 1 : dy);
+            var vIdx = (cy * W + vx) * 4;
+            vrSum += tmp[vIdx]; vgSum += tmp[vIdx + 1]; vbSum += tmp[vIdx + 2];
+          }
+          for (var vy = 0; vy < H; vy++) {
+            var vOut = (vy * W + vx) * 4;
+            src[vOut] = vrSum / win;
+            src[vOut + 1] = vgSum / win;
+            src[vOut + 2] = vbSum / win;
+            src[vOut + 3] = 255;
+            var remY = vy - radius; if (remY < 0) remY = 0;
+            var addY = vy + radius + 1; if (addY >= H) addY = H - 1;
+            var vrIdx = (remY * W + vx) * 4;
+            var vaIdx = (addY * W + vx) * 4;
+            vrSum += tmp[vaIdx] - tmp[vrIdx];
+            vgSum += tmp[vaIdx + 1] - tmp[vrIdx + 1];
+            vbSum += tmp[vaIdx + 2] - tmp[vrIdx + 2];
+          }
+        }
+      }
+
+      // Gentle saturation (1.30) + brightness (0.88) to match original backdrop styling
+      var sat = 1.30;
+      var bri = 0.88;
+      for (var k = 0; k < src.length; k += 4) {
+        var r = src[k], g = src[k + 1], b = src[k + 2];
+        var lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        var nr = (lum + (r - lum) * sat) * bri;
+        var ng = (lum + (g - lum) * sat) * bri;
+        var nb = (lum + (b - lum) * sat) * bri;
+        src[k] = nr < 0 ? 0 : (nr > 255 ? 255 : nr);
+        src[k + 1] = ng < 0 ? 0 : (ng > 255 ? 255 : ng);
+        src[k + 2] = nb < 0 ? 0 : (nb > 255 ? 255 : nb);
+      }
+      ctx.putImageData(imgData, 0, 0);
+      var dataUrl = cv.toDataURL('image/jpeg', 0.85);
+      if (!dataUrl || dataUrl.indexOf('data:image/') !== 0) return null;
+      return { dataUrl: dataUrl, fullData: fullData, isLightTop: isLightTop };
+    } catch (_) {
+      return null;
+    }
+  }
+
   function setP2BackdropCrossfade(t, deferPalette) {
     var imgA = $('p2ArtImg');
     var imgB = $('p2ArtImgB');
@@ -4921,8 +5182,8 @@
     if (!nextUrl) {
       p2BgLoadToken++;
       p2BgCurrentSrc = '';
-      if (imgA) imgA.classList.remove('is-bg-active');
-      if (imgB) imgB.classList.remove('is-bg-active');
+      if (imgA) imgA.classList.remove('is-bg-active', 'is-preblurred');
+      if (imgB) imgB.classList.remove('is-bg-active', 'is-preblurred');
       updateNpAdaptiveBackdrop(null, false);
       return;
     }
@@ -4938,34 +5199,89 @@
     if (!inImg) return;
     var swapped = false;
     var shouldDefer = Boolean(deferPalette && mgNpPalette.hasDynamic);
-    var commitSwap = function () {
+    var commitRawSwap = function () {
       if (swapped || myToken !== p2BgLoadToken) return;
       swapped = true;
       p2BgActiveSlot = (inImg === imgB) ? 1 : 0;
+      inImg.classList.remove('is-preblurred');
       inImg.classList.add('is-bg-active');
       if (outImg) outImg.classList.remove('is-bg-active');
       updateNpAdaptiveBackdrop(inImg, shouldDefer);
     };
-    if (inImg.dataset.mpSrc === nextUrl && inImg.complete && inImg.naturalWidth > 0) {
-      commitSwap();
+    var fallbackToRaw = function () {
+      if (myToken !== p2BgLoadToken) return;
+      inImg.classList.remove('is-preblurred');
+      if (inImg.dataset.mpSrc === nextUrl && inImg.complete && inImg.naturalWidth > 0 && inImg.getAttribute('src') === nextUrl) {
+        commitRawSwap();
+        return;
+      }
+      var pre = p2PreloadedBackdropMap[nextUrl];
+      var preReady = Boolean(pre && pre.complete && pre.naturalWidth > 0);
+      inImg.dataset.mpSrc = nextUrl;
+      inImg.onload = function () {
+        if (myToken !== p2BgLoadToken || inImg.dataset.mpSrc !== nextUrl) return;
+        commitRawSwap();
+      };
+      inImg.onerror = function () {
+        if (myToken !== p2BgLoadToken || inImg.dataset.mpSrc !== nextUrl) return;
+        if (imgA) imgA.classList.remove('is-bg-active', 'is-preblurred');
+        if (imgB) imgB.classList.remove('is-bg-active', 'is-preblurred');
+        updateNpAdaptiveBackdrop(null, false);
+      };
+      inImg.src = nextUrl;
+      if (preReady || (inImg.complete && inImg.naturalWidth > 0)) {
+        commitRawSwap();
+      }
+    };
+
+    var cachedAsset = p2PreblurredBackdropCache[nextUrl];
+    if (cachedAsset && cachedAsset.dataUrl) {
+      swapped = true;
+      p2BgActiveSlot = (inImg === imgB) ? 1 : 0;
+      inImg.onload = null;
+      inImg.onerror = null;
+      inImg.dataset.mpSrc = nextUrl;
+      inImg.classList.add('is-preblurred');
+      inImg.src = cachedAsset.dataUrl;
+      inImg.classList.add('is-bg-active');
+      if (outImg) outImg.classList.remove('is-bg-active');
+      applyCachedBackdropPalette(cachedAsset.fullData, nextUrl, cachedAsset.isLightTop, shouldDefer);
       return;
     }
-    var pre = p2PreloadedBackdropMap[nextUrl];
-    var preReady = Boolean(pre && pre.complete && pre.naturalWidth > 0);
-    inImg.dataset.mpSrc = nextUrl;
-    inImg.onload = function () {
-      if (myToken !== p2BgLoadToken || inImg.dataset.mpSrc !== nextUrl) return;
-      commitSwap();
-    };
-    inImg.onerror = function () {
-      if (myToken !== p2BgLoadToken || inImg.dataset.mpSrc !== nextUrl) return;
-      if (imgA) imgA.classList.remove('is-bg-active');
-      if (imgB) imgB.classList.remove('is-bg-active');
-      updateNpAdaptiveBackdrop(null, false);
-    };
-    inImg.src = nextUrl;
-    if (preReady || (inImg.complete && inImg.naturalWidth > 0)) {
-      commitSwap();
+
+    try {
+      var loader = new Image();
+      loader.crossOrigin = 'anonymous';
+      loader.onload = function () {
+        if (myToken !== p2BgLoadToken) return;
+        var built = buildPreblurredBackdropAsset(loader);
+        if (built && built.dataUrl) {
+          if (!p2PreblurredBackdropCache[nextUrl]) {
+            p2PreblurredBackdropKeys.push(nextUrl);
+            while (p2PreblurredBackdropKeys.length > 24) {
+              var oldKey = p2PreblurredBackdropKeys.shift();
+              delete p2PreblurredBackdropCache[oldKey];
+            }
+          }
+          p2PreblurredBackdropCache[nextUrl] = built;
+          swapped = true;
+          p2BgActiveSlot = (inImg === imgB) ? 1 : 0;
+          inImg.onload = null;
+          inImg.onerror = null;
+          inImg.dataset.mpSrc = nextUrl;
+          inImg.classList.add('is-preblurred');
+          inImg.src = built.dataUrl;
+          inImg.classList.add('is-bg-active');
+          if (outImg) outImg.classList.remove('is-bg-active');
+          applyCachedBackdropPalette(built.fullData, nextUrl, built.isLightTop, shouldDefer);
+        } else {
+          fallbackToRaw();
+        }
+      };
+      loader.onerror = fallbackToRaw;
+      loader.src = nextUrl;
+    } catch (_) {
+      fallbackToRaw();
     }
   }
 
@@ -5614,33 +5930,48 @@
     var parsed = (st && st.parsed && st.parsed.lines.length) ? st.parsed : null;
     var hasLyrics = Boolean(parsed && parsed.lines.length);
     if (lyrBox) {
-      if (!hasLyrics) {
-        lyrBox.classList.add('is-empty');
-        lyrBox.style.visibility = lyricsVisible ? 'visible' : 'hidden';
-        lyrBox.style.opacity = lyricsVisible ? '1' : '0';
-        var btnLbl = (st && st.loading) ? 'Searching lyrics...' : 'Search lyrics';
-        lyrBox.innerHTML = t
-          ? '<button type="button" class="p2-lyrics-empty-btn" data-open-ms="msLyricsProvidersSheet">' + escapeHtml(btnLbl) + '</button>'
-          : '';
-      } else {
-        lyrBox.classList.remove('is-empty');
-        lyrBox.style.visibility = lyricsVisible ? 'visible' : 'hidden';
-        lyrBox.style.opacity = lyricsVisible ? '1' : '0';
-        var arr = parsed.lines;
-        var len = arr.length;
-        var safeDur = Math.max(1, Number(dur) || Number(t.duration) || 1);
-        var active = parsed.isSynced
-          ? findActiveLyricIdx(parsed, curTime, st.timingOffsetMs || 0)
-          : Math.max(0, Math.min(len - 1, Math.floor((curTime / safeDur) * len)));
-        var makeBtn = function (idx, cls) {
-          if (idx < 0 || idx >= len) return '<span class="lyric-trio ' + cls + '">&nbsp;</span>';
-          if (parsed.isSynced && arr[idx].timeMs !== null) {
-            var sec = Math.max(0, (arr[idx].timeMs + (st.timingOffsetMs || 0)) / 1000);
-            return '<button type="button" class="lyric-trio ' + cls + '" data-seek-sec="' + sec.toFixed(2) + '">' + escapeHtml(arr[idx].text) + '</button>';
+      var skipHiddenTrio = !isOverlayOpen || p2LyricsMode;
+      if (!skipHiddenTrio) {
+        if (!hasLyrics) {
+          var btnLbl = (st && st.loading) ? 'Searching lyrics...' : 'Search lyrics';
+          var emptySig = 'empty|' + (t ? t.key : '') + '|' + (st && st.loading ? '1' : '0') + '|' + (lyricsVisible ? '1' : '0');
+          if (emptySig !== lastP2LyricsTrioSig) {
+            lastP2LyricsTrioSig = emptySig;
+            lyrBox.classList.add('is-empty');
+            lyrBox.style.visibility = lyricsVisible ? 'visible' : 'hidden';
+            lyrBox.style.opacity = lyricsVisible ? '1' : '0';
+            lyrBox.innerHTML = t
+              ? '<button type="button" class="p2-lyrics-empty-btn" data-open-ms="msLyricsProvidersSheet">' + escapeHtml(btnLbl) + '</button>'
+              : '';
           }
-          return '<span class="lyric-trio ' + cls + '">' + escapeHtml(arr[idx].text) + '</span>';
-        };
-        lyrBox.innerHTML = makeBtn(active - 1, 'muted') + makeBtn(active, 'active') + makeBtn(active + 1, 'faint');
+        } else {
+          var arr = parsed.lines;
+          var len = arr.length;
+          var safeDur = Math.max(1, Number(dur) || Number(t.duration) || 1);
+          var offMs = st.timingOffsetMs || 0;
+          var active = parsed.isSynced
+            ? findActiveLyricIdx(parsed, curTime, offMs)
+            : Math.max(0, Math.min(len - 1, Math.floor((curTime / safeDur) * len)));
+          var prevTxt = (active - 1 >= 0 && active - 1 < len) ? arr[active - 1].text : '';
+          var curTxt = (active >= 0 && active < len) ? arr[active].text : '';
+          var nextTxt = (active + 1 >= 0 && active + 1 < len) ? arr[active + 1].text : '';
+          var linesSig = 'lines|' + (t ? t.key : '') + '|' + active + '|' + len + '|' + (parsed.isSynced ? '1' : '0') + '|' + offMs + '|' + (lyricsVisible ? '1' : '0') + '|' + prevTxt + '|' + curTxt + '|' + nextTxt;
+          if (linesSig !== lastP2LyricsTrioSig) {
+            lastP2LyricsTrioSig = linesSig;
+            lyrBox.classList.remove('is-empty');
+            lyrBox.style.visibility = lyricsVisible ? 'visible' : 'hidden';
+            lyrBox.style.opacity = lyricsVisible ? '1' : '0';
+            var makeBtn = function (idx, cls) {
+              if (idx < 0 || idx >= len) return '<span class="lyric-trio ' + cls + '">&nbsp;</span>';
+              if (parsed.isSynced && arr[idx].timeMs !== null) {
+                var sec = Math.max(0, (arr[idx].timeMs + offMs) / 1000);
+                return '<button type="button" class="lyric-trio ' + cls + '" data-seek-sec="' + sec.toFixed(2) + '">' + escapeHtml(arr[idx].text) + '</button>';
+              }
+              return '<span class="lyric-trio ' + cls + '">' + escapeHtml(arr[idx].text) + '</span>';
+            };
+            lyrBox.innerHTML = makeBtn(active - 1, 'muted') + makeBtn(active, 'active') + makeBtn(active + 1, 'faint');
+          }
+        }
       }
     }
     if (toggleBtn) {
@@ -5652,7 +5983,9 @@
     if (p2LyricsMode && stageEl && (!stageEl.children.length || (st && st.loading) || p2StageLastActiveIdx === -1)) {
       renderP2LyricsStage(t);
     }
-    updateActiveFullLyricLine();
+    if (isOverlayOpen) {
+      updateActiveFullLyricLine();
+    }
   }
 
   function cancelMiniDismiss(clearInline) {
@@ -5670,6 +6003,70 @@
         bar.style.opacity = '';
       }
     }
+  }
+
+  function setMiniProgressPct(pct) {
+    var clamped = Math.max(0, Math.min(100, Number(pct) || 0));
+    var scaleStr = (clamped / 100).toFixed(4);
+    if (scaleStr === lastMiniProgScaleStr) return;
+    var el = $('p1MiniProgressFill');
+    if (!el) return;
+    lastMiniProgScaleStr = scaleStr;
+    el.style.transform = 'scaleX(' + scaleStr + ')';
+  }
+
+  function updateP2SeekUi(dur, displayTime, pct) {
+    var range = $('p2SeekRange');
+    if (range) {
+      var maxStr = String(Math.max(1, Math.floor(dur)));
+      if (maxStr !== lastP2SeekMaxStr) {
+        lastP2SeekMaxStr = maxStr;
+        range.max = maxStr;
+      }
+      if (!isSeeking) {
+        var valStr = String(Math.floor(displayTime));
+        if (valStr !== lastP2SeekValStr) {
+          lastP2SeekValStr = valStr;
+          range.value = valStr;
+        }
+      }
+      var pctStr = pct.toFixed(1) + '%';
+      if (pctStr !== lastP2SeekPctStr) {
+        lastP2SeekPctStr = pctStr;
+        range.style.setProperty('--pct', pctStr);
+      }
+    }
+    var elapText = fmt(displayTime);
+    if (elapText !== lastP2ElapsedText) {
+      lastP2ElapsedText = elapText;
+      if ($('p2Elapsed')) $('p2Elapsed').textContent = elapText;
+    }
+    var remText = '-' + fmt(Math.max(0, dur - displayTime));
+    if (remText !== lastP2RemainText) {
+      lastP2RemainText = remText;
+      if ($('p2Remain')) $('p2Remain').textContent = remText;
+    }
+  }
+
+  function syncPlaybackProgressTick() {
+    var t = (curIdx >= 0 && TRACKS[curIdx]) ? TRACKS[curIdx] : null;
+    if (!t) return;
+    var dur = Number(t.duration) || curDuration || 0;
+    var displayTime = isSeeking ? seekPreviewVal : curTime;
+    var pct = dur > 0 ? Math.min(100, (displayTime / dur) * 100) : 0;
+    if (isOverlayOpen && !document.hidden) {
+      if (curPhoneId === 'p2') {
+        updateP2SeekUi(dur, displayTime, pct);
+        renderP2Lyrics(t, dur);
+      } else {
+        setMiniProgressPct(pct);
+        var lyricsSheetEl = $('msLyricsSheet');
+        if (lyricsSheetEl && !lyricsSheetEl.hidden) {
+          updateActiveFullLyricLine();
+        }
+      }
+    }
+    syncMediaSession(false);
   }
 
   function syncNowPlaying() {
@@ -5716,12 +6113,17 @@
       p2RepeatBtn.setAttribute('title', 'Repeat: ' + mode);
     }
     if (p2RepeatSvg) {
-      p2RepeatSvg.innerHTML = repeatIdx === 2 ? REPEAT_ONE_SVG : REPEAT_SVG;
+      var repKey = repeatIdx === 2 ? 'one' : 'all';
+      if (repKey !== lastP2RepeatSvgKey) {
+        lastP2RepeatSvgKey = repKey;
+        p2RepeatSvg.innerHTML = repeatIdx === 2 ? REPEAT_ONE_SVG : REPEAT_SVG;
+      }
     }
     syncMoreFxIndicator();
 
     if (!t) {
       lastRenderedP2Key = '';
+      lastP2LyricsTrioSig = '';
       if (p2Title) {
         p2Title.textContent = 'No track selected';
         p2Title.removeAttribute('title');
@@ -5732,7 +6134,10 @@
       if (p2MetaSub) p2MetaSub.textContent = '';
       if (p1MiniTitle) p1MiniTitle.textContent = 'No track selected';
       if (p1MiniArtist) p1MiniArtist.textContent = 'Tap a song to play';
-      if (p1MiniSvg) p1MiniSvg.innerHTML = PLAY_SVG;
+      if (p1MiniSvg && lastP1MiniSvgKey !== 'play') {
+        lastP1MiniSvgKey = 'play';
+        p1MiniSvg.innerHTML = PLAY_SVG;
+      }
       setImgWithFallback($('p1MiniImg'), p1MiniFallback, '', '');
       setP2BackdropCrossfade(null, false);
       setImgWithFallback($('p2ArtCardImg'), $('p2ArtCardFallback'), '', '');
@@ -5740,19 +6145,29 @@
       clearP2SwingTransient(false);
       if (p2PlayBtn) p2PlayBtn.classList.remove('is-buffering');
       var p2PlayEmpty = $('p2PlaySvg');
-      if (p2PlayEmpty) p2PlayEmpty.innerHTML = PLAY_SVG;
+      if (p2PlayEmpty && lastP2PlaySvgKey !== 'play-def') {
+        lastP2PlaySvgKey = 'play-def';
+        p2PlayEmpty.innerHTML = PLAY_SVG;
+      }
       var p3PlayEmpty = $('p3PlaySvg');
-      if (p3PlayEmpty) p3PlayEmpty.innerHTML = '<polygon points="6,4 18,12 6,20"/><rect x="18" y="4" width="2.4" height="16" rx="1"/>';
+      if (p3PlayEmpty && lastP3PlaySvgKey !== 'play') {
+        lastP3PlaySvgKey = 'play';
+        p3PlayEmpty.innerHTML = '<polygon points="6,4 18,12 6,20"/><rect x="18" y="4" width="2.4" height="16" rx="1"/>';
+      }
       var rangeEmpty = $('p2SeekRange');
       if (rangeEmpty) {
         rangeEmpty.max = '100';
         rangeEmpty.value = '0';
         rangeEmpty.style.setProperty('--pct', '0%');
+        lastP2SeekMaxStr = '100';
+        lastP2SeekValStr = '0';
+        lastP2SeekPctStr = '0%';
       }
+      lastP2ElapsedText = '0:00';
+      lastP2RemainText = '-0:00';
       if ($('p2Elapsed')) $('p2Elapsed').textContent = '0:00';
       if ($('p2Remain')) $('p2Remain').textContent = '-0:00';
-      var miniProgEmpty = $('p1MiniProgressFill');
-      if (miniProgEmpty) miniProgEmpty.style.width = '0%';
+      setMiniProgressPct(0);
       var hSvgEmpty = $('btnP2Heart') ? $('btnP2Heart').querySelector('svg') : null;
       if (hSvgEmpty) {
         hSvgEmpty.setAttribute('fill', 'none');
@@ -5760,7 +6175,7 @@
       }
       renderP2Lyrics(null, 0);
       updateNpStatusBarContrast(null);
-      syncMediaSession();
+      syncMediaSession(true);
       return;
     }
 
@@ -5792,7 +6207,13 @@
     }
     if (p1MiniTitle) p1MiniTitle.textContent = t.title;
     if (p1MiniArtist) p1MiniArtist.textContent = t.artist;
-    if (p1MiniSvg) p1MiniSvg.innerHTML = isPlaying ? PAUSE_SVG : PLAY_SVG;
+    if (p1MiniSvg) {
+      var miniKey = isPlaying ? 'pause' : 'play';
+      if (miniKey !== lastP1MiniSvgKey) {
+        lastP1MiniSvgKey = miniKey;
+        p1MiniSvg.innerHTML = isPlaying ? PAUSE_SVG : PLAY_SVG;
+      }
+    }
 
     var suppressP2CardMeta = (t.key !== lastRenderedP2Key) ? p2SwingSuppressSyncAnim : false;
     setImgWithFallback($('p1MiniImg'), p1MiniFallback, getActiveCoverUrl(t), t.title);
@@ -5871,28 +6292,30 @@
     var p2PlaySvg = $('p2PlaySvg');
     if (p2PlaySvg) {
       var isMgPlay = controlTheme === 'materialglass';
-      p2PlaySvg.innerHTML = showBuffer ? BUFFER_SVG : (isPlaying ? (isMgPlay ? MG_PAUSE_LG_SVG : PAUSE_SVG) : (isMgPlay ? MG_PLAY_LG_SVG : PLAY_SVG));
+      var p2PlayKey = showBuffer ? 'buf' : ((isPlaying ? 'pause' : 'play') + '-' + (isMgPlay ? 'mg' : 'def'));
+      if (p2PlayKey !== lastP2PlaySvgKey) {
+        lastP2PlaySvgKey = p2PlayKey;
+        p2PlaySvg.innerHTML = showBuffer ? BUFFER_SVG : (isPlaying ? (isMgPlay ? MG_PAUSE_LG_SVG : PAUSE_SVG) : (isMgPlay ? MG_PLAY_LG_SVG : PLAY_SVG));
+      }
     }
     var p3PlaySvg = $('p3PlaySvg');
-    if (p3PlaySvg) p3PlaySvg.innerHTML = isPlaying ? PAUSE_SVG : '<polygon points="6,4 18,12 6,20"/><rect x="18" y="4" width="2.4" height="16" rx="1"/>';
+    if (p3PlaySvg) {
+      var p3PlayKey = isPlaying ? 'pause' : 'play';
+      if (p3PlayKey !== lastP3PlaySvgKey) {
+        lastP3PlaySvgKey = p3PlayKey;
+        p3PlaySvg.innerHTML = isPlaying ? PAUSE_SVG : '<polygon points="6,4 18,12 6,20"/><rect x="18" y="4" width="2.4" height="16" rx="1"/>';
+      }
+    }
     var shuffleBtn = $('btnP2Shuffle');
     if (shuffleBtn) shuffleBtn.classList.toggle('is-active', isShuffle);
 
     var dur = Number(t.duration) || curDuration || 0;
     var displayTime = isSeeking ? seekPreviewVal : curTime;
     var pct = dur > 0 ? Math.min(100, (displayTime / dur) * 100) : 0;
-    var range = $('p2SeekRange');
-    if (range) {
-      range.max = String(Math.max(1, Math.floor(dur)));
-      if (!isSeeking) range.value = String(Math.floor(displayTime));
-      range.style.setProperty('--pct', pct.toFixed(1) + '%');
-    }
-    var miniProg = $('p1MiniProgressFill');
-    if (miniProg) miniProg.style.width = pct.toFixed(1) + '%';
-    if ($('p2Elapsed')) $('p2Elapsed').textContent = fmt(displayTime);
-    if ($('p2Remain')) $('p2Remain').textContent = '-' + fmt(Math.max(0, dur - displayTime));
+    updateP2SeekUi(dur, displayTime, pct);
+    setMiniProgressPct(pct);
     renderP2Lyrics(t, dur);
-    syncMediaSession();
+    syncMediaSession(true);
     kickMgWaveLoop();
     kickMgGl(380);
   }
@@ -5980,6 +6403,7 @@
       notifDismissed = false;
       syncAutoplayBlocked = false;
       unlockRoomAudioCtx();
+      cancelEqCtxIdleSuspend();
       if (audioCtx && audioCtx.state === 'suspended') {
         audioCtx.resume().catch(function () {});
       }
@@ -6513,6 +6937,7 @@
       syncAudioPreloadMode();
       ae.src = TRACKS[idx].streamUrl;
       ae.playbackRate = playbackSpeed;
+      cancelEqCtxIdleSuspend();
       if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume().catch(function () {});
       var selPlayReqId = ++localPlayReqSeq;
       ae.play().catch(function (err) {
@@ -7775,6 +8200,7 @@
     if (!overlayEl) return;
     var p2El = $('phone-p2');
     if (!p2El) return;
+    clearP2UnderSettled();
     if (p2OpenRafId) {
       cancelAnimationFrame(p2OpenRafId);
       p2OpenRafId = 0;
@@ -7787,6 +8213,8 @@
       p2ReturnPhoneId = curPhoneId === 'p3' ? 'p3' : 'p1';
     }
     curPhoneId = 'p2';
+    syncMusicAmbientActive();
+    syncPlaybackProgressTick();
     p2El.classList.remove('is-p2-dragging', 'is-p2-peeking');
     p2El.style.transform = '';
 
@@ -7811,6 +8239,7 @@
       scheduleP2TitleMarquee(true);
       kickMgWaveLoop();
       kickMgGl(420);
+      scheduleP2UnderSettled();
       return;
     }
 
@@ -7826,6 +8255,7 @@
         scheduleP2TitleMarquee(true);
         kickMgWaveLoop();
         kickMgGl(480);
+        scheduleP2UnderSettled();
       });
     });
   }
@@ -7834,6 +8264,7 @@
     if (!overlayEl) return;
     var p2El = $('phone-p2');
     if (!p2El) return;
+    clearP2UnderSettled();
     if (p2OpenRafId) {
       cancelAnimationFrame(p2OpenRafId);
       p2OpenRafId = 0;
@@ -7852,6 +8283,8 @@
       p2ReturnPhoneId = curPhoneId === 'p3' ? 'p3' : 'p1';
     }
     curPhoneId = 'p2';
+    syncMusicAmbientActive();
+    syncPlaybackProgressTick();
     p2El.classList.remove('is-p2-dragging');
     void p2El.offsetWidth;
     p2El.classList.add('is-focused');
@@ -7863,10 +8296,13 @@
     syncNativeBarsForMusic();
     kickMgWaveLoop();
     kickMgGl(480);
+    scheduleP2UnderSettled();
   }
 
   function dismissNowPlaying() {
     if (!overlayEl) return;
+    clearP2UnderSettled();
+    resetP2TitleMarquee();
     var p2El = $('phone-p2');
     if (p2OpenRafId) {
       cancelAnimationFrame(p2OpenRafId);
@@ -7901,6 +8337,8 @@
     curPhoneId = targetId;
     var targetEl = $('phone-' + targetId);
     if (targetEl) targetEl.classList.add('is-focused');
+    syncMusicAmbientActive();
+    syncPlaybackProgressTick();
     if (targetId === 'p1') setDockActive(0);
     else if (targetId === 'p3') setDockActive(1);
     syncSharedShell();
@@ -8317,6 +8755,7 @@
       openNowPlayingSheet();
       return;
     }
+    clearP2UnderSettled();
     if (mpDockSearchOpen) closeMpDockSearch();
     if (p2OpenRafId) {
       cancelAnimationFrame(p2OpenRafId);
@@ -8345,6 +8784,8 @@
     if (prevPhoneId !== id && !isReducedMotion()) {
       triggerScreenStagger(id, false);
     }
+    syncMusicAmbientActive();
+    syncPlaybackProgressTick();
     if (id === 'p1') setDockActive(0);
     else if (id === 'p3') setDockActive(1);
     syncSharedShell();
@@ -10278,6 +10719,7 @@
       if (!roomBufActive) { stopRoomUiTicker(); return; }
       if (isSeeking || Date.now() < seekCommitGuardUntil) return;
       var dacNow = roomAudioCtx ? getRoomDacCtxNow(roomAudioCtx) : 0;
+      var wasRoomPlaying = isPlaying;
       if (roomBufPlaying && roomAudioCtx && dacNow >= roomBufStartCtxTime) {
         roomBufScheduled = false;
         isPlaying = true;
@@ -10291,7 +10733,8 @@
         if (curIdx >= 0 && TRACKS[curIdx]) TRACKS[curIdx].duration = roomBufDuration;
       }
       saveLastPlayed(false);
-      syncNowPlaying();
+      if (wasRoomPlaying !== isPlaying) syncNowPlaying();
+      else syncPlaybackProgressTick();
     }, 200);
   }
 
@@ -12369,7 +12812,7 @@
       var dur = (curIdx >= 0 && TRACKS[curIdx] ? Number(TRACKS[curIdx].duration) || 0 : 0) || curDuration || 0;
       var nextPos = remoteMirrorAnchorPos + (monoNowMs() - remoteMirrorAnchorMonoMs) / 1000;
       curTime = dur > 0 ? Math.max(0, Math.min(dur, nextPos)) : Math.max(0, nextPos);
-      syncNowPlaying();
+      syncPlaybackProgressTick();
     }, 500);
   }
 
@@ -12560,6 +13003,7 @@
       return;
     }
     if (msg.type === 'devices_update') {
+      var prevDevCount = syncOwnDevices.length;
       syncOwnDevices = Array.isArray(msg.devices) ? msg.devices : [];
       if (remoteDeviceId !== 'phone' && !syncOwnDevices.some(function (d) { return d.device_id === remoteDeviceId; })) {
         returnAudioToLocal({ remoteDisconnected: true });
@@ -12568,6 +13012,8 @@
       }
       if (remoteDeviceId !== 'phone') {
         applyRemoteDeviceMirror();
+      } else if (syncOwnDevices.length > 1 && syncOwnDevices.length > prevDevCount) {
+        pushSyncPlaybackStatusNow(true);
       }
       renderCastSheet();
       return;
@@ -12907,7 +13353,9 @@
       }, 20000);
       if (syncStatusTimer) clearInterval(syncStatusTimer);
       syncStatusTimer = setInterval(function () {
-        if (remoteDeviceId === 'phone') sendSyncPlaybackStatus();
+        if (remoteDeviceId === 'phone' && isPlaying && syncOwnDevices.length > 1) {
+          sendSyncPlaybackStatus();
+        }
       }, 3000);
     };
     syncWs.onmessage = function (ev) {
@@ -13461,17 +13909,101 @@
   function mountAmbientIfNeeded() {
     if (ambientInstances.length > 0 || !window.MyServerAmbientBg) return;
     try {
-      ['p1AmbientCanvas', 'p3AmbientCanvas', 'p4AmbientCanvas'].forEach(function (cid) {
-        var cv = $(cid);
+      [
+        { screen: 'p1', id: 'p1AmbientCanvas' },
+        { screen: 'p3', id: 'p3AmbientCanvas' },
+        { screen: 'settings', id: 'p4AmbientCanvas' }
+      ].forEach(function (item) {
+        var cv = $(item.id);
         if (cv) {
-          ambientInstances.push(window.MyServerAmbientBg.mount(cv, {
+          var inst = window.MyServerAmbientBg.mount(cv, {
             theme: currentBgTheme,
             colorMode: currentTheme,
-            opacity: currentBgOpacity
-          }));
+            opacity: currentBgOpacity,
+            paused: true
+          });
+          ambientInstances.push(inst);
+          ambientByScreen[item.screen] = inst;
         }
       });
     } catch (_) {}
+  }
+
+  function syncHostAmbientPause() {
+    if (typeof window.syncAmbientBgRuntimePause === 'function') {
+      try { window.syncAmbientBgRuntimePause(); } catch (_) {}
+    }
+  }
+
+  function syncHostDashboardPolling() {
+    if (typeof window.syncDashboardPollingForOverlay === 'function') {
+      try { window.syncDashboardPollingForOverlay(); } catch (_) {}
+    }
+  }
+
+  function clearOverlaySettled() {
+    if (overlaySettleTimer) {
+      clearTimeout(overlaySettleTimer);
+      overlaySettleTimer = null;
+    }
+    document.documentElement.classList.remove('is-music-overlay-settled');
+  }
+
+  function scheduleOverlaySettled() {
+    clearOverlaySettled();
+    if (!isOverlayOpen || isOverlayClosing || launchedFromFileManager) return;
+    overlaySettleTimer = setTimeout(function () {
+      overlaySettleTimer = null;
+      if (isOverlayOpen && !isOverlayClosing && !launchedFromFileManager) {
+        document.documentElement.classList.add('is-music-overlay-settled');
+      }
+    }, isReducedMotion() ? 0 : 250);
+  }
+
+  function clearP2UnderSettled() {
+    if (p2UnderSettleTimer) {
+      clearTimeout(p2UnderSettleTimer);
+      p2UnderSettleTimer = null;
+    }
+    if (!overlayEl) return;
+    overlayEl.querySelectorAll('.phone.is-p2-settled').forEach(function (ph) {
+      ph.classList.remove('is-p2-settled');
+    });
+  }
+
+  function scheduleP2UnderSettled() {
+    clearP2UnderSettled();
+    if (!overlayEl || !isOverlayOpen || curPhoneId !== 'p2' || launchedFromFileManager) return;
+    p2UnderSettleTimer = setTimeout(function () {
+      p2UnderSettleTimer = null;
+      var p2 = $('phone-p2');
+      if (!overlayEl || !isOverlayOpen || curPhoneId !== 'p2' || launchedFromFileManager || (p2 && p2.classList.contains('is-p2-dragging'))) return;
+      overlayEl.querySelectorAll('.phone.is-under-p2.is-p2-open').forEach(function (ph) {
+        ph.classList.add('is-p2-settled');
+      });
+    }, isReducedMotion() ? 0 : 410);
+  }
+
+  function syncMusicAmbientActive(forcePaused) {
+    var pauseAll = Boolean(
+      forcePaused === true ||
+      !isOverlayOpen ||
+      isOverlayClosing ||
+      document.hidden ||
+      curPhoneId === 'p2' ||
+      currentBgTheme === 'off'
+    );
+    var activeScreen = (curPhoneId === 'p1' || curPhoneId === 'p3' || curPhoneId === 'settings') ? curPhoneId : '';
+    Object.keys(ambientByScreen).forEach(function (screen) {
+      var inst = ambientByScreen[screen];
+      if (!inst) return;
+      var shouldPause = pauseAll || screen !== activeScreen;
+      try {
+        if (shouldPause && typeof inst.pause === 'function') inst.pause();
+        else if (!shouldPause && typeof inst.resume === 'function') inst.resume();
+        else if (typeof inst.setOptions === 'function') inst.setOptions({ paused: shouldPause });
+      } catch (_) {}
+    });
   }
 
   function updateAllAmbient(opts) {
@@ -13480,17 +14012,11 @@
         if (inst && typeof inst.setOptions === 'function') inst.setOptions(opts);
       } catch (_) {}
     });
+    syncMusicAmbientActive();
   }
 
   function setAmbientPaused(paused) {
-    ambientInstances.forEach(function (inst) {
-      try {
-        if (!inst) return;
-        if (paused && typeof inst.pause === 'function') inst.pause();
-        else if (!paused && typeof inst.resume === 'function') inst.resume();
-        else if (typeof inst.setOptions === 'function') inst.setOptions({ paused: Boolean(paused) });
-      } catch (_) {}
-    });
+    syncMusicAmbientActive(Boolean(paused));
   }
 
   function syncThemeFromHost() {
@@ -14507,11 +15033,15 @@
         var dur = t ? (Number(t.duration) || curDuration || 0) : 0;
         var pct = dur > 0 ? Math.min(100, (seekPreviewVal / dur) * 100) : 0;
         p2SeekEl.style.setProperty('--pct', pct.toFixed(1) + '%');
-        var miniProg = $('p1MiniProgressFill');
-        if (miniProg) miniProg.style.width = pct.toFixed(1) + '%';
-        if ($('p2Elapsed')) $('p2Elapsed').textContent = fmt(seekPreviewVal);
-        if ($('p2Remain')) $('p2Remain').textContent = '-' + fmt(Math.max(0, dur - seekPreviewVal));
-        kickMgWaveLoop();
+        lastP2SeekPctStr = pct.toFixed(1) + '%';
+        setMiniProgressPct(pct);
+        var elapTxt = fmt(seekPreviewVal);
+        var remTxt = '-' + fmt(Math.max(0, dur - seekPreviewVal));
+        lastP2ElapsedText = elapTxt;
+        lastP2RemainText = remTxt;
+        if ($('p2Elapsed')) $('p2Elapsed').textContent = elapTxt;
+        if ($('p2Remain')) $('p2Remain').textContent = remTxt;
+        kickMgWaveLoop(true);
       });
       p2SeekEl.addEventListener('change', commitSeek);
       p2SeekEl.addEventListener('pointercancel', cancelSeek);
@@ -15531,6 +16061,7 @@
         if (!p2Axis) {
           if (dy > 10 && dy > Math.abs(dx) * 1.15) {
             p2Axis = 'y';
+            clearP2UnderSettled();
             p2El.classList.add('is-p2-dragging');
           } else if (Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(dy) * 1.25) {
             p2Axis = 'x';
@@ -15587,6 +16118,7 @@
           dismissNowPlaying();
         } else {
           p2El.style.transform = '';
+          scheduleP2UnderSettled();
         }
       };
       p2El.addEventListener('touchend', endP2Drag, { passive: true });
@@ -16139,9 +16671,14 @@
     });
     document.addEventListener('visibilitychange', function () {
       if (isOverlayOpen) {
-        setAmbientPaused(document.hidden);
-        if (!document.hidden) kickMgGl(180);
-        else if (mgGlRafId) { cancelAnimationFrame(mgGlRafId); mgGlRafId = 0; }
+        syncMusicAmbientActive();
+        if (!document.hidden) {
+          kickMgGl(180);
+          kickMgWaveLoop(true);
+        } else {
+          stopMgWaveLoop();
+          if (mgGlRafId) { cancelAnimationFrame(mgGlRafId); mgGlRafId = 0; }
+        }
       }
       if (document.hidden) {
         if (IS_IOS_SAFARI && syncRoom && syncRoom.code) {
@@ -16331,6 +16868,10 @@
     overlayEl.hidden = false;
     overlayEl.classList.add('is-open', 'is-direct-np');
     document.documentElement.classList.add('is-music-player-open');
+    clearOverlaySettled();
+    syncHostDashboardPolling();
+    syncHostAmbientPause();
+    syncMusicAmbientActive();
     syncSharedShell();
     syncThemeFromHost();
     if (typeof window.syncOverlayScrollLock === 'function') window.syncOverlayScrollLock();
@@ -16395,7 +16936,10 @@
     syncSharedShell();
     syncThemeFromHost();
     mountAmbientIfNeeded();
-    setAmbientPaused(false);
+    syncHostDashboardPolling();
+    syncHostAmbientPause();
+    syncMusicAmbientActive();
+    scheduleOverlaySettled();
     syncDockPill();
     updateP1TopScrim();
     syncNativeBarsForMusic();
@@ -16533,6 +17077,7 @@
     }
     try { stopAndroidRoomMediaAnchor(); } catch (_) {}
     isPlaying = false;
+    scheduleEqCtxIdleSuspend();
     curIdx = -1;
     curTime = 0;
     curDuration = 0;
@@ -16543,8 +17088,7 @@
     activeCuratedId = '';
     folderPlaybackQueue = null;
     try { localStorage.removeItem(getStorageKey('last_played')); } catch (_) {}
-    var progFill = $('p1MiniProgressFill');
-    if (progFill) progFill.style.width = '0%';
+    setMiniProgressPct(0);
     syncNowPlaying();
     cancelMiniDismiss(true);
     clearP2SwingTransient(false);
@@ -16573,10 +17117,7 @@
     closeMgRadialMenu();
     closeMsProfilePopover();
     hideAllMsSheets();
-    if (mgWaveRafId) {
-      cancelAnimationFrame(mgWaveRafId);
-      mgWaveRafId = 0;
-    }
+    stopMgWaveLoop();
     if (mgGlRafId) {
       cancelAnimationFrame(mgGlRafId);
       mgGlRafId = 0;
@@ -16615,7 +17156,12 @@
     overlayEl.classList.remove('is-open', 'is-direct-np', 'is-closing', 'is-entering-overlay');
     overlayEl.hidden = true;
     document.documentElement.classList.remove('is-music-player-open');
-    setAmbientPaused(true);
+    clearOverlaySettled();
+    clearP2UnderSettled();
+    syncMusicAmbientActive(true);
+    syncHostAmbientPause();
+    syncHostDashboardPolling();
+    if (!isPlaying) scheduleEqCtxIdleSuspend();
     if (preloadNextTimer) { clearTimeout(preloadNextTimer); preloadNextTimer = null; }
     if (queuePreloadObserver) {
       queuePreloadObserver.disconnect();
@@ -16665,6 +17211,9 @@
     if (isOverlayClosing) return;
     isOverlayOpen = false;
     isOverlayClosing = true;
+    clearOverlaySettled();
+    clearP2UnderSettled();
+    syncMusicAmbientActive(true);
     closeMpDockSearch();
     closeMgRadialMenu();
     closeMsProfilePopover();
@@ -16767,7 +17316,10 @@
       if (!lyricsConfig.loaded) loadLyricsConfig();
       syncThemeFromHost();
       mountAmbientIfNeeded();
-      setAmbientPaused(false);
+      syncHostDashboardPolling();
+      syncHostAmbientPause();
+      syncMusicAmbientActive();
+      scheduleOverlaySettled();
       syncDockPill();
       if (typeof window.syncOverlayScrollLock === 'function') window.syncOverlayScrollLock();
       if (typeof window.pushSpaOverlayState === 'function') window.pushSpaOverlayState('overlay:music-player');
@@ -16792,6 +17344,8 @@
     syncSavedRooms = [];
     remoteDeviceId = 'phone';
     lastAppliedOffsetRoomCode = '';
+    p2PreblurredBackdropCache = Object.create(null);
+    p2PreblurredBackdropKeys = [];
     syncAutoplayBlocked = false;
     syncReportedAsleep = false;
     Object.keys(roomVolSendTimers).forEach(function (k) { clearTimeout(roomVolSendTimers[k]); delete roomVolSendTimers[k]; });

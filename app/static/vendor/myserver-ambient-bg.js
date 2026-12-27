@@ -113,6 +113,7 @@
     let time = 0;
     let lastFrame = performance.now();
     let rafId = 0;
+    let frameTimer = 0;
     let destroyed = false;
 
     const CELL_X = 32;
@@ -250,18 +251,26 @@
     function resize() {
       if (destroyed) return;
       const rect = canvas.getBoundingClientRect();
-      width = Math.max(1, Math.floor(rect.width || window.innerWidth));
-      height = Math.max(1, Math.floor(rect.height || window.innerHeight));
+      if (rect.width <= 0 || rect.height <= 0) {
+        width = 0;
+        height = 0;
+        return;
+      }
+      width = Math.max(1, Math.floor(rect.width));
+      height = Math.max(1, Math.floor(rect.height));
       dpr = desiredDpr();
       canvas.width = Math.max(1, Math.floor(width * dpr));
       canvas.height = Math.max(1, Math.floor(height * dpr));
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       rebuildGrid();
       render(0);
+      if (!state.paused && !isStaticTheme(state.theme) && !rafId && !frameTimer) {
+        startLoop();
+      }
     }
 
     function render(dt) {
-      if (destroyed) return;
+      if (destroyed || width <= 0 || height <= 0) return;
       if (!state.paused && dt > 0) time += dt;
       ctx.clearRect(0, 0, width, height);
 
@@ -662,15 +671,36 @@
     }
 
     function stopLoop() {
+      if (frameTimer) {
+        clearTimeout(frameTimer);
+        frameTimer = 0;
+      }
       if (rafId) {
         cancelAnimationFrame(rafId);
         rafId = 0;
       }
     }
 
+    function scheduleNextFrame(waitMs) {
+      if (destroyed || state.paused || isStaticTheme(state.theme)) return;
+      if (waitMs > 1) {
+        frameTimer = setTimeout(() => {
+          frameTimer = 0;
+          if (destroyed || state.paused || isStaticTheme(state.theme)) return;
+          rafId = requestAnimationFrame(loop);
+        }, waitMs);
+      } else {
+        rafId = requestAnimationFrame(loop);
+      }
+    }
+
     function startLoop() {
       if (destroyed || state.paused || isStaticTheme(state.theme)) return;
-      if (rafId) return;
+      if (rafId || frameTimer) return;
+      if (width <= 0 || height <= 0) {
+        resize();
+        if (width <= 0 || height <= 0) return;
+      }
       lastFrame = performance.now();
       rafId = requestAnimationFrame(loop);
     }
@@ -678,15 +708,16 @@
     function loop(now) {
       rafId = 0;
       if (destroyed || state.paused || isStaticTheme(state.theme)) return;
+      if (width <= 0 || height <= 0) return;
       const elapsed = now - lastFrame;
       if (elapsed < MIN_FRAME_MS) {
-        rafId = requestAnimationFrame(loop);
+        scheduleNextFrame(Math.max(1, Math.ceil(MIN_FRAME_MS - elapsed)));
         return;
       }
       const dt = Math.min(0.08, elapsed / 1000);
       lastFrame = now;
       render(dt);
-      rafId = requestAnimationFrame(loop);
+      scheduleNextFrame(MIN_FRAME_MS);
     }
 
     const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => resize()) : null;
@@ -724,6 +755,10 @@
       },
       resume() {
         state.paused = false;
+        if (width <= 0 || height <= 0) {
+          resize();
+          if (width <= 0 || height <= 0) return;
+        }
         if (isStaticTheme(state.theme)) {
           render(0);
           stopLoop();

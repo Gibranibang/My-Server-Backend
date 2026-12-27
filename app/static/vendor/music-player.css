@@ -244,6 +244,20 @@ html[data-theme="light"] #musicPlayerOverlay .phone-np .home-indicator {
   filter: brightness(0.84);
   pointer-events: none;
 }
+#musicPlayerOverlay .phone.is-under-p2.is-p2-settled {
+  visibility: hidden;
+}
+#musicPlayerOverlay .phone.is-under-p2.is-p2-settled .p1-top-scrim,
+#musicPlayerOverlay .phone.is-under-p2.is-p2-settled .p1-dock-scrim,
+#musicPlayerOverlay .phone.is-under-p2.is-p2-settled .p1-mini-bar,
+#musicPlayerOverlay .phone.is-under-p2.is-p2-settled .p1-dock,
+#musicPlayerOverlay .phone.is-under-p2.is-p2-settled .p3-floating-pill {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+#musicPlayerOverlay .phone.is-under-p2.is-p2-settled .mp-eq-bars i {
+  animation-play-state: paused;
+}
 
 #musicPlayerOverlay .phone-np {
   margin-top: 0;
@@ -260,11 +274,19 @@ html[data-theme="light"] #musicPlayerOverlay .phone-np .home-indicator {
   transform: translate3d(0, 100%, 0);
   opacity: 0.96;
   border-radius: 28px 28px 0 0;
-  will-change: transform, border-radius;
   transition:
     transform 320ms cubic-bezier(0.32, 0.72, 0, 1),
     border-radius 320ms cubic-bezier(0.32, 0.72, 0, 1),
     visibility 0s linear 320ms;
+}
+#musicPlayerOverlay #phone-p2.is-p2-dragging,
+#musicPlayerOverlay #phone-p2.is-p2-peeking {
+  will-change: transform;
+}
+#musicPlayerOverlay #phone-p2:not(.is-focused):not(.is-p2-peeking):not(.is-p2-dragging) .p2-hero-art img,
+#musicPlayerOverlay #phone-p2:not(.is-focused):not(.is-p2-peeking):not(.is-p2-dragging) .p2-hero-art .mp-hero-art-fallback {
+  filter: none !important;
+  will-change: auto;
 }
 #musicPlayerOverlay #phone-p2.is-focused {
   visibility: visible;
@@ -764,8 +786,7 @@ html[data-theme="light"] #musicPlayerOverlay .p1-playlist-collage {
   content: "";
   position: absolute;
   inset: -20%;
-  background: radial-gradient(circle at 76% 52%, rgba(255, 255, 255, 0.52) 0%, rgba(220, 170, 255, 0.24) 30%, rgba(146, 70, 242, 0) 68%);
-  filter: blur(18px);
+  background: radial-gradient(circle at 76% 52%, rgba(255, 255, 255, 0.50) 0%, rgba(220, 170, 255, 0.24) 34%, rgba(146, 70, 242, 0) 74%);
   opacity: 0.78;
   pointer-events: none;
   z-index: 0;
@@ -1453,7 +1474,6 @@ html[data-theme="dark"] #musicPlayerOverlay .mp-search-results {
     width: 214px;
     height: 58px;
     transform-origin: left center;
-    will-change: opacity, transform;
     transition: opacity 150ms cubic-bezier(0.22, 1, 0.36, 1) 30ms, transform 200ms cubic-bezier(0.22, 1, 0.36, 1) 20ms;
   }
   #musicPlayerOverlay .mp-dock-search-shell {
@@ -1741,6 +1761,9 @@ html[data-theme="dark"] #musicPlayerOverlay .mp-search-results {
 #musicPlayerOverlay #phone-p2 .p2-hero-art img.is-bg-active {
   opacity: 1;
 }
+#musicPlayerOverlay #phone-p2 .p2-hero-art img.is-preblurred {
+  filter: none !important;
+}
 #musicPlayerOverlay #phone-p2 .p2-hero-art .mp-hero-art-fallback {
   position: absolute;
   top: 0;
@@ -1755,13 +1778,12 @@ html[data-theme="dark"] #musicPlayerOverlay .mp-search-results {
   padding: 0;
   background-color: #2E4820;
   background-image:
-    radial-gradient(95% 88% at 78% 22%, rgba(255, 240, 148, 0.92) 0%, rgba(255, 240, 148, 0) 60%),
-    radial-gradient(88% 92% at 24% 26%, rgba(196, 238, 122, 0.88) 0%, rgba(196, 238, 122, 0) 62%),
-    radial-gradient(92% 96% at 62% 76%, rgba(126, 206, 72, 0.78) 0%, rgba(126, 206, 72, 0) 66%),
-    radial-gradient(82% 84% at 16% 80%, rgba(246, 222, 114, 0.66) 0%, rgba(246, 222, 114, 0) 62%),
-    linear-gradient(135deg, #3A5824 0%, #567B2E 42%, #2F4920 100%);
-  filter: blur(36px) saturate(1.28) brightness(0.76);
-  transform: scale(1.22);
+    radial-gradient(95% 88% at 78% 22%, rgba(255, 240, 148, 0.72) 0%, rgba(255, 240, 148, 0) 68%),
+    radial-gradient(88% 92% at 24% 26%, rgba(196, 238, 122, 0.68) 0%, rgba(196, 238, 122, 0) 70%),
+    radial-gradient(92% 96% at 62% 76%, rgba(126, 206, 72, 0.62) 0%, rgba(126, 206, 72, 0) 72%),
+    radial-gradient(82% 84% at 16% 80%, rgba(246, 222, 114, 0.52) 0%, rgba(246, 222, 114, 0) 70%),
+    linear-gradient(135deg, #2D441C 0%, #446224 42%, #243918 100%);
+  transform: scale(1.12);
 }
 #musicPlayerOverlay #phone-p2 .p2-hero-art .mp-hero-art-fallback[hidden] {
   display: none !important;
@@ -1946,10 +1968,12 @@ html[data-theme="dark"] #musicPlayerOverlay .mp-search-results {
   width: 100%;
   height: 100%;
   border-radius: var(--p2-art-r);
-  will-change: transform, opacity;
   backface-visibility: hidden;
   -webkit-backface-visibility: hidden;
   pointer-events: none;
+}
+#musicPlayerOverlay #phone-p2 .p2-swing-slot.is-dragging {
+  will-change: transform, opacity;
 }
 #musicPlayerOverlay #phone-p2 .p2-swing-slot.is-under {
   z-index: 10;
@@ -2111,6 +2135,9 @@ html[data-theme="dark"] #musicPlayerOverlay .mp-search-results {
   width: 100%;
   min-width: 0;
   text-align: center;
+}
+#musicPlayerOverlay .p2-meta.is-swiping-x,
+#musicPlayerOverlay .p2-meta.is-track-entering {
   will-change: transform, opacity;
 }
 #musicPlayerOverlay .p2-meta-ghost {
@@ -2622,8 +2649,11 @@ html[data-theme="light"] #musicPlayerOverlay .phone-np #btnP2Shuffle:not(.is-act
   box-shadow: var(--shadow-float, 0 -14px 40px rgba(0, 0, 0, 0.36));
   transform: translate3d(0, 100%, 0);
   opacity: 0.96;
-  will-change: transform;
   transition: transform 340ms cubic-bezier(0.32, 0.72, 0, 1), opacity 220ms ease;
+}
+#musicPlayerOverlay .ms-sheet.is-open,
+#musicPlayerOverlay .ms-sheet.is-dragging {
+  will-change: transform;
 }
 #musicPlayerOverlay .ms-sheet.is-open {
   transform: translate3d(0, 0, 0);
@@ -4099,10 +4129,12 @@ html[data-theme="light"] #musicPlayerOverlay .p1-mini-progress {
 }
 #musicPlayerOverlay .p1-mini-progress-fill {
   height: 100%;
-  width: 0%;
+  width: 100%;
+  transform: scaleX(0);
+  transform-origin: left center;
   background: var(--brand-green);
   border-radius: 999px;
-  transition: width 180ms linear;
+  transition: transform 180ms linear;
 }
 #musicPlayerOverlay .p1-mini-bar[hidden] {
   display: none !important;
@@ -4380,10 +4412,12 @@ html[data-theme="light"] #musicPlayerOverlay .p1-mini-bar {
     filter: blur(48px) saturate(1.36) brightness(0.86);
     transform: scale(1.22);
   }
+  #musicPlayerOverlay #phone-p2 .p2-hero-art img.is-preblurred {
+    filter: none !important;
+  }
   #musicPlayerOverlay #phone-p2 .p2-hero-art .mp-hero-art-fallback {
     padding: 0;
-    filter: blur(52px) saturate(1.34) brightness(0.74);
-    transform: scale(1.24);
+    transform: scale(1.14);
   }
   #musicPlayerOverlay #phone-p2 .p2-body {
     max-width: 980px;
@@ -5036,7 +5070,6 @@ html[data-theme="light"] #musicPlayerOverlay select.ms-text-input {
 }
 #musicPlayerOverlay .mp-text-reveal {
   animation: mpTextReveal 300ms cubic-bezier(0.22, 1, 0.36, 1) both;
-  will-change: transform, opacity;
 }
 #musicPlayerOverlay .mp-text-reveal.is-sub {
   animation-delay: 50ms;
