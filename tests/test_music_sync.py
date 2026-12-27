@@ -140,6 +140,77 @@ class MusicSavedRoomsDbTests(unittest.TestCase):
         self.assertIn("XY98ZW", [r["room_code"] for r in list_music_saved_rooms(self.alice["id"], db_path=self.db_path)])
         self.assertIn("PQ45MN", [r["room_code"] for r in list_music_saved_rooms(self.alice["id"], db_path=self.db_path)])
 
+    def test_saved_rooms_volumes_migration_and_clamping(self):
+        from app.database import get_db, update_music_saved_room_volumes
+
+        # Simulate legacy table without master_volume/master_muted/device_volumes_json
+        legacy_db = str(Path(self.tmp.name) / "legacy_vol.db")
+        init_db(legacy_db)
+        create_or_update_user("alice", "AlicePass123!", role="admin", allowed_disks=[], db_path=legacy_db)
+        alice_leg = get_user_by_username("alice", db_path=legacy_db)
+        with get_db(legacy_db) as conn:
+            conn.execute("DROP TABLE music_saved_rooms")
+            conn.execute(
+                """
+                CREATE TABLE music_saved_rooms (
+                    id TEXT PRIMARY KEY,
+                    user_id INTEGER NOT NULL,
+                    username TEXT NOT NULL,
+                    name TEXT NOT NULL,
+                    room_code TEXT NOT NULL,
+                    allow_guest_control INTEGER NOT NULL DEFAULT 0,
+                    device_offsets_json TEXT NOT NULL DEFAULT '{}',
+                    created_at INTEGER NOT NULL,
+                    updated_at INTEGER NOT NULL,
+                    UNIQUE(user_id, room_code)
+                )
+                """
+            )
+            conn.commit()
+        upsert_music_saved_room(
+            user_id=alice_leg["id"],
+            username="alice",
+            room_code="VL1234",
+            name="Studio",
+            master_volume=145,
+            master_muted=True,
+            device_volumes={"dev_a": {"volume": -10, "muted": False}, "dev_b": {"volume": 72, "muted": True}},
+            db_path=legacy_db,
+        )
+        rows = list_music_saved_rooms(alice_leg["id"], db_path=legacy_db)
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["master_volume"], 100)
+        self.assertTrue(rows[0]["master_muted"])
+        self.assertEqual(rows[0]["device_volumes"]["dev_a"], {"volume": 0, "muted": False})
+        self.assertEqual(rows[0]["device_volumes"]["dev_b"], {"volume": 72, "muted": True})
+
+        ok = update_music_saved_room_volumes(
+            user_id=alice_leg["id"],
+            room_code="VL1234",
+            master_volume=65,
+            master_muted=False,
+            device_id="dev_a",
+            device_volume=80,
+            device_muted=True,
+            db_path=legacy_db,
+        )
+        self.assertTrue(ok)
+        rows2 = list_music_saved_rooms(alice_leg["id"], db_path=legacy_db)
+        self.assertEqual(rows2[0]["master_volume"], 65)
+        self.assertFalse(rows2[0]["master_muted"])
+        self.assertEqual(rows2[0]["device_volumes"]["dev_a"], {"volume": 80, "muted": True})
+        self.assertEqual(rows2[0]["device_volumes"]["dev_b"], {"volume": 72, "muted": True})
+
+        # Cross-user isolation
+        self.assertFalse(
+            update_music_saved_room_volumes(
+                user_id=self.bob["id"],
+                room_code="VL1234",
+                master_volume=10,
+                db_path=legacy_db,
+            )
+        )
+
 
 @unittest.skipUnless(_HAS_FASTAPI, "fastapi not installed in this environment")
 class MusicSyncTests(unittest.TestCase):
@@ -371,6 +442,56 @@ class MusicSyncTests(unittest.TestCase):
                 lambda m: m.get("saved_rooms") == [],
             )
             self.assertEqual(upd3["saved_rooms"], [])
+
+    def test_room_volume_universal_and_per_device_ws(self):
+        track = {"key": "server:Music/demo.mp3", "title": "Demo", "artist": "Art", "format": "MP3", "folder": "Music", "path": "Music/demo.mp3", "source": "server", "duration": 180}
+        with self._connect(self.alice_tok, "host_dev", "Host iPad") as ws_host, \
+             self._connect(self.bob_tok, "guest_dev", "Guest Phone") as ws_guest:
+            recv_until(ws_host, "hello_ack")
+            recv_until(ws_guest, "hello_ack")
+            ws_host.send_json({"type": "room_create", "track": track, "is_playing": False, "position_sec": 0})
+            rs = recv_until(ws_host, "room_state")
+            code = rs["code"]
+            self.assertEqual(rs["master_volume"], 100)
+            self.assertFalse(rs["master_muted"])
+
+            ws_guest.send_json({"type": "room_join", "code": code})
+            recv_until(ws_guest, "room_state")
+
+            # Host sets universal volume -> both receive room_volume_update
+            ws_host.send_json({"type": "room_set_volume", "scope": "universal", "volume": 60, "muted": False})
+            uh = recv_until(ws_host, "room_volume_update", lambda m: m.get("scope") == "universal")
+            ug = recv_until(ws_guest, "room_volume_update", lambda m: m.get("scope") == "universal")
+            self.assertEqual(uh["master_volume"], 60)
+            self.assertEqual(ug["master_volume"], 60)
+
+            # Guest can adjust own device volume always
+            ws_guest.send_json({"type": "room_set_volume", "scope": "device", "target_device_id": "guest_dev", "volume": 45, "muted": False})
+            dg = recv_until(ws_guest, "room_volume_update", lambda m: m.get("scope") == "device" and m.get("target_device_id") == "guest_dev")
+            self.assertEqual(dg["volume"], 45)
+
+            # Guest cannot adjust universal volume when allow_guest_control=False
+            ws_guest.send_json({"type": "room_set_volume", "scope": "universal", "volume": 10})
+            err = recv_until(ws_guest, "error")
+            self.assertEqual(err["code"], "forbidden")
+
+            # Save room snapshots universal & per-device volumes
+            ws_host.send_json({"type": "room_save", "code": code, "name": "VolRoom"})
+            recv_until(ws_host, "room_saved_ack")
+            ws_host.send_json({"type": "room_end"})
+            recv_until(ws_host, "room_ended")
+
+            # Adjust saved room universal volume offline & restart -> restored
+            ws_host.send_json({"type": "room_saved_set_volume", "code": code, "volume": 75, "muted": True})
+            upd_s = recv_until(ws_host, "saved_rooms_update", lambda m: m.get("saved_rooms") and m["saved_rooms"][0].get("master_volume") == 75)
+            self.assertTrue(upd_s["saved_rooms"][0]["master_muted"])
+
+            ws_host.send_json({"type": "room_create", "code": code, "track": track, "is_playing": False, "position_sec": 0})
+            rs2 = recv_until(ws_host, "room_state")
+            self.assertEqual(rs2["master_volume"], 75)
+            self.assertTrue(rs2["master_muted"])
+            host_member = [m for m in rs2["members"] if m["device_id"] == "host_dev"][0]
+            self.assertEqual(host_member["volume"], 100)
 
     def test_saved_room_create_new_never_overwrites_and_non_host_track_switch(self):
         track2_file = self.storage_dir / "Music" / "demo2.mp3"

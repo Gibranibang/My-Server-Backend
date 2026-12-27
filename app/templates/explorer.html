@@ -14653,7 +14653,7 @@
       }
     }
   </style>
-  <link rel="stylesheet" href="/static/vendor/music-player.css?v=3.3.2">
+  <link rel="stylesheet" href="/static/vendor/music-player.css?v=3.4.0">
 </head>
 <body>
   <canvas id="myserverAmbientBgCanvas" aria-hidden="true"></canvas>
@@ -16173,11 +16173,11 @@
                   <h2 id="hdrSetUpdates" class="t-heading" style="margin:0; font-size:15px;">Updates &amp; Diagnostics</h2>
                 </div>
               </div>
-              <span class="status-pill neutral mono" id="settingsBackendVersionChip">v3.3.2</span>
+              <span class="status-pill neutral mono" id="settingsBackendVersionChip">v3.4.0</span>
             </div>
             <div class="sheet-field-group">
               <div class="sheet-field-head">
-                <div class="switch-info"><strong>My-Server Backend</strong><span id="v3SettingsVerText">v3.3.2 · Running live</span></div>
+                <div class="switch-info"><strong>My-Server Backend</strong><span id="v3SettingsVerText">v3.4.0 · Running live</span></div>
               </div>
               <div id="settingsBackendUpdateBtns" class="settings-btn-flex-row">
                 <button type="button" class="btn-sm primary" id="btnSettingsCheckBackendUpdate" onclick="settingsCheckBackendUpdate()">Check Update</button>
@@ -40267,7 +40267,7 @@
           if (res.status === 401) return;
           if (!res.ok) throw new Error(`HTTP ${res.status}`);
           const data = await res.json();
-          const curVer = data.current_version || (dashboardSummary && dashboardSummary.version) || '3.3.2';
+          const curVer = data.current_version || (dashboardSummary && dashboardSummary.version) || '3.4.0';
           if (chip) chip.textContent = `v${curVer}`;
           if (data.status !== 'ok') {
             if (!silent && detail) detail.textContent = `v${curVer} · Offline / check failed`;
@@ -40295,7 +40295,7 @@
         } else if (!silent) {
           const res = await authFetch(`${backendOrigin}/api/v1/dashboard/summary`);
           const data = res.ok ? await res.json() : null;
-          const curVer = (data && data.version) || (dashboardSummary && dashboardSummary.version) || '3.3.2';
+          const curVer = (data && data.version) || (dashboardSummary && dashboardSummary.version) || '3.4.0';
           if (chip) chip.textContent = `v${curVer}`;
           if (detail) detail.textContent = `v${curVer} · Running live (admin required for OTA)`;
           if (updBtn) updBtn.style.display = 'none';
@@ -41785,7 +41785,8 @@
             </header>
           </div>
 
-          <div class="p2-art-stage" id="p2ArtStage">
+          <div class="p2-media-zone" id="p2MediaZone">
+            <div class="p2-art-stage" id="p2ArtStage">
             <div class="p2-swing-layer" id="p2SwingLayer">
               <div class="p2-swing-slot is-under" id="p2ArtUnderSlot" aria-hidden="true">
                 <div class="p2-art-card" id="p2ArtUnderCard">
@@ -41818,12 +41819,23 @@
                 </div>
               </div>
             </div>
+            </div>
+            <div class="p2-lyrics-stage" id="p2LyricsStage" aria-label="Synced lyrics view">
+              <div class="p2-ls-bar">
+                <button type="button" class="p2-ls-pill" id="btnP2StageRom" aria-pressed="false" title="Toggle romanization">Rom</button>
+                <button type="button" class="p2-ls-pill" data-open-ms="msLyricsProvidersSheet">Providers</button>
+                <button type="button" class="p2-ls-pill" data-open-ms="msLyricsSheet">Expand</button>
+              </div>
+              <div class="p2-ls-scroll" id="p2LyricsStageScroll"></div>
+            </div>
           </div>
 
           <div class="p2-lower">
             <div class="p2-meta-stage" id="p2MetaStage">
               <div class="p2-meta">
-                <div class="p2-title" id="p2Title">No track selected</div>
+                <div class="p2-title-wrap" id="p2TitleWrap">
+                  <span class="p2-title" id="p2Title">No track selected</span>
+                </div>
                 <div class="p2-artist" id="p2Artist">Select audio from Server or Phone</div>
                 <div class="p2-meta-sub" id="p2MetaSub"></div>
               </div>
@@ -41967,25 +41979,37 @@
                 </span>
                 <h2 class="ms-settings-card-title" id="lblMsSetAppearance">Appearance</h2>
               </div>
-              <button type="button" class="ms-menu-row" id="btnProfileToggleTheme">
-                <span class="ms-menu-left">
-                  <span class="ms-menu-icon" aria-hidden="true">
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>
-                  </span>
-                  <span>Appearance Theme</span>
-                </span>
-                <span class="ms-menu-badge" id="profileThemeBadge">Dark</span>
-              </button>
-              <div class="ms-slider-group">
-                <div class="ms-slider-head"><span>Control &amp; Icon Theme</span><span class="ms-val" id="profileControlThemeBadge">Default</span></div>
+              <div class="ms-set-row">
+                <div class="ms-set-info">
+                  <strong>Appearance Theme</strong>
+                  <span>Switch between Light and Dark mode</span>
+                </div>
+                <button type="button" class="ms-set-pill-btn" id="btnProfileToggleTheme" aria-label="Toggle light or dark theme">
+                  <span id="profileThemeBadge">Dark</span>
+                </button>
+              </div>
+              <div class="ms-set-field">
+                <div class="ms-set-field-head">
+                  <div class="ms-set-info">
+                    <strong>Control &amp; Icon Theme</strong>
+                    <span>Standard My-Server controls or glass surfaces</span>
+                  </div>
+                  <span class="ms-status-pill" id="profileControlThemeBadge">Default</span>
+                </div>
                 <div class="ms-segmented-bar ms-ctrl-theme-seg" id="profileControlThemeSeg" role="tablist" aria-label="Control and icon theme">
                   <div class="ms-segmented-pill-bg" aria-hidden="true"></div>
                   <button type="button" role="tab" aria-selected="true" class="ms-seg-tab is-active" data-control-theme="default">Default</button>
                   <button type="button" role="tab" aria-selected="false" class="ms-seg-tab" data-control-theme="materialglass">MaterialGlass</button>
                 </div>
               </div>
-              <div class="ms-slider-group">
-                <div class="ms-slider-head"><span>Seekbar Style</span><span class="ms-val" id="profileSeekbarStyleBadge">Default</span></div>
+              <div class="ms-set-field">
+                <div class="ms-set-field-head">
+                  <div class="ms-set-info">
+                    <strong>Seekbar Style</strong>
+                    <span>Playback bar design in Now Playing</span>
+                  </div>
+                  <span class="ms-status-pill" id="profileSeekbarStyleBadge">Default</span>
+                </div>
                 <div class="ms-mg-mode-grid ms-seek-style-grid" id="profileSeekbarStyleSeg" role="tablist" aria-label="Seekbar style">
                   <button type="button" role="tab" aria-selected="true" class="ms-mg-mode-btn is-active" data-seekbar-style="default">Default</button>
                   <button type="button" role="tab" aria-selected="false" class="ms-mg-mode-btn" data-seekbar-style="wavy">Material Pill</button>
@@ -41993,8 +42017,14 @@
                 </div>
               </div>
               <div class="ms-mg-color-section" id="profileMgColorSection">
-                <div class="ms-slider-group">
-                  <div class="ms-slider-head"><span>Tint Color</span><span class="ms-val" id="profileMgColorBadge">Default</span></div>
+                <div class="ms-set-field">
+                  <div class="ms-set-field-head">
+                    <div class="ms-set-info">
+                      <strong>Tint Color</strong>
+                      <span>Dock &amp; floating surface tint style</span>
+                    </div>
+                    <span class="ms-status-pill" id="profileMgColorBadge">Default</span>
+                  </div>
                   <div class="ms-mg-mode-grid" id="profileMgColorModeSeg" role="tablist" aria-label="Tint color mode">
                     <button type="button" role="tab" aria-selected="true" class="ms-mg-mode-btn is-active" data-mg-color-mode="default">Default</button>
                     <button type="button" role="tab" aria-selected="false" class="ms-mg-mode-btn" data-mg-color-mode="material">Material</button>
@@ -42013,8 +42043,14 @@
                     <input type="color" class="ms-mg-color-input" id="profileMgCustomColor" value="#A6D957" aria-label="Custom tint color" />
                   </div>
                 </div>
-                <div class="ms-slider-group">
-                  <div class="ms-slider-head"><span>Active Tint Color</span><span class="ms-val" id="profileMgPillBadge">Match Tint</span></div>
+                <div class="ms-set-field">
+                  <div class="ms-set-field-head">
+                    <div class="ms-set-info">
+                      <strong>Active Tint Color</strong>
+                      <span>Highlight color for the active dock pill</span>
+                    </div>
+                    <span class="ms-status-pill" id="profileMgPillBadge">Match Tint</span>
+                  </div>
                   <div class="ms-mg-mode-grid ms-mg-pill-grid" id="profileMgPillModeSeg" role="tablist" aria-label="Active tint color mode">
                     <button type="button" role="tab" aria-selected="true" class="ms-mg-mode-btn is-active" data-mg-pill-mode="match">Match Tint</button>
                     <button type="button" role="tab" aria-selected="false" class="ms-mg-mode-btn" data-mg-pill-mode="custom">Custom</button>
@@ -42032,9 +42068,15 @@
                   </div>
                 </div>
               </div>
-              <div class="ms-slider-group no-line">
-                <div class="ms-slider-head"><span>Ambient Background</span><span class="ms-val" id="profileBgBadge">Aurora</span></div>
-                <div class="ms-select-wrap">
+              <div class="ms-set-field">
+                <div class="ms-set-field-head">
+                  <div class="ms-set-info">
+                    <strong>Ambient Background</strong>
+                    <span>Canvas theme rendered behind Music Player</span>
+                  </div>
+                  <span class="ms-status-pill" id="profileBgBadge">Aurora</span>
+                </div>
+                <div class="ms-select-wrap settings-select-full">
                   <select class="ms-text-input" id="profileBgSelect" style="width:100%" aria-label="Ambient background theme">
                     <option value="aurora">Soft Aurora Glow</option>
                     <option value="contour">Contour Lines</option>
@@ -42058,26 +42100,26 @@
                 </span>
                 <h2 class="ms-settings-card-title" id="lblMsSetPlayback">Playback &amp; Audio</h2>
               </div>
-              <button type="button" class="ms-menu-row" id="btnProfileAudioQuality">
-                <span class="ms-menu-left">
-                  <span class="ms-menu-icon" aria-hidden="true">
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="2.6"/><circle cx="18" cy="16" r="2.6"/><circle cx="15" cy="9" r="1.1" fill="currentColor" stroke="none"/></svg>
-                  </span>
-                  <span>Streaming Quality</span>
-                </span>
-                <span class="ms-menu-badge" id="profileQualityBadge">Original</span>
-              </button>
+              <div class="ms-set-row">
+                <div class="ms-set-info">
+                  <strong>Streaming Quality</strong>
+                  <span>Audio bitrate for server playback</span>
+                </div>
+                <button type="button" class="ms-set-pill-btn" id="btnProfileAudioQuality" aria-label="Change streaming quality">
+                  <span id="profileQualityBadge">Original</span>
+                </button>
+              </div>
               <div class="ms-switch-row">
-                <div>
-                  <div class="ms-row-title">ReplayGain</div>
-                  <div class="ms-row-sub">Normalize loudness across tracks</div>
+                <div class="ms-set-info">
+                  <strong>ReplayGain</strong>
+                  <span>Normalize loudness across tracks</span>
                 </div>
                 <button type="button" role="switch" aria-checked="true" aria-label="ReplayGain" class="ms-toggle is-on" id="msToggleReplayGain"><span></span></button>
               </div>
               <div class="ms-switch-row">
-                <div>
-                  <div class="ms-row-title">Skip Silence</div>
-                  <div class="ms-row-sub">Trim quiet intros &amp; outros</div>
+                <div class="ms-set-info">
+                  <strong>Skip Silence</strong>
+                  <span>Trim quiet intros &amp; outros</span>
                 </div>
                 <button type="button" role="switch" aria-checked="false" aria-label="Skip Silence" class="ms-toggle" id="msToggleSkipSilence"><span></span></button>
               </div>
@@ -42090,42 +42132,102 @@
                 </span>
                 <h2 class="ms-settings-card-title" id="lblMsSetStorage">Storage &amp; Library Sync</h2>
               </div>
-              <button type="button" class="ms-menu-row" id="btnProfileServerFolders">
-                <span class="ms-menu-left">
-                  <span class="ms-menu-icon" aria-hidden="true">
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
-                  </span>
-                  <span>Server Music Folders</span>
+              <div class="ms-set-row">
+                <div class="ms-set-info">
+                  <strong>Server Music Folders</strong>
+                  <span>Folders scanned on My-Server</span>
+                </div>
+                <button type="button" class="ms-set-pill-btn" id="btnProfileServerFolders" aria-label="Configure server music folders">
+                  <span id="profileServerFoldersBadge">Auto</span>
+                </button>
+              </div>
+              <div class="ms-set-row">
+                <div class="ms-set-info">
+                  <strong>Phone Music Folders</strong>
+                  <span>Local audio folders on this device</span>
+                </div>
+                <button type="button" class="ms-set-pill-btn" id="btnProfilePhoneFolders" aria-label="Configure phone music folders">
+                  <span id="profilePhoneFoldersBadge">Default</span>
+                </button>
+              </div>
+              <div class="ms-set-row">
+                <div class="ms-set-info">
+                  <strong>Offline Cache</strong>
+                  <span>Tap to clear downloaded audio tracks</span>
+                </div>
+                <button type="button" class="ms-set-pill-btn" id="btnProfileClearCache" aria-label="Clear offline cache">
+                  <span id="profileCacheBadge">0 MB</span>
+                </button>
+              </div>
+              <div class="ms-set-row">
+                <div class="ms-set-info">
+                  <strong>Rescan Library</strong>
+                  <span>Refresh indexed songs from ZimaOS</span>
+                </div>
+                <button type="button" class="ms-set-pill-btn is-accent" id="btnProfileRescan" aria-label="Rescan ZimaOS music library">
+                  <span id="profileSyncBadge">Online</span>
+                </button>
+              </div>
+            </section>
+
+            <section class="settings-group ms-settings-card" aria-labelledby="lblMsSetLyrics">
+              <div class="ms-settings-card-head">
+                <span class="ms-settings-head-icon tone-blue" aria-hidden="true">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5 7h10M5 12h14M5 17h8"/><circle cx="18" cy="17" r="1.2" fill="currentColor" stroke="none"/></svg>
                 </span>
-                <span class="ms-menu-badge" id="profileServerFoldersBadge">Auto</span>
-              </button>
-              <button type="button" class="ms-menu-row" id="btnProfilePhoneFolders">
-                <span class="ms-menu-left">
-                  <span class="ms-menu-icon" aria-hidden="true">
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
-                  </span>
-                  <span>Phone Music Folders</span>
-                </span>
-                <span class="ms-menu-badge" id="profilePhoneFoldersBadge">Default</span>
-              </button>
-              <button type="button" class="ms-menu-row" id="btnProfileClearCache">
-                <span class="ms-menu-left">
-                  <span class="ms-menu-icon" aria-hidden="true">
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/><circle cx="12" cy="15" r="1.1" fill="currentColor" stroke="none"/></svg>
-                  </span>
-                  <span>Offline Cache (Clear)</span>
-                </span>
-                <span class="ms-menu-badge" id="profileCacheBadge">0 MB</span>
-              </button>
-              <button type="button" class="ms-menu-row" id="btnProfileRescan">
-                <span class="ms-menu-left">
-                  <span class="ms-menu-icon" aria-hidden="true">
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/><circle cx="12" cy="12" r="1.1" fill="currentColor" stroke="none"/></svg>
-                  </span>
-                  <span>Rescan Library (ZimaOS)</span>
-                </span>
-                <span class="ms-menu-badge" id="profileSyncBadge">Online</span>
-              </button>
+                <h2 class="ms-settings-card-title" id="lblMsSetLyrics">Lyrics &amp; Providers</h2>
+              </div>
+              <div class="ms-switch-row">
+                <div class="ms-set-info">
+                  <strong>Auto-Fetch Lyrics</strong>
+                  <span>Search synced lyrics automatically when playing</span>
+                </div>
+                <button type="button" role="switch" aria-checked="true" aria-label="Auto-fetch lyrics" class="ms-toggle is-on" id="msToggleLyricsAutoFetch"><span></span></button>
+              </div>
+              <div class="ms-switch-row">
+                <div class="ms-set-info">
+                  <strong>Romanization</strong>
+                  <span>Show Latin pronunciation beneath Cyrillic, Hangul, Kana &amp; CJK</span>
+                </div>
+                <button type="button" role="switch" aria-checked="false" aria-label="Show romanization" class="ms-toggle" id="msToggleLyricsRoman"><span></span></button>
+              </div>
+              <div class="ms-switch-row">
+                <div class="ms-set-info">
+                  <strong>Save .lrc Beside Audio</strong>
+                  <span>Write fetched lyrics next to server audio files</span>
+                </div>
+                <button type="button" role="switch" aria-checked="false" aria-label="Save .lrc beside audio" class="ms-toggle" id="msToggleLyricsSaveLrc"><span></span></button>
+              </div>
+              <div class="ms-set-field">
+                <div class="ms-set-field-head">
+                  <div class="ms-set-info">
+                    <strong>Active Providers</strong>
+                    <span>Toggle sources queried during automatic lookup</span>
+                  </div>
+                </div>
+                <div class="ms-lp-chip-grid" id="msLyricsSettingsProviders"></div>
+              </div>
+              <div class="ms-set-field">
+                <div class="ms-set-field-head">
+                  <div class="ms-set-info">
+                    <strong>Genius API Token</strong>
+                    <span>Optional free developer token for Genius fallback</span>
+                  </div>
+                  <span class="ms-status-pill" id="msLyricsGeniusBadge">Not Set</span>
+                </div>
+                <div class="ms-lp-token-row">
+                  <input type="password" class="ms-em-input" id="msLyricsGeniusToken" autocomplete="off" placeholder="Paste Genius client access token" />
+                  <button type="button" class="ms-set-pill-btn is-accent" id="btnSaveGeniusToken" style="min-width:68px;">Save</button>
+                  <button type="button" class="ms-set-pill-btn" id="btnClearGeniusToken" style="min-width:64px;" hidden>Clear</button>
+                </div>
+              </div>
+              <div class="ms-set-row">
+                <div class="ms-set-info">
+                  <strong>Lyrics Cache</strong>
+                  <span>Clear cached hits and negative lookup results</span>
+                </div>
+                <button type="button" class="ms-set-pill-btn" id="btnMsClearLyricsCache">Clear</button>
+              </div>
             </section>
           </div>
         </div>
@@ -42344,13 +42446,63 @@
     <section class="ms-sheet ms-sheet-tall" id="msLyricsSheet" role="dialog" aria-modal="true" aria-label="Full synced lyrics" hidden>
       <div class="ms-sheet-handle" aria-hidden="true"><span></span></div>
       <div class="ms-sheet-head">
-        <div>
-          <h3 class="ms-sheet-title" id="lyricsSheetTitle">Lyrics</h3>
-          <p class="ms-sheet-sub" id="lyricsSheetSub">Tap any line to seek</p>
+        <div style="min-width:0;flex:1 1 auto;">
+          <h3 class="ms-sheet-title" id="lyricsSheetTitle" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Lyrics</h3>
+          <p class="ms-sheet-sub" id="lyricsSheetSub" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Tap any line to seek</p>
         </div>
         <button type="button" class="ms-sheet-close" data-close-ms="msLyricsSheet" aria-label="Close"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
       </div>
+      <div class="ms-lyrics-actions">
+        <button type="button" class="ms-lyrics-act-btn is-accent" data-open-ms="msLyricsProvidersSheet">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.35-4.35"/></svg>
+          <span>Providers</span>
+        </button>
+        <button type="button" class="ms-lyrics-act-btn" id="btnLyricsSheetRom" aria-pressed="false">Rom</button>
+        <button type="button" class="ms-lyrics-act-btn" data-open-ms="msLyricsProvidersSheet">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></svg>
+          <span id="btnLyricsTimingVal">Timing</span>
+        </button>
+        <button type="button" class="ms-lyrics-act-btn is-icon-only" id="btnMsLyricsRefetch" aria-label="Refetch lyrics" title="Refetch lyrics">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></svg>
+        </button>
+      </div>
       <div class="ms-lyrics-scroll" id="msLyricsScroll"></div>
+    </section>
+
+    <!-- LYRICS PROVIDERS & TIMING SHEET -->
+    <section class="ms-sheet ms-sheet-tall" id="msLyricsProvidersSheet" role="dialog" aria-modal="true" aria-label="Lyrics providers and timing" hidden>
+      <div class="ms-sheet-handle" aria-hidden="true"><span></span></div>
+      <div class="ms-sheet-head">
+        <div class="ms-album-hero" style="min-width:0;flex:1 1 auto;">
+          <div class="ms-track-item-art" id="msLpArtBox"><img id="msLpArt" alt="Track cover" hidden /><span class="mp-art-fallback" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="2.6"/><circle cx="18" cy="16" r="2.6"/></svg></span></div>
+          <div style="min-width:0;flex:1 1 auto;">
+            <h3 class="ms-sheet-title" id="msLpTitle" style="font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Lyrics Providers</h3>
+            <p class="ms-sheet-sub" id="msLpSub" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Choose source or adjust timing</p>
+          </div>
+        </div>
+        <button type="button" class="ms-sheet-close" data-close-ms="msLyricsProvidersSheet" aria-label="Close"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+      </div>
+      <div class="ms-lp-query-row">
+        <input type="search" class="ms-lp-query-input" id="msLyricsQueryInput" placeholder="Search artist &amp; title..." autocomplete="off" />
+        <button type="button" class="ms-lp-search-btn" id="btnMsLyricsSearch">Search</button>
+      </div>
+      <div class="ms-lp-timing-card">
+        <div class="ms-lp-timing-head">
+          <div style="min-width:0;">
+            <div style="font-size:13.5px;font-weight:700;color:var(--ink);">Lyrics timing</div>
+            <div style="font-size:11.5px;color:var(--ink-muted);">Fix lyrics that run early or late</div>
+          </div>
+          <span class="ms-lp-timing-val" id="msLyricsTimingVal">0 ms</span>
+        </div>
+        <div class="ms-lp-timing-btns">
+          <button type="button" class="ms-lp-step-btn" data-lyrics-step="-500">-0.5s</button>
+          <button type="button" class="ms-lp-step-btn" data-lyrics-step="-100">-0.1s</button>
+          <button type="button" class="ms-lp-step-btn" data-lyrics-step="reset">Reset</button>
+          <button type="button" class="ms-lp-step-btn" data-lyrics-step="100">+0.1s</button>
+          <button type="button" class="ms-lp-step-btn" data-lyrics-step="500">+0.5s</button>
+        </div>
+      </div>
+      <div class="ms-lp-list" id="msLyricsProviderList"></div>
     </section>
 
     <!-- EQUALIZER & AUDIO EFFECTS SHEET -->
@@ -42520,6 +42672,19 @@
             <button type="button" class="ms-cal-cancel-btn" id="btnMsRoomCalCancel">Cancel</button>
           </div>
         </div>
+        <div class="ms-slider-group" id="msRoomMasterVolGroup">
+          <div class="ms-slider-head">
+            <span>All Devices (Universal)</span>
+            <span class="ms-val ms-vol-val" id="msRoomMasterVolVal">100%</span>
+          </div>
+          <div class="ms-vol-row">
+            <button type="button" class="ms-vol-mute-btn" id="btnMsRoomMasterMute" aria-pressed="false" aria-label="Mute all devices" title="Mute all devices">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+            </button>
+            <input type="range" class="ms-range" id="msRoomMasterVolSlider" min="0" max="100" step="1" value="100" aria-label="Universal room volume" />
+          </div>
+          <div class="ms-row-sub" id="msRoomMasterVolHint">Adjusts volume for every connected device</div>
+        </div>
         <div class="ms-menu-list" id="msRoomMembers"></div>
         <div class="ms-btn-row" style="margin-bottom:0">
           <button type="button" class="ms-action-btn is-danger-soft" id="btnMsRoomLeave">Leave Room</button>
@@ -42632,17 +42797,34 @@
     <!-- TRACK ACTION SHEET -->
     <section class="ms-sheet" id="msTrackSheet" role="dialog" aria-modal="true" aria-label="Track actions" hidden>
       <div class="ms-sheet-handle" aria-hidden="true"><span></span></div>
-      <div class="ms-sheet-head">
-        <div class="ms-album-hero">
-          <div class="ms-album-hero-art" id="msTrackArtBox"><img id="msTrackArt" alt="Track cover" hidden /><span class="mp-art-fallback" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="2.6"/><circle cx="18" cy="16" r="2.6"/></svg></span></div>
-          <div>
-            <h3 class="ms-sheet-title" id="msTrackTitle">Track</h3>
-            <p class="ms-sheet-sub" id="msTrackSub">Artist</p>
-          </div>
-        </div>
+      <div class="ms-track-sheet-head">
+        <h3 class="ms-sheet-title">Track Actions</h3>
         <button type="button" class="ms-sheet-close" data-close-ms="msTrackSheet" aria-label="Close"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
       </div>
-      <div class="ms-menu-list">
+      <div class="ms-track-item-head">
+        <div class="ms-track-item-art" id="msTrackArtBox"><img id="msTrackArt" alt="Track cover" hidden /><span class="mp-art-fallback" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="2.6"/><circle cx="18" cy="16" r="2.6"/></svg></span></div>
+        <div class="ms-track-item-copy">
+          <div class="ms-track-title-wrap" id="msTrackTitleWrap">
+            <span class="ms-track-title" id="msTrackTitle">Track</span>
+          </div>
+          <p class="ms-track-item-sub" id="msTrackSub">Artist</p>
+        </div>
+      </div>
+      <div class="ms-track-quick-grid">
+        <button type="button" class="ms-track-quick-btn is-primary" id="msTrackFavBtn" data-tr-act="fav">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" aria-hidden="true"><path d="M12 20.5C12 20.5 3.5 14.9 3.5 9.1C3.5 6.1 5.8 3.9 8.5 3.9C10.1 3.9 11.4 4.7 12 6C12.6 4.7 13.9 3.9 15.5 3.9C18.2 3.9 20.5 6.1 20.5 9.1C20.5 14.9 12 20.5 12 20.5Z"/></svg>
+          <span id="msTrackFavLabel">Favorite</span>
+        </button>
+        <button type="button" class="ms-track-quick-btn" data-tr-act="add-playlist" aria-label="Add to Playlist">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="7" height="7" rx="1.8"/><rect x="14" y="4" width="7" height="7" rx="1.8"/><rect x="3" y="14" width="7" height="7" rx="1.8"/><path d="M17.5 14v7M14 17.5h7"/><circle cx="17.5" cy="17.5" r="1.1" fill="currentColor" stroke="none"/></svg>
+          <span>Add to Playlist</span>
+        </button>
+        <button type="button" class="ms-track-quick-btn" id="msTrackCacheBtn" data-tr-act="cache" aria-label="Cache Offline">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/><circle cx="12" cy="15" r="1.1" fill="currentColor" stroke="none"/></svg>
+          <span id="msTrackCacheLabel">Cache Offline</span>
+        </button>
+      </div>
+      <div class="ms-menu-list is-playlist-hidden" id="msTrackMenuList">
         <button type="button" class="ms-menu-row" data-tr-act="play-next">
           <span class="ms-menu-left">
             <span class="ms-menu-icon" aria-hidden="true">
@@ -42659,12 +42841,12 @@
             <span>Add to Queue</span>
           </span>
         </button>
-        <button type="button" class="ms-menu-row" data-tr-act="add-playlist">
+        <button type="button" class="ms-menu-row" data-tr-act="details">
           <span class="ms-menu-left">
             <span class="ms-menu-icon" aria-hidden="true">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="7" height="7" rx="1.8"/><rect x="14" y="4" width="7" height="7" rx="1.8"/><rect x="3" y="14" width="7" height="7" rx="1.8"/><path d="M17.5 14v7M14 17.5h7"/><circle cx="17.5" cy="17.5" r="1.1" fill="currentColor" stroke="none"/></svg>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><line x1="12" y1="11" x2="12" y2="16"/><circle cx="12" cy="7.8" r="1.1" fill="currentColor" stroke="none"/></svg>
             </span>
-            <span>Add to Playlist</span>
+            <span>Track Details &amp; Path</span>
           </span>
         </button>
         <button type="button" class="ms-menu-row is-danger" id="msTrackRemovePlRow" data-tr-act="remove-playlist" hidden>
@@ -42675,30 +42857,20 @@
             <span>Remove from Playlist</span>
           </span>
         </button>
-        <button type="button" class="ms-menu-row" data-tr-act="cache">
-          <span class="ms-menu-left">
-            <span class="ms-menu-icon" aria-hidden="true">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/><circle cx="12" cy="15" r="1.1" fill="currentColor" stroke="none"/></svg>
-            </span>
-            <span>Cache Offline</span>
-          </span>
-        </button>
-        <button type="button" class="ms-menu-row" data-tr-act="fav">
-          <span class="ms-menu-left">
-            <span class="ms-menu-icon" aria-hidden="true">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M12 20.5C12 20.5 3.5 14.9 3.5 9.1C3.5 6.1 5.8 3.9 8.5 3.9C10.1 3.9 11.4 4.7 12 6C12.6 4.7 13.9 3.9 15.5 3.9C18.2 3.9 20.5 6.1 20.5 9.1C20.5 14.9 12 20.5 12 20.5Z"/></svg>
-            </span>
-            <span id="msTrackFavLabel">Toggle Favorite</span>
-          </span>
-        </button>
-        <button type="button" class="ms-menu-row" data-tr-act="details">
-          <span class="ms-menu-left">
-            <span class="ms-menu-icon" aria-hidden="true">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><line x1="12" y1="11" x2="12" y2="16"/><circle cx="12" cy="7.8" r="1.1" fill="currentColor" stroke="none"/></svg>
-            </span>
-            <span>Track Details &amp; Path</span>
-          </span>
-        </button>
+      </div>
+    </section>
+
+    <!-- CONFIRMATION DIALOG -->
+    <div class="ms-confirm-backdrop" id="msConfirmBackdrop" aria-hidden="true" hidden></div>
+    <section class="ms-confirm-dialog" id="msConfirmDialog" role="alertdialog" aria-modal="true" aria-labelledby="msConfirmTitle" aria-describedby="msConfirmDesc" hidden>
+      <div class="ms-confirm-icon" aria-hidden="true">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg>
+      </div>
+      <h4 class="ms-confirm-title" id="msConfirmTitle">Remove from playlist?</h4>
+      <p class="ms-confirm-desc" id="msConfirmDesc"></p>
+      <div class="ms-confirm-actions">
+        <button type="button" class="ms-confirm-btn is-cancel" id="btnMsConfirmCancel">Cancel</button>
+        <button type="button" class="ms-confirm-btn is-danger" id="btnMsConfirmOk">Remove</button>
       </div>
     </section>
 
@@ -42752,6 +42924,133 @@
         <button type="button" class="ms-sheet-close" data-close-ms="msDetailsSheet" aria-label="Close"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
       </div>
       <div class="ms-menu-list" id="msDetailsBody"></div>
+      <div class="ms-details-actions">
+        <button type="button" class="ms-action-btn is-primary" id="btnMsEditTrackMeta">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z"/></svg>
+          <span>Edit Metadata</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- EDIT AUDIO METADATA SHEET -->
+    <section class="ms-sheet ms-sheet-tall" id="msEditMetaSheet" role="dialog" aria-modal="true" aria-label="Edit music metadata" hidden>
+      <div class="ms-sheet-handle" aria-hidden="true"><span></span></div>
+      <div class="ms-sheet-head">
+        <div style="min-width:0;flex:1 1 auto;">
+          <h3 class="ms-sheet-title">Edit Metadata</h3>
+          <p class="ms-sheet-sub" id="msEditMetaSub" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Audio file</p>
+        </div>
+        <button type="button" class="ms-sheet-close" data-close-ms="msEditMetaSheet" aria-label="Close"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+      </div>
+      <div class="ms-em-form">
+        <p class="ms-em-error" id="msEditMetaError" role="alert" hidden></p>
+        <div class="ms-em-card">
+          <p class="ms-em-sec-label">Album Art &amp; Auto-Tag</p>
+          <div class="ms-em-art-row">
+            <div class="ms-em-art-preview" id="emArtPreviewBox">
+              <img id="emArtPreviewImg" alt="Album art preview" hidden />
+              <span class="mp-art-fallback" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="2.6"/><circle cx="18" cy="16" r="2.6"/></svg></span>
+            </div>
+            <div class="ms-em-art-btns">
+              <div class="ms-em-art-btn-pair">
+                <button type="button" class="ms-em-mini-btn" id="btnEmChoosePhoto">Choose Photo</button>
+                <button type="button" class="ms-em-mini-btn is-accent" id="btnEmFindOnline">Find Art &amp; Tags</button>
+              </div>
+              <button type="button" class="ms-em-mini-btn is-danger" id="btnEmRemoveArt">Remove Art</button>
+              <input type="file" id="emArtFileInput" accept="image/jpeg,image/png,image/webp" hidden />
+            </div>
+          </div>
+          <div class="ms-em-results" id="emOnlineResults" hidden></div>
+        </div>
+        <div class="ms-em-card">
+          <p class="ms-em-sec-label">Core Info</p>
+          <label class="ms-em-field">
+            <span class="ms-em-label">Title</span>
+            <input type="text" class="ms-em-input" id="emTitle" maxlength="240" placeholder="Song title" />
+          </label>
+          <label class="ms-em-field">
+            <span class="ms-em-label">Artist</span>
+            <input type="text" class="ms-em-input" id="emArtist" maxlength="240" placeholder="Track artist" />
+          </label>
+          <label class="ms-em-field">
+            <span class="ms-em-label">Album</span>
+            <input type="text" class="ms-em-input" id="emAlbum" maxlength="240" placeholder="Album title" />
+          </label>
+          <label class="ms-em-field">
+            <span class="ms-em-label">Album Artist</span>
+            <input type="text" class="ms-em-input" id="emAlbumArtist" maxlength="240" placeholder="Album artist (for compilations)" />
+          </label>
+        </div>
+
+        <div class="ms-em-card">
+          <p class="ms-em-sec-label">Classification &amp; Numbering</p>
+          <div class="ms-em-row-2">
+            <label class="ms-em-field">
+              <span class="ms-em-label">Genre</span>
+              <input type="text" class="ms-em-input" id="emGenre" list="msGenreList" maxlength="120" placeholder="e.g. Pop, Classical" />
+              <datalist id="msGenreList">
+                <option value="Pop"></option>
+                <option value="Rock"></option>
+                <option value="Indie"></option>
+                <option value="Alternative"></option>
+                <option value="Hip-Hop"></option>
+                <option value="R&amp;B"></option>
+                <option value="Electronic"></option>
+                <option value="Jazz"></option>
+                <option value="Classical"></option>
+                <option value="Soundtrack"></option>
+                <option value="Ambient"></option>
+                <option value="Acoustic"></option>
+                <option value="Metal"></option>
+                <option value="Lo-Fi"></option>
+              </datalist>
+            </label>
+            <label class="ms-em-field">
+              <span class="ms-em-label">Year</span>
+              <input type="number" class="ms-em-input" id="emYear" min="1900" max="2100" inputmode="numeric" placeholder="2026" />
+            </label>
+          </div>
+          <div class="ms-em-row-2">
+            <label class="ms-em-field">
+              <span class="ms-em-label">Track #</span>
+              <input type="number" class="ms-em-input" id="emTrackNo" min="1" max="999" inputmode="numeric" placeholder="1" />
+            </label>
+            <label class="ms-em-field">
+              <span class="ms-em-label">Disc #</span>
+              <input type="number" class="ms-em-input" id="emDiscNo" min="1" max="99" inputmode="numeric" placeholder="1" />
+            </label>
+          </div>
+          <label class="ms-em-field">
+            <span class="ms-em-label">Composer</span>
+            <input type="text" class="ms-em-input" id="emComposer" maxlength="240" placeholder="Composer or songwriter" />
+          </label>
+        </div>
+
+        <div class="ms-em-card">
+          <p class="ms-em-sec-label">Notes &amp; Storage</p>
+          <label class="ms-em-field">
+            <span class="ms-em-label">Comment</span>
+            <textarea class="ms-em-textarea" id="emComment" rows="2" maxlength="500" placeholder="Release notes or remarks"></textarea>
+          </label>
+          <label class="ms-em-field">
+            <span class="ms-em-label">Lyrics</span>
+            <textarea class="ms-em-textarea" id="emLyrics" rows="3" maxlength="8000" placeholder="Optional plain or synced .lrc lyrics"></textarea>
+          </label>
+          <div class="ms-switch-row ms-em-switch-row" id="emWriteFileRow">
+            <div>
+              <div class="ms-row-title" style="font-size:13.5px;font-weight:700;">Write to audio file tags</div>
+              <div class="ms-row-sub">Embeds metadata into the file while keeping album art</div>
+            </div>
+            <button type="button" role="switch" aria-checked="true" aria-label="Write to audio file tags" class="ms-toggle is-on" id="emWriteFileToggle"><span></span></button>
+          </div>
+          <p class="ms-em-note" id="emLocalOnlyNote" hidden>Changes for phone tracks are saved locally in My-Server Music without altering the original file on your device.</p>
+          <button type="button" class="ms-em-reset-btn" id="btnMsEditMetaReset" hidden>Reset to File Tags</button>
+        </div>
+      </div>
+      <div class="ms-btn-row ms-edit-meta-footer">
+        <button type="button" class="ms-action-btn" id="btnMsEditMetaCancel">Cancel</button>
+        <button type="button" class="ms-action-btn is-primary" id="btnMsEditMetaSave">Save Changes</button>
+      </div>
     </section>
 
     <div class="mg-radial-backdrop" id="mgRadialBackdrop" hidden></div>
@@ -42759,6 +43058,6 @@
 
     <div class="ms-toast-box" id="msToastBox" aria-live="polite"></div>
   </div>
-  <script src="/static/vendor/music-player.js?v=3.3.2"></script>
+  <script src="/static/vendor/music-player.js?v=3.4.0"></script>
 </body>
 </html>

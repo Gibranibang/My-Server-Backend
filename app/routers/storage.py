@@ -2597,6 +2597,20 @@ def _generate_thumbnail_to_disk(
     if ext not in _VALID_THUMB_IMG_EXTS and ext not in _VALID_THUMB_VIDEO_EXTS and ext not in _VALID_THUMB_AUDIO_EXTS:
         raise HTTPException(status_code=415, detail=f"Pembuatan thumbnail tidak didukung untuk tipe berkas {ext}")
 
+    if ext in _VALID_THUMB_AUDIO_EXTS:
+        try:
+            ovr_cover = _audio_cover_override_path(canonical_rel)
+            if os.path.isfile(ovr_cover) and os.path.getsize(ovr_cover) > 0:
+                ovr_mime = "image/jpeg"
+                try:
+                    with open(ovr_cover, "rb") as _cf:
+                        ovr_mime = _validate_image_magic(_cf.read(16)) or "image/jpeg"
+                except Exception:
+                    pass
+                return ovr_cover, ovr_mime, f"ovr-{canonical_rel}-{int(os.path.getmtime(ovr_cover))}"
+        except Exception:
+            pass
+
     file_mtime = int(os.path.getmtime(target_file))
     cache_key = _thumb_cache_key(canonical_rel, file_mtime, size)
     hit = _find_cached_thumb(thumb_dir, cache_key)
@@ -9652,6 +9666,37 @@ class AudioMetaBatchRequest(BaseModel):
     paths: List[str] = Field(default_factory=list)
 
 
+class AudioMetaUpdateRequest(BaseModel):
+    path: str = ""
+    title: str = ""
+    artist: str = ""
+    album: str = ""
+    album_artist: str = ""
+    track_no: Optional[int] = 0
+    disc_no: Optional[int] = 0
+    year: Optional[int] = 0
+    genre: str = ""
+    composer: str = ""
+    comment: str = ""
+    lyrics: str = ""
+    write_file_tags: bool = True
+    reset_to_file: bool = False
+
+
+_AUDIO_EXTRA_COLUMNS = (
+    ("genre", "TEXT NOT NULL DEFAULT ''"),
+    ("composer", "TEXT NOT NULL DEFAULT ''"),
+    ("comment", "TEXT NOT NULL DEFAULT ''"),
+    ("lyrics", "TEXT NOT NULL DEFAULT ''"),
+    ("is_override", "INTEGER NOT NULL DEFAULT 0"),
+)
+
+_WRITABLE_AUDIO_EXTS = {
+    ".mp3", ".flac", ".m4a", ".m4b", ".m4p", ".mp4a", ".alac",
+    ".aac", ".ogg", ".oga", ".opus", ".wav", ".wma", ".aiff", ".aif",
+}
+
+
 def _ensure_audio_tags_table(db_path: str) -> None:
     if db_path in _AUDIO_TAGS_DB_READY:
         return
@@ -9672,10 +9717,22 @@ def _ensure_audio_tags_table(db_path: str) -> None:
                     track_no INTEGER NOT NULL DEFAULT 0,
                     disc_no INTEGER NOT NULL DEFAULT 0,
                     year INTEGER NOT NULL DEFAULT 0,
+                    genre TEXT NOT NULL DEFAULT '',
+                    composer TEXT NOT NULL DEFAULT '',
+                    comment TEXT NOT NULL DEFAULT '',
+                    lyrics TEXT NOT NULL DEFAULT '',
+                    is_override INTEGER NOT NULL DEFAULT 0,
                     updated_at INTEGER NOT NULL
                 )
                 """
             )
+            existing_cols = {
+                str(r[1]).lower()
+                for r in conn.execute("PRAGMA table_info(audio_track_tags)").fetchall()
+            }
+            for col_name, col_def in _AUDIO_EXTRA_COLUMNS:
+                if col_name not in existing_cols:
+                    conn.execute(f"ALTER TABLE audio_track_tags ADD COLUMN {col_name} {col_def}")
             conn.commit()
         _AUDIO_TAGS_DB_READY.add(db_path)
 
@@ -9784,6 +9841,8 @@ def _extract_id3v2_text_tags(f, out: Dict[str, Any], start_offset: int = 0, max_
         b"TRCK": "track_no", b"TRK": "track_no",
         b"TPOS": "disc_no", b"TPA": "disc_no",
         b"TDRC": "year", b"TYER": "year", b"TYE": "year",
+        b"TCON": "genre", b"TCO": "genre",
+        b"TCOM": "composer", b"TCM": "composer",
     }
     while pos < total:
         if tag_data[pos] == 0:
@@ -9816,10 +9875,29 @@ def _extract_id3v2_text_tags(f, out: Dict[str, Any], start_offset: int = 0, max_
                 frame = _id3_unsync_decode(frame)
             if ver_major == 4 and (fflags & 0x0001) and len(frame) > 4:
                 frame = frame[4:]
+        if fid in (b"COMM", b"USLT") and len(frame) > 5 and len(frame) <= 65536:
+            c_field = "comment" if fid == b"COMM" else "lyrics"
+            if not out.get(c_field):
+                c_enc = frame[0]
+                c_body = frame[4:]
+                if c_enc in (1, 2):
+                    sep = c_body.find(b"\x00\x00")
+                    if sep >= 0:
+                        c_body = c_body[sep + 2:]
+                else:
+                    sep = c_body.find(b"\x00")
+                    if sep >= 0:
+                        c_body = c_body[sep + 1:]
+                max_l = 8000 if c_field == "lyrics" else 500
+                c_val = _clean_tag_text(_decode_id3_text(bytes([c_enc]) + c_body), max_len=max_l)
+                if c_val:
+                    out[c_field] = c_val
+                    found = True
+            continue
         field = frame_map.get(fid)
         if not field or field in ("track_no", "disc_no", "year") and out[field]:
             continue
-        if field in ("title", "artist", "album", "album_artist") and out[field]:
+        if field in ("title", "artist", "album", "album_artist", "genre", "composer") and out.get(field):
             continue
         # Skip huge embedded frames; text tags are tiny
         if len(frame) > 65536:
@@ -9827,6 +9905,8 @@ def _extract_id3v2_text_tags(f, out: Dict[str, Any], start_offset: int = 0, max_
         val = _decode_id3_text(frame)
         if not val:
             continue
+        if field == "genre":
+            val = re.sub(r"^\(\d+\)\s*", "", val).strip() or val
         if field == "track_no":
             n = _parse_tag_int(val)
             if n:
@@ -9907,6 +9987,18 @@ def _parse_vorbis_comment_block(block: bytes, out: Dict[str, Any]) -> bool:
             if y:
                 out["year"] = y
                 found = True
+        elif k == "GENRE" and not out.get("genre"):
+            out["genre"] = v
+            found = True
+        elif k == "COMPOSER" and not out.get("composer"):
+            out["composer"] = v
+            found = True
+        elif k in ("COMMENT", "DESCRIPTION") and not out.get("comment"):
+            out["comment"] = _clean_tag_text(v, max_len=500)
+            found = True
+        elif k == "LYRICS" and not out.get("lyrics"):
+            out["lyrics"] = _clean_tag_text(v, max_len=8000)
+            found = True
     return found
 
 
@@ -9999,6 +10091,10 @@ def _extract_mp4_text_tags(f, file_size: int, out: Dict[str, Any]) -> bool:
         b"\xa9day": "year",
         b"trkn": "track_no",
         b"disk": "disc_no",
+        b"\xa9gen": "genre",
+        b"\xa9wrt": "composer",
+        b"\xa9cmt": "comment",
+        b"\xa9lyr": "lyrics",
     }
     for btype, b_start, b_end in _iter_mp4_boxes(f, ilst_start, ilst_end):
         field = atom_map.get(btype)
@@ -10030,7 +10126,8 @@ def _extract_mp4_text_tags(f, file_size: int, out: Dict[str, Any]) -> bool:
                     found = True
             elif ind in (1, 2, 0):
                 enc = "utf-16-be" if ind == 2 else "utf-8"
-                txt = _clean_tag_text(payload.decode(enc, errors="ignore"))
+                max_l = 8000 if field == "lyrics" else (500 if field == "comment" else 240)
+                txt = _clean_tag_text(payload.decode(enc, errors="ignore"), max_len=max_l)
                 if txt:
                     out[field] = txt
                     found = True
@@ -10067,6 +10164,10 @@ def _extract_audio_text_tags(abs_path: str) -> Dict[str, Any]:
         "track_no": 0,
         "disc_no": 0,
         "year": 0,
+        "genre": "",
+        "composer": "",
+        "comment": "",
+        "lyrics": "",
     }
     try:
         file_size = os.path.getsize(abs_path)
@@ -10090,12 +10191,110 @@ def _extract_audio_text_tags(abs_path: str) -> Dict[str, Any]:
     return out
 
 
+def _sanitize_audio_meta_payload(req: AudioMetaUpdateRequest) -> Dict[str, Any]:
+    track_no = 0
+    try:
+        tn = int(req.track_no or 0)
+        track_no = tn if 1 <= tn <= 999 else 0
+    except Exception:
+        track_no = 0
+    disc_no = 0
+    try:
+        dn = int(req.disc_no or 0)
+        disc_no = dn if 1 <= dn <= 99 else 0
+    except Exception:
+        disc_no = 0
+    year = 0
+    try:
+        yr = int(req.year or 0)
+    except Exception:
+        yr = 0
+    if yr != 0:
+        if yr < 1900 or yr > 2100:
+            raise HTTPException(status_code=400, detail="Tahun harus antara 1900 dan 2100 (atau kosong).")
+        year = yr
+    return {
+        "title": _clean_tag_text(req.title, 240),
+        "artist": _clean_tag_text(req.artist, 240),
+        "album": _clean_tag_text(req.album, 240),
+        "album_artist": _clean_tag_text(req.album_artist, 240),
+        "track_no": track_no,
+        "disc_no": disc_no,
+        "year": year,
+        "genre": _clean_tag_text(req.genre, 120),
+        "composer": _clean_tag_text(req.composer, 240),
+        "comment": _clean_tag_text(req.comment, 500),
+        "lyrics": _clean_tag_text(req.lyrics, 8000),
+    }
+
+
+def _write_audio_tags_via_ffmpeg(abs_path: str, tags: Dict[str, Any]) -> Tuple[bool, str]:
+    ffmpeg_bin = shutil.which("ffmpeg")
+    if not ffmpeg_bin:
+        return False, "ffmpeg is not installed on the server"
+    ext = os.path.splitext(abs_path)[1].lower()
+    if ext not in _WRITABLE_AUDIO_EXTS:
+        return False, f"Embedded tag writing is not supported for {ext or 'this format'}"
+    parent_dir = os.path.dirname(abs_path) or "."
+    fd, tmp_path = tempfile.mkstemp(prefix=".myserver_tag_", suffix=ext, dir=parent_dir)
+    os.close(fd)
+    try:
+        orig_size = os.path.getsize(abs_path)
+        cmd: List[str] = [
+            ffmpeg_bin, "-hide_banner", "-loglevel", "error", "-y",
+            "-i", abs_path,
+            "-map", "0", "-c", "copy",
+            "-map_metadata", "0",
+        ]
+        if ext == ".mp3":
+            cmd.extend(["-id3v2_version", "3"])
+        elif ext in (".m4a", ".m4b", ".m4p", ".mp4a", ".alac"):
+            cmd.extend(["-movflags", "+faststart"])
+        meta_pairs = [
+            ("title", tags.get("title", "")),
+            ("artist", tags.get("artist", "")),
+            ("album", tags.get("album", "")),
+            ("album_artist", tags.get("album_artist", "")),
+            ("genre", tags.get("genre", "")),
+            ("composer", tags.get("composer", "")),
+            ("comment", tags.get("comment", "")),
+            ("track", str(tags["track_no"]) if int(tags.get("track_no") or 0) > 0 else ""),
+            ("disc", str(tags["disc_no"]) if int(tags.get("disc_no") or 0) > 0 else ""),
+            ("date", str(tags["year"]) if int(tags.get("year") or 0) > 0 else ""),
+            ("lyrics", tags.get("lyrics", "")),
+        ]
+        for k, v in meta_pairs:
+            cmd.extend(["-metadata", f"{k}={v}"])
+        cmd.append(tmp_path)
+        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=45, check=False)
+        if proc.returncode != 0 or not os.path.isfile(tmp_path):
+            err = (proc.stderr or "").strip().splitlines()
+            return False, (err[-1][:180] if err else "ffmpeg failed to rewrite tags")
+        new_size = os.path.getsize(tmp_path)
+        if new_size <= 0 or (orig_size > 4096 and new_size < int(orig_size * 0.4)):
+            return False, "Refused to replace file with unexpectedly small output"
+        try:
+            shutil.copymode(abs_path, tmp_path)
+        except Exception:
+            pass
+        os.replace(tmp_path, abs_path)
+        return True, "ok"
+    except Exception as exc:
+        return False, str(exc)[:180]
+    finally:
+        if os.path.exists(tmp_path):
+            try:
+                os.unlink(tmp_path)
+            except OSError:
+                pass
+
+
 @router.post("/audio-meta")
 def get_audio_metadata_batch(
     payload: AudioMetaBatchRequest,
     current_user: Dict[str, Any] = Depends(get_current_user),
 ):
-    """Ekstraksi batch tag teks audio (title, artist, album, album_artist, track_no, disc_no, year) dengan cache SQLite."""
+    """Ekstraksi batch tag teks audio dengan cache SQLite dan dukungan override metadata."""
     raw_paths = payload.paths if isinstance(payload.paths, list) else []
     if not raw_paths:
         return {"items": {}}
@@ -10135,7 +10334,8 @@ def get_audio_metadata_batch(
     with get_db(db_path) as conn:
         placeholders = ",".join("?" for _ in rels)
         rows = conn.execute(
-            f"SELECT rel_path, file_size, mtime_ms, title, artist, album, album_artist, track_no, disc_no, year "
+            f"SELECT rel_path, file_size, mtime_ms, title, artist, album, album_artist, "
+            f"track_no, disc_no, year, genre, composer, comment, lyrics, is_override "
             f"FROM audio_track_tags WHERE rel_path IN ({placeholders})",
             rels,
         ).fetchall()
@@ -10150,6 +10350,11 @@ def get_audio_metadata_batch(
                 "track_no": int(r[7] or 0),
                 "disc_no": int(r[8] or 0),
                 "year": int(r[9] or 0),
+                "genre": r[10] or "",
+                "composer": r[11] or "",
+                "comment": r[12] or "",
+                "lyrics": r[13] or "",
+                "is_override": bool(r[14] or 0),
             }
 
     items: Dict[str, Dict[str, Any]] = {}
@@ -10158,7 +10363,7 @@ def get_audio_metadata_batch(
 
     for rel, abs_path, fsize, mtime_ms in valid_targets:
         c = cached.get(rel)
-        if c and c["file_size"] == fsize and c["mtime_ms"] == mtime_ms:
+        if c and (c["is_override"] or (c["file_size"] == fsize and c["mtime_ms"] == mtime_ms)):
             items[rel] = {
                 "title": c["title"],
                 "artist": c["artist"],
@@ -10167,15 +10372,22 @@ def get_audio_metadata_batch(
                 "track_no": c["track_no"],
                 "disc_no": c["disc_no"],
                 "year": c["year"],
+                "genre": c["genre"],
+                "composer": c["composer"],
+                "comment": c["comment"],
+                "lyrics": c["lyrics"],
+                "is_override": c["is_override"],
             }
             continue
         tags = _extract_audio_text_tags(abs_path)
+        tags["is_override"] = False
         items[rel] = tags
         to_upsert.append((
             rel, fsize, mtime_ms,
             tags["title"], tags["artist"], tags["album"], tags["album_artist"],
             int(tags["track_no"] or 0), int(tags["disc_no"] or 0), int(tags["year"] or 0),
-            now_ms,
+            tags.get("genre", ""), tags.get("composer", ""), tags.get("comment", ""), tags.get("lyrics", ""),
+            0, now_ms,
         ))
 
     if to_upsert:
@@ -10184,8 +10396,9 @@ def get_audio_metadata_batch(
                 conn.executemany(
                     """
                     INSERT INTO audio_track_tags
-                        (rel_path, file_size, mtime_ms, title, artist, album, album_artist, track_no, disc_no, year, updated_at)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        (rel_path, file_size, mtime_ms, title, artist, album, album_artist,
+                         track_no, disc_no, year, genre, composer, comment, lyrics, is_override, updated_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     ON CONFLICT(rel_path) DO UPDATE SET
                         file_size=excluded.file_size,
                         mtime_ms=excluded.mtime_ms,
@@ -10196,6 +10409,11 @@ def get_audio_metadata_batch(
                         track_no=excluded.track_no,
                         disc_no=excluded.disc_no,
                         year=excluded.year,
+                        genre=excluded.genre,
+                        composer=excluded.composer,
+                        comment=excluded.comment,
+                        lyrics=excluded.lyrics,
+                        is_override=excluded.is_override,
                         updated_at=excluded.updated_at
                     """,
                     to_upsert,
@@ -10205,6 +10423,496 @@ def get_audio_metadata_batch(
             pass
 
     return {"items": items}
+
+
+# ==================== AUDIO ARTWORK OVERRIDE & ONLINE AUTO-TAG LOOKUP ====================
+_ALLOWED_ARTWORK_HOST_SUFFIXES = (
+    ".mzstatic.com",
+    "coverartarchive.org",
+    "archive.org",
+)
+_MAX_ARTWORK_BYTES = 4 * 1024 * 1024
+
+
+class AudioMetaOnlineLookupRequest(BaseModel):
+    title: str = ""
+    artist: str = ""
+    album: str = ""
+    duration: float = 0.0
+    query: str = ""
+
+
+class AudioArtworkUpdateRequest(BaseModel):
+    path: str = ""
+    artwork_base64: str = ""
+    artwork_url: str = ""
+    remove_artwork: bool = False
+    embed_into_file: bool = True
+
+
+def _audio_cover_override_dir() -> str:
+    return os.path.join(os.path.dirname(_db_path()), "audio_cover_overrides")
+
+
+def _audio_cover_override_path(canonical_rel: str) -> str:
+    digest = hashlib.sha256(canonical_rel.encode("utf-8", errors="ignore")).hexdigest()[:32]
+    return os.path.join(_audio_cover_override_dir(), f"{digest}.jpg")
+
+
+def _is_allowed_artwork_url(url: str) -> bool:
+    try:
+        from urllib.parse import urlparse
+        parsed = urlparse(str(url or "").strip())
+        if parsed.scheme != "https":
+            return False
+        host = (parsed.hostname or "").lower()
+        if not host:
+            return False
+        return any(host == suf.lstrip(".") or host.endswith(suf) for suf in _ALLOWED_ARTWORK_HOST_SUFFIXES)
+    except Exception:
+        return False
+
+
+def _validate_image_magic(raw: bytes) -> Optional[str]:
+    if not raw or len(raw) < 12:
+        return None
+    if raw[:3] == b"\xff\xd8\xff":
+        return "image/jpeg"
+    if raw[:8] == b"\x89PNG\r\n\x1a\n":
+        return "image/png"
+    if raw[:4] == b"RIFF" and raw[8:12] == b"WEBP":
+        return "image/webp"
+    return None
+
+
+def _clean_search_term(s: str) -> str:
+    txt = str(s or "").replace("_", " ")
+    txt = re.sub(r"\.(?:mp3|flac|m4a|m4b|ogg|oga|opus|wav|wma|aac|aiff|aif)$", "", txt, flags=re.IGNORECASE)
+    txt = re.sub(
+        r"(\(\s*\d{2,3}\s*k(?:bps)?\s*\)|\[\s*\d{2,3}\s*k(?:bps)?\s*\]|"
+        r"\(\s*(?:official\s*(?:music\s*)?(?:video|audio|lyric(?:s)?|visualizer|mv)|lyric(?:s)?|audio|hd|hq|4k|remaster(?:ed)?)\s*\)|"
+        r"\[\s*(?:official\s*(?:music\s*)?(?:video|audio|lyric(?:s)?|visualizer|mv)|lyric(?:s)?|audio|hd|hq|4k|mv)\s*\])",
+        " ",
+        txt,
+        flags=re.IGNORECASE,
+    )
+    return re.sub(r"\s+", " ", txt).strip(" -·|")
+
+
+def _http_get_bytes_safe(
+    url: str,
+    timeout: float = 6.0,
+    max_bytes: int = _MAX_ARTWORK_BYTES,
+    headers: Optional[Dict[str, str]] = None,
+    restrict_artwork_hosts: bool = False,
+) -> Tuple[int, bytes]:
+    from urllib.parse import urljoin
+    hdrs = {"User-Agent": "MyServerMusic/1.0 (+https://github.com/Gibranibang/My-Server-Backend)"}
+    if headers:
+        hdrs.update(headers)
+    try:
+        import httpx as _httpx
+        cur_url = url
+        with _httpx.Client(timeout=timeout, follow_redirects=False) as client:
+            for _ in range(5):
+                if restrict_artwork_hosts and not _is_allowed_artwork_url(cur_url):
+                    return 400, b""
+                with client.stream("GET", cur_url, headers=hdrs) as resp:
+                    if resp.status_code in (301, 302, 303, 307, 308):
+                        loc = resp.headers.get("location") or ""
+                        if not loc:
+                            return resp.status_code, b""
+                        cur_url = urljoin(cur_url, loc)
+                        continue
+                    buf = bytearray()
+                    for chunk in resp.iter_bytes():
+                        buf.extend(chunk)
+                        if len(buf) > max_bytes:
+                            return 413, b""
+                    return resp.status_code, bytes(buf)
+            return 400, b""
+    except ImportError:
+        import urllib.request
+        import urllib.error
+
+        class _SafeRedirect(urllib.request.HTTPRedirectHandler):
+            def redirect_request(self, req, fp, code, msg, headers_obj, newurl):
+                if restrict_artwork_hosts and not _is_allowed_artwork_url(newurl):
+                    raise urllib.error.URLError("Disallowed redirect host")
+                return super().redirect_request(req, fp, code, msg, headers_obj, newurl)
+
+        opener = urllib.request.build_opener(_SafeRedirect) if restrict_artwork_hosts else urllib.request.build_opener()
+        if restrict_artwork_hosts and not _is_allowed_artwork_url(url):
+            return 400, b""
+        req = urllib.request.Request(url, headers=hdrs)
+        with opener.open(req, timeout=timeout) as resp:
+            data = resp.read(max_bytes + 1)
+            if len(data) > max_bytes:
+                return 413, b""
+            return getattr(resp, "status", 200), data
+
+
+def _embed_cover_via_ffmpeg(abs_audio_path: str, cover_img_path: str) -> bool:
+    ffmpeg_bin = shutil.which("ffmpeg")
+    if not ffmpeg_bin:
+        return False
+    ext = os.path.splitext(abs_audio_path)[1].lower()
+    if ext not in (".mp3", ".m4a", ".m4b", ".m4p", ".mp4a", ".alac", ".flac"):
+        return False
+    parent_dir = os.path.dirname(abs_audio_path) or "."
+    fd, tmp_out = tempfile.mkstemp(prefix=".myserver_cov_", suffix=ext, dir=parent_dir)
+    os.close(fd)
+    try:
+        orig_size = os.path.getsize(abs_audio_path)
+        cmd = [
+            ffmpeg_bin, "-hide_banner", "-loglevel", "error", "-y",
+            "-i", abs_audio_path,
+            "-i", cover_img_path,
+            "-map", "0:a", "-map", "1:v",
+            "-c:a", "copy", "-c:v", "mjpeg",
+            "-disposition:v:0", "attached_pic",
+            "-metadata:s:v", "title=Album cover",
+            "-metadata:s:v", "comment=Cover (front)",
+        ]
+        if ext == ".mp3":
+            cmd.extend(["-id3v2_version", "3"])
+        elif ext in (".m4a", ".m4b", ".m4p", ".mp4a", ".alac"):
+            cmd.extend(["-movflags", "+faststart"])
+        cmd.append(tmp_out)
+        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=45, check=False)
+        if proc.returncode != 0 or not os.path.isfile(tmp_out):
+            return False
+        new_size = os.path.getsize(tmp_out)
+        if new_size <= 0 or (orig_size > 4096 and new_size < int(orig_size * 0.4)):
+            return False
+        try:
+            shutil.copymode(abs_audio_path, tmp_out)
+        except Exception:
+            pass
+        os.replace(tmp_out, abs_audio_path)
+        return True
+    except Exception:
+        return False
+    finally:
+        if os.path.exists(tmp_out):
+            try:
+                os.unlink(tmp_out)
+            except OSError:
+                pass
+
+
+@router.post("/audio-meta/lookup-online")
+def lookup_audio_metadata_online(
+    payload: AudioMetaOnlineLookupRequest,
+    current_user: Dict[str, Any] = Depends(get_current_user),
+):
+    """Pencarian otomatis metadata lagu & album art dari iTunes Search + MusicBrainz/Cover Art Archive."""
+    from urllib.parse import urlencode
+    import json as _json
+
+    title_q = _clean_search_term(payload.title)
+    artist_q = _clean_search_term(payload.artist)
+    if artist_q.lower() in ("unknown artist", "server storage", "phone storage", "all music"):
+        artist_q = ""
+    raw_q = _clean_search_term(payload.query)
+    term = raw_q or (f"{artist_q} {title_q}".strip() if artist_q and title_q else (title_q or artist_q or _clean_search_term(payload.album)))
+    if not term:
+        raise HTTPException(status_code=400, detail="Masukkan minimal judul lagu untuk mencari metadata.")
+
+    candidates: List[Dict[str, Any]] = []
+    # 1. iTunes Search API (free, fast, rich metadata + 600x600 cover art)
+    try:
+        it_url = "https://itunes.apple.com/search?" + urlencode({"term": term, "entity": "song", "limit": "8"})
+        code, body = _http_get_bytes_safe(it_url, timeout=5.0, max_bytes=512 * 1024)
+        if code == 200 and body:
+            data = _json.loads(body.decode("utf-8", errors="ignore"))
+            for r in (data.get("results") or [])[:8]:
+                if not isinstance(r, dict):
+                    continue
+                art100 = str(r.get("artworkUrl100") or "")
+                art600 = art100.replace("100x100bb", "600x600bb") if art100 else ""
+                rel_date = str(r.get("releaseDate") or "")
+                yr_m = re.match(r"(\d{4})", rel_date)
+                yr = int(yr_m.group(1)) if yr_m else 0
+                candidates.append({
+                    "source": "iTunes",
+                    "title": _clean_tag_text(r.get("trackName") or "", 240),
+                    "artist": _clean_tag_text(r.get("artistName") or "", 240),
+                    "album": _clean_tag_text(r.get("collectionName") or "", 240),
+                    "album_artist": _clean_tag_text(r.get("artistName") or "", 240),
+                    "genre": _clean_tag_text(r.get("primaryGenreName") or "", 120),
+                    "year": yr if 1900 <= yr <= 2100 else 0,
+                    "track_no": int(r.get("trackNumber") or 0) if 0 < int(r.get("trackNumber") or 0) < 1000 else 0,
+                    "disc_no": int(r.get("discNumber") or 0) if 0 < int(r.get("discNumber") or 0) < 100 else 0,
+                    "duration": round(float(r.get("trackTimeMillis") or 0) / 1000.0, 1),
+                    "artwork_thumb_url": art100,
+                    "artwork_url": art600 or art100,
+                })
+    except Exception:
+        pass
+
+    # 2. MusicBrainz + Cover Art Archive fallback/complement
+    try:
+        mb_query = f'recording:"{title_q}"' if title_q else term
+        if artist_q and title_q:
+            mb_query = f'recording:"{title_q}" AND artist:"{artist_q}"'
+        mb_url = "https://musicbrainz.org/ws/2/recording/?" + urlencode({"query": mb_query, "fmt": "json", "limit": "5"})
+        code, body = _http_get_bytes_safe(mb_url, timeout=5.0, max_bytes=512 * 1024)
+        if code == 200 and body:
+            data = _json.loads(body.decode("utf-8", errors="ignore"))
+            for rec in (data.get("recordings") or [])[:5]:
+                if not isinstance(rec, dict):
+                    continue
+                credits = rec.get("artist-credit") or []
+                mb_artist = "".join(
+                    (str(c.get("name") or "") + str(c.get("joinphrase") or ""))
+                    for c in credits if isinstance(c, dict)
+                ).strip()
+                releases = rec.get("releases") or []
+                rel = releases[0] if releases and isinstance(releases[0], dict) else {}
+                mb_album = str(rel.get("title") or "")
+                mb_id = str(rel.get("id") or "")
+                yr_m = re.match(r"(\d{4})", str(rel.get("date") or rec.get("first-release-date") or ""))
+                yr = int(yr_m.group(1)) if yr_m else 0
+                art_url = f"https://coverartarchive.org/release/{mb_id}/front-500" if mb_id else ""
+                candidates.append({
+                    "source": "MusicBrainz",
+                    "title": _clean_tag_text(rec.get("title") or "", 240),
+                    "artist": _clean_tag_text(mb_artist, 240),
+                    "album": _clean_tag_text(mb_album, 240),
+                    "album_artist": _clean_tag_text(mb_artist, 240),
+                    "genre": "",
+                    "year": yr if 1900 <= yr <= 2100 else 0,
+                    "track_no": 0,
+                    "disc_no": 0,
+                    "duration": round(float(rec.get("length") or 0) / 1000.0, 1),
+                    "artwork_thumb_url": art_url,
+                    "artwork_url": art_url,
+                })
+    except Exception:
+        pass
+
+    return {"status": "ok", "query_used": term, "candidates": candidates}
+
+
+@router.post("/audio-meta/artwork")
+def update_audio_artwork(
+    payload: AudioArtworkUpdateRequest,
+    current_user: Dict[str, Any] = Depends(get_current_user),
+):
+    """Simpan / hapus custom album art untuk file audio server (override cache + opsional embed ffmpeg)."""
+    import base64 as _b64
+
+    storage_root = _storage_dir()
+    canonical_rel, abs_path = _resolve_storage_or_400(storage_root, payload.path)
+    if not canonical_rel:
+        raise HTTPException(status_code=400, detail="Path berkas audio wajib diisi.")
+    eff_user, allowed_list, is_admin = _resolve_authenticated_acl(current_user, None, None)
+    user_rec = _resolve_caller_user_record(current_user, eff_user)
+    db_path = _db_path()
+    perm = resolve_effective_path_permission(canonical_rel, user_rec, allowed_list, is_admin, db_path=db_path)
+    if not is_admin and perm["level"] not in ("system_admin", "owner", "administrator", "editor", "write", "admin"):
+        raise HTTPException(status_code=403, detail="Tidak diizinkan mengubah album art berkas ini.")
+    if not os.path.isfile(abs_path):
+        raise HTTPException(status_code=404, detail="Berkas audio tidak ditemukan.")
+
+    ovr_path = _audio_cover_override_path(canonical_rel)
+    if payload.remove_artwork:
+        if os.path.isfile(ovr_path):
+            try:
+                os.unlink(ovr_path)
+            except OSError:
+                pass
+        return {"status": "ok", "path": canonical_rel, "removed": True, "cover_version": int(time.time() * 1000)}
+
+    raw_bytes = b""
+    if payload.artwork_base64:
+        b64_str = str(payload.artwork_base64).strip()
+        if "," in b64_str and b64_str.startswith("data:"):
+            b64_str = b64_str.split(",", 1)[1]
+        try:
+            raw_bytes = _b64.b64decode(b64_str, validate=False)
+        except Exception:
+            raise HTTPException(status_code=400, detail="Data gambar album art tidak valid.")
+        if len(raw_bytes) > _MAX_ARTWORK_BYTES:
+            raise HTTPException(status_code=413, detail="Ukuran gambar maksimal 4 MB.")
+    elif payload.artwork_url:
+        if not _is_allowed_artwork_url(payload.artwork_url):
+            raise HTTPException(status_code=400, detail="Host URL album art tidak diizinkan.")
+        code, raw_bytes = _http_get_bytes_safe(
+            payload.artwork_url,
+            timeout=8.0,
+            max_bytes=_MAX_ARTWORK_BYTES,
+            restrict_artwork_hosts=True,
+        )
+        if code != 200 or not raw_bytes:
+            raise HTTPException(status_code=400, detail="Gagal mengunduh album art dari provider.")
+    else:
+        raise HTTPException(status_code=400, detail="Gambar album art wajib diisi.")
+
+    mime = _validate_image_magic(raw_bytes)
+    if not mime:
+        raise HTTPException(status_code=400, detail="Format gambar tidak didukung (gunakan JPEG, PNG, atau WebP).")
+
+    os.makedirs(_audio_cover_override_dir(), exist_ok=True)
+    tmp_img = ovr_path + ".tmp"
+    try:
+        try:
+            from PIL import Image
+            import io as _io
+            with Image.open(_io.BytesIO(raw_bytes)) as im:
+                im = im.convert("RGB")
+                im.thumbnail((800, 800))
+                im.save(tmp_img, format="JPEG", quality=88)
+        except Exception:
+            with open(tmp_img, "wb") as f:
+                f.write(raw_bytes)
+        os.replace(tmp_img, ovr_path)
+    finally:
+        if os.path.exists(tmp_img):
+            try:
+                os.unlink(tmp_img)
+            except OSError:
+                pass
+
+    embedded = False
+    if payload.embed_into_file:
+        embedded = _embed_cover_via_ffmpeg(abs_path, ovr_path)
+
+    return {
+        "status": "ok",
+        "path": canonical_rel,
+        "embedded": embedded,
+        "cover_version": int(time.time() * 1000),
+    }
+
+
+@router.post("/audio-meta/update")
+def update_audio_metadata(
+    payload: AudioMetaUpdateRequest,
+    current_user: Dict[str, Any] = Depends(get_current_user),
+):
+    """Memperbarui metadata audio (SQLite override + opsional menulis tag langsung ke file via ffmpeg)."""
+    storage_root = _storage_dir()
+    canonical_rel, abs_path = _resolve_storage_or_400(storage_root, payload.path)
+    if not canonical_rel:
+        raise HTTPException(status_code=400, detail="Path berkas audio wajib diisi.")
+    eff_user, allowed_list, is_admin = _resolve_authenticated_acl(current_user, None, None)
+    user_rec = _resolve_caller_user_record(current_user, eff_user)
+    db_path = _db_path()
+    perm = resolve_effective_path_permission(canonical_rel, user_rec, allowed_list, is_admin, db_path=db_path)
+    if not is_admin and perm["level"] not in ("system_admin", "owner", "administrator", "editor", "write", "admin"):
+        raise HTTPException(status_code=403, detail="Tidak diizinkan mengubah metadata berkas ini.")
+    if not os.path.isfile(abs_path):
+        raise HTTPException(status_code=404, detail="Berkas audio tidak ditemukan.")
+    ext = os.path.splitext(abs_path)[1].lower()
+    if ext not in _WRITABLE_AUDIO_EXTS:
+        raise HTTPException(status_code=400, detail="Format berkas audio tidak didukung.")
+
+    _ensure_audio_tags_table(db_path)
+    now_ms = int(time.time() * 1000)
+
+    if payload.reset_to_file:
+        tags = _extract_audio_text_tags(abs_path)
+        st = os.stat(abs_path)
+        fsize, mtime_ms = int(st.st_size), int(st.st_mtime * 1000)
+        with get_db(db_path) as conn:
+            conn.execute(
+                """
+                INSERT INTO audio_track_tags
+                    (rel_path, file_size, mtime_ms, title, artist, album, album_artist,
+                     track_no, disc_no, year, genre, composer, comment, lyrics, is_override, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)
+                ON CONFLICT(rel_path) DO UPDATE SET
+                    file_size=excluded.file_size,
+                    mtime_ms=excluded.mtime_ms,
+                    title=excluded.title,
+                    artist=excluded.artist,
+                    album=excluded.album,
+                    album_artist=excluded.album_artist,
+                    track_no=excluded.track_no,
+                    disc_no=excluded.disc_no,
+                    year=excluded.year,
+                    genre=excluded.genre,
+                    composer=excluded.composer,
+                    comment=excluded.comment,
+                    lyrics=excluded.lyrics,
+                    is_override=0,
+                    updated_at=excluded.updated_at
+                """,
+                (
+                    canonical_rel, fsize, mtime_ms,
+                    tags["title"], tags["artist"], tags["album"], tags["album_artist"],
+                    int(tags["track_no"] or 0), int(tags["disc_no"] or 0), int(tags["year"] or 0),
+                    tags.get("genre", ""), tags.get("composer", ""), tags.get("comment", ""), tags.get("lyrics", ""),
+                    now_ms,
+                ),
+            )
+            conn.commit()
+        tags["is_override"] = False
+        return {
+            "status": "ok",
+            "path": canonical_rel,
+            "tags": tags,
+            "file_tags_written": False,
+            "file_write_note": "reset",
+            "file_size": fsize,
+            "mtime_ms": mtime_ms,
+        }
+
+    tags = _sanitize_audio_meta_payload(payload)
+    file_tags_written = False
+    file_write_note = "db_only"
+    if payload.write_file_tags:
+        file_tags_written, file_write_note = _write_audio_tags_via_ffmpeg(abs_path, tags)
+
+    st = os.stat(abs_path)
+    fsize, mtime_ms = int(st.st_size), int(st.st_mtime * 1000)
+    is_override_flag = 0 if file_tags_written else 1
+    with get_db(db_path) as conn:
+        conn.execute(
+            """
+            INSERT INTO audio_track_tags
+                (rel_path, file_size, mtime_ms, title, artist, album, album_artist,
+                 track_no, disc_no, year, genre, composer, comment, lyrics, is_override, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(rel_path) DO UPDATE SET
+                file_size=excluded.file_size,
+                mtime_ms=excluded.mtime_ms,
+                title=excluded.title,
+                artist=excluded.artist,
+                album=excluded.album,
+                album_artist=excluded.album_artist,
+                track_no=excluded.track_no,
+                disc_no=excluded.disc_no,
+                year=excluded.year,
+                genre=excluded.genre,
+                composer=excluded.composer,
+                comment=excluded.comment,
+                lyrics=excluded.lyrics,
+                is_override=excluded.is_override,
+                updated_at=excluded.updated_at
+            """,
+            (
+                canonical_rel, fsize, mtime_ms,
+                tags["title"], tags["artist"], tags["album"], tags["album_artist"],
+                int(tags["track_no"] or 0), int(tags["disc_no"] or 0), int(tags["year"] or 0),
+                tags["genre"], tags["composer"], tags["comment"], tags["lyrics"],
+                is_override_flag, now_ms,
+            ),
+        )
+        conn.commit()
+
+    tags["is_override"] = bool(is_override_flag)
+    return {
+        "status": "ok",
+        "path": canonical_rel,
+        "tags": tags,
+        "file_tags_written": file_tags_written,
+        "file_write_note": file_write_note,
+        "file_size": fsize,
+        "mtime_ms": mtime_ms,
+    }
 
 
 

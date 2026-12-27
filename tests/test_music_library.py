@@ -277,5 +277,247 @@ class MusicLibraryHttpTests(unittest.TestCase):
         self.assertEqual(b_state["playlists"], [])
 
 
+class AudioMetadataUpdateTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.storage_dir = Path(self.tmp.name) / "storage"
+        self.storage_dir.mkdir(parents=True, exist_ok=True)
+        self.music_dir = self.storage_dir / "Music"
+        self.music_dir.mkdir(parents=True, exist_ok=True)
+        self.track_path = self.music_dir / "demo.mp3"
+        # Minimal dummy file (>16 bytes)
+        self.track_path.write_bytes(b"ID3\x03\x00\x00\x00\x00\x00\x00" + b"\x00" * 128)
+        self.db_path = str(Path(self.tmp.name) / "meta.db")
+        init_db(self.db_path)
+        create_or_update_user("admin1", "AdminPass123!", role="admin", allowed_disks=[], db_path=self.db_path)
+        create_or_update_user("viewer1", "ViewerPass123!", role="user", allowed_disks=["OtherDisk"], db_path=self.db_path)
+        self.admin = get_user_by_username("admin1", db_path=self.db_path)
+        self.viewer = get_user_by_username("viewer1", db_path=self.db_path)
+        self.admin_jwt = {"sub": "admin1", "username": "admin1", "user_id": self.admin["id"], "role": "admin", "allowed_disks": [], "token_version": 1}
+        self.viewer_jwt = {"sub": "viewer1", "username": "viewer1", "user_id": self.viewer["id"], "role": "user", "allowed_disks": ["OtherDisk"], "token_version": 1}
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_legacy_table_migration_override_validation_and_acl(self):
+        from app.database import get_db
+        from app.routers import storage as st_mod
+
+        # Create legacy audio_track_tags table without extra columns
+        with get_db(self.db_path) as conn:
+            conn.execute(
+                """
+                CREATE TABLE audio_track_tags (
+                    rel_path TEXT PRIMARY KEY,
+                    file_size INTEGER NOT NULL,
+                    mtime_ms INTEGER NOT NULL,
+                    title TEXT NOT NULL DEFAULT '',
+                    artist TEXT NOT NULL DEFAULT '',
+                    album TEXT NOT NULL DEFAULT '',
+                    album_artist TEXT NOT NULL DEFAULT '',
+                    track_no INTEGER NOT NULL DEFAULT 0,
+                    disc_no INTEGER NOT NULL DEFAULT 0,
+                    year INTEGER NOT NULL DEFAULT 0,
+                    updated_at INTEGER NOT NULL
+                )
+                """
+            )
+            conn.commit()
+        st_mod._AUDIO_TAGS_DB_READY.discard(self.db_path)
+
+        with patch.object(st_mod, "_storage_dir", return_value=str(self.storage_dir)), \
+             patch.object(st_mod, "_db_path", return_value=self.db_path), \
+             patch("app.database.DB_PATH", self.db_path), \
+             patch.object(st_mod.shutil, "which", return_value=None):
+            # Reject invalid year
+            bad_req = st_mod.AudioMetaUpdateRequest(path="Music/demo.mp3", title="T", year=1800)
+            with self.assertRaises(st_mod.HTTPException) as ctx:
+                st_mod.update_audio_metadata(bad_req, current_user=self.admin_jwt)
+            self.assertEqual(ctx.exception.status_code, 400)
+
+            # Reject unauthorized viewer
+            v_req = st_mod.AudioMetaUpdateRequest(path="Music/demo.mp3", title="Hack")
+            with self.assertRaises(st_mod.HTTPException) as ctx:
+                st_mod.update_audio_metadata(v_req, current_user=self.viewer_jwt)
+            self.assertEqual(ctx.exception.status_code, 403)
+
+            # Save override cleanly (ffmpeg absent -> SQLite override preserved)
+            ok_req = st_mod.AudioMetaUpdateRequest(
+                path="Music/demo.mp3",
+                title="Nocturne",
+                artist="Chopin",
+                album="Romantic Piano",
+                album_artist="Various",
+                track_no=4,
+                disc_no=1,
+                year=1998,
+                genre="Classical",
+                composer="Frederic Chopin",
+                comment="Studio master",
+                lyrics="Line 1\nLine 2",
+                write_file_tags=True,
+            )
+            res = st_mod.update_audio_metadata(ok_req, current_user=self.admin_jwt)
+            self.assertEqual(res["status"], "ok")
+            self.assertFalse(res["file_tags_written"])
+            self.assertTrue(res["tags"]["is_override"])
+            self.assertEqual(res["tags"]["genre"], "Classical")
+
+            # Batch read still returns override even if file mtime changes
+            batch = st_mod.get_audio_metadata_batch(
+                st_mod.AudioMetaBatchRequest(paths=["Music/demo.mp3"]),
+                current_user=self.admin_jwt,
+            )
+            item = batch["items"]["Music/demo.mp3"]
+            self.assertEqual(item["title"], "Nocturne")
+            self.assertEqual(item["composer"], "Frederic Chopin")
+            self.assertTrue(item["is_override"])
+
+            # Reset clears override back to file tags
+            rst = st_mod.update_audio_metadata(
+                st_mod.AudioMetaUpdateRequest(path="Music/demo.mp3", reset_to_file=True),
+                current_user=self.admin_jwt,
+            )
+            self.assertFalse(rst["tags"]["is_override"])
+            self.assertEqual(rst["tags"]["title"], "")
+
+    def test_ffmpeg_atomic_tag_write_command(self):
+        from app.routers import storage as st_mod
+        captured = {}
+
+        def fake_run(cmd, capture_output, text, timeout, check):
+            captured["cmd"] = cmd
+            out_path = cmd[-1]
+            Path(out_path).write_bytes(b"ID3\x03\x00\x00\x00\x00\x00\x00" + b"\x01" * 160)
+            class _P:
+                returncode = 0
+                stderr = ""
+            return _P()
+
+        with patch.object(st_mod.shutil, "which", return_value="/usr/bin/ffmpeg"), \
+             patch.object(st_mod.subprocess, "run", side_effect=fake_run):
+            ok, note = st_mod._write_audio_tags_via_ffmpeg(
+                str(self.track_path),
+                {"title": "Sky", "artist": "Ada", "album": "Stars", "genre": "Ambient", "year": 2025, "track_no": 2, "disc_no": 1},
+            )
+        self.assertTrue(ok)
+        self.assertEqual(note, "ok")
+        cmd = captured["cmd"]
+        self.assertIn("-map", cmd)
+        self.assertIn("-c", cmd)
+        self.assertIn("copy", cmd)
+        self.assertIn("-id3v2_version", cmd)
+        self.assertIn("title=Sky", cmd)
+        self.assertIn("genre=Ambient", cmd)
+        self.assertEqual(self.track_path.read_bytes()[-1:], b"\x01")
+
+    def test_online_lookup_and_artwork_override_validation(self):
+        import base64
+        import json as _json
+        from app.routers import storage as st_mod
+
+        fake_itunes = _json.dumps({
+            "results": [{
+                "trackName": "Nocturne",
+                "artistName": "Chopin",
+                "collectionName": "Nocturnes",
+                "primaryGenreName": "Classical",
+                "releaseDate": "1998-01-01T00:00:00Z",
+                "trackNumber": 2,
+                "discNumber": 1,
+                "trackTimeMillis": 240000,
+                "artworkUrl100": "https://is1-ssl.mzstatic.com/image/thumb/100x100bb.jpg",
+            }]
+        }).encode("utf-8")
+        fake_mb = _json.dumps({
+            "recordings": [{
+                "title": "Nocturne Op.9",
+                "artist-credit": [{"name": "Frederic Chopin", "joinphrase": ""}],
+                "releases": [{"id": "abcd-1234", "title": "Complete", "date": "2001-05-01"}],
+                "length": 242000,
+            }]
+        }).encode("utf-8")
+
+        def fake_fetch(url, timeout=6.0, max_bytes=4000000, headers=None, restrict_artwork_hosts=False):
+            if "itunes.apple.com" in url:
+                return 200, fake_itunes
+            if "musicbrainz.org" in url:
+                return 200, fake_mb
+            if restrict_artwork_hosts and not st_mod._is_allowed_artwork_url(url):
+                return 400, b""
+            return 404, b""
+
+        fake_png = b"\x89PNG\r\n\x1a\n" + b"\x00" * 32
+        with patch.object(st_mod, "_storage_dir", return_value=str(self.storage_dir)), \
+             patch.object(st_mod, "_db_path", return_value=self.db_path), \
+             patch("app.database.DB_PATH", self.db_path), \
+             patch.object(st_mod, "_http_get_bytes_safe", side_effect=fake_fetch), \
+             patch.object(st_mod.shutil, "which", return_value=None):
+            # Works with Title only
+            lk = st_mod.lookup_audio_metadata_online(
+                st_mod.AudioMetaOnlineLookupRequest(title="Nocturne (Official Video)"),
+                current_user=self.admin_jwt,
+            )
+            self.assertEqual(lk["status"], "ok")
+            self.assertEqual(lk["query_used"], "Nocturne")
+            self.assertEqual(len(lk["candidates"]), 2)
+            self.assertIn("600x600bb", lk["candidates"][0]["artwork_url"])
+            self.assertEqual(lk["candidates"][1]["artwork_url"], "https://coverartarchive.org/release/abcd-1234/front-500")
+
+            # SSRF URL rejection
+            with self.assertRaises(st_mod.HTTPException) as ctx:
+                st_mod.update_audio_artwork(
+                    st_mod.AudioArtworkUpdateRequest(path="Music/demo.mp3", artwork_url="http://127.0.0.1:8000/secret.jpg"),
+                    current_user=self.admin_jwt,
+                )
+            self.assertEqual(ctx.exception.status_code, 400)
+
+            with self.assertRaises(st_mod.HTTPException) as ctx:
+                st_mod.update_audio_artwork(
+                    st_mod.AudioArtworkUpdateRequest(path="Music/demo.mp3", artwork_url="https://evil.example/a.jpg"),
+                    current_user=self.admin_jwt,
+                )
+            self.assertEqual(ctx.exception.status_code, 400)
+
+            # Invalid magic bytes rejected
+            bad_b64 = base64.b64encode(b"<html>not an image</html>").decode("ascii")
+            with self.assertRaises(st_mod.HTTPException) as ctx:
+                st_mod.update_audio_artwork(
+                    st_mod.AudioArtworkUpdateRequest(path="Music/demo.mp3", artwork_base64=bad_b64),
+                    current_user=self.admin_jwt,
+                )
+            self.assertEqual(ctx.exception.status_code, 400)
+
+            # Viewer ACL rejected
+            ok_b64 = "data:image/png;base64," + base64.b64encode(fake_png).decode("ascii")
+            with self.assertRaises(st_mod.HTTPException) as ctx:
+                st_mod.update_audio_artwork(
+                    st_mod.AudioArtworkUpdateRequest(path="Music/demo.mp3", artwork_base64=ok_b64),
+                    current_user=self.viewer_jwt,
+                )
+            self.assertEqual(ctx.exception.status_code, 403)
+
+            # Valid PNG saved & served with accurate MIME even without Pillow/ffmpeg
+            sv = st_mod.update_audio_artwork(
+                st_mod.AudioArtworkUpdateRequest(path="Music/demo.mp3", artwork_base64=ok_b64, embed_into_file=True),
+                current_user=self.admin_jwt,
+            )
+            self.assertEqual(sv["status"], "ok")
+            self.assertFalse(sv["embedded"])
+            thumb_dir = str(Path(self.tmp.name) / "thumbs")
+            p_out, mime_out, etag = st_mod._generate_thumbnail_to_disk("Music/demo.mp3", str(self.track_path), 256, thumb_dir)
+            self.assertTrue(Path(p_out).is_file())
+            self.assertEqual(mime_out, "image/png")
+            self.assertTrue(etag.startswith("ovr-"))
+
+            # Remove artwork deletes override
+            rm = st_mod.update_audio_artwork(
+                st_mod.AudioArtworkUpdateRequest(path="Music/demo.mp3", remove_artwork=True),
+                current_user=self.admin_jwt,
+            )
+            self.assertTrue(rm["removed"])
+            self.assertFalse(Path(st_mod._audio_cover_override_path("Music/demo.mp3")).exists())
+
+
 if __name__ == "__main__":
     unittest.main()

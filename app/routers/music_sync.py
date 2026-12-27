@@ -24,6 +24,7 @@ from app.database import (
     delete_music_saved_room,
     list_music_saved_rooms,
     update_music_saved_room_device_offset,
+    update_music_saved_room_volumes,
     upsert_music_saved_room,
 )
 from app.services.smb_manager import is_storage_path_forbidden
@@ -107,6 +108,29 @@ class _RoomState:
     cal_was_playing: bool = False
     cal_resume_pos: float = 0.0
     cal_slots: List[Dict[str, Any]] = field(default_factory=list)
+    master_volume: int = 100
+    master_muted: bool = False
+    device_volumes: Dict[str, int] = field(default_factory=dict)
+    device_mutes: Dict[str, bool] = field(default_factory=dict)
+
+
+def _clamp_vol(raw: Any, default: int = 100) -> int:
+    try:
+        return max(0, min(100, int(round(float(raw)))))
+    except (TypeError, ValueError):
+        return max(0, min(100, int(default)))
+
+
+def _snapshot_room_device_volumes(room: _RoomState) -> Dict[str, Dict[str, Any]]:
+    ids = set(room.members) | set(room.device_volumes.keys()) | set(room.device_mutes.keys())
+    return {
+        did: {
+            "volume": _clamp_vol(room.device_volumes.get(did, 100), 100),
+            "muted": bool(room.device_mutes.get(did, False)),
+        }
+        for did in ids
+        if did
+    }
 
 
 _LOCK = asyncio.Lock()
@@ -278,6 +302,8 @@ def _serialize_room_state(
                 "is_host": d.device_id == room.host_device_id,
                 "audio_ready": d.audio_ready,
                 "asleep": bool(d.asleep),
+                "volume": _clamp_vol(room.device_volumes.get(d.device_id, 100), 100),
+                "muted": bool(room.device_mutes.get(d.device_id, False)),
             }
         )
     now = time.time()
@@ -294,6 +320,8 @@ def _serialize_room_state(
         "host_display_name": room.host_display_name,
         "host_device_id": room.host_device_id,
         "allow_guest_control": room.allow_guest_control,
+        "master_volume": _clamp_vol(room.master_volume, 100),
+        "master_muted": bool(room.master_muted),
         "state_rev": room.state_rev,
         "meta_only": bool(meta_only),
         "force_apply": bool(force_apply),
@@ -365,6 +393,8 @@ def _serialize_saved_rooms(user_id: int, device_id: str) -> List[Dict[str, Any]]
         live_room = _ROOMS.get(code)
         offsets = r.get("device_offsets") or {}
         my_off = offsets.get(device_id) if device_id in offsets else None
+        d_vols = r.get("device_volumes") or {}
+        my_vol_entry = d_vols.get(device_id) if isinstance(d_vols.get(device_id), dict) else {}
         out.append(
             {
                 "id": r["id"],
@@ -374,6 +404,10 @@ def _serialize_saved_rooms(user_id: int, device_id: str) -> List[Dict[str, Any]]
                 "is_live": bool(live_room),
                 "member_count": len(live_room.members) if live_room else 0,
                 "my_offset_ms": int(my_off) if my_off is not None else None,
+                "master_volume": _clamp_vol(live_room.master_volume, 100) if live_room else _clamp_vol(r.get("master_volume", 100), 100),
+                "master_muted": bool(live_room.master_muted) if live_room else bool(r.get("master_muted", False)),
+                "my_volume": _clamp_vol(my_vol_entry.get("volume", 100), 100) if my_vol_entry else 100,
+                "my_muted": bool(my_vol_entry.get("muted", False)) if my_vol_entry else False,
                 "updated_at": int(r["updated_at"] or 0),
             }
         )
@@ -900,6 +934,15 @@ async def music_sync_ws(ws: WebSocket) -> None:
                     )
                     now = time.time()
                     playing = bool(msg.get("is_playing")) and clean_track is not None
+                    saved_m_vol = _clamp_vol(saved_match.get("master_volume", 100), 100) if saved_match else 100
+                    saved_m_mute = bool(saved_match.get("master_muted", False)) if saved_match else False
+                    saved_d_vols: Dict[str, int] = {}
+                    saved_d_mutes: Dict[str, bool] = {}
+                    if saved_match and isinstance(saved_match.get("device_volumes"), dict):
+                        for did, dentry in saved_match["device_volumes"].items():
+                            if isinstance(dentry, dict):
+                                saved_d_vols[did] = _clamp_vol(dentry.get("volume", 100), 100)
+                                saved_d_mutes[did] = bool(dentry.get("muted", False))
                     room = _RoomState(
                         code=code,
                         host_user_id=user_id,
@@ -917,6 +960,10 @@ async def music_sync_ws(ws: WebSocket) -> None:
                         server_ts=now,
                         play_at_ts=0.0,
                         members={dev.device_id},
+                        master_volume=saved_m_vol,
+                        master_muted=saved_m_mute,
+                        device_volumes=saved_d_vols,
+                        device_mutes=saved_d_mutes,
                     )
                     _ROOMS[code] = room
                     dev.room_code = code
@@ -1032,6 +1079,10 @@ async def music_sync_ws(ws: WebSocket) -> None:
                             if code not in used_codes:
                                 break
                             code = "".join(secrets.choice(_ROOM_ALPHABET) for _ in range(6))
+                    live_snap = _ROOMS.get(code)
+                    snap_m_vol: Optional[int] = _clamp_vol(msg.get("master_volume"), 100) if "master_volume" in msg else (live_snap.master_volume if live_snap else None)
+                    snap_m_mute: Optional[bool] = bool(msg.get("master_muted")) if "master_muted" in msg else (live_snap.master_muted if live_snap else None)
+                    snap_d_vols: Optional[Dict[str, Dict[str, Any]]] = _snapshot_room_device_volumes(live_snap) if live_snap else None
                     try:
                         upsert_music_saved_room(
                             user_id=user_id,
@@ -1041,6 +1092,9 @@ async def music_sync_ws(ws: WebSocket) -> None:
                             allow_guest_control=agc_val,
                             device_id=dev.device_id,
                             offset_ms=offset_val,
+                            master_volume=snap_m_vol,
+                            master_muted=snap_m_mute,
+                            device_volumes=snap_d_vols,
                         )
                     except Exception:
                         await _safe_send(ws, {"type": "error", "code": "save_failed", "message": "Could not save room"})
@@ -1084,6 +1138,139 @@ async def music_sync_ws(ws: WebSocket) -> None:
                                 "saved_rooms": _serialize_saved_rooms(user_id, dev.device_id),
                             },
                         )
+                continue
+
+            if mtype == "room_set_volume":
+                async with _LOCK:
+                    room = _ROOMS.get(dev.room_code) if dev.room_code else None
+                    if not room:
+                        continue
+                    scope = str(msg.get("scope") or "device").strip().lower()
+                    persist = bool(msg.get("persist", False))
+                    can_ctrl_all = (dev.device_id == room.host_device_id) or bool(room.allow_guest_control)
+                    if scope in ("universal", "master"):
+                        if not can_ctrl_all:
+                            await _safe_send(ws, {"type": "error", "code": "forbidden", "message": "Only host can change universal volume"})
+                            continue
+                        if "volume" in msg and msg.get("volume") is not None:
+                            room.master_volume = _clamp_vol(msg.get("volume"), room.master_volume)
+                        if "muted" in msg and msg.get("muted") is not None:
+                            room.master_muted = bool(msg.get("muted"))
+                        out_msg = {
+                            "type": "room_volume_update",
+                            "code": room.code,
+                            "scope": "universal",
+                            "master_volume": room.master_volume,
+                            "master_muted": bool(room.master_muted),
+                            "actor_device_id": dev.device_id,
+                        }
+                        for mid in list(room.members):
+                            md = _DEVICES.get(mid)
+                            if md:
+                                await _safe_send(md.ws, out_msg)
+                        if persist:
+                            try:
+                                updated = update_music_saved_room_volumes(
+                                    room.host_user_id,
+                                    room.code,
+                                    master_volume=room.master_volume,
+                                    master_muted=room.master_muted,
+                                )
+                                if updated:
+                                    await _broadcast_saved_rooms(room.host_user_id, room.host_username)
+                            except Exception:
+                                pass
+                    else:
+                        target_id = _clean_device_id(msg.get("target_device_id") or dev.device_id)
+                        if not target_id or target_id not in room.members:
+                            continue
+                        if target_id != dev.device_id and not can_ctrl_all:
+                            await _safe_send(ws, {"type": "error", "code": "forbidden", "message": "Only host can change other devices volume"})
+                            continue
+                        cur_v = _clamp_vol(room.device_volumes.get(target_id, 100), 100)
+                        cur_m = bool(room.device_mutes.get(target_id, False))
+                        if "volume" in msg and msg.get("volume") is not None:
+                            cur_v = _clamp_vol(msg.get("volume"), cur_v)
+                            room.device_volumes[target_id] = cur_v
+                        if "muted" in msg and msg.get("muted") is not None:
+                            cur_m = bool(msg.get("muted"))
+                            room.device_mutes[target_id] = cur_m
+                        out_msg = {
+                            "type": "room_volume_update",
+                            "code": room.code,
+                            "scope": "device",
+                            "target_device_id": target_id,
+                            "volume": cur_v,
+                            "muted": cur_m,
+                            "master_volume": room.master_volume,
+                            "master_muted": bool(room.master_muted),
+                            "actor_device_id": dev.device_id,
+                        }
+                        for mid in list(room.members):
+                            md = _DEVICES.get(mid)
+                            if md:
+                                await _safe_send(md.ws, out_msg)
+                        if persist:
+                            try:
+                                updated_host = update_music_saved_room_volumes(
+                                    room.host_user_id,
+                                    room.code,
+                                    device_id=target_id,
+                                    device_volume=cur_v,
+                                    device_muted=cur_m,
+                                )
+                                if updated_host:
+                                    await _broadcast_saved_rooms(room.host_user_id, room.host_username)
+                                if dev.user_id != room.host_user_id and target_id == dev.device_id:
+                                    updated_dev = update_music_saved_room_volumes(
+                                        dev.user_id,
+                                        room.code,
+                                        device_id=target_id,
+                                        device_volume=cur_v,
+                                        device_muted=cur_m,
+                                    )
+                                    if updated_dev:
+                                        await _broadcast_saved_rooms(dev.user_id, dev.username)
+                            except Exception:
+                                pass
+                continue
+
+            if mtype == "room_saved_set_volume":
+                code = _clean_room_code(msg.get("code"))
+                if len(code) != 6:
+                    continue
+                m_vol_in = _clamp_vol(msg.get("volume"), 100) if ("volume" in msg and msg.get("volume") is not None) else None
+                m_mute_in = bool(msg.get("muted")) if ("muted" in msg and msg.get("muted") is not None) else None
+                async with _LOCK:
+                    try:
+                        updated = update_music_saved_room_volumes(
+                            user_id,
+                            code,
+                            master_volume=m_vol_in,
+                            master_muted=m_mute_in,
+                        )
+                    except Exception:
+                        updated = False
+                    if updated:
+                        live_room = _ROOMS.get(code)
+                        if live_room and ((dev.device_id == live_room.host_device_id) or live_room.allow_guest_control or live_room.host_user_id == user_id):
+                            if m_vol_in is not None:
+                                live_room.master_volume = m_vol_in
+                            if m_mute_in is not None:
+                                live_room.master_muted = m_mute_in
+                            out_msg = {
+                                "type": "room_volume_update",
+                                "code": live_room.code,
+                                "scope": "universal",
+                                "master_volume": live_room.master_volume,
+                                "master_muted": bool(live_room.master_muted),
+                                "actor_device_id": dev.device_id,
+                            }
+                            for mid in list(live_room.members):
+                                md = _DEVICES.get(mid)
+                                if md:
+                                    await _safe_send(md.ws, out_msg)
+                        await _broadcast_saved_rooms(user_id, username)
                 continue
 
             if mtype == "room_ready":

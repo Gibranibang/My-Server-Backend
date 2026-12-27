@@ -358,6 +358,9 @@ CREATE TABLE IF NOT EXISTS music_saved_rooms (
     room_code TEXT NOT NULL,
     allow_guest_control INTEGER NOT NULL DEFAULT 0,
     device_offsets_json TEXT NOT NULL DEFAULT '{}',
+    master_volume INTEGER NOT NULL DEFAULT 100,
+    master_muted INTEGER NOT NULL DEFAULT 0,
+    device_volumes_json TEXT NOT NULL DEFAULT '{}',
     created_at INTEGER NOT NULL,
     updated_at INTEGER NOT NULL,
     UNIQUE(user_id, room_code),
@@ -531,6 +534,16 @@ def init_db(db_path: str = DB_PATH):
             conn.execute("ALTER TABLE media_metadata ADD COLUMN camera_make TEXT")
         if "camera_model" not in mm_cols:
             conn.execute("ALTER TABLE media_metadata ADD COLUMN camera_model TEXT")
+
+        # Migrasi otomatis kolom volume universal & per-device pada music_saved_rooms
+        msr_cols = [r["name"] for r in conn.execute("PRAGMA table_info(music_saved_rooms)").fetchall()]
+        if msr_cols:
+            if "master_volume" not in msr_cols:
+                conn.execute("ALTER TABLE music_saved_rooms ADD COLUMN master_volume INTEGER NOT NULL DEFAULT 100")
+            if "master_muted" not in msr_cols:
+                conn.execute("ALTER TABLE music_saved_rooms ADD COLUMN master_muted INTEGER NOT NULL DEFAULT 0")
+            if "device_volumes_json" not in msr_cols:
+                conn.execute("ALTER TABLE music_saved_rooms ADD COLUMN device_volumes_json TEXT NOT NULL DEFAULT '{}'")
     logger.info(f"Database initialized successfully at: {db_path}")
 
 
@@ -4108,6 +4121,51 @@ def _clamp_room_offset_ms(raw: Any) -> int:
     return max(-500, min(500, val))
 
 
+def _clamp_room_volume(raw: Any, default: int = 100) -> int:
+    try:
+        val = int(round(float(raw)))
+    except (TypeError, ValueError):
+        return max(0, min(100, int(default)))
+    return max(0, min(100, val))
+
+
+def _parse_device_volumes(raw_json: Any) -> Dict[str, Dict[str, Any]]:
+    try:
+        data = json.loads(raw_json) if isinstance(raw_json, str) else raw_json
+    except Exception:
+        return {}
+    if not isinstance(data, dict):
+        return {}
+    out: Dict[str, Dict[str, Any]] = {}
+    for k, v in data.items():
+        dk = "".join(ch for ch in str(k or "").strip() if ch.isalnum() or ch in ("_", "-"))[:64]
+        if not dk:
+            continue
+        if isinstance(v, dict):
+            out[dk] = {
+                "volume": _clamp_room_volume(v.get("volume", 100), 100),
+                "muted": bool(v.get("muted", False)),
+            }
+        else:
+            out[dk] = {
+                "volume": _clamp_room_volume(v, 100),
+                "muted": False,
+            }
+    return out
+
+
+def _ensure_music_saved_rooms_volume_cols(conn: Any) -> None:
+    cols = [r["name"] for r in conn.execute("PRAGMA table_info(music_saved_rooms)").fetchall()]
+    if not cols:
+        return
+    if "master_volume" not in cols:
+        conn.execute("ALTER TABLE music_saved_rooms ADD COLUMN master_volume INTEGER NOT NULL DEFAULT 100")
+    if "master_muted" not in cols:
+        conn.execute("ALTER TABLE music_saved_rooms ADD COLUMN master_muted INTEGER NOT NULL DEFAULT 0")
+    if "device_volumes_json" not in cols:
+        conn.execute("ALTER TABLE music_saved_rooms ADD COLUMN device_volumes_json TEXT NOT NULL DEFAULT '{}'")
+
+
 def _parse_device_offsets(raw_json: Any) -> Dict[str, int]:
     try:
         data = json.loads(raw_json) if isinstance(raw_json, str) else raw_json
@@ -4131,10 +4189,12 @@ def list_music_saved_rooms(
     resolved = _resolve_db_path(db_path)
     out: List[Dict[str, Any]] = []
     with get_db(resolved) as conn:
+        _ensure_music_saved_rooms_volume_cols(conn)
         rows = conn.execute(
             """
             SELECT id, user_id, username, name, room_code, allow_guest_control,
-                   device_offsets_json, created_at, updated_at
+                   device_offsets_json, master_volume, master_muted, device_volumes_json,
+                   created_at, updated_at
             FROM music_saved_rooms
             WHERE user_id = ?
             ORDER BY updated_at DESC
@@ -4151,6 +4211,9 @@ def list_music_saved_rooms(
                     "room_code": str(r["room_code"]),
                     "allow_guest_control": bool(r["allow_guest_control"]),
                     "device_offsets": _parse_device_offsets(r["device_offsets_json"]),
+                    "master_volume": _clamp_room_volume(r["master_volume"], 100),
+                    "master_muted": bool(r["master_muted"]),
+                    "device_volumes": _parse_device_volumes(r["device_volumes_json"]),
                     "created_at": int(r["created_at"] or 0),
                     "updated_at": int(r["updated_at"] or 0),
                 }
@@ -4166,9 +4229,12 @@ def upsert_music_saved_room(
     allow_guest_control: Optional[bool] = None,
     device_id: str = "",
     offset_ms: Optional[int] = None,
+    master_volume: Optional[int] = None,
+    master_muted: Optional[bool] = None,
+    device_volumes: Optional[Dict[str, Dict[str, Any]]] = None,
     db_path: Optional[str] = None,
 ) -> Dict[str, Any]:
-    """Buat atau perbarui Saved Listen Together Room beserta delay offset per device."""
+    """Buat atau perbarui Saved Listen Together Room beserta delay offset & volume per device."""
     resolved = _resolve_db_path(db_path)
     uid = int(user_id)
     uname = str(username or "").strip().lower()[:64]
@@ -4180,9 +4246,11 @@ def upsert_music_saved_room(
         raise ValueError("room_code is required")
 
     with get_db(resolved) as conn:
+        _ensure_music_saved_rooms_volume_cols(conn)
         existing = conn.execute(
             """
-            SELECT id, name, allow_guest_control, device_offsets_json, created_at
+            SELECT id, name, allow_guest_control, device_offsets_json,
+                   master_volume, master_muted, device_volumes_json, created_at
             FROM music_saved_rooms
             WHERE user_id = ? AND room_code = ?
             """,
@@ -4192,6 +4260,13 @@ def upsert_music_saved_room(
             offsets = _parse_device_offsets(existing["device_offsets_json"])
             if clean_dev and offset_ms is not None:
                 offsets[clean_dev] = _clamp_room_offset_ms(offset_ms)
+            m_vol = _clamp_room_volume(existing["master_volume"], 100) if master_volume is None else _clamp_room_volume(master_volume, 100)
+            m_mute = int(bool(existing["master_muted"])) if master_muted is None else int(bool(master_muted))
+            d_vols = _parse_device_volumes(existing["device_volumes_json"])
+            if device_volumes is not None:
+                parsed_in = _parse_device_volumes(device_volumes)
+                for dk, dv in parsed_in.items():
+                    d_vols[dk] = dv
             agc = int(bool(existing["allow_guest_control"])) if allow_guest_control is None else int(bool(allow_guest_control))
             rec_id = str(existing["id"])
             created_at = int(existing["created_at"] or now)
@@ -4199,15 +4274,19 @@ def upsert_music_saved_room(
                 """
                 UPDATE music_saved_rooms
                 SET username = ?, name = ?, allow_guest_control = ?,
-                    device_offsets_json = ?, updated_at = ?
+                    device_offsets_json = ?, master_volume = ?, master_muted = ?,
+                    device_volumes_json = ?, updated_at = ?
                 WHERE user_id = ? AND room_code = ?
                 """,
-                (uname, clean_name, agc, json.dumps(offsets), now, uid, code),
+                (uname, clean_name, agc, json.dumps(offsets), m_vol, m_mute, json.dumps(d_vols), now, uid, code),
             )
         else:
             offsets = {}
             if clean_dev and offset_ms is not None:
                 offsets[clean_dev] = _clamp_room_offset_ms(offset_ms)
+            m_vol = 100 if master_volume is None else _clamp_room_volume(master_volume, 100)
+            m_mute = 0 if master_muted is None else int(bool(master_muted))
+            d_vols = _parse_device_volumes(device_volumes) if device_volumes is not None else {}
             agc = int(bool(allow_guest_control)) if allow_guest_control is not None else 0
             rec_id = "msr_" + secrets.token_hex(6)
             created_at = now
@@ -4215,10 +4294,11 @@ def upsert_music_saved_room(
                 """
                 INSERT INTO music_saved_rooms (
                     id, user_id, username, name, room_code, allow_guest_control,
-                    device_offsets_json, created_at, updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    device_offsets_json, master_volume, master_muted, device_volumes_json,
+                    created_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
-                (rec_id, uid, uname, clean_name, code, agc, json.dumps(offsets), created_at, now),
+                (rec_id, uid, uname, clean_name, code, agc, json.dumps(offsets), m_vol, m_mute, json.dumps(d_vols), created_at, now),
             )
             # Prune oldest beyond per-user cap
             stale_rows = conn.execute(
@@ -4243,9 +4323,59 @@ def upsert_music_saved_room(
         "room_code": code,
         "allow_guest_control": bool(agc),
         "device_offsets": offsets,
+        "master_volume": m_vol,
+        "master_muted": bool(m_mute),
+        "device_volumes": d_vols,
         "created_at": created_at,
         "updated_at": now,
     }
+
+
+def update_music_saved_room_volumes(
+    user_id: int,
+    room_code: str,
+    master_volume: Optional[int] = None,
+    master_muted: Optional[bool] = None,
+    device_id: str = "",
+    device_volume: Optional[int] = None,
+    device_muted: Optional[bool] = None,
+    db_path: Optional[str] = None,
+) -> bool:
+    """Simpan volume/mute universal atau per-device untuk Saved Room tertentu."""
+    resolved = _resolve_db_path(db_path)
+    uid = int(user_id)
+    code = _sanitize_saved_room_code(room_code)
+    clean_dev = "".join(ch for ch in str(device_id or "").strip() if ch.isalnum() or ch in ("_", "-"))[:64]
+    if not code:
+        return False
+    now = int(time.time())
+    with get_db(resolved) as conn:
+        _ensure_music_saved_rooms_volume_cols(conn)
+        row = conn.execute(
+            "SELECT master_volume, master_muted, device_volumes_json FROM music_saved_rooms WHERE user_id = ? AND room_code = ?",
+            (uid, code),
+        ).fetchone()
+        if not row:
+            return False
+        m_vol = _clamp_room_volume(row["master_volume"], 100) if master_volume is None else _clamp_room_volume(master_volume, 100)
+        m_mute = int(bool(row["master_muted"])) if master_muted is None else int(bool(master_muted))
+        d_vols = _parse_device_volumes(row["device_volumes_json"])
+        if clean_dev and (device_volume is not None or device_muted is not None):
+            cur = d_vols.get(clean_dev) or {"volume": 100, "muted": False}
+            if device_volume is not None:
+                cur["volume"] = _clamp_room_volume(device_volume, 100)
+            if device_muted is not None:
+                cur["muted"] = bool(device_muted)
+            d_vols[clean_dev] = cur
+        conn.execute(
+            """
+            UPDATE music_saved_rooms
+            SET master_volume = ?, master_muted = ?, device_volumes_json = ?, updated_at = ?
+            WHERE user_id = ? AND room_code = ?
+            """,
+            (m_vol, m_mute, json.dumps(d_vols), now, uid, code),
+        )
+        return True
 
 
 def update_music_saved_room_device_offset(
