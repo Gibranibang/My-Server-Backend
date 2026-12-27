@@ -56,9 +56,10 @@ _HTTP_METRICS = {
 
 
 def _bg_maintenance_worker():
-    """Worker pemeliharaan latar belakang: auto-scan Gallery cache (5m), watchdog SMB/mount (15s), retensi GC (30m), hot backup SQLite (24h)."""
+    """Worker pemeliharaan latar belakang: auto-scan Gallery cache (5m), watchdog SMB/mount (15s), retensi GC (30m), cek update Backend (30m), hot backup SQLite (24h)."""
     last_gc = time.monotonic()
     last_backup = time.monotonic()
+    last_update_check = time.monotonic() - 1770.0  # Jalankan cek pertama ~30s setelah startup
     last_thumb_prewarm = None
     while not _STOP_MAINTENANCE.is_set():
         try:
@@ -116,6 +117,28 @@ def _bg_maintenance_worker():
                         )
             except Exception as exc:
                 logger.debug(f"Disk alert check skipped: {exc}")
+
+        if (now_mono - last_update_check) >= 1800.0:
+            last_update_check = now_mono
+            try:
+                from app.routers.system import _fetch_remote_backend_manifest, _parse_semver_tuple
+                import app.config as _cfg
+                manifest = _fetch_remote_backend_manifest()
+                latest_ver = str(manifest.get("version") or "").strip()
+                cur_ver = str(getattr(_cfg, "SERVER_VERSION", SERVER_VERSION) or SERVER_VERSION)
+                if latest_ver and _parse_semver_tuple(latest_ver) > _parse_semver_tuple(cur_ver):
+                    notifications.emit_notification_to_admins(
+                        title="Backend Update Available",
+                        message=f"v{latest_ver} available (current v{cur_ver})",
+                        variant="info",
+                        category="system",
+                        dedupe_key=f"update:{latest_ver}",
+                        action={"view": "settings"},
+                        reset_read_on_dup=False,
+                        db_path=DB_PATH,
+                    )
+            except Exception as exc:
+                logger.debug(f"Auto backend update check skipped: {exc}")
 
         if (now_mono - last_backup) >= 86400.0:
             last_backup = now_mono

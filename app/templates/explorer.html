@@ -14653,7 +14653,7 @@
       }
     }
   </style>
-  <link rel="stylesheet" href="/static/vendor/music-player.css?v=3.4.0">
+  <link rel="stylesheet" href="/static/vendor/music-player.css?v=3.4.1">
 </head>
 <body>
   <canvas id="myserverAmbientBgCanvas" aria-hidden="true"></canvas>
@@ -16173,11 +16173,11 @@
                   <h2 id="hdrSetUpdates" class="t-heading" style="margin:0; font-size:15px;">Updates &amp; Diagnostics</h2>
                 </div>
               </div>
-              <span class="status-pill neutral mono" id="settingsBackendVersionChip">v3.4.0</span>
+              <span class="status-pill neutral mono" id="settingsBackendVersionChip">v3.4.1</span>
             </div>
             <div class="sheet-field-group">
               <div class="sheet-field-head">
-                <div class="switch-info"><strong>My-Server Backend</strong><span id="v3SettingsVerText">v3.4.0 · Running live</span></div>
+                <div class="switch-info"><strong>My-Server Backend</strong><span id="v3SettingsVerText">v3.4.1 · Running live</span></div>
               </div>
               <div id="settingsBackendUpdateBtns" class="settings-btn-flex-row">
                 <button type="button" class="btn-sm primary" id="btnSettingsCheckBackendUpdate" onclick="settingsCheckBackendUpdate()">Check Update</button>
@@ -20551,6 +20551,7 @@
         if (typeof data.is_admin === 'boolean') {
           currentUserIsAdmin = data.is_admin;
           syncAdminDomElements();
+          if (data.is_admin && typeof scheduleAutoUpdateChecks === 'function') scheduleAutoUpdateChecks(600, false);
         }
         renderSidebarDisks();
         updateSidebarDiskUsageBar();
@@ -21041,6 +21042,7 @@
         if (typeof data.is_admin === 'boolean' && data.is_admin !== currentUserIsAdmin) {
           currentUserIsAdmin = data.is_admin;
           syncAdminDomElements();
+          if (data.is_admin && typeof scheduleAutoUpdateChecks === 'function') scheduleAutoUpdateChecks(600, false);
         }
         if (Array.isArray(data.disks)) {
           currentDisks = data.disks;
@@ -40185,12 +40187,27 @@
     }
 
     const AUTO_CHECK_UPDATE_KEY = 'myserver_auto_check_update_v1';
+    const AUTO_UPDATE_TS_BACKEND_KEY = 'myserver_auto_update_ts_backend_v2';
+    const AUTO_UPDATE_STALE_MS = 30 * 60 * 1000;
+    const AUTO_UPDATE_POLL_MS = 15 * 60 * 1000;
+    const AUTO_UPDATE_RETRY_MS = 60 * 1000;
     var _autoUpdateCheckTimer = null;
+    var _autoUpdateRetryTimer = null;
+    var _autoUpdateIntervalId = null;
     var _autoUpdateInFlight = false;
     var _autoUpdateBackendDone = false;
-    var _autoUpdateLastCheckTs = 0;
     var _autoUpdateLastOrigin = '';
     var _autoUpdateNotifiedKeys = new Set();
+
+    function _readAutoUpdateTs(key) {
+      try { return Number(localStorage.getItem(key)) || 0; } catch (_) { return 0; }
+    }
+    function _writeAutoUpdateTs(key, ts) {
+      try {
+        if (ts > 0) localStorage.setItem(key, String(ts));
+        else localStorage.removeItem(key);
+      } catch (_) {}
+    }
 
     function isAutoCheckUpdateEnabled() {
       try {
@@ -40205,52 +40222,74 @@
       if (chk) chk.checked = isAutoCheckUpdateEnabled();
     }
 
+    function ensureAutoUpdatePeriodicTicker() {
+      if (_autoUpdateIntervalId) return;
+      _autoUpdateIntervalId = setInterval(() => {
+        if (!isAutoCheckUpdateEnabled()) return;
+        scheduleAutoUpdateChecks(500, false);
+      }, AUTO_UPDATE_POLL_MS);
+    }
+
     function toggleAutoCheckUpdate(enabled) {
       const next = Boolean(enabled);
       try { localStorage.setItem(AUTO_CHECK_UPDATE_KEY, next ? '1' : '0'); } catch (_) {}
       syncAutoCheckUpdateUi();
       if (next) {
         _autoUpdateBackendDone = false;
+        _writeAutoUpdateTs(AUTO_UPDATE_TS_BACKEND_KEY, 0);
         _autoUpdateNotifiedKeys.clear();
+        ensureAutoUpdatePeriodicTicker();
         scheduleAutoUpdateChecks(250, true);
-      } else if (_autoUpdateCheckTimer) {
-        clearTimeout(_autoUpdateCheckTimer);
-        _autoUpdateCheckTimer = null;
+      } else {
+        if (_autoUpdateCheckTimer) { clearTimeout(_autoUpdateCheckTimer); _autoUpdateCheckTimer = null; }
+        if (_autoUpdateRetryTimer) { clearTimeout(_autoUpdateRetryTimer); _autoUpdateRetryTimer = null; }
       }
     }
 
     function scheduleAutoUpdateChecks(delayMs = 2000, force = false) {
       if (!isAutoCheckUpdateEnabled()) return;
+      ensureAutoUpdatePeriodicTicker();
       const curOrigin = (typeof backendOrigin !== 'undefined' && backendOrigin) ? String(backendOrigin) : '';
       if (curOrigin && curOrigin !== _autoUpdateLastOrigin) {
         _autoUpdateLastOrigin = curOrigin;
         _autoUpdateBackendDone = false;
       }
-      const stale = (Date.now() - _autoUpdateLastCheckTs) > (6 * 60 * 60 * 1000);
+      const canBackend = Boolean(typeof currentUserIsAdmin !== 'undefined' && currentUserIsAdmin === true && typeof authToken !== 'undefined' && authToken && curOrigin);
+      if (!canBackend) return;
+      const stale = (Date.now() - _readAutoUpdateTs(AUTO_UPDATE_TS_BACKEND_KEY)) >= AUTO_UPDATE_STALE_MS;
       if (!force && !stale && _autoUpdateBackendDone) return;
       if (_autoUpdateCheckTimer) clearTimeout(_autoUpdateCheckTimer);
       _autoUpdateCheckTimer = setTimeout(async () => {
         _autoUpdateCheckTimer = null;
         if (!isAutoCheckUpdateEnabled() || _autoUpdateInFlight) return;
         _autoUpdateInFlight = true;
+        let retryNeeded = false;
         try {
           const ok = await Promise.resolve(settingsCheckBackendUpdate(true)).catch(() => false);
           if (ok) {
             _autoUpdateBackendDone = true;
-            _autoUpdateLastCheckTs = Date.now();
+            _writeAutoUpdateTs(AUTO_UPDATE_TS_BACKEND_KEY, Date.now());
+          } else {
+            retryNeeded = true;
           }
         } finally {
           _autoUpdateInFlight = false;
+          if (retryNeeded && isAutoCheckUpdateEnabled()) {
+            if (_autoUpdateRetryTimer) clearTimeout(_autoUpdateRetryTimer);
+            _autoUpdateRetryTimer = setTimeout(() => {
+              _autoUpdateRetryTimer = null;
+              scheduleAutoUpdateChecks(250, false);
+            }, AUTO_UPDATE_RETRY_MS);
+          }
         }
       }, delayMs);
     }
     window.addEventListener('online', () => {
-      if (isAutoCheckUpdateEnabled() && !_autoUpdateBackendDone) scheduleAutoUpdateChecks(800, false);
+      if (isAutoCheckUpdateEnabled()) scheduleAutoUpdateChecks(800, false);
     });
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'visible' && isAutoCheckUpdateEnabled()) {
-        const stale = (Date.now() - _autoUpdateLastCheckTs) > (6 * 60 * 60 * 1000);
-        if (stale || !_autoUpdateBackendDone) scheduleAutoUpdateChecks(1200, false);
+        scheduleAutoUpdateChecks(1200, false);
       }
     });
 
@@ -40267,7 +40306,7 @@
           if (res.status === 401) return;
           if (!res.ok) throw new Error(`HTTP ${res.status}`);
           const data = await res.json();
-          const curVer = data.current_version || (dashboardSummary && dashboardSummary.version) || '3.4.0';
+          const curVer = data.current_version || (dashboardSummary && dashboardSummary.version) || '3.4.1';
           if (chip) chip.textContent = `v${curVer}`;
           if (data.status !== 'ok') {
             if (!silent && detail) detail.textContent = `v${curVer} · Offline / check failed`;
@@ -40295,7 +40334,7 @@
         } else if (!silent) {
           const res = await authFetch(`${backendOrigin}/api/v1/dashboard/summary`);
           const data = res.ok ? await res.json() : null;
-          const curVer = (data && data.version) || (dashboardSummary && dashboardSummary.version) || '3.4.0';
+          const curVer = (data && data.version) || (dashboardSummary && dashboardSummary.version) || '3.4.1';
           if (chip) chip.textContent = `v${curVer}`;
           if (detail) detail.textContent = `v${curVer} · Running live (admin required for OTA)`;
           if (updBtn) updBtn.style.display = 'none';
@@ -41821,11 +41860,6 @@
             </div>
             </div>
             <div class="p2-lyrics-stage" id="p2LyricsStage" aria-label="Synced lyrics view">
-              <div class="p2-ls-bar">
-                <button type="button" class="p2-ls-pill" id="btnP2StageRom" aria-pressed="false" title="Toggle romanization">Rom</button>
-                <button type="button" class="p2-ls-pill" data-open-ms="msLyricsProvidersSheet">Providers</button>
-                <button type="button" class="p2-ls-pill" data-open-ms="msLyricsSheet">Expand</button>
-              </div>
               <div class="p2-ls-scroll" id="p2LyricsStageScroll"></div>
             </div>
           </div>
@@ -42191,6 +42225,13 @@
                 </div>
                 <button type="button" role="switch" aria-checked="false" aria-label="Show romanization" class="ms-toggle" id="msToggleLyricsRoman"><span></span></button>
               </div>
+              <div class="ms-switch-row" id="msLyricsRomanBothRow" hidden>
+                <div class="ms-set-info">
+                  <strong>Original + Romanization</strong>
+                  <span>Show original script together with romanization</span>
+                </div>
+                <button type="button" role="switch" aria-checked="true" aria-label="Show original lyrics with romanization" class="ms-toggle is-on" id="msToggleLyricsRomanBoth"><span></span></button>
+              </div>
               <div class="ms-switch-row">
                 <div class="ms-set-info">
                   <strong>Save .lrc Beside Audio</strong>
@@ -42370,6 +42411,44 @@
             </span>
             <span>Full Synced Lyrics</span>
           </span>
+        </button>
+        <button type="button" class="ms-menu-row" data-open-ms="msLyricsProvidersSheet">
+          <span class="ms-menu-left">
+            <span class="ms-menu-icon" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="11" cy="11" r="7"></circle>
+                <path d="m21 21-4.35-4.35"></path>
+                <circle cx="11" cy="11" r="1.1" fill="currentColor" stroke="none"></circle>
+              </svg>
+            </span>
+            <span>Lyrics Settings &amp; Providers</span>
+          </span>
+          <span class="ms-menu-badge" id="menuLyricsRomBadge">Rom Off</span>
+        </button>
+        <button type="button" class="ms-menu-row" id="btnMoreToggleRom">
+          <span class="ms-menu-left">
+            <span class="ms-menu-icon" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <path d="m5 8 6 6"></path><path d="m4 14 6-6 2-3"></path>
+                <path d="M2 5h12"></path><path d="M7 2h1"></path>
+                <path d="m22 22-5-10-5 10"></path><path d="M14 18h6"></path>
+              </svg>
+            </span>
+            <span>Romanization</span>
+          </span>
+          <span class="ms-menu-badge" id="menuRomStateBadge">Off</span>
+        </button>
+        <button type="button" class="ms-menu-row" id="btnMoreToggleRomBoth" hidden>
+          <span class="ms-menu-left">
+            <span class="ms-menu-icon" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="4" y="4" width="16" height="6" rx="2"></rect>
+                <rect x="4" y="14" width="16" height="6" rx="2"></rect>
+              </svg>
+            </span>
+            <span>Original + Romanization</span>
+          </span>
+          <span class="ms-menu-badge" id="menuRomBothBadge">On</span>
         </button>
         <button type="button" class="ms-menu-row" data-open-ms="msQueueSheet">
           <span class="ms-menu-left">
@@ -43058,6 +43137,6 @@
 
     <div class="ms-toast-box" id="msToastBox" aria-live="polite"></div>
   </div>
-  <script src="/static/vendor/music-player.js?v=3.4.0"></script>
+  <script src="/static/vendor/music-player.js?v=3.4.1"></script>
 </body>
 </html>

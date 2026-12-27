@@ -2785,6 +2785,13 @@ html[data-theme="dark"] #musicPlayerOverlay .ms-sheet > .ms-menu-list {
   border: 1px solid var(--line, rgba(255, 255, 255, 0.07));
   box-shadow: none;
 }
+#musicPlayerOverlay .ms-menu-row[hidden],
+#musicPlayerOverlay .ms-switch-row[hidden],
+#musicPlayerOverlay .ms-btn-row[hidden],
+#musicPlayerOverlay .ms-em-results[hidden],
+#musicPlayerOverlay .ms-set-pill-btn[hidden] {
+  display: none !important;
+}
 #musicPlayerOverlay .ms-menu-row {
   width: 100%;
   display: flex;

@@ -303,11 +303,17 @@
   var LOCAL_META_OVERRIDES_KEY = 'myserver_music_meta_overrides_v1';
   var LOCAL_LYRICS_CACHE_KEY = 'myserver_lyrics_cache_v1';
   var LOCAL_LYRICS_ROMAN_KEY = 'myserver_lyrics_romanize_v1';
+  var LOCAL_LYRICS_ROMAN_BOTH_KEY = 'myserver_lyrics_roman_both_v1';
   var p2LyricsMode = false;
   var p2StageLastActiveIdx = -1;
   var p2StageManualScrollUntil = 0;
   var lyricsRomanizeEnabled = false;
+  var lyricsRomanWithOriginal = true;
   try { lyricsRomanizeEnabled = localStorage.getItem(LOCAL_LYRICS_ROMAN_KEY) === '1'; } catch (_) {}
+  try {
+    var _rbRaw = localStorage.getItem(LOCAL_LYRICS_ROMAN_BOTH_KEY);
+    if (_rbRaw === '0') lyricsRomanWithOriginal = false;
+  } catch (_) {}
   var emStagedArtwork = { mode: 'keep', value: '', previewUrl: '' };
   var emOnlineCandidates = [];
   var LYRICS_PROVIDER_DEFS = [
@@ -626,6 +632,13 @@
     return document.getElementById(id);
   }
 
+  function setToggle(id, val) {
+    var el = $(id);
+    if (!el) return;
+    el.classList.toggle('is-on', Boolean(val));
+    el.setAttribute('aria-checked', String(Boolean(val)));
+  }
+
   function escapeHtml(str) {
     return String(str == null ? '' : str)
       .replace(/&/g, '&amp;')
@@ -797,12 +810,6 @@
     }
     var qBadge = $('profileQualityBadge');
     if (qBadge) qBadge.textContent = qualityModes[qualityIdx] || 'Original';
-    var setToggle = function (id, val) {
-      var el = $(id);
-      if (!el) return;
-      el.classList.toggle('is-on', Boolean(val));
-      el.setAttribute('aria-checked', String(Boolean(val)));
-    };
     setToggle('msToggleReplayGain', replayGainEnabled);
     setToggle('msToggleSkipSilence', skipSilenceEnabled);
     setToggle('msToggleGapless', gaplessEnabled);
@@ -1468,6 +1475,133 @@
     });
   }
 
+  function normalizeTrackPath(rawPath, source) {
+    var p = String(rawPath || '').replace(/\\/g, '/').trim();
+    if (!p) return '';
+    try {
+      if (typeof p.normalize === 'function') p = p.normalize('NFC');
+    } catch (_) {}
+    p = p.replace(/\/+/g, '/');
+    if (source === 'phone') {
+      p = p.replace(/^\/sdcard(?=\/|$)/i, '/storage/emulated/0');
+      p = p.replace(/^\/storage\/self\/primary(?=\/|$)/i, '/storage/emulated/0');
+      p = p.replace(/\/+$/g, '');
+      return p || '/';
+    }
+    p = p.replace(/^\.\//, '').replace(/^\/+|\/+$/g, '');
+    return p;
+  }
+
+  function getTrackBasenameLower(path) {
+    var clean = String(path || '').replace(/\\/g, '/').replace(/\/+$/g, '');
+    var idx = clean.lastIndexOf('/');
+    var base = idx >= 0 ? clean.slice(idx + 1) : clean;
+    try {
+      if (typeof base.normalize === 'function') base = base.normalize('NFC');
+    } catch (_) {}
+    return base.trim().toLowerCase();
+  }
+
+  function preferPhoneTrackPath(aPath, bPath) {
+    var aLow = String(aPath || '').toLowerCase();
+    var bLow = String(bPath || '').toLowerCase();
+    var aScore = aLow.indexOf('/music/') !== -1 ? 3 : (aLow.indexOf('/albums/') !== -1 ? 2 : (aLow.indexOf('/download/') !== -1 ? 0 : 1));
+    var bScore = bLow.indexOf('/music/') !== -1 ? 3 : (bLow.indexOf('/albums/') !== -1 ? 2 : (bLow.indexOf('/download/') !== -1 ? 0 : 1));
+    if (bScore !== aScore) return bScore > aScore;
+    return false;
+  }
+
+  function dedupeTrackList(arr) {
+    if (!Array.isArray(arr) || arr.length <= 1) return Array.isArray(arr) ? arr.slice() : [];
+    var out = [];
+    var byKey = Object.create(null);
+    var byFileSig = Object.create(null);
+    for (var i = 0; i < arr.length; i++) {
+      var t = arr[i];
+      if (!t || !t.path) continue;
+      var src = t.source === 'phone' ? 'phone' : 'server';
+      var normPath = normalizeTrackPath(t.path, src);
+      if (!normPath) continue;
+      var normKey = src + ':' + normPath;
+      t.path = normPath;
+      t.key = normKey;
+      if (byKey[normKey] !== undefined) continue;
+      var sz = Number(t.size) || 0;
+      var base = getTrackBasenameLower(normPath);
+      if (src === 'phone' && sz > 0 && base) {
+        var fSig = 'phone|' + base + '|' + sz;
+        if (byFileSig[fSig] !== undefined) {
+          var prevIdx = byFileSig[fSig];
+          if (preferPhoneTrackPath(out[prevIdx].path, normPath)) {
+            delete byKey[out[prevIdx].key];
+            out[prevIdx] = t;
+            byKey[normKey] = prevIdx;
+          }
+          continue;
+        }
+        byFileSig[fSig] = out.length;
+      }
+      byKey[normKey] = out.length;
+      out.push(t);
+    }
+    return out;
+  }
+
+  function collapseCrossSourceDuplicates(items) {
+    if (!Array.isArray(items) || items.length <= 1 || !IS_ANDROID_HOST) return items;
+    var serverByBaseSize = Object.create(null);
+    var serverByMeta = Object.create(null);
+    var normTxt = function (s) {
+      var v = String(s || '').trim().toLowerCase();
+      try { if (typeof v.normalize === 'function') v = v.normalize('NFC'); } catch (_) {}
+      return v.replace(/\s+/g, ' ');
+    };
+    for (var i = 0; i < items.length; i++) {
+      var it = items[i];
+      if (!it || !it.t || it.t.source !== 'server') continue;
+      var sz = Number(it.t.size) || 0;
+      var base = getTrackBasenameLower(it.t.path);
+      if (sz > 0 && base) {
+        serverByBaseSize[base + '|' + sz] = it;
+      }
+      var nt = normTxt(it.t.title);
+      var na = normTxt(it.t.metaArtist || it.t.artist);
+      if (nt && na && na !== 'unknown artist' && na !== 'server music' && na !== 'phone music') {
+        var mk = nt + '|' + na;
+        if (!serverByMeta[mk]) serverByMeta[mk] = [];
+        serverByMeta[mk].push(it);
+      }
+    }
+    var out = [];
+    for (var j = 0; j < items.length; j++) {
+      var cur = items[j];
+      if (!cur || !cur.t) continue;
+      if (cur.t.source === 'phone') {
+        var psz = Number(cur.t.size) || 0;
+        var pbase = getTrackBasenameLower(cur.t.path);
+        if (psz > 0 && pbase && serverByBaseSize[pbase + '|' + psz]) {
+          continue;
+        }
+        var pnt = normTxt(cur.t.title);
+        var pna = normTxt(cur.t.metaArtist || cur.t.artist);
+        if (psz > 0 && pnt && pna && serverByMeta[pnt + '|' + pna]) {
+          var cand = serverByMeta[pnt + '|' + pna];
+          var matchedMeta = false;
+          for (var c = 0; c < cand.length; c++) {
+            var csz = Number(cand[c].t.size) || 0;
+            if (csz > 0 && Math.abs(csz - psz) <= 2048) {
+              matchedMeta = true;
+              break;
+            }
+          }
+          if (matchedMeta) continue;
+        }
+      }
+      out.push(cur);
+    }
+    return out;
+  }
+
   function hydrateSlimTracks(arr) {
     if (!Array.isArray(arr)) return [];
     var localOvr = readLocalMetaOverrides();
@@ -1477,14 +1611,17 @@
       if (!it || !it.key || !it.path) continue;
       var src = it.source === 'phone' ? 'phone' : 'server';
       if (src === 'phone' && !IS_ANDROID_HOST) continue;
+      var normPath = normalizeTrackPath(it.path, src);
+      if (!normPath) continue;
+      var normKey = src + ':' + normPath;
       var mtime = Number(it.mtime) || 0;
       var coverPath = String(it.coverPath || '');
-      var phOvr = (src === 'phone' && localOvr && localOvr[String(it.key)]) ? localOvr[String(it.key)] : null;
+      var phOvr = (src === 'phone' && localOvr && (localOvr[normKey] || localOvr[String(it.key)])) ? (localOvr[normKey] || localOvr[String(it.key)]) : null;
       var coverUrl = (phOvr && typeof phOvr.customCover === 'string')
         ? phOvr.customCover
-        : buildTrackCoverUrl(src, String(it.path), mtime, coverPath);
+        : buildTrackCoverUrl(src, normPath, mtime, coverPath);
       out.push({
-        key: String(it.key),
+        key: normKey,
         title: String(it.title || 'Untitled'),
         artist: String(it.artist || ''),
         metaArtist: String(it.metaArtist || it.artist || ''),
@@ -1502,20 +1639,20 @@
         format: String(it.format || 'AUDIO'),
         folder: String(it.folder || ''),
         parentDir: String(it.parentDir || ''),
-        path: String(it.path),
+        path: normPath,
         size: Number(it.size) || 0,
         mtime: mtime,
         source: src,
-        streamUrl: buildStreamUrlForTrack(src, String(it.path)),
+        streamUrl: buildStreamUrlForTrack(src, normPath),
         coverUrl: coverUrl,
         coverPath: coverPath,
         duration: Number(it.duration) || 0,
-        liked: Boolean(likedSet[String(it.key)]),
+        liked: Boolean(likedSet[normKey] || likedSet[String(it.key)]),
         downloaded: src === 'phone' || Boolean(it.downloaded),
         lyrics: it.rawLyrics ? String(it.rawLyrics).split(/\r?\n/).map(function (ln) { return ln.trim(); }).filter(Boolean) : []
       });
     }
-    return out;
+    return dedupeTrackList(out);
   }
 
   function slimTracksForCache(maxCount) {
@@ -4317,7 +4454,10 @@
         albItems = p3CachedItems;
       } else {
         var albMap = Object.create(null);
-        TRACKS.forEach(function (t, i) {
+        var albSourceItems = collapseCrossSourceDuplicates(TRACKS.map(function (t, i) { return { t: t, i: i }; }));
+        albSourceItems.forEach(function (entry) {
+          var t = entry.t;
+          var i = entry.i;
           var k = getAlbumGroupKey(t);
           var hasAlb = Boolean(String(t.metaAlbum || '').trim());
           var albTitle = hasAlb ? String(t.metaAlbum).trim() : 'Unknown Album';
@@ -4376,7 +4516,10 @@
         artItems = p3CachedItems;
       } else {
         var artMap = Object.create(null);
-        TRACKS.forEach(function (t, i) {
+        var artSourceItems = collapseCrossSourceDuplicates(TRACKS.map(function (t, i) { return { t: t, i: i }; }));
+        artSourceItems.forEach(function (entry) {
+          var t = entry.t;
+          var i = entry.i;
           if (!artMap[t.metaArtist]) artMap[t.metaArtist] = { name: t.metaArtist, sample: t, count: 0, idx: i };
           artMap[t.metaArtist].count++;
         });
@@ -4453,6 +4596,9 @@
         if (p3Filter === 'Recent') return (recentlyPlayedMap[item.t.key] || 0) > 0;
         return true;
       });
+      if (p3Filter !== 'Downloads') {
+        p3Items = collapseCrossSourceDuplicates(p3Items);
+      }
       if (p3Filter === 'Recent') {
         p3Items.sort(function (a, b) { return (recentlyPlayedMap[b.t.key] || 0) - (recentlyPlayedMap[a.t.key] || 0); });
       } else if (p3Sort === 'title') {
@@ -4925,9 +5071,20 @@
     return romanizeLyricLine(lineText);
   }
 
+  function formatLyricDisplay(st, lineIdx, lineText) {
+    var rom = getLineRomanText(st, lineIdx, lineText);
+    if (!rom) return { main: lineText, sub: '' };
+    if (lyricsRomanWithOriginal) return { main: lineText, sub: rom };
+    return { main: rom, sub: '' };
+  }
+
   function syncLyricsRomanizeUi() {
     var on = Boolean(lyricsRomanizeEnabled);
+    var both = Boolean(lyricsRomanWithOriginal);
     setToggle('msToggleLyricsRoman', on);
+    setToggle('msToggleLyricsRomanBoth', both);
+    var bothRow = $('msLyricsRomanBothRow');
+    if (bothRow) bothRow.hidden = !on;
     var stageBtn = $('btnP2StageRom');
     if (stageBtn) {
       stageBtn.classList.toggle('is-on', on);
@@ -4938,12 +5095,17 @@
       sheetBtn.classList.toggle('is-accent', on);
       sheetBtn.setAttribute('aria-pressed', String(on));
     }
+    var moreRomBadge = $('menuLyricsRomBadge');
+    if (moreRomBadge) moreRomBadge.textContent = on ? (both ? 'Rom+Orig' : 'Rom Only') : 'Providers';
+    var romStateBadge = $('menuRomStateBadge');
+    if (romStateBadge) romStateBadge.textContent = on ? 'On' : 'Off';
+    var moreBothRow = $('btnMoreToggleRomBoth');
+    if (moreBothRow) moreBothRow.hidden = !on;
+    var moreBothBadge = $('menuRomBothBadge');
+    if (moreBothBadge) moreBothBadge.textContent = both ? 'On' : 'Off';
   }
 
-  function toggleLyricsRomanize() {
-    lyricsRomanizeEnabled = !lyricsRomanizeEnabled;
-    try { localStorage.setItem(LOCAL_LYRICS_ROMAN_KEY, lyricsRomanizeEnabled ? '1' : '0'); } catch (_) {}
-    syncLyricsRomanizeUi();
+  function rerenderLyricsViews() {
     var t = (curIdx >= 0 && TRACKS[curIdx]) ? TRACKS[curIdx] : null;
     if (t) {
       p2StageLastActiveIdx = -1;
@@ -4951,7 +5113,22 @@
       renderP2LyricsStage(t);
       if ($('msLyricsSheet') && !$('msLyricsSheet').hidden) renderFullLyrics();
     }
+  }
+
+  function toggleLyricsRomanize() {
+    lyricsRomanizeEnabled = !lyricsRomanizeEnabled;
+    try { localStorage.setItem(LOCAL_LYRICS_ROMAN_KEY, lyricsRomanizeEnabled ? '1' : '0'); } catch (_) {}
+    syncLyricsRomanizeUi();
+    rerenderLyricsViews();
     msToast('Romanization ' + (lyricsRomanizeEnabled ? 'on' : 'off'));
+  }
+
+  function toggleLyricsRomanWithOriginal() {
+    lyricsRomanWithOriginal = !lyricsRomanWithOriginal;
+    try { localStorage.setItem(LOCAL_LYRICS_ROMAN_BOTH_KEY, lyricsRomanWithOriginal ? '1' : '0'); } catch (_) {}
+    syncLyricsRomanizeUi();
+    rerenderLyricsViews();
+    msToast(lyricsRomanWithOriginal ? 'Original + Romanization on' : 'Romanization only');
   }
 
   function parseLrcText(raw) {
@@ -5348,13 +5525,13 @@
     var active = parsed.isSynced ? findActiveLyricIdx(parsed, curTime, st.timingOffsetMs || 0) : -1;
     p2StageLastActiveIdx = active;
     box.innerHTML = parsed.lines.map(function (ln, i) {
-      var rom = getLineRomanText(st, i, ln.text);
-      var romHtml = rom ? ('<span class="p2-ls-rom">' + escapeHtml(rom) + '</span>') : '';
+      var disp = formatLyricDisplay(st, i, ln.text);
+      var romHtml = disp.sub ? ('<span class="p2-ls-rom">' + escapeHtml(disp.sub) + '</span>') : '';
       if (!parsed.isSynced) {
-        return '<div class="p2-ls-line is-plain"><span class="p2-ls-txt">' + escapeHtml(ln.text) + '</span>' + romHtml + '</div>';
+        return '<div class="p2-ls-line is-plain"><span class="p2-ls-txt">' + escapeHtml(disp.main) + '</span>' + romHtml + '</div>';
       }
       var sec = Math.max(0, (ln.timeMs + (st.timingOffsetMs || 0)) / 1000);
-      return '<button type="button" class="p2-ls-line' + (i === active ? ' is-active' : '') + '" data-seek-sec="' + sec.toFixed(2) + '"><span class="p2-ls-txt">' + escapeHtml(ln.text) + '</span>' + romHtml + '</button>';
+      return '<button type="button" class="p2-ls-line' + (i === active ? ' is-active' : '') + '" data-seek-sec="' + sec.toFixed(2) + '"><span class="p2-ls-txt">' + escapeHtml(disp.main) + '</span>' + romHtml + '</button>';
     }).join('');
     if (active >= 0) {
       requestAnimationFrame(function () {
@@ -7956,16 +8133,16 @@
     var countEl = $('mpSearchResCount');
     if (!box) return;
     q = String(q || '').trim().toLowerCase();
-    var hits = TRACKS.map(function (t, i) { return { t: t, i: i }; }).filter(function (x) {
+    var hits = collapseCrossSourceDuplicates(TRACKS.map(function (t, i) { return { t: t, i: i }; }).filter(function (x) {
       if (!q) return true;
       return x.t.title.toLowerCase().indexOf(q) !== -1 || x.t.artist.toLowerCase().indexOf(q) !== -1;
-    });
+    }));
     dockSearchHits = hits;
     dockSearchRenderLimit = Math.min(hits.length, LIST_BATCH_SIZE);
     if (countEl) {
       countEl.textContent = q
         ? (hits.length + (hits.length === 1 ? ' match' : ' matches'))
-        : ('Search Music (' + TRACKS.length + ')');
+        : ('Search Music (' + hits.length + ')');
     }
     box.innerHTML = hits.length
       ? renderBatchHtml(hits, 0, dockSearchRenderLimit, true, 'dockSearch')
@@ -8200,7 +8377,7 @@
 
     var recordFile = function (it, curPath) {
       var name = String(it.name || '');
-      var rel = String(it.relative_path || '');
+      var rel = normalizeTrackPath(it.relative_path || '', 'server');
       if (!rel || name.charAt(0) === '.') return;
       var parent = getParentDir(rel) || curPath;
       if (isCoverImageName(name)) {
@@ -8249,7 +8426,7 @@
     var queue = [];
     if (serverScanFolders.length > 0) {
       serverScanFolders.forEach(function (f) {
-        var clean = String(f || '').replace(/^\/+|\/+$/g, '');
+        var clean = normalizeTrackPath(f || '', 'server');
         if (clean) queue.push({ path: clean, depth: 0 });
       });
     } else {
@@ -8315,7 +8492,7 @@
           var name = String(it.name || '');
           if (!name || name.charAt(0) === '.') continue;
           if (it.is_dir) {
-            var relDir = String(it.relative_path || (cur.path + '/' + name)).replace(/^\/+|\/+$/g, '');
+            var relDir = normalizeTrackPath(it.relative_path || (cur.path + '/' + name), 'server');
             if (cur.depth < SERVER_SCAN_MAX_DEPTH && !visitedDirs[relDir] && !AUTO_SKIP_DIR_RE.test(name)) {
               queue.push({ path: relDir, depth: cur.depth + 1 });
             }
@@ -8335,7 +8512,7 @@
       out[i].coverPath = cp;
       out[i].coverUrl = buildTrackCoverUrl('server', out[i].path, out[i].mtime, cp);
     }
-    return out;
+    return dedupeTrackList(out);
   }
 
   async function scanPhoneAudio() {
@@ -8347,7 +8524,15 @@
     var dirCovers = Object.create(null);
     var dirCoverPaths = Object.create(null);
     var roots = phoneScanFolders.length ? phoneScanFolders : PHONE_SCAN_DIRS;
-    var queue = roots.map(function (dir) { return { path: dir, depth: 0 }; });
+    var queue = [];
+    var seenRoots = Object.create(null);
+    roots.forEach(function (dir) {
+      var normDir = normalizeTrackPath(dir, 'phone');
+      if (normDir && !seenRoots[normDir]) {
+        seenRoots[normDir] = true;
+        queue.push({ path: normDir, depth: 0 });
+      }
+    });
     var dirsScanned = 0;
     var out = [];
     while (queue.length > 0 && dirsScanned < PHONE_SCAN_MAX_DIRS) {
@@ -8361,7 +8546,7 @@
         items.forEach(function (it) {
           if (!it) return;
           var name = String(it.name || '');
-          var p = String(it.path || '');
+          var p = normalizeTrackPath(it.path || '', 'phone');
           if (!p) return;
           if (it.is_dir) {
             if (cur.depth < PHONE_SCAN_MAX_DEPTH && name && name.charAt(0) !== '.' && name !== 'Android' && !visitedDirs[p]) {
@@ -8418,7 +8603,7 @@
       out[i].coverPath = covPath;
       out[i].coverUrl = buildTrackCoverUrl('phone', out[i].path, out[i].mtime, covPath);
     }
-    return out;
+    return dedupeTrackList(out);
   }
 
   function renderSelectedFolderChips() {
@@ -8518,7 +8703,7 @@
       var prevOrigKeys = originalQueueOrder.map(function (i) { return (TRACKS[i] && TRACKS[i].key) ? TRACKS[i].key : ''; }).filter(Boolean);
       var prevFolderKeys = folderPlaybackQueue ? folderPlaybackQueue.map(function (i) { return (TRACKS[i] && TRACKS[i].key) ? TRACKS[i].key : ''; }).filter(Boolean) : null;
       var results = await Promise.all([scanServerAudio(), scanPhoneAudio()]);
-      TRACKS = results[0].concat(results[1]);
+      TRACKS = dedupeTrackList(results[0].concat(results[1]));
       p3DataRev++;
       p3CacheSig = '';
       curatedQuickCache = {
@@ -9022,8 +9207,8 @@
     lyricsLastActiveLineIdx = -1;
     if (!parsed.isSynced) {
       box.innerHTML = parsed.lines.map(function (ln, i) {
-        var rom = getLineRomanText(st, i, ln.text);
-        return '<div class="ms-lyric-item is-plain">' + escapeHtml(ln.text) + (rom ? ('<span class="ms-lyric-rom">' + escapeHtml(rom) + '</span>') : '') + '</div>';
+        var disp = formatLyricDisplay(st, i, ln.text);
+        return '<div class="ms-lyric-item is-plain">' + escapeHtml(disp.main) + (disp.sub ? ('<span class="ms-lyric-rom">' + escapeHtml(disp.sub) + '</span>') : '') + '</div>';
       }).join('');
       return;
     }
@@ -9031,8 +9216,8 @@
     lyricsLastActiveLineIdx = active;
     box.innerHTML = parsed.lines.map(function (ln, i) {
       var sec = Math.max(0, (ln.timeMs + (st.timingOffsetMs || 0)) / 1000);
-      var rom = getLineRomanText(st, i, ln.text);
-      return '<button type="button" class="ms-lyric-item ' + (i === active ? 'is-active' : '') + '" data-seek-sec="' + sec.toFixed(2) + '">' + escapeHtml(ln.text) + (rom ? ('<span class="ms-lyric-rom">' + escapeHtml(rom) + '</span>') : '') + '</button>';
+      var disp = formatLyricDisplay(st, i, ln.text);
+      return '<button type="button" class="ms-lyric-item ' + (i === active ? 'is-active' : '') + '" data-seek-sec="' + sec.toFixed(2) + '">' + escapeHtml(disp.main) + (disp.sub ? ('<span class="ms-lyric-rom">' + escapeHtml(disp.sub) + '</span>') : '') + '</button>';
     }).join('');
   }
 
@@ -9480,10 +9665,10 @@
     var box = $('msSearchResults');
     if (!box) return;
     q = String(q || '').trim().toLowerCase();
-    var hits = TRACKS.map(function (t, i) { return { t: t, i: i }; }).filter(function (x) {
+    var hits = collapseCrossSourceDuplicates(TRACKS.map(function (t, i) { return { t: t, i: i }; }).filter(function (x) {
       if (!q) return true;
       return x.t.title.toLowerCase().indexOf(q) !== -1 || x.t.artist.toLowerCase().indexOf(q) !== -1;
-    });
+    }));
     overlaySearchHits = hits;
     overlaySearchRenderLimit = Math.min(hits.length, LIST_BATCH_SIZE);
     box.innerHTML = hits.length
@@ -10669,7 +10854,8 @@
 
   function ensureTrackForSync(raw, streamToken) {
     if (!raw || !raw.path) return -1;
-    var relPath = String(raw.path);
+    var relPath = normalizeTrackPath(raw.path, 'server');
+    if (!relPath) return -1;
     var origin = (typeof backendOrigin !== 'undefined' && backendOrigin) ? String(backendOrigin) : '';
     var tok = streamToken ? String(streamToken) : '';
     var buildUrl = function (endpoint, extra) {
@@ -14643,6 +14829,9 @@
     if ($('btnP2StageRom')) $('btnP2StageRom').addEventListener('click', toggleLyricsRomanize);
     if ($('btnLyricsSheetRom')) $('btnLyricsSheetRom').addEventListener('click', toggleLyricsRomanize);
     if ($('msToggleLyricsRoman')) $('msToggleLyricsRoman').addEventListener('click', toggleLyricsRomanize);
+    if ($('msToggleLyricsRomanBoth')) $('msToggleLyricsRomanBoth').addEventListener('click', toggleLyricsRomanWithOriginal);
+    if ($('btnMoreToggleRom')) $('btnMoreToggleRom').addEventListener('click', toggleLyricsRomanize);
+    if ($('btnMoreToggleRomBoth')) $('btnMoreToggleRomBoth').addEventListener('click', toggleLyricsRomanWithOriginal);
     if ($('p2LyricsStageScroll')) {
       $('p2LyricsStageScroll').addEventListener('touchstart', function () { p2StageManualScrollUntil = Date.now() + 4000; }, { passive: true });
       $('p2LyricsStageScroll').addEventListener('wheel', function () { p2StageManualScrollUntil = Date.now() + 4000; }, { passive: true });
@@ -16017,9 +16206,9 @@
     loadUserPrefs();
     syncProfileFromHost();
     var src = (source === 'phone' || clickedItem.is_local) ? 'phone' : 'server';
-    var clickedPath = src === 'phone'
-      ? String(clickedItem.path || '')
-      : String(clickedItem.relative_path || clickedItem.path || '');
+    var clickedPath = normalizeTrackPath(src === 'phone'
+      ? (clickedItem.path || '')
+      : (clickedItem.relative_path || clickedItem.path || ''), src);
     if (!clickedPath) return;
     var clickedParent = getParentDir(clickedPath);
     var rawList = (Array.isArray(folderItems) && folderItems.length) ? folderItems : [clickedItem];
@@ -16060,7 +16249,8 @@
     var folderIndices = [];
     var targetIdx = -1;
     audioItems.forEach(function (it) {
-      var p = src === 'phone' ? String(it.path || '') : String(it.relative_path || it.path || '');
+      var p = normalizeTrackPath(src === 'phone' ? (it.path || '') : (it.relative_path || it.path || ''), src);
+      if (!p) return;
       var key = src + ':' + p;
       var idx;
       if (indexByKey[key] !== undefined) {
