@@ -130,6 +130,60 @@ class DocScannerTests(unittest.TestCase):
         self.assertEqual(len(outs_jpg), 2)
         self.assertTrue(outs_jpg[0][1].startswith(b"\xff\xd8"))
 
+    def test_ocr_capabilities_and_auto_install_mock(self) -> None:
+        from unittest import mock
+
+        orig_cache = doc_scanner._OCR_CAP_CACHE
+        orig_att = doc_scanner._OCR_INSTALL_ATTEMPTED
+        orig_status = doc_scanner._OCR_INSTALL_STATUS
+        orig_err = doc_scanner._OCR_INSTALL_ERROR
+        try:
+            doc_scanner._OCR_CAP_CACHE = None
+            doc_scanner._OCR_INSTALL_ATTEMPTED = False
+            doc_scanner._OCR_INSTALL_STATUS = "idle"
+            doc_scanner._OCR_INSTALL_ERROR = ""
+
+            with mock.patch.object(doc_scanner.shutil, "which", side_effect=lambda name: "/usr/bin/apt-get" if name == "apt-get" else None):
+                cap = doc_scanner._detect_ocr_capabilities(force=True)
+                self.assertFalse(cap["available"])
+                self.assertTrue(cap["can_auto_install"])
+
+            installed = {"done": False}
+
+            def fake_which(name: str):
+                if name == "apt-get":
+                    return "/usr/bin/apt-get"
+                if name == "tesseract" and installed["done"]:
+                    return "/usr/bin/tesseract"
+                return None
+
+            def fake_run(cmd, *args, **kwargs):
+                if isinstance(cmd, list) and "install" in cmd and "tesseract-ocr" in cmd:
+                    installed["done"] = True
+                    return mock.Mock(returncode=0, stdout="", stderr="")
+                if isinstance(cmd, list) and "--list-langs" in cmd:
+                    return mock.Mock(returncode=0, stdout="List of available languages (2):\neng\nind\n", stderr="")
+                return mock.Mock(returncode=0, stdout="", stderr="")
+
+            with mock.patch.object(doc_scanner.shutil, "which", side_effect=fake_which), \
+                 mock.patch.object(doc_scanner.subprocess, "run", side_effect=fake_run), \
+                 mock.patch.object(doc_scanner, "_is_test_runtime", return_value=False):
+                after = doc_scanner._ensure_ocr_runtime_installed(force_retry=True)
+                self.assertTrue(after["available"])
+                self.assertEqual(after["default_lang"], "ind+eng")
+                self.assertEqual(doc_scanner._OCR_INSTALL_STATUS, "ready")
+
+            with mock.patch.object(doc_scanner, "_caller_acl", return_value=(1, "admin", None, True)), \
+                 mock.patch.object(doc_scanner, "_ensure_ocr_runtime_installed", return_value={"available": True, "langs": ["eng", "ind"], "default_lang": "ind+eng", "can_auto_install": True}):
+                resp = doc_scanner.install_doc_scanner_ocr(current_user={"id": 1, "username": "admin"})
+                self.assertEqual(resp["status"], "ok")
+                self.assertTrue(resp["ocr"]["available"])
+        finally:
+            doc_scanner._OCR_CAP_CACHE = orig_cache
+            doc_scanner._OCR_INSTALL_ATTEMPTED = orig_att
+            doc_scanner._OCR_INSTALL_STATUS = orig_status
+            doc_scanner._OCR_INSTALL_ERROR = orig_err
+
 
 if __name__ == "__main__":
     unittest.main()

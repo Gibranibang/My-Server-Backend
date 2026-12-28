@@ -25,6 +25,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -118,6 +119,10 @@ PAGE_RATIOS: Dict[str, Tuple[int, int]] = {
 _OCR_SEM = threading.Semaphore(1)
 _OCR_CAP_LOCK = threading.Lock()
 _OCR_CAP_CACHE: Optional[Dict[str, Any]] = None
+_OCR_INSTALL_LOCK = threading.Lock()
+_OCR_INSTALL_ATTEMPTED = False
+_OCR_INSTALL_STATUS = "idle"  # idle | installing | ready | failed
+_OCR_INSTALL_ERROR = ""
 _FILENAME_BAD_RE = re.compile(r'[<>:"/\\|?*\x00-\x1f]+')
 
 
@@ -225,9 +230,16 @@ def _detect_ocr_capabilities(force: bool = False) -> Dict[str, Any]:
     with _OCR_CAP_LOCK:
         if _OCR_CAP_CACHE is not None and not force:
             return dict(_OCR_CAP_CACHE)
+        can_auto = bool(shutil.which("apt-get"))
         bin_path = shutil.which("tesseract")
         if not bin_path:
-            cap = {"available": False, "langs": [], "default_lang": "ind+eng"}
+            cap = {
+                "available": False,
+                "langs": [],
+                "default_lang": "ind+eng",
+                "can_auto_install": can_auto,
+                "install_status": _OCR_INSTALL_STATUS,
+            }
             _OCR_CAP_CACHE = cap
             return dict(cap)
         langs: List[str] = []
@@ -253,9 +265,131 @@ def _detect_ocr_capabilities(force: bool = False) -> Dict[str, Any]:
             def_lang = "ind"
         else:
             def_lang = langs[0] if langs else "eng"
-        cap = {"available": True, "langs": langs, "default_lang": def_lang}
+        cap = {
+            "available": True,
+            "langs": langs,
+            "default_lang": def_lang,
+            "can_auto_install": can_auto,
+            "install_status": "ready",
+        }
         _OCR_CAP_CACHE = cap
         return dict(cap)
+
+
+def _is_test_runtime() -> bool:
+    return (
+        os.environ.get("MYSERVER_DISABLE_AUTO_OCR_INSTALL", "").strip() == "1"
+        or "unittest" in sys.modules
+        or "pytest" in sys.modules
+    )
+
+
+def _ensure_ocr_runtime_installed(force_retry: bool = False) -> Dict[str, Any]:
+    """Thread-safe on-demand installer for tesseract-ocr (ind+eng) and pypdf on OTA-updated Debian containers."""
+    global _OCR_INSTALL_ATTEMPTED, _OCR_INSTALL_STATUS, _OCR_INSTALL_ERROR, _OCR_CAP_CACHE
+    cur = _detect_ocr_capabilities(force=True)
+    if cur["available"]:
+        _OCR_INSTALL_STATUS = "ready"
+        _OCR_INSTALL_ERROR = ""
+        # Best-effort check for pypdf if missing
+        if not _is_test_runtime():
+            try:
+                import pypdf  # noqa: F401
+            except Exception:
+                try:
+                    subprocess.run(
+                        [sys.executable, "-m", "pip", "install", "--no-cache-dir", "--quiet", "pypdf>=4.0.0"],
+                        stdout=subprocess.DEVNULL,
+                        stderr=subprocess.DEVNULL,
+                        timeout=60,
+                        check=False,
+                    )
+                except Exception:
+                    pass
+        return cur
+
+    with _OCR_INSTALL_LOCK:
+        cur2 = _detect_ocr_capabilities(force=True)
+        if cur2["available"]:
+            _OCR_INSTALL_STATUS = "ready"
+            _OCR_INSTALL_ERROR = ""
+            return cur2
+        if _OCR_INSTALL_ATTEMPTED and not force_retry:
+            return cur2
+        if _is_test_runtime() and not force_retry:
+            return cur2
+        _OCR_INSTALL_ATTEMPTED = True
+        apt_bin = shutil.which("apt-get")
+        if not apt_bin:
+            _OCR_INSTALL_STATUS = "failed"
+            _OCR_INSTALL_ERROR = "apt-get is not available on this host; please rebuild the Docker container or install tesseract-ocr."
+            with _OCR_CAP_LOCK:
+                _OCR_CAP_CACHE = None
+            return _detect_ocr_capabilities(force=True)
+
+        _OCR_INSTALL_STATUS = "installing"
+        _OCR_INSTALL_ERROR = ""
+        env = dict(os.environ)
+        env["DEBIAN_FRONTEND"] = "noninteractive"
+        try:
+            logger.info("Auto-installing tesseract-ocr (ind+eng) for Document Scanner OCR...")
+            p_upd = subprocess.run(
+                [apt_bin, "update", "-qq"],
+                env=env,
+                capture_output=True,
+                text=True,
+                timeout=90,
+                check=False,
+            )
+            if p_upd.returncode != 0:
+                raise RuntimeError((p_upd.stderr or p_upd.stdout or "apt-get update failed").strip()[:300])
+            p_inst = subprocess.run(
+                [apt_bin, "install", "-y", "--no-install-recommends", "tesseract-ocr", "tesseract-ocr-eng", "tesseract-ocr-ind"],
+                env=env,
+                capture_output=True,
+                text=True,
+                timeout=180,
+                check=False,
+            )
+            if p_inst.returncode != 0:
+                raise RuntimeError((p_inst.stderr or p_inst.stdout or "apt-get install failed").strip()[:300])
+            try:
+                if os.path.isdir("/var/lib/apt/lists"):
+                    for entry in os.listdir("/var/lib/apt/lists"):
+                        full = os.path.join("/var/lib/apt/lists", entry)
+                        if os.path.isfile(full) or os.path.islink(full):
+                            os.unlink(full)
+                        elif os.path.isdir(full):
+                            shutil.rmtree(full, ignore_errors=True)
+            except Exception:
+                pass
+            try:
+                import pypdf  # noqa: F401
+            except Exception:
+                subprocess.run(
+                    [sys.executable, "-m", "pip", "install", "--no-cache-dir", "--quiet", "pypdf>=4.0.0"],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    timeout=60,
+                    check=False,
+                )
+            with _OCR_CAP_LOCK:
+                _OCR_CAP_CACHE = None
+            after = _detect_ocr_capabilities(force=True)
+            if after["available"]:
+                _OCR_INSTALL_STATUS = "ready"
+                _OCR_INSTALL_ERROR = ""
+            else:
+                _OCR_INSTALL_STATUS = "failed"
+                _OCR_INSTALL_ERROR = "tesseract binary still not found after apt-get install."
+            return _detect_ocr_capabilities(force=True)
+        except Exception as exc:
+            logger.warning("Auto-install tesseract-ocr gagal: %s", exc)
+            _OCR_INSTALL_STATUS = "failed"
+            _OCR_INSTALL_ERROR = str(exc)[:300]
+            with _OCR_CAP_LOCK:
+                _OCR_CAP_CACHE = None
+            return _detect_ocr_capabilities(force=True)
 
 
 def _pick_effective_ocr_lang(requested: str, cap: Dict[str, Any]) -> str:
@@ -369,21 +503,52 @@ def _apply_doc_filter(
     mode = preset if preset in ALLOWED_FILTERS else "original"
 
     if mode == "magic":
-        # Morphological bright-paper illumination estimate so dark text bars/headers do not halo
+        # True CamScanner-style Magic Color: hybrid white-balance + luminance normalization,
+        # smooth paper white-clip, and selective saturation boost without shifting dark text.
         bg_small = out.resize((max(24, out.width // 18), max(24, out.height // 18)), Image.Resampling.BILINEAR)
         bg = bg_small.filter(ImageFilter.MaxFilter(size=5)).filter(ImageFilter.GaussianBlur(radius=4)).resize(out.size, Image.Resampling.BILINEAR)
         o_bytes = out.tobytes()
         b_bytes = bg.tobytes()
+        lum_samples = sorted(
+            0.299 * b_bytes[i] + 0.587 * b_bytes[i + 1] + 0.114 * b_bytes[i + 2]
+            for i in range(0, len(b_bytes), 3 * max(1, len(b_bytes) // 3000))
+        )
+        p75 = lum_samples[int(len(lum_samples) * 0.75)] if lum_samples else 220.0
+        floor_bg = max(85.0, p75 * 0.55)
         res = bytearray(len(o_bytes))
         for i in range(0, len(o_bytes), 3):
-            for c in range(3):
-                denom = max(90, b_bytes[i + c])
-                val = int((o_bytes[i + c] * 250.0) / denom)
-                res[i + c] = 0 if val < 0 else (255 if val > 255 else val)
+            b_r = b_bytes[i]
+            b_g = b_bytes[i + 1]
+            b_b = b_bytes[i + 2]
+            b_lum = 0.299 * b_r + 0.587 * b_g + 0.114 * b_b
+            r = min(255.0, (o_bytes[i] * 255.0) / max(floor_bg, 0.72 * b_r + 0.28 * b_lum))
+            g = min(255.0, (o_bytes[i + 1] * 255.0) / max(floor_bg, 0.72 * b_g + 0.28 * b_lum))
+            b = min(255.0, (o_bytes[i + 2] * 255.0) / max(floor_bg, 0.72 * b_b + 0.28 * b_lum))
+
+            lum = 0.299 * r + 0.587 * g + 0.114 * b
+            sat = max(r, g, b) - min(r, g, b)
+            t = (lum - 20.0) / (236.0 - 20.0)
+            if t < 0.0:
+                t = 0.0
+            elif t > 1.0:
+                t = 1.0
+            lum2 = 255.0 * ((t * t * (3.0 - 2.0 * t)) * 0.35 + t * 0.65)
+            sat_boost = 1.24 if sat > 18.0 else 1.0
+            rr = lum2 + (r - lum) * sat_boost
+            gg = lum2 + (g - lum) * sat_boost
+            bb = lum2 + (b - lum) * sat_boost
+            if lum > 218.0 and sat < 34.0:
+                w_blend = min(1.0, (lum - 218.0) / 22.0)
+                s_blend = min(1.0, (34.0 - sat) / 20.0)
+                wb = w_blend * s_blend
+                rr += (255.0 - rr) * wb
+                gg += (255.0 - gg) * wb
+                bb += (255.0 - bb) * wb
+            res[i] = 0 if rr < 0.0 else (255 if rr > 255.0 else int(round(rr)))
+            res[i + 1] = 0 if gg < 0.0 else (255 if gg > 255.0 else int(round(gg)))
+            res[i + 2] = 0 if bb < 0.0 else (255 if bb > 255.0 else int(round(bb)))
         out = Image.frombytes("RGB", out.size, bytes(res))
-        out = ImageEnhance.Contrast(out).enhance(1.16)
-        out = ImageEnhance.Color(out).enhance(1.14)
-        out = ImageEnhance.Sharpness(out).enhance(1.24)
+        out = ImageEnhance.Sharpness(out).enhance(1.28)
     elif mode == "document":
         gray = out.convert("L")
         bg_small = gray.resize((max(24, gray.width // 18), max(24, gray.height // 18)), Image.Resampling.BILINEAR)
@@ -406,15 +571,42 @@ def _apply_doc_filter(
     elif mode == "grayscale":
         out = ImageOps.autocontrast(out.convert("L"), cutoff=1).convert("RGB")
     elif mode == "bw":
+        # Crisp adaptive soft-threshold B&W: morphological illumination normalization + unsharp + histogram ramp
         gray = out.convert("L")
-        # Local adaptive threshold comparing pixel against blurred neighborhood mean
-        mean_map = gray.filter(ImageFilter.BoxBlur(radius=14))
+        bg_small = gray.resize((max(24, gray.width // 18), max(24, gray.height // 18)), Image.Resampling.BILINEAR)
+        bg = bg_small.filter(ImageFilter.MaxFilter(size=5)).filter(ImageFilter.GaussianBlur(radius=4)).resize(gray.size, Image.Resampling.BILINEAR)
         g_b = gray.tobytes()
-        m_b = mean_map.tobytes()
-        res = bytearray(len(g_b))
+        b_b = bg.tobytes()
+        b_samples = sorted(b_b[i] for i in range(0, len(b_b), max(1, len(b_b) // 3000)))
+        p75 = b_samples[int(len(b_samples) * 0.75)] if b_samples else 220
+        floor_bg = max(85.0, p75 * 0.55)
+        norm_b = bytearray(len(g_b))
         for i in range(len(g_b)):
-            res[i] = 0 if g_b[i] < (m_b[i] - 12) else 255
-        out = Image.frombytes("L", gray.size, bytes(res)).convert("RGB")
+            val = int(round((g_b[i] * 255.0) / max(floor_bg, b_b[i])))
+            norm_b[i] = 0 if val < 0 else (255 if val > 255 else val)
+        norm_img = Image.frombytes("L", gray.size, bytes(norm_b))
+        norm_img = ImageEnhance.Sharpness(norm_img).enhance(1.3)
+        sn_b = norm_img.tobytes()
+        hist = [0] * 256
+        for v in sn_b:
+            hist[v] += 1
+        target85 = int(len(sn_b) * 0.85)
+        acc = 0
+        p85 = 240
+        for hi in range(256):
+            acc += hist[hi]
+            if acc >= target85:
+                p85 = hi
+                break
+        white_pt = min(230.0, max(185.0, p85 * 0.91))
+        black_pt = max(50.0, white_pt - 82.0)
+        inv_span = 1.0 / max(1.0, white_pt - black_pt)
+        lut = [
+            0 if lv <= black_pt else (255 if lv >= white_pt else int(round((((lv - black_pt) * inv_span) ** 1.15) * 255.0)))
+            for lv in range(256)
+        ]
+        res_bw = bytes(lut[v] for v in sn_b)
+        out = Image.frombytes("L", gray.size, res_bw).convert("RGB")
 
     # Apply manual adjustments (-1..+1)
     bri = max(-1.0, min(1.0, float(brightness or 0.0)))
@@ -651,6 +843,18 @@ def get_doc_scanner_config(current_user: Dict[str, Any] = Depends(get_current_us
     }
 
 
+@router.post("/ocr/install")
+def install_doc_scanner_ocr(current_user: Dict[str, Any] = Depends(get_current_user)):
+    _caller_acl(current_user)
+    cap = _ensure_ocr_runtime_installed(force_retry=True)
+    return {
+        "status": "ok" if cap.get("available") else "error",
+        "ocr": cap,
+        "install_status": _OCR_INSTALL_STATUS,
+        "error": _OCR_INSTALL_ERROR,
+    }
+
+
 @router.put("/config")
 def update_doc_scanner_config(
     req: DocScannerPrefsUpdate,
@@ -883,7 +1087,9 @@ def process_scan_pages(
     if ocr_enabled:
         cap = _detect_ocr_capabilities()
         if not cap["available"]:
-            ocr_note = "Tesseract OCR is not installed on this server."
+            cap = _ensure_ocr_runtime_installed()
+        if not cap["available"]:
+            ocr_note = "OCR engine could not be auto-installed on this host. Please rebuild/update the Docker container or install tesseract-ocr."
         else:
             searchable_pdf, ocr_text, ocr_used = _run_ocr_on_images(rendered, fmt, ocr_lang)
             if not ocr_used and not ocr_note:

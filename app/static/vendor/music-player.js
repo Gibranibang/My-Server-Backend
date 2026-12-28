@@ -20,7 +20,7 @@
   var PHONE_SCAN_MAX_DEPTH = 6;
   var PHONE_SCAN_MAX_DIRS = 200;
   var SERVER_SCAN_MAX_DEPTH = 8;
-  var SERVER_SCAN_MAX_DIRS = 240;
+  var SERVER_SCAN_MAX_DIRS = 2000;
   var SERVER_SCAN_CONCURRENCY = 4;
   var LIST_BATCH_SIZE = 100;
   var LIST_PRELOAD_AT = 80;
@@ -38,7 +38,7 @@
       (/Macintosh/i.test(navigator.userAgent || '') && (navigator.maxTouchPoints || 0) > 1)
     )
   );
-  var AUTO_MUSIC_DIR_RE = /^(music|musik|audio|songs|lagu|flac|mp3|soundtrack|ost|albums|podcasts|audiobooks)$/i;
+  var AUTO_MUSIC_DIR_RE = /^(music|musik|audio|songs|lagu|flac|mp3|soundtrack|ost|albums|podcasts|audiobooks|downloads|download|downtify)$/i;
   var AUTO_SKIP_DIR_RE = /^(\.trash|backup|backups|phone backup|dcim|camera|photos|pictures|screenshots|thumbnails|android|node_modules)$/i;
 
   var BG_LABELS = {
@@ -1343,11 +1343,11 @@
   function isPathInScanFolders(relPath, folders, src) {
     if (!Array.isArray(folders) || !folders.length) return true;
     var normFile = normalizeTrackPath(relPath || '', src === 'phone' ? 'phone' : 'server');
-    if (src !== 'phone') normFile = normFile.replace(/^\/+|\/+$/g, '');
+    if (src !== 'phone') normFile = normFile.replace(/^\/+|\/+$/g, '').toLowerCase();
     if (!normFile) return false;
     for (var i = 0; i < folders.length; i++) {
       var normDir = normalizeTrackPath(folders[i] || '', src === 'phone' ? 'phone' : 'server');
-      if (src !== 'phone') normDir = normDir.replace(/^\/+|\/+$/g, '');
+      if (src !== 'phone') normDir = normDir.replace(/^\/+|\/+$/g, '').toLowerCase();
       if (!normDir) continue;
       if (normFile === normDir || normFile.indexOf(normDir + '/') === 0) return true;
     }
@@ -7804,6 +7804,14 @@
     var hdUrl = t ? getHdCoverUrl(t) : '';
     var thumbUrl = t ? getActiveCoverUrl(t) : '';
     var trackKey = t ? String(t.key || '') : '';
+    var prevTrackKey = imgEl.dataset.mpTrackKey || '';
+    var keepVisibleSameTrack = Boolean(
+      prevTrackKey &&
+      prevTrackKey === trackKey &&
+      !imgEl.hidden &&
+      imgEl.complete &&
+      imgEl.naturalWidth > 0
+    );
     imgEl.alt = t ? (t.title + ' album art') : '';
     imgEl.dataset.mpTrackKey = trackKey;
     imgEl.dataset.mpWantSrc = hdUrl;
@@ -7849,6 +7857,11 @@
       if (imgEl.dataset.mpWantSrc !== hdUrl) return;
       commitSrcToImg(hdUrl);
     });
+
+    if (keepVisibleSameTrack) {
+      // Keep the already-decoded cover visible for this same track while the new URL (e.g. room token) loads silently.
+      return;
+    }
 
     if (thumbUrl && thumbUrl !== hdUrl) {
       if (imgEl.dataset.mpSrc === thumbUrl && imgEl.complete && imgEl.naturalWidth > 0) {
@@ -9886,6 +9899,67 @@
 
     var activeServerFolders = normalizeScanFolderList(serverScanFolders, 'server');
 
+    // Fast single-request server-side recursive scan (no 240-folder truncation)
+    try {
+      var scanRes = await authFetch(backendOrigin + '/api/v1/music-library/scan', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ folders: activeServerFolders })
+      });
+      if (scanRes && scanRes.ok) {
+        var scanData = await scanRes.json();
+        if (scanData && scanData.status === 'ok' && Array.isArray(scanData.tracks)) {
+          var srvCoversMap = (scanData.dir_covers && typeof scanData.dir_covers === 'object') ? scanData.dir_covers : {};
+          var fastOut = [];
+          for (var fi = 0; fi < scanData.tracks.length; fi++) {
+            var st = scanData.tracks[fi];
+            if (!st) continue;
+            var sName = String(st.name || '');
+            var sRel = normalizeTrackPath(st.relative_path || '', 'server').replace(/^\/+|\/+$/g, '');
+            if (!sRel || !sName || sName.charAt(0) === '.' || !isAudioFile(sName) || seen[sRel]) continue;
+            if (activeServerFolders.length > 0 && !isPathInScanFolders(sRel, activeServerFolders, 'server')) continue;
+            seen[sRel] = true;
+            var sParts = sRel.split('/').filter(Boolean);
+            var sFolder = sParts.length > 1 ? sParts[sParts.length - 2] : 'Server Music';
+            var sParent = getParentDir(sRel);
+            var sParsed = parseTrackName(sName, sFolder, 'server');
+            var sKey = 'server:' + sRel;
+            var sMtime = Number(st.mtime || 0);
+            var sCovPath = srvCoversMap[sParent] ? String(srvCoversMap[sParent]) : '';
+            fastOut.push({
+              key: sKey,
+              title: sParsed.title,
+              artist: sParsed.artist,
+              metaArtist: sParsed.metaArtist,
+              metaAlbum: '',
+              albumArtist: '',
+              trackNo: 0,
+              discNo: 0,
+              year: 0,
+              tagsHydrated: false,
+              format: sParsed.format,
+              folder: sFolder,
+              parentDir: sParent,
+              path: sRel,
+              size: Number(st.size) || 0,
+              mtime: sMtime,
+              source: 'server',
+              streamUrl: buildServerStreamUrl(sRel, ''),
+              coverUrl: buildTrackCoverUrl('server', sRel, sMtime, sCovPath),
+              coverPath: sCovPath,
+              duration: 0,
+              liked: Boolean(likedSet[sKey]),
+              downloaded: false,
+              lyrics: []
+            });
+          }
+          return dedupeTrackList(fastOut);
+        }
+      }
+    } catch (_) {
+      // Fall back to legacy /browse-files crawler for older backends
+    }
+
     var recordFile = function (it, curPath) {
       var name = String(it.name || '');
       var rel = normalizeTrackPath(it.relative_path || '', 'server').replace(/^\/+|\/+$/g, '');
@@ -10005,7 +10079,7 @@
           if (it.is_dir) {
             var relDir = normalizeTrackPath(it.relative_path || (cur.path + '/' + name), 'server').replace(/^\/+|\/+$/g, '');
             if (activeServerFolders.length > 0 && !isPathInScanFolders(relDir, activeServerFolders, 'server')) continue;
-            if (cur.depth < SERVER_SCAN_MAX_DEPTH && !visitedDirs[relDir] && !AUTO_SKIP_DIR_RE.test(name)) {
+            if (cur.depth < SERVER_SCAN_MAX_DEPTH && !visitedDirs[relDir] && (activeServerFolders.length > 0 || !AUTO_SKIP_DIR_RE.test(name))) {
               queue.push({ path: relDir, depth: cur.depth + 1 });
             }
           } else {
@@ -11514,6 +11588,9 @@
       renderQueueSheet({ preserveScroll: true });
     }
     syncNowPlaying();
+    if (isOverlayOpen && curPhoneId === 'p2') {
+      preloadP2AdjacentCovers();
+    }
   }
 
   function restorePreRoomPlaybackSnap() {
@@ -12610,7 +12687,9 @@
     if (idx >= 0) {
       if (tok) {
         TRACKS[idx].streamUrl = streamUrl;
-        TRACKS[idx].coverUrl = coverUrl;
+        if (!TRACKS[idx].coverUrl || failedCoverSet[TRACKS[idx].coverUrl]) {
+          TRACKS[idx].coverUrl = coverUrl;
+        }
       }
       return idx;
     }
@@ -18003,7 +18082,11 @@
           if (reopenSheet) openMsSheet(reopenSheet);
           return;
         }
-        var cleaned = normalizeScanFolderList(folderPickerDraft, folderPickerSource);
+        var rawDraft = folderPickerDraft.slice();
+        if (!rawDraft.length && folderPickerPath && !(folderPickerSource === 'phone' && folderPickerPath === '/storage/emulated/0')) {
+          rawDraft.push(folderPickerPath);
+        }
+        var cleaned = normalizeScanFolderList(rawDraft, folderPickerSource);
         if (folderPickerSource === 'phone') phoneScanFolders = cleaned;
         else serverScanFolders = cleaned;
         saveScanFolders({ skipRemote: folderPickerSource === 'phone' });
@@ -19476,6 +19559,9 @@
         if (!document.hidden) {
           kickMgGl(180);
           kickMgWaveLoop(true);
+          if (!isScanning && !isScanCacheFresh()) {
+            rescanLibrary(false);
+          }
         } else {
           stopMgWaveLoop();
           if (mgGlRafId) { cancelAnimationFrame(mgGlRafId); mgGlRafId = 0; }
@@ -19982,7 +20068,7 @@
       }).catch(function () {
         if (!hasScannedOnce && !isScanCacheFresh()) rescanLibrary(false);
       });
-    } else if (!hasScannedOnce && !isScanCacheFresh()) {
+    } else if (!isScanning && !isScanCacheFresh()) {
       rescanLibrary(false);
     }
   }

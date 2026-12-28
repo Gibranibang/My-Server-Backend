@@ -48,6 +48,16 @@ html[data-theme="light"] #docScannerView {
   --ds-shadow: 0 2px 10px rgba(15, 23, 42, 0.025);
 }
 
+#docScannerView .ds-sr-file-input {
+  position: fixed;
+  left: -9999px;
+  top: 0;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
 #docScannerView [hidden],
 #dsLiveOverlayRoot [hidden],
 #dsDiscardModal[hidden] {
@@ -1244,9 +1254,222 @@ html[data-theme="light"] #docScannerView .ds-pill-btn.is-danger {
   transform: translate3d(-50%, 0, 0);
 }
 
+/* Canonical My-Server harmonized Discard confirmation sheet/dialog */
+#dsDiscardModal {
+  --ds-m-font: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', system-ui, sans-serif;
+  --ds-m-canvas: var(--canvas, #0D0F10);
+  --ds-m-card: var(--card, #16191B);
+  --ds-m-card-alt: var(--card-alt, #1F2326);
+  --ds-m-line: var(--line, rgba(255, 255, 255, 0.08));
+  --ds-m-ink: var(--ink, #F4F6F8);
+  --ds-m-muted: var(--ink-muted, #9BA3AB);
+  --ds-m-handle: rgba(255, 255, 255, 0.20);
+  --ds-m-danger-bg: var(--danger-bg, rgba(248, 113, 113, 0.16));
+  --ds-m-danger-ink: var(--danger-ink, #FCA5A5);
+
+  position: fixed;
+  inset: 0;
+  z-index: 3750;
+  background: var(--scrim, rgba(0, 0, 0, 0.54));
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 0;
+  opacity: 0;
+  pointer-events: none;
+  touch-action: none;
+  overscroll-behavior: none;
+  font-family: var(--ds-m-font);
+  transition: opacity 220ms ease;
+}
+
+html[data-theme="light"] #dsDiscardModal {
+  --ds-m-canvas: var(--canvas, #F3F4F6);
+  --ds-m-card: var(--card, #FFFFFF);
+  --ds-m-card-alt: var(--card-alt, #F6F7F8);
+  --ds-m-line: rgba(20, 22, 25, 0.06);
+  --ds-m-ink: var(--ink, #141619);
+  --ds-m-muted: var(--ink-muted, #5C635E);
+  --ds-m-handle: rgba(20, 22, 25, 0.16);
+  --ds-m-danger-bg: var(--danger-bg, #FDECEC);
+  --ds-m-danger-ink: var(--danger-ink, #B42318);
+  background: var(--scrim, rgba(15, 23, 42, 0.36));
+}
+
+#dsDiscardModal.active {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+#dsDiscardModal *,
+#dsDiscardModal *::before,
+#dsDiscardModal *::after {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+#dsDiscardModal .ds-modal-sheet {
+  width: 100%;
+  max-width: 100%;
+  background: var(--ds-m-canvas);
+  color: var(--ds-m-ink);
+  border: none;
+  border-radius: 28px 28px 0 0;
+  padding: 12px 18px calc(22px + env(safe-area-inset-bottom, 0px));
+  box-shadow: 0 -10px 40px rgba(0, 0, 0, 0.28);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  transform: translate3d(0, 28px, 0);
+  transition: transform 340ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+#dsDiscardModal.active .ds-modal-sheet {
+  transform: translate3d(0, 0, 0);
+}
+
+#dsDiscardModal .ds-sheet-handle {
+  width: 38px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--ds-m-handle);
+  margin: 0 auto 2px;
+  flex-shrink: 0;
+}
+
+#dsDiscardModal .ds-modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+#dsDiscardModal .ds-modal-title {
+  margin: 0;
+  font-family: var(--font-display, var(--ds-m-font));
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--ds-m-ink);
+  min-width: 0;
+}
+
+#dsDiscardModal .ds-modal-close {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: 1px solid var(--ds-m-line);
+  background: var(--ds-m-card-alt);
+  color: var(--ds-m-ink);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 0;
+  padding: 0;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: transform 130ms ease;
+}
+
+html[data-theme="light"] #dsDiscardModal .ds-modal-close {
+  background: var(--ds-m-card);
+  border: none;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+}
+
+#dsDiscardModal .ds-modal-close:active {
+  transform: scale(0.93);
+}
+
+#dsDiscardModal .ds-modal-card {
+  background: var(--ds-m-card);
+  border: 1px solid var(--ds-m-line);
+  border-radius: 20px;
+  padding: 14px 16px;
+}
+
+html[data-theme="light"] #dsDiscardModal .ds-modal-card {
+  border: none;
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.025);
+}
+
+#dsDiscardModal .ds-modal-msg {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--ds-m-muted);
+}
+
+#dsDiscardModal .ds-modal-actions {
+  display: flex;
+  gap: 10px;
+  width: 100%;
+}
+
+#dsDiscardModal .ds-modal-btn {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 44px;
+  border-radius: 999px;
+  border: none;
+  font-family: inherit;
+  font-size: 13.5px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: transform 130ms ease;
+}
+
+#dsDiscardModal .ds-modal-btn:active {
+  transform: scale(0.96);
+}
+
+#dsDiscardModal .ds-modal-btn.is-sec {
+  background: var(--ds-m-card);
+  color: var(--ds-m-ink);
+  border: 1px solid var(--ds-m-line);
+}
+
+html[data-theme="light"] #dsDiscardModal .ds-modal-btn.is-sec {
+  border: none;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+}
+
+#dsDiscardModal .ds-modal-btn.is-danger {
+  background: var(--ds-m-danger-bg);
+  color: var(--ds-m-danger-ink);
+}
+
+@media (min-width: 861px) {
+  #dsDiscardModal {
+    align-items: center;
+    padding: 16px;
+  }
+  #dsDiscardModal .ds-modal-sheet {
+    width: min(400px, calc(100vw - 32px));
+    border-radius: 26px;
+    padding: 20px;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.28);
+    transform: translate3d(0, 14px, 0) scale(0.97);
+  }
+  #dsDiscardModal.active .ds-modal-sheet {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  #dsDiscardModal .ds-sheet-handle {
+    display: none;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   #docScannerView *,
-  #dsLiveOverlayRoot {
+  #dsLiveOverlayRoot,
+  #dsDiscardModal,
+  #dsDiscardModal .ds-modal-sheet {
     transition-duration: 0.01ms !important;
     animation-duration: 0.01ms !important;
   }

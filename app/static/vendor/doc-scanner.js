@@ -53,6 +53,7 @@
   var draggingCornerIdx = -1;
   var canvasDisplayMetrics = null;
   var pageSeq = 1;
+  var sliderRenderTimer = null;
   var desktopDefaultDirLoaded = false;
 
   var state = {
@@ -66,6 +67,8 @@
     ocrEnabled: false,
     ocrLang: 'ind+eng',
     ocrAvailable: false,
+    ocrCanAutoInstall: false,
+    ocrInstalling: false,
     ocrLangs: [],
     history: []
   };
@@ -257,6 +260,7 @@
     if (prefs.ocr_lang) state.ocrLang = prefs.ocr_lang;
     var ocr = data.ocr || {};
     state.ocrAvailable = Boolean(ocr.available);
+    state.ocrCanAutoInstall = Boolean(ocr.can_auto_install);
     state.ocrLangs = Array.isArray(ocr.langs) ? ocr.langs : [];
     state.history = Array.isArray(data.history) ? data.history : [];
     renderHome();
@@ -291,8 +295,8 @@
     }
 
     rootEl.innerHTML = [
-      '<input type="file" id="dsCameraInput" accept="image/*" capture="environment" hidden />',
-      '<input type="file" id="dsGalleryInput" accept="image/*" multiple hidden />',
+      '<input type="file" id="dsCameraInput" class="ds-sr-file-input" accept="image/*" capture="environment" tabindex="-1" aria-hidden="true" />',
+      '<input type="file" id="dsGalleryInput" class="ds-sr-file-input" accept="image/*" multiple tabindex="-1" aria-hidden="true" />',
       '<div class="ds-page-wrap">',
 
       // SUB-PAGE 1: HOME
@@ -454,7 +458,7 @@
       '      </section>',
 
       '      <section class="ds-card">',
-      '        <div class="ds-card-head"><h2 class="ds-card-title">OCR &amp; Destination</h2><button type="button" class="ds-pill-btn" id="btnDsExportEditPaths">Paths</button></div>',
+      '        <div class="ds-card-head"><h2 class="ds-card-title">OCR &amp; Destination</h2></div>',
       '        <div class="ds-switch-row">',
       '          <div style="min-width:0"><div class="ds-switch-title">OCR Text Layer</div><div class="ds-switch-sub" id="dsOcrHint">Optional server-side Searchable PDF</div></div>',
       '          <button type="button" class="ds-toggle-pill" id="btnDsOcrToggle" role="switch" aria-checked="false">Off</button>',
@@ -468,6 +472,7 @@
       '          <div class="ds-row-lbl">Save To</div>',
       '          <div class="ds-seg-bar is-3" data-ds-seg="saveMode" id="dsSegSaveMode"><div class="ds-seg-pill-bg" aria-hidden="true"></div><button type="button" class="ds-seg-btn" data-val="server">Server</button><button type="button" class="ds-seg-btn" data-val="local">Local</button><button type="button" class="ds-seg-btn" data-val="both">Both</button></div>',
       '          <div class="ds-switch-sub" id="dsExportPathSummary"></div>',
+      '          <button type="button" class="ds-btn-sec" id="btnDsExportEditPaths" style="width:100%;margin-top:4px">Change Save Paths</button>',
       '        </div>',
       '      </section>',
       '    </div>',
@@ -575,23 +580,30 @@
       document.body.appendChild(liveEl);
     }
 
-    // Standard centered My-Server confirmation modal for discarding unsaved draft
+    // Canonical My-Server harmonized bottom sheet (mobile) / centered dialog (desktop >= 861px)
     discardModalEl = $('dsDiscardModal');
     if (!discardModalEl) {
       discardModalEl = document.createElement('div');
       discardModalEl.id = 'dsDiscardModal';
-      discardModalEl.className = 'modal-backdrop';
       discardModalEl.hidden = true;
       discardModalEl.setAttribute('role', 'dialog');
       discardModalEl.setAttribute('aria-modal', 'true');
-      discardModalEl.setAttribute('aria-label', 'Discard scanned pages');
+      discardModalEl.setAttribute('aria-labelledby', 'dsDiscardTitle');
       discardModalEl.innerHTML = [
-        '<div class="modal-card" style="max-width:380px">',
-        '  <div class="modal-header"><h3 class="modal-title">Discard Pages?</h3></div>',
-        '  <div class="modal-body"><p style="margin:0;color:var(--ink-muted);font-size:13.5px;line-height:1.45">You have unsaved scanned pages. Leaving the editor will clear this draft.</p></div>',
-        '  <div class="modal-footer settings-btn-flex-row">',
-        '    <button type="button" class="btn-sm" id="btnDsCancelDiscard">Keep Editing</button>',
-        '    <button type="button" class="btn-sm danger" id="btnDsConfirmDiscard">Discard</button>',
+        '<div class="ds-modal-sheet" role="document">',
+        '  <div class="ds-sheet-handle" aria-hidden="true"></div>',
+        '  <div class="ds-modal-head">',
+        '    <h3 class="ds-modal-title" id="dsDiscardTitle">Discard Pages?</h3>',
+        '    <button type="button" class="ds-modal-close" id="btnDsCloseDiscard" aria-label="Close">',
+        '      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>',
+        '    </button>',
+        '  </div>',
+        '  <div class="ds-modal-card">',
+        '    <p class="ds-modal-msg">You have unsaved scanned pages. Leaving the editor will clear this draft.</p>',
+        '  </div>',
+        '  <div class="ds-modal-actions">',
+        '    <button type="button" class="ds-modal-btn is-sec" id="btnDsCancelDiscard">Keep Editing</button>',
+        '    <button type="button" class="ds-modal-btn is-danger" id="btnDsConfirmDiscard">Discard</button>',
         '  </div>',
         '</div>'
       ].join('');
@@ -622,14 +634,44 @@
     barEl.classList.add('pos-' + activeIdx);
   }
 
+  var discardCloseTimer = null;
+  var discardOpenRaf = 0;
+
   function showDiscardModal(show) {
     if (!discardModalEl) return;
+    if (discardCloseTimer) { clearTimeout(discardCloseTimer); discardCloseTimer = null; }
+    if (discardOpenRaf) { cancelAnimationFrame(discardOpenRaf); discardOpenRaf = 0; }
+    var reduced = Boolean(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
     if (show) {
       discardModalEl.hidden = false;
-      requestAnimationFrame(function () { discardModalEl.classList.add('active'); });
+      var titleEl = $('dsDiscardTitle');
+      if (titleEl) {
+        titleEl.classList.remove('text-reveal');
+        void titleEl.offsetWidth;
+        titleEl.classList.add('text-reveal');
+      }
+      if (reduced) {
+        discardModalEl.classList.add('active');
+      } else {
+        discardOpenRaf = requestAnimationFrame(function () {
+          discardOpenRaf = requestAnimationFrame(function () {
+            discardOpenRaf = 0;
+            if (discardModalEl && !discardModalEl.hidden) discardModalEl.classList.add('active');
+          });
+        });
+      }
     } else {
       discardModalEl.classList.remove('active');
-      discardModalEl.hidden = true;
+      if (reduced) {
+        discardModalEl.hidden = true;
+      } else {
+        discardCloseTimer = setTimeout(function () {
+          discardCloseTimer = null;
+          if (discardModalEl && !discardModalEl.classList.contains('active')) {
+            discardModalEl.hidden = true;
+          }
+        }, 280);
+      }
     }
   }
 
@@ -683,7 +725,10 @@
 
     var ocrBadge = $('dsHomeOcrBadge');
     if (ocrBadge) {
-      if (!state.ocrAvailable && canCallBackend()) {
+      if (state.ocrInstalling) {
+        ocrBadge.textContent = 'Installing...';
+        ocrBadge.className = 'ds-status-chip is-blue';
+      } else if (!state.ocrAvailable && canCallBackend() && !state.ocrCanAutoInstall) {
         ocrBadge.textContent = 'Unavailable';
         ocrBadge.className = 'ds-status-chip';
       } else if (state.ocrEnabled) {
@@ -720,70 +765,658 @@
     }
   }
 
-  // ===================== SOBEL QUAD EDGE DETECTION =====================
+  // ===================== MULTI-CUE DOCUMENT BOUNDARY DETECTION =====================
   function fullQuad() {
     return [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 1 }, { x: 0, y: 1 }];
   }
 
-  function detectQuadFromImageData(data, sw, sh, threshold) {
-    var thresh = threshold || 52;
-    var gray = new Float32Array(sw * sh);
-    for (var i = 0; i < sw * sh; i++) {
-      gray[i] = 0.299 * data[i * 4] + 0.587 * data[i * 4 + 1] + 0.114 * data[i * 4 + 2];
+  function dsMedian(arr) {
+    if (!arr.length) return 0;
+    var s = arr.slice().sort(function (a, b) { return a - b; });
+    return s[Math.floor(s.length / 2)];
+  }
+
+  function dsOtsuThreshold(hist, total) {
+    if (total <= 0) return 0;
+    var sum = 0;
+    for (var i = 0; i < 256; i++) sum += i * hist[i];
+    var sumB = 0, wB = 0, maxVar = -1, bestT = 0;
+    for (var t = 0; t < 256; t++) {
+      wB += hist[t];
+      if (wB === 0) continue;
+      var wF = total - wB;
+      if (wF === 0) break;
+      sumB += t * hist[t];
+      var mB = sumB / wB;
+      var mF = (sum - sumB) / wF;
+      var diff = mB - mF;
+      var between = wB * wF * diff * diff;
+      if (between > maxVar) { maxVar = between; bestT = t; }
     }
-    var tl = null, tr = null, br = null, bl = null;
-    var minSum = 1e9, maxSum = -1e9, minDiff = 1e9, maxDiff = -1e9;
-    var edgeCount = 0;
-    for (var y = 4; y < sh - 4; y++) {
-      var row = y * sw;
-      for (var x = 4; x < sw - 4; x++) {
-        var idx = row + x;
-        // 3x3 Sobel gradient magnitude approximation
-        var gx = -gray[idx - sw - 1] + gray[idx - sw + 1]
-          - 2 * gray[idx - 1] + 2 * gray[idx + 1]
-          - gray[idx + sw - 1] + gray[idx + sw + 1];
-        var gy = -gray[idx - sw - 1] - 2 * gray[idx - sw] - gray[idx - sw + 1]
-          + gray[idx + sw - 1] + 2 * gray[idx + sw] + gray[idx + sw + 1];
-        if (Math.abs(gx) + Math.abs(gy) > thresh * 2) {
-          edgeCount++;
-          var sum = x + y;
-          var diff = x - y;
-          if (sum < minSum) { minSum = sum; tl = { x: x / sw, y: y / sh }; }
-          if (sum > maxSum) { maxSum = sum; br = { x: x / sw, y: y / sh }; }
-          if (diff > maxDiff) { maxDiff = diff; tr = { x: x / sw, y: y / sh }; }
-          if (diff < minDiff) { minDiff = diff; bl = { x: x / sw, y: y / sh }; }
+    return bestT;
+  }
+
+  function dsMorphClose3x3(mask, w, h) {
+    var n = w * h;
+    var dil = new Uint8Array(n);
+    for (var y = 0; y < h; y++) {
+      var y0 = y > 0 ? y - 1 : 0, y1 = y < h - 1 ? y + 1 : h - 1;
+      for (var x = 0; x < w; x++) {
+        var x0 = x > 0 ? x - 1 : 0, x1 = x < w - 1 ? x + 1 : w - 1;
+        var hit = 0;
+        for (var yy = y0; yy <= y1 && !hit; yy++) {
+          var ro = yy * w;
+          for (var xx = x0; xx <= x1; xx++) {
+            if (mask[ro + xx]) { hit = 1; break; }
+          }
+        }
+        dil[y * w + x] = hit;
+      }
+    }
+    var out = new Uint8Array(n);
+    for (var ey = 0; ey < h; ey++) {
+      var ey0 = ey > 0 ? ey - 1 : 0, ey1 = ey < h - 1 ? ey + 1 : h - 1;
+      for (var ex = 0; ex < w; ex++) {
+        var ex0 = ex > 0 ? ex - 1 : 0, ex1 = ex < w - 1 ? ex + 1 : w - 1;
+        var all = 1;
+        for (var eyy = ey0; eyy <= ey1 && all; eyy++) {
+          var ero = eyy * w;
+          for (var exx = ex0; exx <= ex1; exx++) {
+            if (!dil[ero + exx]) { all = 0; break; }
+          }
+        }
+        out[ey * w + ex] = all;
+      }
+    }
+    return out;
+  }
+
+  function dsConvexHull(points) {
+    if (points.length <= 3) return points.slice();
+    var pts = points.slice().sort(function (a, b) {
+      return a.x === b.x ? a.y - b.y : a.x - b.x;
+    });
+    var cross = function (o, a, b) {
+      return (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
+    };
+    var lower = [];
+    for (var i = 0; i < pts.length; i++) {
+      while (lower.length >= 2 && cross(lower[lower.length - 2], lower[lower.length - 1], pts[i]) <= 0) lower.pop();
+      lower.push(pts[i]);
+    }
+    var upper = [];
+    for (var j = pts.length - 1; j >= 0; j--) {
+      while (upper.length >= 2 && cross(upper[upper.length - 2], upper[upper.length - 1], pts[j]) <= 0) upper.pop();
+      upper.push(pts[j]);
+    }
+    lower.pop();
+    upper.pop();
+    return lower.concat(upper);
+  }
+
+  function dsPolyArea(pts) {
+    var a = 0;
+    for (var i = 0; i < pts.length; i++) {
+      var p1 = pts[i], p2 = pts[(i + 1) % pts.length];
+      a += p1.x * p2.y - p2.x * p1.y;
+    }
+    return Math.abs(a) * 0.5;
+  }
+
+  function dsLineIntersect(p1, p2, p3, p4) {
+    var d1x = p2.x - p1.x, d1y = p2.y - p1.y;
+    var d2x = p4.x - p3.x, d2y = p4.y - p3.y;
+    var det = d1x * d2y - d1y * d2x;
+    if (Math.abs(det) < 1e-6) return null;
+    var t = ((p3.x - p1.x) * d2y - (p3.y - p1.y) * d2x) / det;
+    return { x: p1.x + t * d1x, y: p1.y + t * d1y };
+  }
+
+  function dsOrderCorners(pts) {
+    var cx = 0, cy = 0;
+    for (var i = 0; i < 4; i++) { cx += pts[i].x; cy += pts[i].y; }
+    cx /= 4; cy /= 4;
+    var sorted = pts.slice().sort(function (a, b) {
+      return Math.atan2(a.y - cy, a.x - cx) - Math.atan2(b.y - cy, b.x - cx);
+    });
+    var tlIdx = 0, bestSum = 1e9;
+    for (var j = 0; j < 4; j++) {
+      var s = sorted[j].x + sorted[j].y;
+      if (s < bestSum) { bestSum = s; tlIdx = j; }
+    }
+    return [sorted[tlIdx], sorted[(tlIdx + 1) % 4], sorted[(tlIdx + 2) % 4], sorted[(tlIdx + 3) % 4]];
+  }
+
+  function dsValidateQuad(pts, minArea, maxArea, minDeg, maxDeg, minSide) {
+    if (!pts || pts.length !== 4) return null;
+    var q = dsOrderCorners(pts);
+    var area = dsPolyArea(q);
+    if (area < minArea || area > maxArea) return null;
+    var crossSign = 0;
+    for (var i = 0; i < 4; i++) {
+      var pPrev = q[(i + 3) % 4], pCur = q[i], pNext = q[(i + 1) % 4];
+      var v1x = pPrev.x - pCur.x, v1y = pPrev.y - pCur.y;
+      var v2x = pNext.x - pCur.x, v2y = pNext.y - pCur.y;
+      var l1 = Math.hypot(v1x, v1y), l2 = Math.hypot(v2x, v2y);
+      if (l1 < minSide || l2 < minSide) return null;
+      var cr = v1x * v2y - v1y * v2x;
+      if (Math.abs(cr) < 1e-6) return null;
+      var sgn = cr > 0 ? 1 : -1;
+      if (crossSign === 0) crossSign = sgn;
+      else if (crossSign !== sgn) return null;
+      var cosA = Math.max(-1, Math.min(1, (v1x * v2x + v1y * v2y) / (l1 * l2)));
+      var deg = Math.acos(cosA) * 180 / Math.PI;
+      if (deg < minDeg || deg > maxDeg) return null;
+    }
+    return q;
+  }
+
+  function dsSimplifyHullToQuads(hull, sw, sh) {
+    var out = [];
+    if (hull.length < 4) return out;
+    var norm = hull.map(function (p) { return { x: p.x / sw, y: p.y / sh }; });
+
+    // Reduce tiny noise vertices down to max 10 first
+    var pruned = norm.slice();
+    var pruneOnce = function (arr) {
+      var minLoss = 1e9, minIdx = 0;
+      for (var i = 0; i < arr.length; i++) {
+        var a = arr[(i + arr.length - 1) % arr.length], b = arr[i], c = arr[(i + 1) % arr.length];
+        var loss = Math.abs((b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x));
+        if (loss < minLoss) { minLoss = loss; minIdx = i; }
+      }
+      arr.splice(minIdx, 1);
+    };
+    while (pruned.length > 8) pruneOnce(pruned);
+
+    // Candidate 1: intersect the 4 longest edges (handles clipped/finger-occluded corners cleanly)
+    if (pruned.length >= 5 && pruned.length <= 8) {
+      var edges = [];
+      for (var e = 0; e < pruned.length; e++) {
+        var ep1 = pruned[e], ep2 = pruned[(e + 1) % pruned.length];
+        edges.push({ idx: e, p1: ep1, p2: ep2, len: Math.hypot(ep2.x - ep1.x, ep2.y - ep1.y) });
+      }
+      edges.sort(function (a, b) { return b.len - a.len; });
+      var chosen = edges.slice(0, 4).sort(function (a, b) { return a.idx - b.idx; });
+      var inter = [];
+      var ok = true;
+      for (var k = 0; k < 4; k++) {
+        var eA = chosen[k], eB = chosen[(k + 1) % 4];
+        var pt = dsLineIntersect(eA.p1, eA.p2, eB.p1, eB.p2);
+        if (!pt || pt.x < -0.05 || pt.x > 1.05 || pt.y < -0.05 || pt.y > 1.05) { ok = false; break; }
+        inter.push({ x: Math.max(0, Math.min(1, pt.x)), y: Math.max(0, Math.min(1, pt.y)) });
+      }
+      if (ok && inter.length === 4) out.push(inter);
+    }
+
+    // Candidate 2: iterative min-area-loss pruning straight down to 4 vertices
+    var exact4 = pruned.slice();
+    while (exact4.length > 4) pruneOnce(exact4);
+    if (exact4.length === 4) out.push(exact4);
+    return out;
+  }
+
+  function dsScoreQuadEdges(quad, gx, gy, sw, sh, areaBonus, extentBonus) {
+    var samplesPerEdge = 32;
+    var totalSupport = 0;
+    var minEdgeSupport = 1e9;
+    var totalCov = 0;
+    var minEdgeCov = 1e9;
+    for (var e = 0; e < 4; e++) {
+      var p1 = quad[e], p2 = quad[(e + 1) % 4];
+      var ex = (p2.x - p1.x) * sw, ey = (p2.y - p1.y) * sh;
+      var elen = Math.hypot(ex, ey);
+      if (elen < 10) return -1;
+      var nx = -ey / elen, ny = ex / elen;
+      var edgeVals = [];
+      var cov = 0;
+      for (var s = 0; s < samplesPerEdge; s++) {
+        var t = 0.06 + (s / (samplesPerEdge - 1)) * 0.88;
+        var sx = p1.x * (sw - 1) + (p2.x - p1.x) * (sw - 1) * t;
+        var sy = p1.y * (sh - 1) + (p2.y - p1.y) * (sh - 1) * t;
+        var best = 0;
+        for (var d = -2; d <= 2; d++) {
+          var px = Math.round(sx + nx * d);
+          var py = Math.round(sy + ny * d);
+          if (px < 1 || px >= sw - 1 || py < 1 || py >= sh - 1) continue;
+          var idx = py * sw + px;
+          var align = Math.abs(gx[idx] * nx + gy[idx] * ny) * 0.25;
+          if (align > best) best = align;
+        }
+        edgeVals.push(best);
+        if (best >= 4.5) cov++;
+      }
+      edgeVals.sort(function (a, b) { return a - b; });
+      // Trim extremes (30th..80th percentile avg) so single occluding finger doesn't ruin score
+      var lo = Math.floor(edgeVals.length * 0.30);
+      var hi = Math.floor(edgeVals.length * 0.80);
+      var acc = 0, cnt = 0;
+      for (var vi = lo; vi <= hi; vi++) { acc += edgeVals[vi]; cnt++; }
+      var eSupp = cnt > 0 ? acc / cnt : 0;
+      var eCov = cov / samplesPerEdge;
+      totalSupport += eSupp;
+      totalCov += eCov;
+      if (eSupp < minEdgeSupport) minEdgeSupport = eSupp;
+      if (eCov < minEdgeCov) minEdgeCov = eCov;
+    }
+    var avgSupp = totalSupport * 0.25;
+    var avgCov = totalCov * 0.25;
+    if (minEdgeCov < 0.25 || minEdgeSupport < 3.0) return -1;
+    // Slight preference for balanced document area & non-frame-hugging corners
+    var area = dsPolyArea(quad);
+    var borderHug = 0;
+    for (var bi = 0; bi < 4; bi++) {
+      var bp = quad[bi];
+      if (bp.x < 0.015 || bp.x > 0.985 || bp.y < 0.015 || bp.y > 0.985) borderHug++;
+    }
+    return Math.min(18, avgSupp) * 1.2
+      + avgCov * 32
+      + Math.min(1, area / 0.55) * 6
+      + (areaBonus || 0)
+      + (extentBonus || 0)
+      - borderHug * 1.5;
+  }
+
+  function dsBlobCandidates(mask, sw, sh, gx, gy, outCands) {
+    var closed = dsMorphClose3x3(mask, sw, sh);
+    var n = sw * sh;
+    var visited = new Uint8Array(n);
+    var queue = new Int32Array(n);
+    var minArea = n * 0.12;
+    var maxArea = n * 0.94;
+    var perimTotal = 2 * (sw + sh) - 4;
+
+    for (var i = 0; i < n; i++) {
+      if (!closed[i] || visited[i]) continue;
+      var head = 0, tail = 0;
+      queue[tail++] = i;
+      visited[i] = 1;
+      var borderTouch = 0;
+      var boundary = [];
+      while (head < tail) {
+        var cur = queue[head++];
+        var cx = cur % sw, cy = (cur - cx) / sw;
+        var isEdge = (cx === 0 || cx === sw - 1 || cy === 0 || cy === sh - 1);
+        if (isEdge) borderTouch++;
+        var isBnd = isEdge;
+        if (cx > 0) { var l = cur - 1; if (closed[l]) { if (!visited[l]) { visited[l] = 1; queue[tail++] = l; } } else isBnd = true; }
+        if (cx < sw - 1) { var r = cur + 1; if (closed[r]) { if (!visited[r]) { visited[r] = 1; queue[tail++] = r; } } else isBnd = true; }
+        if (cy > 0) { var u = cur - sw; if (closed[u]) { if (!visited[u]) { visited[u] = 1; queue[tail++] = u; } } else isBnd = true; }
+        if (cy < sh - 1) { var d = cur + sw; if (closed[d]) { if (!visited[d]) { visited[d] = 1; queue[tail++] = d; } } else isBnd = true; }
+        if (isBnd && (((cx + cy) & 1) === 0 || isEdge)) boundary.push({ x: cx, y: cy });
+      }
+      var area = tail;
+      if (area < minArea || area > maxArea) continue;
+      if (borderTouch / perimTotal > 0.65) continue;
+      if (boundary.length < 24) continue;
+      var hull = dsConvexHull(boundary);
+      var rawQuads = dsSimplifyHullToQuads(hull, sw, sh);
+      for (var qIdx = 0; qIdx < rawQuads.length; qIdx++) {
+        var valid = dsValidateQuad(rawQuads[qIdx], 0.12, 0.95, 50, 140, 0.16);
+        if (!valid) continue;
+        var qArea = dsPolyArea(valid);
+        var extent = (area / n) / Math.max(1e-4, qArea);
+        if (extent < 0.72) continue;
+        // Favor Strategy A blobs with high fill extent (solid paper sheets) so interior banners cannot steal edges
+        var score = dsScoreQuadEdges(valid, gx, gy, sw, sh, (extent >= 0.85 ? 18 : 8), Math.min(12, extent * 10));
+        if (score > 0) outCands.push({ quad: valid, score: score });
+      }
+    }
+  }
+
+  function dsHoughCandidates(gx, gy, mag, nms, sw, sh, outCands) {
+    // Adaptive NMS edge threshold (top ~12% nonzero NMS magnitudes, clamped low enough for light-on-light paper)
+    var hist = new Int32Array(256);
+    var nz = 0;
+    for (var i = 0; i < sw * sh; i++) {
+      var v = nms[i];
+      if (v > 0.5) {
+        var bi = v > 255 ? 255 : Math.round(v);
+        hist[bi]++;
+        nz++;
+      }
+    }
+    if (nz < 40) return;
+    var need = Math.floor(nz * 0.12);
+    var accN = 0, edgeThresh = 16;
+    for (var hi = 255; hi >= 0; hi--) {
+      accN += hist[hi];
+      if (accN >= need) { edgeThresh = hi; break; }
+    }
+    if (edgeThresh < 6) edgeThresh = 6;
+    if (edgeThresh > 34) edgeThresh = 34;
+
+    var diag = Math.ceil(Math.hypot(sw, sh));
+    var rhoStep = 2;
+    var rhoBins = Math.ceil((2 * diag) / rhoStep) + 1;
+    var midRho = diag;
+
+    var buildFamily = function (degStart, degEnd, isHoriz) {
+      var degStep = 3;
+      var nA = Math.floor((degEnd - degStart) / degStep) + 1;
+      var cosT = new Float32Array(nA), sinT = new Float32Array(nA);
+      for (var ai = 0; ai < nA; ai++) {
+        var rad = (degStart + ai * degStep) * Math.PI / 180;
+        cosT[ai] = Math.cos(rad);
+        sinT[ai] = Math.sin(rad);
+      }
+      var grid = new Float32Array(nA * rhoBins);
+      for (var y = 3; y < sh - 3; y++) {
+        var ro = y * sw;
+        for (var x = 3 + (y & 1); x < sw - 3; x += 2) {
+          var idx = ro + x;
+          var nv = nms[idx];
+          if (nv < edgeThresh) continue;
+          var agx = Math.abs(gx[idx]), agy = Math.abs(gy[idx]);
+          if (isHoriz ? (agy < agx * 0.85) : (agx < agy * 0.85)) continue;
+          var w = Math.min(20, nv);
+          for (var a = 0; a < nA; a++) {
+            var rho = x * cosT[a] + y * sinT[a];
+            var rb = Math.round((rho + midRho) / rhoStep);
+            if (rb >= 0 && rb < rhoBins) grid[a * rhoBins + rb] += w;
+          }
+        }
+      }
+      // Extract non-suppressed peaks
+      var peaks = [];
+      for (var pa = 0; pa < nA; pa++) {
+        var base = pa * rhoBins;
+        for (var pr = 2; pr < rhoBins - 2; pr++) {
+          var val = grid[base + pr];
+          if (val < 60) continue;
+          var isMax = true;
+          for (var da = -2; da <= 2 && isMax; da++) {
+            var aa = pa + da;
+            if (aa < 0 || aa >= nA) continue;
+            var abase = aa * rhoBins;
+            for (var dr = -3; dr <= 3; dr++) {
+              if (da === 0 && dr === 0) continue;
+              var rr = pr + dr;
+              if (rr < 0 || rr >= rhoBins) continue;
+              if (grid[abase + rr] > val) { isMax = false; break; }
+            }
+          }
+          if (isMax) {
+            var rhoVal = pr * rhoStep - midRho;
+            peaks.push({ c: cosT[pa], s: sinT[pa], rho: rhoVal, val: val });
+          }
+        }
+      }
+      peaks.sort(function (a, b) { return b.val - a.val; });
+      return peaks.slice(0, 12);
+    };
+
+    var hPeaks = buildFamily(55, 125, true);
+    var vPeaks = buildFamily(-35, 35, false);
+    var topL = [], botL = [], leftL = [], rightL = [];
+    for (var hi2 = 0; hi2 < hPeaks.length; hi2++) {
+      var hl = hPeaks[hi2];
+      var yMid = (hl.rho - (sw * 0.5) * hl.c) / (Math.abs(hl.s) > 1e-4 ? hl.s : 1e-4);
+      var yn = yMid / sh;
+      if (yn > 0.01 && yn < 0.52 && topL.length < 2) topL.push(hl);
+      if (yn > 0.48 && yn < 0.99 && botL.length < 2) botL.push(hl);
+    }
+    for (var vi2 = 0; vi2 < vPeaks.length; vi2++) {
+      var vl = vPeaks[vi2];
+      var xMid = (vl.rho - (sh * 0.5) * vl.s) / (Math.abs(vl.c) > 1e-4 ? vl.c : 1e-4);
+      var xn = xMid / sw;
+      if (xn > 0.01 && xn < 0.52 && leftL.length < 2) leftL.push(vl);
+      if (xn > 0.48 && xn < 0.99 && rightL.length < 2) rightL.push(vl);
+    }
+
+    var interLine = function (l1, l2) {
+      var det = l1.c * l2.s - l2.c * l1.s;
+      if (Math.abs(det) < 0.15) return null;
+      return {
+        x: (l1.rho * l2.s - l2.rho * l1.s) / (det * sw),
+        y: (l1.c * l2.rho - l2.c * l1.rho) / (det * sh)
+      };
+    };
+
+    for (var ti = 0; ti < topL.length; ti++) {
+      for (var bi = 0; bi < botL.length; bi++) {
+        for (var li = 0; li < leftL.length; li++) {
+          for (var ri = 0; ri < rightL.length; ri++) {
+            var tl = interLine(topL[ti], leftL[li]);
+            var tr = interLine(topL[ti], rightL[ri]);
+            var br = interLine(botL[bi], rightL[ri]);
+            var bl = interLine(botL[bi], leftL[li]);
+            if (!tl || !tr || !br || !bl) continue;
+            var pts = [tl, tr, br, bl];
+            var inBounds = true;
+            for (var pk = 0; pk < 4; pk++) {
+              if (pts[pk].x < -0.04 || pts[pk].x > 1.04 || pts[pk].y < -0.04 || pts[pk].y > 1.04) { inBounds = false; break; }
+              pts[pk] = { x: Math.max(0, Math.min(1, pts[pk].x)), y: Math.max(0, Math.min(1, pts[pk].y)) };
+            }
+            if (!inBounds) continue;
+            var valid = dsValidateQuad(pts, 0.14, 0.94, 55, 135, 0.18);
+            if (!valid) continue;
+            var score = dsScoreQuadEdges(valid, gx, gy, sw, sh, 0, 0);
+            if (score > 0) outCands.push({ quad: valid, score: score });
+          }
         }
       }
     }
-    if (edgeCount < 32 || !tl || !tr || !br || !bl) return null;
-
-    // Shoelace polygon area & basic convexity check
-    var pts = [tl, tr, br, bl];
-    var area2 = 0;
-    for (var k = 0; k < 4; k++) {
-      var p1 = pts[k], p2 = pts[(k + 1) % 4];
-      area2 += p1.x * p2.y - p2.x * p1.y;
-    }
-    var area = Math.abs(area2) * 0.5;
-    if (area < 0.14 || area > 0.96) return null;
-    if (tr.x - tl.x < 0.18 || br.x - bl.x < 0.18 || bl.y - tl.y < 0.18 || br.y - tr.y < 0.18) return null;
-    return pts;
   }
 
-  function detectDocumentQuad(img) {
+  function detectQuadFromImageData(data, sw, sh, threshold) {
+    if (!data || sw < 24 || sh < 24) return null;
+    var n = sw * sh;
+    var gray = new Float32Array(n);
+    for (var i = 0; i < n; i++) {
+      var o = i * 4;
+      gray[i] = 0.299 * data[o] + 0.587 * data[o + 1] + 0.114 * data[o + 2];
+    }
+
+    // 1. 3x3 Gaussian blur to suppress sensor noise and desk wood/fabric texture
+    var blurL = new Float32Array(n);
+    for (var by = 0; by < sh; by++) {
+      var yUp = by > 0 ? by - 1 : 0, yDn = by < sh - 1 ? by + 1 : sh - 1;
+      for (var bx = 0; bx < sw; bx++) {
+        var xLt = bx > 0 ? bx - 1 : 0, xRt = bx < sw - 1 ? bx + 1 : sw - 1;
+        blurL[by * sw + bx] = (
+          gray[yUp * sw + xLt] + 2 * gray[yUp * sw + bx] + gray[yUp * sw + xRt] +
+          2 * gray[by * sw + xLt] + 4 * gray[by * sw + bx] + 2 * gray[by * sw + xRt] +
+          gray[yDn * sw + xLt] + 2 * gray[yDn * sw + bx] + gray[yDn * sw + xRt]
+        ) * 0.0625;
+      }
+    }
+
+    // 2. Sobel gradients & magnitude on blurred luminance
+    var gx = new Float32Array(n);
+    var gy = new Float32Array(n);
+    var mag = new Float32Array(n);
+    var maxMag = 0;
+    for (var sy = 1; sy < sh - 1; sy++) {
+      var r0 = (sy - 1) * sw, r1 = sy * sw, r2 = (sy + 1) * sw;
+      for (var sx = 1; sx < sw - 1; sx++) {
+        var gxv = -blurL[r0 + sx - 1] + blurL[r0 + sx + 1]
+          - 2 * blurL[r1 + sx - 1] + 2 * blurL[r1 + sx + 1]
+          - blurL[r2 + sx - 1] + blurL[r2 + sx + 1];
+        var gyv = -blurL[r0 + sx - 1] - 2 * blurL[r0 + sx] - blurL[r0 + sx + 1]
+          + blurL[r2 + sx - 1] + 2 * blurL[r2 + sx] + blurL[r2 + sx + 1];
+        var idx = r1 + sx;
+        gx[idx] = gxv;
+        gy[idx] = gyv;
+        var m = Math.hypot(gxv, gyv) * 0.25;
+        mag[idx] = m;
+        if (m > maxMag) maxMag = m;
+      }
+    }
+    // Plain uniform background fast exit (0 false positives)
+    if (maxMag < 10) return null;
+
+    var candidates = [];
+
+    // 3. Strategy A: Outer 4% border-ring median background segmentation + Convex Hull quad fit
+    var bR = [], bG = [], bB = [], bL = [];
+    var ringY = Math.max(2, Math.floor(sh * 0.04));
+    var ringX = Math.max(2, Math.floor(sw * 0.04));
+    for (var ry = 0; ry < sh; ry += 2) {
+      for (var rx = 0; rx < sw; rx += 2) {
+        if (ry >= ringY && ry < sh - ringY && rx >= ringX && rx < sw - ringX) continue;
+        var bi = ry * sw + rx;
+        var bo = bi * 4;
+        bR.push(data[bo]); bG.push(data[bo + 1]); bB.push(data[bo + 2]); bL.push(blurL[bi]);
+      }
+    }
+    var bgR = dsMedian(bR), bgG = dsMedian(bG), bgB = dsMedian(bB), bgL = dsMedian(bL);
+
+    // Mask 1: Capped color/luma distance from background so dark text/banners merge WITH paper instead of stealing Otsu
+    var distArr = new Uint8Array(n);
+    var distHist = new Int32Array(256);
+    for (var di = 0; di < n; di++) {
+      var doff = di * 4;
+      var dd = Math.hypot(data[doff] - bgR, data[doff + 1] - bgG, data[doff + 2] - bgB);
+      var qd = dd > 100 ? 100 : Math.round(dd);
+      distArr[di] = qd;
+      distHist[qd]++;
+    }
+    var otsuD = Math.max(22, dsOtsuThreshold(distHist, n));
+    var maskDist = new Uint8Array(n);
+    for (var mi = 0; mi < n; mi++) maskDist[mi] = distArr[mi] >= otsuD ? 1 : 0;
+    dsBlobCandidates(maskDist, sw, sh, gx, gy, candidates);
+
+    // Mask 2: Brighter-than-background adaptive Otsu on blurL (skip if Mask 1 already found a high-confidence sheet)
+    var bestMask1 = 0;
+    for (var m1i = 0; m1i < candidates.length; m1i++) {
+      if (candidates[m1i].score > bestMask1) bestMask1 = candidates[m1i].score;
+    }
+    if (bestMask1 < 50 && bgL <= 212) {
+      var lumHist = new Int32Array(256);
+      for (var li = 0; li < n; li++) {
+        var ql = blurL[li] > 255 ? 255 : (blurL[li] < 0 ? 0 : Math.round(blurL[li]));
+        lumHist[ql]++;
+      }
+      var otsuL = dsOtsuThreshold(lumHist, n);
+      if (otsuL - bgL >= 10) {
+        var maskBright = new Uint8Array(n);
+        for (var mb = 0; mb < n; mb++) maskBright[mb] = blurL[mb] >= otsuL ? 1 : 0;
+        dsBlobCandidates(maskBright, sw, sh, gx, gy, candidates);
+      }
+    }
+
+    // 4. Strategy B: NMS + 2-family fast Hough Transform (skip when Strategy A already found a solid high-confidence sheet)
+    var bestStratA = 0;
+    for (var ci = 0; ci < candidates.length; ci++) {
+      if (candidates[ci].score > bestStratA) bestStratA = candidates[ci].score;
+    }
+    if (bestStratA < 46) {
+      var nms = new Float32Array(n);
+      for (var ny = 2; ny < sh - 2; ny++) {
+        var nr = ny * sw;
+        for (var nx = 2; nx < sw - 2; nx++) {
+          var ni = nr + nx;
+          var nm = mag[ni];
+          if (nm < 3) continue;
+          var angle = Math.atan2(gy[ni], gx[ni]) * 180 / Math.PI;
+          if (angle < 0) angle += 180;
+          var m1 = 0, m2 = 0;
+          if (angle < 22.5 || angle >= 157.5) { m1 = mag[ni - 1]; m2 = mag[ni + 1]; }
+          else if (angle < 67.5) { m1 = mag[ni - sw + 1]; m2 = mag[ni + sw - 1]; }
+          else if (angle < 112.5) { m1 = mag[ni - sw]; m2 = mag[ni + sw]; }
+          else { m1 = mag[ni - sw - 1]; m2 = mag[ni + sw + 1]; }
+          if (nm >= m1 && nm >= m2) nms[ni] = nm;
+        }
+      }
+      dsHoughCandidates(gx, gy, mag, nms, sw, sh, candidates);
+    }
+
+    if (!candidates.length) return null;
+    candidates.sort(function (a, b) { return b.score - a.score; });
+    return candidates[0].score >= 16 ? candidates[0].quad : null;
+  }
+
+  function normRotDeg(deg) {
+    return ((Math.round((Number(deg) || 0) / 90) * 90) % 360 + 360) % 360;
+  }
+
+  function rotateQuad90CW(quad) {
+    var q = Array.isArray(quad) && quad.length === 4 ? quad : fullQuad();
+    var rotPt = function (p) { return { x: Math.max(0, Math.min(1, 1 - p.y)), y: Math.max(0, Math.min(1, p.x)) }; };
+    // After 90 deg CW rotation: old BL -> TL, old TL -> TR, old TR -> BR, old BR -> BL
+    return [rotPt(q[3]), rotPt(q[0]), rotPt(q[1]), rotPt(q[2])];
+  }
+
+  function unrotateQuad(quad, rotDeg) {
+    var q = (Array.isArray(quad) && quad.length === 4 ? quad : fullQuad()).map(function (p) {
+      return { x: Number(p.x) || 0, y: Number(p.y) || 0 };
+    });
+    var steps = Math.floor(normRotDeg(rotDeg) / 90);
+    for (var s = 0; s < steps; s++) {
+      var unrotPt = function (p) { return { x: Math.max(0, Math.min(1, p.y)), y: Math.max(0, Math.min(1, 1 - p.x)) }; };
+      q = [unrotPt(q[1]), unrotPt(q[2]), unrotPt(q[3]), unrotPt(q[0])];
+    }
+    return q;
+  }
+
+  function getPageDisplaySource(page) {
+    var rot = normRotDeg(page && page.rotation);
+    if (rot === 0) {
+      page.dispCanvas = null;
+      page.dispRotation = 0;
+      page.dispW = page.width;
+      page.dispH = page.height;
+      return page.img;
+    }
+    if (page.dispCanvas && page.dispRotation === rot) return page.dispCanvas;
+    var rc = document.createElement('canvas');
+    var swap = (rot === 90 || rot === 270);
+    rc.width = swap ? page.height : page.width;
+    rc.height = swap ? page.width : page.height;
+    var rCtx = rc.getContext('2d');
+    rCtx.translate(rc.width / 2, rc.height / 2);
+    rCtx.rotate(rot * Math.PI / 180);
+    rCtx.drawImage(page.img, -page.width / 2, -page.height / 2);
+    page.dispCanvas = rc;
+    page.dispRotation = rot;
+    page.dispW = rc.width;
+    page.dispH = rc.height;
+    return rc;
+  }
+
+  function refreshPageThumb(page) {
+    var src = getPageDisplaySource(page);
+    var sw = page.dispW || page.width;
+    var sh = page.dispH || page.height;
+    var cv = document.createElement('canvas');
+    var scale = Math.min(1, 140 / Math.max(sw, sh, 1));
+    cv.width = Math.max(1, Math.round(sw * scale));
+    cv.height = Math.max(1, Math.round(sh * scale));
+    cv.getContext('2d').drawImage(src, 0, 0, cv.width, cv.height);
+    page.thumbUrl = cv.toDataURL('image/jpeg', 0.72);
+  }
+
+  function openServerFolderInFm(dirPath) {
+    var clean = String(dirPath || '').replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
+    if (typeof navigatePath === 'function') {
+      navigatePath(clean);
+      return true;
+    }
+    if (typeof window.navigatePath === 'function') {
+      window.navigatePath(clean);
+      return true;
+    }
+    return false;
+  }
+
+  function detectDocumentQuad(img, returnNullIfNone) {
     try {
-      var sw = 180;
-      var sh = Math.max(80, Math.round((img.height / Math.max(1, img.width)) * sw));
+      var iw = img.naturalWidth || img.width || 1;
+      var ih = img.naturalHeight || img.height || 1;
+      var sw = 240;
+      var sh = Math.max(96, Math.round((ih / Math.max(1, iw)) * sw));
       var cv = document.createElement('canvas');
       cv.width = sw;
       cv.height = sh;
       var ctx = cv.getContext('2d', { willReadFrequently: true });
-      if (!ctx) return fullQuad();
+      if (!ctx) return returnNullIfNone ? null : fullQuad();
       ctx.drawImage(img, 0, 0, sw, sh);
       var data = ctx.getImageData(0, 0, sw, sh).data;
-      return detectQuadFromImageData(data, sw, sh, 46) || fullQuad();
+      var detected = detectQuadFromImageData(data, sw, sh, 46);
+      return detected || (returnNullIfNone ? null : fullQuad());
     } catch (_) {
-      return fullQuad();
+      return returnNullIfNone ? null : fullQuad();
     }
   }
 
@@ -888,17 +1521,24 @@
     if (el) el.textContent = pages.length + (pages.length === 1 ? ' page' : ' pages');
   }
 
-  async function startLiveCamera() {
+  async function startLiveCamera(keepOverlayOpen) {
     if (!isLiveCameraSupported()) {
       toast('Live camera requires HTTPS, Android APK, or Desktop WebView');
       return;
     }
+    if (liveDetectTimer) { clearInterval(liveDetectTimer); liveDetectTimer = null; }
+    if (liveStream) {
+      try { liveStream.getTracks().forEach(function (tr) { tr.stop(); }); } catch (_) {}
+      liveStream = null;
+    }
     isLiveOpen = true;
     liveDetectedQuad = null;
     liveMissCount = 0;
-    liveEl.hidden = false;
-    requestAnimationFrame(function () { liveEl.classList.add('is-open'); });
-    if (typeof window.syncOverlayScrollLock === 'function') window.syncOverlayScrollLock();
+    if (keepOverlayOpen !== true) {
+      liveEl.hidden = false;
+      requestAnimationFrame(function () { liveEl.classList.add('is-open'); });
+      if (typeof window.syncOverlayScrollLock === 'function') window.syncOverlayScrollLock();
+    }
     updateLiveCount();
     try {
       liveStream = await navigator.mediaDevices.getUserMedia({
@@ -1066,14 +1706,16 @@
   }
 
   function renderWarpedCanvas(page, maxDim) {
-    var srcW = page.width, srcH = page.height;
+    var dispSrc = getPageDisplaySource(page);
+    var srcW = page.dispW || page.width;
+    var srcH = page.dispH || page.height;
     var cap = Math.min(maxDim, Math.max(srcW, srcH));
     var sScale = cap / Math.max(srcW, srcH, 1);
     var workSrc = document.createElement('canvas');
     workSrc.width = Math.max(1, Math.round(srcW * sScale));
     workSrc.height = Math.max(1, Math.round(srcH * sScale));
     var wsCtx = workSrc.getContext('2d', { willReadFrequently: true });
-    wsCtx.drawImage(page.img, 0, 0, workSrc.width, workSrc.height);
+    wsCtx.drawImage(dispSrc, 0, 0, workSrc.width, workSrc.height);
 
     var q = page.quad || fullQuad();
     var isFull = Math.abs(q[0].x) < 0.01 && Math.abs(q[0].y) < 0.01 &&
@@ -1118,19 +1760,88 @@
         wCtx.putImageData(dstImg, 0, 0);
       }
     }
-
-    var rot = ((page.rotation || 0) % 360 + 360) % 360;
-    if (rot === 90 || rot === 180 || rot === 270) {
-      var rc = document.createElement('canvas');
-      rc.width = (rot === 180) ? warped.width : warped.height;
-      rc.height = (rot === 180) ? warped.height : warped.width;
-      var rCtx = rc.getContext('2d');
-      rCtx.translate(rc.width / 2, rc.height / 2);
-      rCtx.rotate(rot * Math.PI / 180);
-      rCtx.drawImage(warped, -warped.width / 2, -warped.height / 2);
-      warped = rc;
-    }
     return warped;
+  }
+
+  function buildIlluminationMap(d, w, h, gw) {
+    var gh = Math.max(10, Math.round(gw * (h / Math.max(1, w))));
+    var cellW = w / gw, cellH = h / gh;
+    var gridR = new Float32Array(gw * gh), gridG = new Float32Array(gw * gh), gridB = new Float32Array(gw * gh);
+    for (var gy = 0; gy < gh; gy++) {
+      var y0 = Math.floor(gy * cellH), y1 = Math.min(h, Math.ceil((gy + 1) * cellH));
+      for (var gx = 0; gx < gw; gx++) {
+        var x0 = Math.floor(gx * cellW), x1 = Math.min(w, Math.ceil((gx + 1) * cellW));
+        var step = Math.max(1, Math.floor(Math.min(x1 - x0, y1 - y0) / 8));
+        var bestLum = -1, br = 245, bgc = 245, bb = 245;
+        for (var py = y0; py < y1; py += step) {
+          var rowOff = py * w * 4;
+          for (var px = x0; px < x1; px += step) {
+            var pi = rowOff + px * 4;
+            var lumP = 0.299 * d[pi] + 0.587 * d[pi + 1] + 0.114 * d[pi + 2];
+            if (lumP > bestLum) { bestLum = lumP; br = d[pi]; bgc = d[pi + 1]; bb = d[pi + 2]; }
+          }
+        }
+        var gi2 = gy * gw + gx;
+        gridR[gi2] = br; gridG[gi2] = bgc; gridB[gi2] = bb;
+      }
+    }
+    var sR = new Float32Array(gw * gh), sG = new Float32Array(gw * gh), sB = new Float32Array(gw * gh);
+    for (var sy2 = 0; sy2 < gh; sy2++) {
+      for (var sx2 = 0; sx2 < gw; sx2++) {
+        var accR = 0, accG = 0, accB = 0, cnt = 0;
+        for (var oy = -1; oy <= 1; oy++) {
+          var yy = sy2 + oy;
+          if (yy < 0 || yy >= gh) continue;
+          for (var ox = -1; ox <= 1; ox++) {
+            var xx = sx2 + ox;
+            if (xx < 0 || xx >= gw) continue;
+            var ni = yy * gw + xx;
+            accR += gridR[ni]; accG += gridG[ni]; accB += gridB[ni]; cnt++;
+          }
+        }
+        var oi2 = sy2 * gw + sx2;
+        sR[oi2] = accR / cnt; sG[oi2] = accG / cnt; sB[oi2] = accB / cnt;
+      }
+    }
+    var maxGrid = new Float32Array(gw * gh);
+    for (var mi = 0; mi < gw * gh; mi++) maxGrid[mi] = 0.299 * sR[mi] + 0.587 * sG[mi] + 0.114 * sB[mi];
+    var sortedLum = Array.prototype.slice.call(maxGrid).sort(function (a, b) { return a - b; });
+    var p75 = sortedLum[Math.floor(sortedLum.length * 0.75)] || 220;
+    var floorBg = Math.max(85, p75 * 0.55);
+
+    var bgCv = document.createElement('canvas');
+    bgCv.width = gw; bgCv.height = gh;
+    var bgCtx = bgCv.getContext('2d');
+    var bgSmall = bgCtx.createImageData(gw, gh);
+    for (var bi2 = 0; bi2 < gw * gh; bi2++) {
+      bgSmall.data[bi2 * 4] = Math.max(floorBg, sR[bi2]);
+      bgSmall.data[bi2 * 4 + 1] = Math.max(floorBg, sG[bi2]);
+      bgSmall.data[bi2 * 4 + 2] = Math.max(floorBg, sB[bi2]);
+      bgSmall.data[bi2 * 4 + 3] = 255;
+    }
+    bgCtx.putImageData(bgSmall, 0, 0);
+    var up = document.createElement('canvas');
+    up.width = w; up.height = h;
+    var uCtx = up.getContext('2d');
+    uCtx.imageSmoothingEnabled = true;
+    uCtx.imageSmoothingQuality = 'high';
+    uCtx.drawImage(bgCv, 0, 0, w, h);
+    return { bg: uCtx.getImageData(0, 0, w, h).data, floorBg: floorBg };
+  }
+
+  function applyUnsharpMask(d, w, h, amt) {
+    var copy = new Uint8ClampedArray(d);
+    for (var sy = 1; sy < h - 1; sy++) {
+      var row = sy * w * 4;
+      for (var sx = 1; sx < w - 1; sx++) {
+        var si = row + sx * 4;
+        for (var sc = 0; sc < 3; sc++) {
+          var lap = 5 * copy[si + sc] - copy[si - 4 + sc] - copy[si + 4 + sc] - copy[si - w * 4 + sc] - copy[si + w * 4 + sc];
+          var outV = copy[si + sc] + (lap - copy[si + sc]) * amt;
+          d[si + sc] = outV < 0 ? 0 : (outV > 255 ? 255 : outV);
+        }
+      }
+    }
   }
 
   function applyFilterToCanvas(cv, page) {
@@ -1146,109 +1857,113 @@
     var d = imgData.data;
     var n = w * h;
 
-    if (mode === 'magic' || mode === 'document') {
-      // Morphological bright-paper illumination map (max per coarse cell + blur)
-      // prevents dark text bars and colored headers from causing halo streaks.
-      var gw = 16;
-      var gh = Math.max(10, Math.round(gw * (h / Math.max(1, w))));
-      var cellW = w / gw, cellH = h / gh;
-      var gridR = new Float32Array(gw * gh), gridG = new Float32Array(gw * gh), gridB = new Float32Array(gw * gh);
-      for (var gy = 0; gy < gh; gy++) {
-        var y0 = Math.floor(gy * cellH), y1 = Math.min(h, Math.ceil((gy + 1) * cellH));
-        for (var gx = 0; gx < gw; gx++) {
-          var x0 = Math.floor(gx * cellW), x1 = Math.min(w, Math.ceil((gx + 1) * cellW));
-          var step = Math.max(1, Math.floor(Math.min(x1 - x0, y1 - y0) / 8));
-          var bestLum = -1, br = 245, bgc = 245, bb = 245;
-          for (var py = y0; py < y1; py += step) {
-            var rowOff = py * w * 4;
-            for (var px = x0; px < x1; px += step) {
-              var pi = rowOff + px * 4;
-              var lumP = 0.299 * d[pi] + 0.587 * d[pi + 1] + 0.114 * d[pi + 2];
-              if (lumP > bestLum) { bestLum = lumP; br = d[pi]; bgc = d[pi + 1]; bb = d[pi + 2]; }
-            }
-          }
-          var gi2 = gy * gw + gx;
-          gridR[gi2] = br; gridG[gi2] = bgc; gridB[gi2] = bb;
-        }
-      }
-      var sR = new Float32Array(gw * gh), sG = new Float32Array(gw * gh), sB = new Float32Array(gw * gh);
-      for (var sy2 = 0; sy2 < gh; sy2++) {
-        for (var sx2 = 0; sx2 < gw; sx2++) {
-          var accR = 0, accG = 0, accB = 0, cnt = 0;
-          for (var oy = -1; oy <= 1; oy++) {
-            var yy = sy2 + oy;
-            if (yy < 0 || yy >= gh) continue;
-            for (var ox = -1; ox <= 1; ox++) {
-              var xx = sx2 + ox;
-              if (xx < 0 || xx >= gw) continue;
-              var ni = yy * gw + xx;
-              accR += gridR[ni]; accG += gridG[ni]; accB += gridB[ni]; cnt++;
-            }
-          }
-          var oi2 = sy2 * gw + sx2;
-          sR[oi2] = accR / cnt; sG[oi2] = accG / cnt; sB[oi2] = accB / cnt;
-        }
-      }
-      var maxGrid = new Float32Array(gw * gh);
-      for (var mi = 0; mi < gw * gh; mi++) maxGrid[mi] = 0.299 * sR[mi] + 0.587 * sG[mi] + 0.114 * sB[mi];
-      var sortedLum = Array.prototype.slice.call(maxGrid).sort(function (a, b) { return a - b; });
-      var p75 = sortedLum[Math.floor(sortedLum.length * 0.75)] || 220;
-      var floorBg = Math.max(90, p75 * 0.58);
+    if (mode === 'magic' || mode === 'document' || mode === 'bw') {
+      var illum = buildIlluminationMap(d, w, h, 16);
+      var bg = illum.bg;
+      var floorBg = illum.floorBg;
 
-      var bgCv = document.createElement('canvas');
-      bgCv.width = gw; bgCv.height = gh;
-      var bgCtx = bgCv.getContext('2d');
-      var bgSmall = bgCtx.createImageData(gw, gh);
-      for (var bi2 = 0; bi2 < gw * gh; bi2++) {
-        bgSmall.data[bi2 * 4] = Math.max(floorBg, sR[bi2]);
-        bgSmall.data[bi2 * 4 + 1] = Math.max(floorBg, sG[bi2]);
-        bgSmall.data[bi2 * 4 + 2] = Math.max(floorBg, sB[bi2]);
-        bgSmall.data[bi2 * 4 + 3] = 255;
-      }
-      bgCtx.putImageData(bgSmall, 0, 0);
-      var up = document.createElement('canvas');
-      up.width = w; up.height = h;
-      var uCtx = up.getContext('2d');
-      uCtx.imageSmoothingEnabled = true;
-      uCtx.imageSmoothingQuality = 'high';
-      uCtx.drawImage(bgCv, 0, 0, w, h);
-      var bg = uCtx.getImageData(0, 0, w, h).data;
-      for (var i = 0; i < n * 4; i += 4) {
-        if (mode === 'magic') {
-          var r = Math.min(255, (d[i] * 250) / Math.max(floorBg, bg[i]));
-          var g = Math.min(255, (d[i + 1] * 250) / Math.max(floorBg, bg[i + 1]));
-          var b = Math.min(255, (d[i + 2] * 250) / Math.max(floorBg, bg[i + 2]));
+      if (mode === 'magic') {
+        for (var i = 0; i < n * 4; i += 4) {
+          var bR = bg[i], bG = bg[i + 1], bB = bg[i + 2];
+          var bLum = 0.299 * bR + 0.587 * bG + 0.114 * bB;
+          var refR = Math.max(floorBg, 0.72 * bR + 0.28 * bLum);
+          var refG = Math.max(floorBg, 0.72 * bG + 0.28 * bLum);
+          var refB = Math.max(floorBg, 0.72 * bB + 0.28 * bLum);
+          var r = Math.min(255, (d[i] * 255) / refR);
+          var g = Math.min(255, (d[i + 1] * 255) / refG);
+          var b = Math.min(255, (d[i + 2] * 255) / refB);
+
           var lum = 0.299 * r + 0.587 * g + 0.114 * b;
-          d[i] = Math.max(0, Math.min(255, (lum + (r - lum) * 1.16 - 128) * 1.14 + 128));
-          d[i + 1] = Math.max(0, Math.min(255, (lum + (g - lum) * 1.16 - 128) * 1.14 + 128));
-          d[i + 2] = Math.max(0, Math.min(255, (lum + (b - lum) * 1.16 - 128) * 1.14 + 128));
-        } else {
-          var lSrc = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
-          var lBg = Math.max(floorBg, 0.299 * bg[i] + 0.587 * bg[i + 1] + 0.114 * bg[i + 2]);
+          var maxC = r > g ? (r > b ? r : b) : (g > b ? g : b);
+          var minC = r < g ? (r < b ? r : b) : (g < b ? g : b);
+          var sat = maxC - minC;
+
+          var t = (lum - 20) / (236 - 20);
+          if (t < 0) t = 0; else if (t > 1) t = 1;
+          var lum2 = 255 * ((t * t * (3 - 2 * t)) * 0.35 + t * 0.65);
+
+          var satBoost = sat > 18 ? 1.24 : 1.0;
+          var rr = lum2 + (r - lum) * satBoost;
+          var gg = lum2 + (g - lum) * satBoost;
+          var bb = lum2 + (b - lum) * satBoost;
+
+          if (lum > 218 && sat < 34) {
+            var wBlend = (lum - 218) / 22;
+            if (wBlend > 1) wBlend = 1;
+            var sBlend = (34 - sat) / 20;
+            if (sBlend > 1) sBlend = 1;
+            var wb = wBlend * sBlend;
+            rr += (255 - rr) * wb;
+            gg += (255 - gg) * wb;
+            bb += (255 - bb) * wb;
+          }
+          d[i] = rr < 0 ? 0 : (rr > 255 ? 255 : rr);
+          d[i + 1] = gg < 0 ? 0 : (gg > 255 ? 255 : gg);
+          d[i + 2] = bb < 0 ? 0 : (bb > 255 ? 255 : bb);
+        }
+        applyUnsharpMask(d, w, h, 0.25);
+      } else if (mode === 'document') {
+        for (var di = 0; di < n * 4; di += 4) {
+          var lSrc = 0.299 * d[di] + 0.587 * d[di + 1] + 0.114 * d[di + 2];
+          var lBg = Math.max(floorBg, 0.299 * bg[di] + 0.587 * bg[di + 1] + 0.114 * bg[di + 2]);
           var v = Math.min(255, (lSrc * 252) / lBg);
           v = v > 232 ? 255 : Math.max(0, (v - 128) * 1.18 + 128);
-          d[i] = d[i + 1] = d[i + 2] = v;
+          d[di] = d[di + 1] = d[di + 2] = v;
+        }
+      } else {
+        // Crisp adaptive soft-threshold B&W: illumination-normalized + mild unsharp + histogram white/black ramp
+        var normBuf = new Uint8ClampedArray(n);
+        for (var bi = 0; bi < n; bi++) {
+          var off = bi * 4;
+          var pxL = 0.299 * d[off] + 0.587 * d[off + 1] + 0.114 * d[off + 2];
+          var bgL = Math.max(floorBg, 0.299 * bg[off] + 0.587 * bg[off + 1] + 0.114 * bg[off + 2]);
+          var nv2 = (pxL * 255) / bgL;
+          normBuf[bi] = nv2 < 0 ? 0 : (nv2 > 255 ? 255 : nv2);
+        }
+        // Mild unsharp enhancement on normalized luminance so thin text strokes stay legible
+        var hist = new Int32Array(256);
+        var sharpNorm = new Uint8ClampedArray(n);
+        for (var by = 0; by < h; by++) {
+          var rowB = by * w;
+          var isBorderY = (by === 0 || by === h - 1);
+          for (var bx = 0; bx < w; bx++) {
+            var idxB = rowB + bx;
+            var cvVal = normBuf[idxB];
+            if (!isBorderY && bx > 0 && bx < w - 1) {
+              var lapB = 5 * cvVal - normBuf[idxB - 1] - normBuf[idxB + 1] - normBuf[idxB - w] - normBuf[idxB + w];
+              var sVal = cvVal + (lapB - cvVal) * 0.28;
+              cvVal = sVal < 0 ? 0 : (sVal > 255 ? 255 : Math.round(sVal));
+            }
+            sharpNorm[idxB] = cvVal;
+            hist[cvVal]++;
+          }
+        }
+        var target85 = Math.floor(n * 0.85);
+        var accH = 0, p85 = 240;
+        for (var hi = 0; hi < 256; hi++) {
+          accH += hist[hi];
+          if (accH >= target85) { p85 = hi; break; }
+        }
+        var whitePt = Math.min(230, Math.max(185, p85 * 0.91));
+        var blackPt = Math.max(50, whitePt - 82);
+        var invSpan = 1 / Math.max(1, whitePt - blackPt);
+        for (var wi = 0; wi < n; wi++) {
+          var lv = sharpNorm[wi];
+          var bwv;
+          if (lv <= blackPt) bwv = 0;
+          else if (lv >= whitePt) bwv = 255;
+          else {
+            var tr = (lv - blackPt) * invSpan;
+            bwv = Math.round(Math.pow(tr, 1.15) * 255);
+          }
+          var o4 = wi * 4;
+          d[o4] = d[o4 + 1] = d[o4 + 2] = bwv;
         }
       }
     } else if (mode === 'grayscale') {
       for (var gi = 0; gi < n * 4; gi += 4) {
         var gl = 0.299 * d[gi] + 0.587 * d[gi + 1] + 0.114 * d[gi + 2];
         d[gi] = d[gi + 1] = d[gi + 2] = gl;
-      }
-    } else if (mode === 'bw') {
-      var smallB = document.createElement('canvas');
-      smallB.width = Math.max(16, Math.round(w / 10));
-      smallB.height = Math.max(16, Math.round(h / 10));
-      smallB.getContext('2d').drawImage(cv, 0, 0, smallB.width, smallB.height);
-      var upB = document.createElement('canvas');
-      upB.width = w; upB.height = h;
-      upB.getContext('2d').drawImage(smallB, 0, 0, w, h);
-      var meanB = upB.getContext('2d').getImageData(0, 0, w, h).data;
-      for (var bi = 0; bi < n * 4; bi += 4) {
-        var pxL = 0.299 * d[bi] + 0.587 * d[bi + 1] + 0.114 * d[bi + 2];
-        var mL = 0.299 * meanB[bi] + 0.587 * meanB[bi + 1] + 0.114 * meanB[bi + 2];
-        var bwv = pxL < (mL - 12) ? 0 : 255;
-        d[bi] = d[bi + 1] = d[bi + 2] = bwv;
       }
     }
 
@@ -1263,17 +1978,7 @@
     }
 
     if (shp > 0.05) {
-      var copy = new Uint8ClampedArray(d), amt = shp * 0.85;
-      for (var sy = 1; sy < h - 1; sy++) {
-        for (var sx = 1; sx < w - 1; sx++) {
-          var si = (sy * w + sx) * 4;
-          for (var sc = 0; sc < 3; sc++) {
-            var lap = 5 * copy[si + sc] - copy[si - 4 + sc] - copy[si + 4 + sc] - copy[si - w * 4 + sc] - copy[si + w * 4 + sc];
-            var outV = copy[si + sc] + (lap - copy[si + sc]) * amt * 0.35;
-            d[si + sc] = outV < 0 ? 0 : (outV > 255 ? 255 : outV);
-          }
-        }
-      }
+      applyUnsharpMask(d, w, h, shp * 0.85 * 0.35);
     }
     ctx.putImageData(imgData, 0, 0);
     return cv;
@@ -1341,10 +2046,13 @@
     var maxH = Math.max(160, (stage.clientHeight || 380) - 48);
 
     if (editorTab === 'crop') {
-      var s = Math.min(maxW / page.width, maxH / page.height, 1.5);
-      var dw = Math.max(40, Math.round(page.width * s)), dh = Math.max(40, Math.round(page.height * s));
+      var dispSrc = getPageDisplaySource(page);
+      var dw0 = page.dispW || page.width;
+      var dh0 = page.dispH || page.height;
+      var s = Math.min(maxW / dw0, maxH / dh0, 1.5);
+      var dw = Math.max(40, Math.round(dw0 * s)), dh = Math.max(40, Math.round(dh0 * s));
       cv.width = dw; cv.height = dh; cv.style.width = dw + 'px'; cv.style.height = dh + 'px';
-      cv.getContext('2d').drawImage(page.img, 0, 0, dw, dh);
+      cv.getContext('2d').drawImage(dispSrc, 0, 0, dw, dh);
       canvasDisplayMetrics = { w: dw, h: dh };
     } else {
       var rendered = renderWarpedCanvas(page, Math.min(PREVIEW_MAX_DIM, 960));
@@ -1374,8 +2082,11 @@
     loupe.hidden = false;
     var ctx = lcv.getContext('2d');
     ctx.clearRect(0, 0, 104, 104);
-    var srcSize = Math.max(40, Math.min(page.width, page.height) * 0.14);
-    ctx.drawImage(page.img, nx * page.width - srcSize / 2, ny * page.height - srcSize / 2, srcSize, srcSize, 0, 0, 104, 104);
+    var dispSrc = getPageDisplaySource(page);
+    var dw = page.dispW || page.width;
+    var dh = page.dispH || page.height;
+    var srcSize = Math.max(40, Math.min(dw, dh) * 0.14);
+    ctx.drawImage(dispSrc, nx * dw - srcSize / 2, ny * dh - srcSize / 2, srcSize, srcSize, 0, 0, 104, 104);
   }
 
   function hideLoupe() {
@@ -1398,9 +2109,15 @@
     ocrBtn.setAttribute('aria-checked', state.ocrEnabled ? 'true' : 'false');
     ocrBtn.textContent = state.ocrEnabled ? 'On' : 'Off';
     $('dsOcrLangPanel').classList.toggle('open', Boolean(state.ocrEnabled));
-    $('dsOcrHint').textContent = state.ocrAvailable
-      ? 'Optional server-side Searchable PDF & copyable text'
-      : (canCallBackend() ? 'Tesseract not installed on server (graceful skip)' : 'Requires backend server with Tesseract');
+    $('dsOcrHint').textContent = state.ocrInstalling
+      ? 'Installing OCR engine (ID + EN) on server...'
+      : (state.ocrAvailable
+          ? 'Optional server-side Searchable PDF & copyable text'
+          : (canCallBackend()
+              ? (state.ocrCanAutoInstall
+                  ? 'Will auto-install OCR engine (ID + EN) on server when enabled'
+                  : 'OCR engine not installed on this server')
+              : 'Requires backend server with Tesseract'));
     var sum = [];
     if (state.saveMode === 'server' || state.saveMode === 'both') sum.push('Server: /' + String(state.serverFolder || 'Scans').replace(/^\/+/, ''));
     if (state.saveMode === 'local' || state.saveMode === 'both') sum.push('Local: ' + getLocalPathDisplay());
@@ -1520,7 +2237,7 @@
           ocr_lang: state.ocrLang,
           pages: pages.map(function (p) {
             return {
-              quad: p.quad,
+              quad: unrotateQuad(p.quad, p.rotation),
               rotation: p.rotation || 0,
               filter: p.filter || 'original',
               brightness: (Number(p.brightness) || 0) / 100,
@@ -1621,6 +2338,13 @@
     if (pickerMode !== 'local') pickerPath = pickerPath.replace(/^\/+|\/+$/g, '');
     $('dsPickerCur').textContent = pickerPath || (pickerMode === 'local' ? '/storage/emulated/0' : '/');
     $('btnDsPickerSelect').hidden = pickerMode === 'import';
+    var upBtn = $('btnDsPickerUp');
+    if (upBtn) {
+      var atRoot = pickerMode === 'local'
+        ? (!pickerPath || pickerPath.replace(/\/+$/, '') === '/storage/emulated/0' || pickerPath === '/')
+        : (pickerPath === '');
+      upBtn.disabled = atRoot;
+    }
     $('dsPickerTitle').textContent = pickerMode === 'import'
       ? 'Import Server Image'
       : (pickerMode === 'local' ? 'Choose Local Folder' : 'Choose Server Folder');
@@ -1638,6 +2362,10 @@
     } else if (canCallBackend()) {
       try {
         var res = await authFetch(String(backendOrigin).replace(/\/+$/, '') + '/api/v1/storage/browse-files?path=' + encodeURIComponent(pickerPath));
+        if (res && res.status === 404 && pickerPath !== '') {
+          if (seq === pickerSeq) loadPicker('');
+          return;
+        }
         if (res && res.ok) {
           var data = await res.json();
           items = Array.isArray(data.items) ? data.items : [];
@@ -1716,21 +2444,42 @@
     $('dsGalleryInput').addEventListener('change', function (e) { handleFileList(e.target.files); e.target.value = ''; });
 
     $('btnDsLiveBack').addEventListener('click', function () { stopLiveCamera(); if (pages.length && curPage === 'home') setPage('editor'); });
-    $('btnDsLiveFlip').addEventListener('click', function () { liveFacing = liveFacing === 'environment' ? 'user' : 'environment'; startLiveCamera(); });
+    $('btnDsLiveFlip').addEventListener('click', function () { liveFacing = liveFacing === 'environment' ? 'user' : 'environment'; startLiveCamera(true); });
+    $('btnDsLiveCount').addEventListener('click', function () {
+      if (pages.length > 0) {
+        stopLiveCamera();
+        setPage('editor');
+      } else {
+        toast('Tap shutter to capture a page');
+      }
+    });
     $('btnDsShutter').addEventListener('click', captureLiveFrame);
     $('btnDsLiveDone').addEventListener('click', function () { stopLiveCamera(); if (pages.length) setPage('editor'); });
 
+    if ($('btnDsCloseDiscard')) $('btnDsCloseDiscard').addEventListener('click', function () { showDiscardModal(false); });
     $('btnDsCancelDiscard').addEventListener('click', function () { showDiscardModal(false); });
     $('btnDsConfirmDiscard').addEventListener('click', function () { showDiscardModal(false); clearDraftPages(); setPage('home'); });
+    if (discardModalEl) {
+      discardModalEl.addEventListener('click', function (e) {
+        if (e.target === discardModalEl) showDiscardModal(false);
+      });
+    }
 
     $('btnDsTabCrop').addEventListener('click', function () { editorTab = 'crop'; renderEditor(); });
     $('btnDsTabFilter').addEventListener('click', function () { editorTab = 'filter'; renderEditor(); });
     $('btnDsAutoDetect').addEventListener('click', function () {
       var p = pages[activePageIdx];
       if (!p) return;
-      p.quad = detectDocumentQuad(p.img);
-      updateCropHandlesDom();
-      toast('Corners auto-detected');
+      var detected = detectDocumentQuad(getPageDisplaySource(p), true);
+      if (detected) {
+        p.quad = detected;
+        updateCropHandlesDom();
+        toast('Corners auto-detected');
+      } else {
+        p.quad = fullQuad();
+        updateCropHandlesDom();
+        toast('No clear document edges found - using full page');
+      }
     });
     $('btnDsFullPage').addEventListener('click', function () {
       var p = pages[activePageIdx];
@@ -1741,7 +2490,10 @@
     $('btnDsRotate').addEventListener('click', function () {
       var p = pages[activePageIdx];
       if (!p) return;
-      p.rotation = ((p.rotation || 0) + 90) % 360;
+      p.rotation = (normRotDeg(p.rotation) + 90) % 360;
+      p.quad = rotateQuad90CW(p.quad);
+      refreshPageThumb(p);
+      renderEditor();
       toast('Rotated ' + p.rotation + '\u00B0');
     });
     $('btnDsMoveLeft').addEventListener('click', function () {
@@ -1765,7 +2517,7 @@
       var cur = pages[activePageIdx];
       if (!cur) return;
       pages.forEach(function (p) { p.filter = cur.filter; p.brightness = cur.brightness; p.contrast = cur.contrast; p.sharpness = cur.sharpness; });
-      toast('Filter applied to all ' + pages.length + ' pages');
+      toast(pages.length === 1 ? 'Applied to 1 page' : ('Filter applied to all ' + pages.length + ' pages'));
     });
 
     ['Bri', 'Con', 'Shp'].forEach(function (k) {
@@ -1775,8 +2527,16 @@
         if (!p) return;
         p[key] = Number(e.target.value) || 0;
         $('dsVal' + k).textContent = String(p[key]);
+        if (sliderRenderTimer) clearTimeout(sliderRenderTimer);
+        sliderRenderTimer = setTimeout(function () {
+          sliderRenderTimer = null;
+          if (curPage === 'editor' && editorTab === 'filter') renderEditor();
+        }, 60);
       });
-      $('dsRng' + k).addEventListener('change', function () { renderEditor(); });
+      $('dsRng' + k).addEventListener('change', function () {
+        if (sliderRenderTimer) { clearTimeout(sliderRenderTimer); sliderRenderTimer = null; }
+        renderEditor();
+      });
     });
 
     $('btnDsOpenExport').addEventListener('click', function () {
@@ -1785,10 +2545,30 @@
     });
     $('btnDsExportBack').addEventListener('click', function () { setPage('editor'); });
     $('btnDsConfirmExport').addEventListener('click', runExport);
-    $('btnDsOcrToggle').addEventListener('click', function () {
+    $('btnDsOcrToggle').addEventListener('click', async function () {
       state.ocrEnabled = !state.ocrEnabled;
       syncExportUi();
       saveLocalPrefs();
+      if (state.ocrEnabled && canCallBackend() && !state.ocrAvailable && !state.ocrInstalling) {
+        state.ocrInstalling = true;
+        syncExportUi();
+        renderHome();
+        toast('Installing OCR engine on server...');
+        var inst = await apiFetch('/ocr/install', { method: 'POST' });
+        state.ocrInstalling = false;
+        if (inst && inst.ocr) {
+          state.ocrAvailable = Boolean(inst.ocr.available);
+          state.ocrCanAutoInstall = Boolean(inst.ocr.can_auto_install);
+          state.ocrLangs = Array.isArray(inst.ocr.langs) ? inst.ocr.langs : [];
+        }
+        syncExportUi();
+        renderHome();
+        if (state.ocrAvailable) {
+          toast('OCR engine ready (ID + EN)');
+        } else {
+          toast((inst && inst.error) || 'Could not auto-install OCR engine on server');
+        }
+      }
     });
 
     $('btnDsClearHist').addEventListener('click', async function () {
@@ -1820,9 +2600,7 @@
     $('btnDsOpenFm').addEventListener('click', function () {
       var srv = lastExportResult && lastExportResult.saved_server_paths && lastExportResult.saved_server_paths[0];
       var dir = srv ? getFolderFromFilePath(srv) : state.serverFolder;
-      if (typeof window.browsePath === 'function') {
-        try { window.browsePath(dir || ''); } catch (_) {}
-      }
+      openServerFolderInFm(dir || '');
     });
     $('btnDsOpenSavedLocal').addEventListener('click', function () {
       if (!isDesktopNativeSaveAvailable() || !lastExportResult || !lastExportResult.saved_local_paths || !lastExportResult.saved_local_paths.length) return;
@@ -1830,16 +2608,42 @@
       window.MyServerDesktopBridge.openLocalFolder(getFolderFromFilePath(lp) || state.localFolder).catch(function () {});
     });
     $('btnDsShareRes').addEventListener('click', async function () {
-      if (!lastExportResult || !lastExportResult.download_files || !lastExportResult.download_files.length) {
-        toast('Enable Local or Both to share file');
+      var blob = null;
+      var fname = '';
+      var mime = 'application/pdf';
+      var df = (lastExportResult && Array.isArray(lastExportResult.download_files) && lastExportResult.download_files[0]) || null;
+      if (df) {
+        fname = df.name;
+        mime = df.mime || 'application/octet-stream';
+        blob = base64ToBlob(df.base64, mime);
+      } else if (lastExportResult && Array.isArray(lastExportResult.saved_server_paths) && lastExportResult.saved_server_paths.length && canCallBackend()) {
+        var srvPath = lastExportResult.saved_server_paths[0];
+        fname = String(srvPath).split('/').pop() || ((lastExportResult.title || 'scan') + '.' + (lastExportResult.format || 'pdf'));
+        toast('Preparing file to share...');
+        try {
+          var dlRes = await authFetch(String(backendOrigin).replace(/\/+$/, '') + '/api/v1/storage/download?path=' + encodeURIComponent(srvPath));
+          if (!dlRes || !dlRes.ok) throw new Error('Download failed');
+          blob = await dlRes.blob();
+          mime = blob.type || (String(lastExportResult.format || '').toLowerCase() === 'png' ? 'image/png' : (String(lastExportResult.format || '').toLowerCase() === 'jpg' ? 'image/jpeg' : 'application/pdf'));
+        } catch (_) {
+          toast('Failed to fetch server file for sharing');
+          return;
+        }
+      } else {
+        toast('No exported file available to share');
         return;
       }
-      var df = lastExportResult.download_files[0];
-      var blob = base64ToBlob(df.base64, df.mime);
       if (navigator.share && typeof File === 'function') {
-        try { await navigator.share({ files: [new File([blob], df.name, { type: df.mime })], title: lastExportResult.title }); return; } catch (_) {}
+        try {
+          await navigator.share({ files: [new File([blob], fname, { type: mime })], title: (lastExportResult && lastExportResult.title) || fname });
+          return;
+        } catch (_) {}
       }
-      await saveFilesLocally([df]);
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement('a');
+      a.href = url; a.download = fname;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function (u) { URL.revokeObjectURL(u); }, 4000, url);
       toast('Saved for sharing');
     });
     var resetScanNew = function () { clearDraftPages(); $('dsFilenameInput').value = ''; setPage('home'); };
@@ -1894,9 +2698,7 @@
         return;
       }
       var openDir = t.closest('[data-ds-open-dir]');
-      if (openDir && typeof window.browsePath === 'function') {
-        try { window.browsePath(openDir.dataset.dsOpenDir); } catch (_) {}
-      }
+      if (openDir) openServerFolderInFm(openDir.dataset.dsOpenDir);
     });
 
     var wrap = $('dsCanvasWrap');
