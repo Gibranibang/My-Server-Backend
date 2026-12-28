@@ -141,9 +141,50 @@ class TestHybridFfmpegArgs(unittest.TestCase):
 
         tr = vp.build_ffmpeg_stream_args("/v/a.mkv", mode="transcode", audio_index=2, start_sec=90)
         self.assertIn("libx264", tr)
+        self.assertIn("scale=trunc(iw/2)*2:trunc(ih/2)*2", tr)
         self.assertIn("aac", tr)
         self.assertIn("0:a:2?", tr)
         self.assertIn("frag_keyframe+empty_moov+default_base_moof", tr)
+
+
+class TestStreamTokenScopeAuth(unittest.TestCase):
+    def test_resolve_authorized_video_path_passes_target_path(self):
+        from unittest.mock import patch
+
+        captured = {}
+
+        def fake_verify(user, allow_stream_scope=False, target_path=None):
+            captured["allow_stream_scope"] = allow_stream_scope
+            captured["target_path"] = target_path
+            if user.get("scope") == "stream" and user.get("path") != target_path:
+                raise vp.HTTPException(status_code=403, detail="mismatch")
+            return {"username": "admin", "role": "admin", "allowed_disks": "[]"}
+
+        with tempfile.TemporaryDirectory() as root:
+            os.makedirs(os.path.join(root, "WhatsApp"))
+            f_path = os.path.join(root, "WhatsApp", "VID-20231223-WA0001.mp4")
+            with open(f_path, "wb") as f:
+                f.write(b"x")
+
+            with patch.object(vp._app_config, "STORAGE_DIR", root), patch.object(
+                vp, "verify_active_jwt_user", side_effect=fake_verify
+            ):
+                _, rel, _ = vp._resolve_authorized_video_path(
+                    {"sub": "admin", "scope": "stream", "path": "WhatsApp/VID-20231223-WA0001.mp4"},
+                    "WhatsApp/VID-20231223-WA0001.mp4",
+                    require_exists=True,
+                )
+                self.assertEqual(rel, "WhatsApp/VID-20231223-WA0001.mp4")
+                self.assertTrue(captured["allow_stream_scope"])
+                self.assertEqual(captured["target_path"], "WhatsApp/VID-20231223-WA0001.mp4")
+
+                with self.assertRaises(vp.HTTPException) as ctx:
+                    vp._resolve_authorized_video_path(
+                        {"sub": "admin", "scope": "stream", "path": "WhatsApp/other.mp4"},
+                        "WhatsApp/VID-20231223-WA0001.mp4",
+                        require_exists=True,
+                    )
+                self.assertEqual(ctx.exception.status_code, 403)
 
 
 if __name__ == "__main__":

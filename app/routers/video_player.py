@@ -83,7 +83,7 @@ else:  # pragma: no cover
     def get_current_user():  # type: ignore
         return {}
 
-    def verify_active_jwt_user(u: Any, allow_stream_scope: bool = False):  # type: ignore
+    def verify_active_jwt_user(u: Any, allow_stream_scope: bool = False, target_path: Optional[str] = None):  # type: ignore
         return u or {}
 
 logger = logging.getLogger("myserver.video_player")
@@ -252,12 +252,6 @@ def _resolve_authorized_video_path(
     *,
     require_exists: bool = False,
 ) -> Tuple[Dict[str, Any], str, str]:
-    user_rec = verify_active_jwt_user(current_user, allow_stream_scope=True)
-    username = str(user_rec.get("username") or "").strip().lower()
-    role = normalize_user_role(user_rec.get("role"))
-    is_admin = bool(role in ("admin", "root") or is_admin_username(username))
-    allowed_disks = None if is_admin else _parse_allowed_disks(user_rec.get("allowed_disks", "[]"))
-
     storage_root = str(getattr(_app_config, "STORAGE_DIR", STORAGE_DIR))
     try:
         canonical_rel, abs_path = resolve_safe_storage_target(storage_root, raw_path)
@@ -266,6 +260,16 @@ def _resolve_authorized_video_path(
 
     if not canonical_rel:
         raise HTTPException(status_code=400, detail="Path berkas tidak boleh kosong.")
+
+    user_rec = verify_active_jwt_user(
+        current_user,
+        allow_stream_scope=True,
+        target_path=canonical_rel,
+    )
+    username = str(user_rec.get("username") or "").strip().lower()
+    role = normalize_user_role(user_rec.get("role"))
+    is_admin = bool(role in ("admin", "root") or is_admin_username(username))
+    allowed_disks = None if is_admin else _parse_allowed_disks(user_rec.get("allowed_disks", "[]"))
 
     if not is_admin and is_storage_path_forbidden(canonical_rel, username, allowed_disks, is_admin=is_admin):
         raise HTTPException(status_code=403, detail="Akses ke berkas ini tidak diizinkan.")
@@ -761,7 +765,9 @@ def build_ffmpeg_stream_args(
         cmd += ["-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-ac", "2"]
     else:
         cmd += [
-            "-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p",
+            "-c:v", "libx264", "-preset", "veryfast", "-crf", "23",
+            "-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2",
+            "-pix_fmt", "yuv420p",
             "-c:a", "aac", "-b:a", "192k", "-ac", "2",
         ]
     cmd += [

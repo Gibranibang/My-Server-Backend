@@ -74,6 +74,7 @@
     streamMode: 'direct',
     hybridOffsetSec: 0,
     hybridFallbackTried: false,
+    directFallbackTried: false,
     knownDurationSec: 0,
     hideTimer: null,
     hudTimer: null,
@@ -793,6 +794,7 @@
     state.streamMode = 'direct';
     state.hybridOffsetSec = 0;
     state.hybridFallbackTried = false;
+    state.directFallbackTried = false;
     state.knownDurationSec = 0;
     state.seekProgressFrac = 0;
     state.waveAmp = 0;
@@ -1526,10 +1528,16 @@
     v.addEventListener('error', function () {
       if (!state.open || !v.getAttribute('src')) return;
       var item = getActiveItem();
-      if (item && state.streamMode === 'direct' && !state.hybridFallbackTried) {
+      if (item && state.streamMode !== 'transcode' && !state.hybridFallbackTried) {
         state.hybridFallbackTried = true;
         showHud('Switching to compatible stream...', 2000);
         startStream(item, state.loadSeq, 'transcode', state.activeAudioIdx, getEffectiveCurrentTime(), true);
+        return;
+      }
+      if (item && state.streamMode !== 'direct' && !state.directFallbackTried) {
+        state.directFallbackTried = true;
+        showHud('Retrying direct stream...', 1800);
+        startStream(item, state.loadSeq, 'direct', state.activeAudioIdx, getEffectiveCurrentTime(), true);
         return;
       }
       setLoading(false);
