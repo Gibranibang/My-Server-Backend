@@ -2606,6 +2606,7 @@
     .thumb-pdf { background: var(--danger-bg); color: var(--danger); }
     .thumb-vid { background: var(--accent-soft); color: var(--accent-ink-text); }
     .thumb-audio { background: var(--accent-soft); color: var(--accent-ink-text); }
+    .thumb-apk { background: var(--accent-soft); color: var(--accent-ink-text); }
     .thumb-fig { background: rgba(99, 102, 241, 0.14); color: #6366F1; }
     .thumb-img { background: var(--info-bg); color: var(--series-sec); }
     .thumb-doc { background: var(--sec-surface); color: var(--accent-ink-text); border: 1px solid var(--line); }
@@ -8619,6 +8620,9 @@
     .file-badge.tone-media { background: var(--accent-card); color: var(--brand-green); }
     .file-badge.tone-video { background: var(--info-bg); color: var(--brand-blue); }
     .file-badge.tone-audio { background: var(--accent-soft); color: var(--accent-ink-text); }
+    .file-badge.tone-apk { background: var(--accent-soft); color: var(--accent-ink-text); }
+    .file-badge.tone-apk.has-apk-icon { background: var(--card-alt); }
+    .file-badge.tone-apk img { object-fit: contain; padding: 3px; }
     .file-badge img { width: 100%; height: 100%; object-fit: cover; display: block; }
     .file-more-btn {
       width: 38px;
@@ -15162,9 +15166,9 @@
       }
     }
   </style>
-  <link rel="stylesheet" href="/static/vendor/music-player.css?v=3.8.2">
-  <link rel="stylesheet" href="/static/vendor/doc-scanner.css?v=3.8.2">
-  <link rel="stylesheet" href="/static/vendor/video-player.css?v=3.8.2">
+  <link rel="stylesheet" href="/static/vendor/music-player.css?v=3.8.3">
+  <link rel="stylesheet" href="/static/vendor/doc-scanner.css?v=3.8.3">
+  <link rel="stylesheet" href="/static/vendor/video-player.css?v=3.8.3">
 </head>
 <body>
   <canvas id="myserverAmbientBgCanvas" aria-hidden="true"></canvas>
@@ -16698,11 +16702,11 @@
                   <h2 id="hdrSetUpdates" class="t-heading" style="margin:0; font-size:15px;">Updates &amp; Diagnostics</h2>
                 </div>
               </div>
-              <span class="status-pill neutral mono" id="settingsBackendVersionChip">v3.8.2</span>
+              <span class="status-pill neutral mono" id="settingsBackendVersionChip">v3.8.3</span>
             </div>
             <div class="sheet-field-group">
               <div class="sheet-field-head">
-                <div class="switch-info"><strong>My-Server Backend</strong><span id="v3SettingsVerText">v3.8.2 · Running live</span></div>
+                <div class="switch-info"><strong>My-Server Backend</strong><span id="v3SettingsVerText">v3.8.3 · Running live</span></div>
               </div>
               <div id="settingsBackendUpdateBtns" class="settings-btn-flex-row">
                 <button type="button" class="btn-sm primary" id="btnSettingsCheckBackendUpdate" onclick="settingsCheckBackendUpdate()">Check Update</button>
@@ -22783,11 +22787,13 @@
         const thumb = document.createElement('span');
         thumb.className = 'last-opened-chip-thumb';
         const extVal = (it.extension || (it.name && it.name.includes('.') ? '.' + it.name.split('.').pop() : '')).toLowerCase();
-        if (isImageExtension(extVal) || isVideoExtension(extVal)) {
+        if (isThumbSupportedExtension(extVal)) {
           const img = document.createElement('img');
           img.src = withAuthToken(backendOrigin + '/api/v1/storage/thumbnail?path=' + encodeURIComponent(it.path) + '&size=128&v=4');
           img.alt = it.name || '';
           img.loading = 'lazy';
+          img.decoding = 'async';
+          if (isApkExtension(extVal)) img.style.objectFit = 'contain';
           img.onerror = () => { thumb.innerHTML = renderFileThumbBadge(it.name, extVal); };
           thumb.appendChild(img);
         } else {
@@ -22868,6 +22874,9 @@
       if (isAudioExtension(lower)) {
         return '<span class="thumb thumb-audio" aria-hidden="true"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg></span>';
       }
+      if (isApkExtension(lower)) {
+        return '<span class="thumb thumb-apk" aria-hidden="true"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5 16v-1a7 7 0 0 1 14 0v1"/><line x1="8.5" y1="7.5" x2="6.5" y2="4.5"/><line x1="15.5" y1="7.5" x2="17.5" y2="4.5"/><circle cx="9.5" cy="13" r="0.9" fill="currentColor" stroke="none"/><circle cx="14.5" cy="13" r="0.9" fill="currentColor" stroke="none"/><path d="M4 16h16v2.5a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18.5V16Z"/></svg></span>';
+      }
       if (lower === '.fig') {
         return '<span class="thumb thumb-fig" aria-hidden="true">FIG</span>';
       }
@@ -22938,7 +22947,35 @@
         } else if (isAudioExtension(extVal)) {
           const box = document.createElement('span');
           box.className = 'file-badge tone-audio';
-          box.innerHTML = '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>';
+          const fallbackSvg = '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>';
+          if (it.path) {
+            const img = document.createElement('img');
+            img.src = withAuthToken(`${backendOrigin}/api/v1/storage/thumbnail?path=${encodeURIComponent(it.path)}&size=128&v=4`);
+            img.alt = it.name || '';
+            img.loading = 'lazy';
+            img.decoding = 'async';
+            img.addEventListener('error', () => { box.innerHTML = fallbackSvg; });
+            box.appendChild(img);
+          } else {
+            box.innerHTML = fallbackSvg;
+          }
+          mainBtn.appendChild(box);
+        } else if (isApkExtension(extVal)) {
+          const box = document.createElement('span');
+          box.className = 'file-badge tone-apk';
+          const fallbackSvg = '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 16v-1a7 7 0 0 1 14 0v1"/><line x1="8.5" y1="7.5" x2="6.5" y2="4.5"/><line x1="15.5" y1="7.5" x2="17.5" y2="4.5"/><circle cx="9.5" cy="13" r="0.9" fill="currentColor" stroke="none"/><circle cx="14.5" cy="13" r="0.9" fill="currentColor" stroke="none"/><path d="M4 16h16v2.5a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18.5V16Z"/></svg>';
+          if (it.path) {
+            const img = document.createElement('img');
+            img.src = withAuthToken(`${backendOrigin}/api/v1/storage/thumbnail?path=${encodeURIComponent(it.path)}&size=128&v=4`);
+            img.alt = it.name || '';
+            img.loading = 'lazy';
+            img.decoding = 'async';
+            img.addEventListener('load', () => { box.classList.add('has-apk-icon'); });
+            img.addEventListener('error', () => { box.classList.remove('has-apk-icon'); box.innerHTML = fallbackSvg; });
+            box.appendChild(img);
+          } else {
+            box.innerHTML = fallbackSvg;
+          }
           mainBtn.appendChild(box);
         } else {
           const box = document.createElement('span');
@@ -25592,6 +25629,12 @@
         '.wv', '.mka', '.mid', '.midi', '.caf', '.dsf'
       ].includes((ext || '').toLowerCase());
     }
+    function isApkExtension(ext) {
+      return (ext || '').toLowerCase() === '.apk';
+    }
+    function isThumbSupportedExtension(ext) {
+      return isImageExtension(ext) || isVideoExtension(ext) || isAudioExtension(ext) || isApkExtension(ext);
+    }
     function isPdfExtension(ext) {
       return (ext || '').toLowerCase() === '.pdf';
     }
@@ -25695,6 +25738,12 @@
           svg: '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>'
         };
       }
+      if (item && isApkExtension(item.extension)) {
+        return {
+          tone: 'tone-apk',
+          svg: '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 16v-1a7 7 0 0 1 14 0v1"/><line x1="8.5" y1="7.5" x2="6.5" y2="4.5"/><line x1="15.5" y1="7.5" x2="17.5" y2="4.5"/><circle cx="9.5" cy="13" r="0.9" fill="currentColor" stroke="none"/><circle cx="14.5" cy="13" r="0.9" fill="currentColor" stroke="none"/><path d="M4 16h16v2.5a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18.5V16Z"/></svg>'
+        };
+      }
       return {
         tone: '',
         svg: '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/><path d="M16 13H8M16 17H8"/></svg>'
@@ -25706,19 +25755,20 @@
       const badge = document.createElement('span');
       badge.className = `file-badge ${ico.tone}`;
       const thumbMParam = item && item.mtime ? `&m=${encodeURIComponent(item.mtime)}` : '';
-      if (!isSelected && item && !item.is_dir && isImageExtension(item.extension)) {
+      if (!isSelected && item && !item.is_dir && isThumbSupportedExtension(item.extension)) {
+        const isApk = isApkExtension(item.extension);
         const img = document.createElement('img');
         img.src = withAuthToken(`${backendOrigin}/api/v1/storage/thumbnail?path=${encodeURIComponent(item.relative_path)}&size=${sizePx}${thumbMParam}&v=4`);
         img.alt = item.name || '';
         img.loading = 'lazy';
-        img.onerror = () => { badge.innerHTML = ico.svg; };
-        badge.appendChild(img);
-      } else if (!isSelected && item && !item.is_dir && isVideoExtension(item.extension)) {
-        const img = document.createElement('img');
-        img.src = withAuthToken(`${backendOrigin}/api/v1/storage/thumbnail?path=${encodeURIComponent(item.relative_path)}&size=${sizePx}${thumbMParam}&v=4`);
-        img.alt = item.name || '';
-        img.loading = 'lazy';
-        img.onerror = () => { badge.innerHTML = ico.svg; };
+        img.decoding = 'async';
+        if (isApk) {
+          img.onload = () => { badge.classList.add('has-apk-icon'); };
+        }
+        img.onerror = () => {
+          badge.classList.remove('has-apk-icon');
+          badge.innerHTML = ico.svg;
+        };
         badge.appendChild(img);
       } else {
         badge.innerHTML = ico.svg;
@@ -25802,13 +25852,21 @@
       const ico = v3FileBadgeSpec(item, isSelected);
       const badge = document.createElement('span');
       badge.className = `file-badge ${ico.tone}`;
-      if (!isSelected && !item.is_dir && (isImageExtension(item.extension) || isVideoExtension(item.extension))) {
+      if (!isSelected && !item.is_dir && isThumbSupportedExtension(item.extension)) {
+        const isApk = isApkExtension(item.extension);
         const img = document.createElement('img');
         const listMParam = item.mtime ? `&m=${encodeURIComponent(item.mtime)}` : '';
         img.src = withAuthToken(`${backendOrigin}/api/v1/storage/thumbnail?path=${encodeURIComponent(item.relative_path)}&size=128${listMParam}&v=4`);
         img.alt = item.name || '';
         img.loading = 'lazy';
-        img.onerror = () => { badge.innerHTML = ico.svg; };
+        img.decoding = 'async';
+        if (isApk) {
+          img.onload = () => { badge.classList.add('has-apk-icon'); };
+        }
+        img.onerror = () => {
+          badge.classList.remove('has-apk-icon');
+          badge.innerHTML = ico.svg;
+        };
         badge.appendChild(img);
       } else {
         badge.innerHTML = ico.svg;
@@ -41196,13 +41254,14 @@
       const head = `<div class="dock-search-res-head"><span>Results</span><span>${list.length}${list.length >= 24 ? '+' : ''}</span></div>`;
       const rowsHtml = list.map((item, idx) => {
         const ico = typeof v3FileBadgeSpec === 'function' ? v3FileBadgeSpec(item, false) : { tone: 'tone-doc', svg: '' };
-        const isMedia = !item.is_dir && (isImageExtension(item.extension) || isVideoExtension(item.extension));
+        const isMedia = !item.is_dir && isThumbSupportedExtension(item.extension);
+        const isApk = !item.is_dir && isApkExtension(item.extension);
         const mParam = item.mtime ? `&m=${encodeURIComponent(item.mtime)}` : '';
         const thumbUrl = isMedia && item.relative_path
           ? withAuthToken(`${backendOrigin}/api/v1/storage/thumbnail?path=${encodeURIComponent(item.relative_path)}&size=128${mParam}&v=4`)
           : '';
         const badgeInner = thumbUrl
-          ? `<img src="${escapeHtml(thumbUrl)}" alt="" loading="lazy" onerror="this.style.display='none';if(this.nextElementSibling)this.nextElementSibling.style.display='inline-flex';"><span style="display:none;align-items:center;justify-content:center;">${ico.svg}</span>`
+          ? `<img src="${escapeHtml(thumbUrl)}" alt="" loading="lazy" decoding="async"${isApk ? ' onload="this.parentElement&&this.parentElement.classList.add(\'has-apk-icon\')"' : ''} onerror="this.style.display='none';if(this.parentElement)this.parentElement.classList.remove('has-apk-icon');if(this.nextElementSibling)this.nextElementSibling.style.display='inline-flex';"><span style="display:none;align-items:center;justify-content:center;">${ico.svg}</span>`
           : ico.svg;
         const sizeLabel = item.is_dir ? 'Folder' : formatBytes(item.size);
         const relSub = item.relative_path ? `${sizeLabel} · ${item.relative_path}` : sizeLabel;
@@ -41910,7 +41969,7 @@
           if (res.status === 401) return;
           if (!res.ok) throw new Error(`HTTP ${res.status}`);
           const data = await res.json();
-          const curVer = data.current_version || (dashboardSummary && dashboardSummary.version) || '3.8.2';
+          const curVer = data.current_version || (dashboardSummary && dashboardSummary.version) || '3.8.3';
           if (chip) chip.textContent = `v${curVer}`;
           if (data.status !== 'ok') {
             if (!silent && detail) detail.textContent = `v${curVer} · Offline / check failed`;
@@ -41938,7 +41997,7 @@
         } else if (!silent) {
           const res = await authFetch(`${backendOrigin}/api/v1/dashboard/summary`);
           const data = res.ok ? await res.json() : null;
-          const curVer = (data && data.version) || (dashboardSummary && dashboardSummary.version) || '3.8.2';
+          const curVer = (data && data.version) || (dashboardSummary && dashboardSummary.version) || '3.8.3';
           if (chip) chip.textContent = `v${curVer}`;
           if (detail) detail.textContent = `v${curVer} · Running live (admin required for OTA)`;
           if (updBtn) updBtn.style.display = 'none';
@@ -45178,8 +45237,8 @@
 
     <div class="ms-toast-box" id="msToastBox" aria-live="polite"></div>
   </div>
-  <script src="/static/vendor/music-player.js?v=3.8.2"></script>
-  <script src="/static/vendor/doc-scanner.js?v=3.8.2"></script>
-  <script src="/static/vendor/video-player.js?v=3.8.2"></script>
+  <script src="/static/vendor/music-player.js?v=3.8.3"></script>
+  <script src="/static/vendor/doc-scanner.js?v=3.8.3"></script>
+  <script src="/static/vendor/video-player.js?v=3.8.3"></script>
 </body>
 </html>

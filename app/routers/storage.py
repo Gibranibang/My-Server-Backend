@@ -222,6 +222,7 @@ _VALID_THUMB_AUDIO_EXTS = {
     ".mp3", ".flac", ".m4a", ".m4b", ".m4p", ".mp4a", ".aac", ".ogg", ".oga",
     ".opus", ".wma", ".wav", ".aif", ".aiff", ".alac", ".wv", ".ape",
 }
+_VALID_THUMB_APK_EXTS = {".apk"}
 _AUDIO_COVER_SIDECARS = (
     "cover.jpg", "cover.jpeg", "cover.png", "cover.webp",
     "folder.jpg", "folder.jpeg", "folder.png", "folder.webp",
@@ -1993,7 +1994,7 @@ def _thumb_cache_key(canonical_rel: str, file_mtime: int, size: int) -> str:
 
 
 def _find_cached_thumb(thumb_dir: str, cache_key: str) -> Optional[Tuple[str, str]]:
-    for ext, mime in ((".webp", "image/webp"), (".jpg", "image/jpeg")):
+    for ext, mime in ((".webp", "image/webp"), (".jpg", "image/jpeg"), (".png", "image/png")):
         cand = os.path.join(thumb_dir, f"{cache_key}{ext}")
         try:
             if os.path.isfile(cand) and os.path.getsize(cand) > 0:
@@ -2396,6 +2397,174 @@ def _find_audio_sidecar_cover(target_file: str) -> Optional[str]:
     return None
 
 
+def _read_image_dims_header(raw: bytes) -> Optional[Tuple[int, int]]:
+    """Baca dimensi gambar dari header PNG/WebP tanpa decode penuh."""
+    if not raw or len(raw) < 24:
+        return None
+    if raw[:8] == b"\x89PNG\r\n\x1a\n" and raw[12:16] == b"IHDR":
+        w, h = struct.unpack(">II", raw[16:24])
+        return (w, h) if w > 0 and h > 0 else None
+    if raw[:4] == b"RIFF" and raw[8:12] == b"WEBP":
+        chunk = raw[12:16]
+        if chunk == b"VP8X" and len(raw) >= 30:
+            w = 1 + int.from_bytes(raw[24:27], "little")
+            h = 1 + int.from_bytes(raw[27:30], "little")
+            return (w, h) if w > 0 and h > 0 else None
+        if chunk == b"VP8L" and len(raw) >= 25 and raw[20] == 0x2F:
+            bits = int.from_bytes(raw[21:25], "little")
+            w = (bits & 0x3FFF) + 1
+            h = ((bits >> 14) & 0x3FFF) + 1
+            return (w, h) if w > 0 and h > 0 else None
+        if chunk == b"VP8 " and len(raw) >= 30 and raw[23:26] == b"\x9d\x01\x2a":
+            w = int.from_bytes(raw[26:28], "little") & 0x3FFF
+            h = int.from_bytes(raw[28:30], "little") & 0x3FFF
+            return (w, h) if w > 0 and h > 0 else None
+    return None
+
+
+def _extract_apk_icon_bytes(target_file: str) -> Optional[bytes]:
+    """Ekstrak ikon launcher dari berkas APK menggunakan zipfile murni & aman dari zip-bomb."""
+    max_entry_bytes = 4 * 1024 * 1024
+    raster_exts = (".png", ".webp", ".jpg", ".jpeg")
+    try:
+        with zipfile.ZipFile(target_file, "r") as zf:
+            best_info = None
+            best_score = -10_000
+            fallback_candidates = []
+            for info in zf.infolist():
+                if info.is_dir():
+                    continue
+                sz = info.file_size
+                if sz <= 200 or sz > max_entry_bytes:
+                    continue
+                low = info.filename.replace("\\", "/").lower()
+                if low.endswith(".9.png") or not low.endswith(raster_exts):
+                    continue
+                base = os.path.basename(low)
+                stem = os.path.splitext(base)[0]
+
+                name_score = 0
+                if stem in ("ic_launcher", "ic_launcher_round"):
+                    name_score = 40
+                elif "ic_launcher_foreground" in stem:
+                    name_score = 20
+                elif "ic_launcher" in stem:
+                    name_score = 15
+                    if "_background" in stem or "_monochrome" in stem:
+                        name_score -= 30
+                elif "app_icon" in stem or "launcher_icon" in stem or "icon_launcher" in stem:
+                    name_score = 25
+                elif "/icon." in low:
+                    name_score = 10
+
+                if name_score > 0:
+                    score = name_score
+                    if "mipmap" in low:
+                        score += 15
+                    elif "drawable" in low:
+                        score += 8
+                    if "xxxhdpi" in low:
+                        score += 12
+                    elif "xxhdpi" in low:
+                        score += 10
+                    elif "xhdpi" in low:
+                        score += 8
+                    elif "hdpi" in low:
+                        score += 6
+                    elif "mdpi" in low:
+                        score += 4
+                    elif "anydpi" in low:
+                        score += 2
+                    tie = min(sz, 1_000_000) / 1_000_000.0
+                    full_score = score + tie
+                    if full_score > best_score:
+                        best_score = full_score
+                        best_info = info
+                elif low.startswith("res/") and low.endswith((".png", ".webp")) and 500 <= sz <= 2_000_000:
+                    fallback_candidates.append(info)
+
+            if best_info is not None:
+                with zf.open(best_info, "r") as fp:
+                    raw = fp.read(max_entry_bytes + 1)
+                if 0 < len(raw) <= max_entry_bytes and _detect_image_mime_from_bytes(raw):
+                    return raw
+
+            # Strategi 2: APK ter-obfuscate (AAPT2/R8) seperti res/XY.png
+            fallback_candidates.sort(key=lambda inf: inf.file_size, reverse=True)
+            chosen_info = None
+            chosen_rank = (-1, -1)
+            for info in fallback_candidates[:25]:
+                try:
+                    with zf.open(info, "r") as fp:
+                        hdr = fp.read(64)
+                    dims = _read_image_dims_header(hdr)
+                    if not dims:
+                        continue
+                    w, h = dims
+                    if 48 <= w <= 512 and 48 <= h <= 512:
+                        ratio = w / float(h)
+                        if 0.85 <= ratio <= 1.15:
+                            # Prioritaskan ikon tepat persegi dan ukuran >= 96px
+                            is_exact_sq = 1 if w == h else 0
+                            rank = (is_exact_sq, min(w, h), info.file_size)
+                            if rank > chosen_rank:
+                                chosen_rank = rank
+                                chosen_info = info
+                except Exception:
+                    continue
+            if chosen_info is not None:
+                with zf.open(chosen_info, "r") as fp:
+                    raw = fp.read(max_entry_bytes + 1)
+                if 0 < len(raw) <= max_entry_bytes and _detect_image_mime_from_bytes(raw):
+                    return raw
+    except Exception:
+        return None
+    return None
+
+
+def _save_alpha_icon_bytes_as_thumb(
+    raw_bytes: bytes,
+    size: int,
+    webp_cache: str,
+    png_cache: str,
+    tmp_paths: List[str],
+) -> Tuple[str, str]:
+    """Simpan ikon APK sebagai thumbnail WebP/PNG dengan menjaga transparansi RGBA."""
+    rand_tag = uuid.uuid4().hex[:6]
+    tmp_webp = f"{webp_cache}.tmp.{rand_tag}"
+    tmp_png = f"{png_cache}.tmp.{rand_tag}"
+    tmp_paths.extend([tmp_webp, tmp_png])
+    try:
+        from PIL import Image, ImageOps
+        Image.MAX_IMAGE_PIXELS = 40_000_000
+        with Image.open(io.BytesIO(raw_bytes)) as im:
+            im = ImageOps.exif_transpose(im)
+            resample_name = "LANCZOS" if size <= 256 else "BICUBIC"
+            resample_filter = getattr(getattr(Image, "Resampling", Image), resample_name, Image.BICUBIC)
+            im.thumbnail((size, size), resample=resample_filter)
+            if im.mode not in ("RGBA", "RGB"):
+                im = im.convert("RGBA")
+            try:
+                im.save(tmp_webp, format="WEBP", quality=86, method=1)
+                os.replace(tmp_webp, webp_cache)
+                return webp_cache, "image/webp"
+            except Exception:
+                im.save(tmp_png, format="PNG", optimize=True)
+                os.replace(tmp_png, png_cache)
+                return png_cache, "image/png"
+    except Exception:
+        mime = _detect_image_mime_from_bytes(raw_bytes)
+        if mime == "image/webp":
+            with open(tmp_webp, "wb") as wf:
+                wf.write(raw_bytes)
+            os.replace(tmp_webp, webp_cache)
+            return webp_cache, "image/webp"
+        with open(tmp_png, "wb") as pf:
+            pf.write(raw_bytes)
+        os.replace(tmp_png, png_cache)
+        return png_cache, mime or "image/png"
+
+
 def _save_raw_image_bytes_as_thumb(raw_bytes: bytes, size: int, webp_cache: str, jpg_cache: str, tmp_paths: List[str]) -> Tuple[str, str]:
     rand_tag = uuid.uuid4().hex[:6]
     tmp_webp = f"{webp_cache}.tmp.{rand_tag}"
@@ -2595,7 +2764,12 @@ def _generate_thumbnail_to_disk(
 ) -> Tuple[str, str, str]:
     """Generate thumbnail WebP/JPEG ke disk dengan batas semaphore & tanpa menahan RAM."""
     ext = os.path.splitext(target_file)[1].lower()
-    if ext not in _VALID_THUMB_IMG_EXTS and ext not in _VALID_THUMB_VIDEO_EXTS and ext not in _VALID_THUMB_AUDIO_EXTS:
+    if (
+        ext not in _VALID_THUMB_IMG_EXTS
+        and ext not in _VALID_THUMB_VIDEO_EXTS
+        and ext not in _VALID_THUMB_AUDIO_EXTS
+        and ext not in _VALID_THUMB_APK_EXTS
+    ):
         raise HTTPException(status_code=415, detail=f"Pembuatan thumbnail tidak didukung untuk tipe berkas {ext}")
 
     if ext in _VALID_THUMB_AUDIO_EXTS:
@@ -2683,6 +2857,16 @@ def _generate_thumbnail_to_disk(
                     pass
             _write_cached_noart(thumb_dir, cache_key)
             raise HTTPException(status_code=404, detail="Album art tidak ditemukan")
+
+        if ext in _VALID_THUMB_APK_EXTS:
+            icon_bytes = _extract_apk_icon_bytes(target_file)
+            if icon_bytes:
+                png_cache = os.path.join(thumb_dir, f"{cache_key}.png")
+                out_path, out_mime = _save_alpha_icon_bytes_as_thumb(icon_bytes, size, webp_cache, png_cache, tmp_paths)
+                _prune_thumb_cache(thumb_dir)
+                return out_path, out_mime, cache_key
+            _write_cached_noart(thumb_dir, cache_key)
+            raise HTTPException(status_code=404, detail="Ikon APK tidak ditemukan")
 
         if ext in _VALID_THUMB_VIDEO_EXTS:
             tmp_jpg = f"{jpg_cache}.tmp.{rand_tag}"
@@ -3417,7 +3601,12 @@ def get_file_thumbnail(
         raise HTTPException(status_code=403, detail="Tidak diizinkan mengakses berkas.")
 
     ext = os.path.splitext(canonical_rel)[1].lower()
-    if ext not in _VALID_THUMB_IMG_EXTS and ext not in _VALID_THUMB_VIDEO_EXTS and ext not in _VALID_THUMB_AUDIO_EXTS:
+    if (
+        ext not in _VALID_THUMB_IMG_EXTS
+        and ext not in _VALID_THUMB_VIDEO_EXTS
+        and ext not in _VALID_THUMB_AUDIO_EXTS
+        and ext not in _VALID_THUMB_APK_EXTS
+    ):
         raise HTTPException(status_code=415, detail=f"Pembuatan thumbnail tidak didukung untuk tipe berkas {ext}")
 
     thumb_dir = _thumb_cache_dir()
@@ -3429,7 +3618,7 @@ def get_file_thumbnail(
             "Cache-Control": "private, max-age=604800, immutable",
             "ETag": fast_etag,
         }
-        if ext in _VALID_THUMB_AUDIO_EXTS and _has_cached_noart(thumb_dir, fast_key):
+        if (ext in _VALID_THUMB_AUDIO_EXTS or ext in _VALID_THUMB_APK_EXTS) and _has_cached_noart(thumb_dir, fast_key):
             return Response(status_code=404, headers={"Cache-Control": "private, max-age=86400", "X-Content-Type-Options": "nosniff"})
         fast_hit = _find_cached_thumb(thumb_dir, fast_key)
         if fast_hit is not None:
@@ -3454,7 +3643,7 @@ def get_file_thumbnail(
         "ETag": etag,
     }
 
-    if ext in _VALID_THUMB_AUDIO_EXTS and _has_cached_noart(thumb_dir, cache_key):
+    if (ext in _VALID_THUMB_AUDIO_EXTS or ext in _VALID_THUMB_APK_EXTS) and _has_cached_noart(thumb_dir, cache_key):
         return Response(status_code=404, headers={"Cache-Control": "private, max-age=86400", "X-Content-Type-Options": "nosniff"})
 
     hit = _find_cached_thumb(thumb_dir, cache_key)
@@ -3470,7 +3659,7 @@ def get_file_thumbnail(
         out_path, out_mime, _ = _generate_thumbnail_to_disk(canonical_rel, target_file, size, thumb_dir, sem_timeout=10.0)
         return FileResponse(out_path, media_type=out_mime, headers=resp_headers)
     except HTTPException as http_exc:
-        if ext in _VALID_THUMB_AUDIO_EXTS and http_exc.status_code == 404:
+        if (ext in _VALID_THUMB_AUDIO_EXTS or ext in _VALID_THUMB_APK_EXTS) and http_exc.status_code == 404:
             return Response(status_code=404, headers={"Cache-Control": "private, max-age=86400", "X-Content-Type-Options": "nosniff"})
         raise
     except Exception as e:
