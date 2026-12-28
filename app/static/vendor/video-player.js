@@ -75,6 +75,8 @@
     hybridOffsetSec: 0,
     hybridFallbackTried: false,
     directFallbackTried: false,
+    authFallbackTried: false,
+    lastStreamUrl: '',
     knownDurationSec: 0,
     hideTimer: null,
     hudTimer: null,
@@ -682,22 +684,29 @@
     doAuthFetch(getBackendOrigin() + '/api/v1/video/progress', opts).catch(function () {});
   }
 
-  function resolvePlaybackUrl(item, mode, audioIdx, startSec) {
+  function resolvePlaybackUrl(item, mode, audioIdx, startSec, forceMainToken) {
     var isHybrid = mode && mode !== 'direct';
     var endpoint = isHybrid ? '/api/v1/video/stream-hybrid' : '/api/v1/storage/stream';
     var extra = isHybrid
       ? '&mode=' + encodeURIComponent(mode) + '&audio_index=' + encodeURIComponent(audioIdx || 0) + '&start_sec=' + encodeURIComponent(Math.max(0, Number(startSec) || 0).toFixed(2))
       : '';
+    var base = getBackendOrigin() + endpoint + '?path=' + encodeURIComponent(item.relative_path) + extra;
+    // Hybrid streams & auth fallbacks use the main access token directly so both updated
+    // and older deployed backends accept the request without scope='stream' 403 mismatches.
+    if (isHybrid || forceMainToken) {
+      if (typeof withAuthToken === 'function') return Promise.resolve(withAuthToken(base));
+      var mainTok = getAuthToken();
+      return Promise.resolve(mainTok ? base + '&token=' + encodeURIComponent(mainTok) : base);
+    }
     if (typeof resolveScopedStreamUrl === 'function') {
       return resolveScopedStreamUrl(item.relative_path, endpoint, extra);
     }
-    var base = getBackendOrigin() + endpoint + '?path=' + encodeURIComponent(item.relative_path) + extra;
     if (typeof withAuthToken === 'function') return Promise.resolve(withAuthToken(base));
     var tok = getAuthToken();
     return Promise.resolve(tok ? base + '&token=' + encodeURIComponent(tok) : base);
   }
 
-  function startStream(item, seq, mode, audioIdx, startSec, autoPlay) {
+  function startStream(item, seq, mode, audioIdx, startSec, autoPlay, forceMainToken) {
     var v = state.els.video;
     state.streamMode = mode || 'direct';
     state.activeAudioIdx = Math.max(0, Number(audioIdx) || 0);
@@ -705,8 +714,9 @@
     syncAudioMenuUi();
     setLoading(true);
 
-    resolvePlaybackUrl(item, state.streamMode, state.activeAudioIdx, startSec).then(function (url) {
+    resolvePlaybackUrl(item, state.streamMode, state.activeAudioIdx, startSec, forceMainToken).then(function (url) {
       if (seq !== state.loadSeq || !state.els.video) return;
+      state.lastStreamUrl = url;
       v.loop = state.loopEnabled && state.streamMode === 'direct';
       v.playbackRate = state.isSpeedBoost ? 2.0 : state.playbackRate;
       if (state.streamMode === 'direct' && startSec > 0) {
@@ -795,6 +805,8 @@
     state.hybridOffsetSec = 0;
     state.hybridFallbackTried = false;
     state.directFallbackTried = false;
+    state.authFallbackTried = false;
+    state.lastStreamUrl = '';
     state.knownDurationSec = 0;
     state.seekProgressFrac = 0;
     state.waveAmp = 0;
@@ -1249,7 +1261,11 @@
       '<div class="vp-hud-pill" aria-live="polite"></div>',
       '<div class="vp-error-card">',
       '  <p>Video format cannot be played directly in this browser.</p>',
-      '  <button type="button" class="vp-error-btn" data-vp="download">Download Video</button>',
+      '  <div class="vp-error-detail" data-vp="error-detail"></div>',
+      '  <div class="vp-error-actions">',
+      '    <button type="button" class="vp-error-btn is-sec" data-vp="retry">Retry</button>',
+      '    <button type="button" class="vp-error-btn" data-vp="download">Download Video</button>',
+      '  </div>',
       '</div>',
       '<div class="vp-controls">',
       '  <div class="vp-topbar">',
@@ -1319,6 +1335,7 @@
       seekHud: root.querySelector('.vp-seek-hud'),
       hud: root.querySelector('.vp-hud-pill'),
       errorCard: root.querySelector('.vp-error-card'),
+      errorDetail: root.querySelector('[data-vp="error-detail"]'),
       title: root.querySelector('.vp-title'),
       counter: root.querySelector('[data-vp="counter"]'),
       subBtn: root.querySelector('[data-vp="sub"]'),
@@ -1433,6 +1450,15 @@
       window.open(dlUrl, '_blank', 'noopener');
     };
     root.querySelector('[data-vp="download"]').addEventListener('click', triggerDownloadActive);
+    var retryBtn = root.querySelector('[data-vp="retry"]');
+    if (retryBtn) {
+      retryBtn.addEventListener('click', function () {
+        var item = getActiveItem();
+        if (!item) return;
+        if (state.els.errorCard) state.els.errorCard.classList.remove('is-visible');
+        loadVideoAt(state.currentIndex, Math.max(0, getEffectiveCurrentTime()));
+      });
+    }
     root.querySelector('[data-vp="menu-download"]').addEventListener('click', function () {
       setMoreMenuOpen(false);
       triggerDownloadActive();
@@ -1528,19 +1554,59 @@
     v.addEventListener('error', function () {
       if (!state.open || !v.getAttribute('src')) return;
       var item = getActiveItem();
+      if (item && state.streamMode === 'direct' && !state.authFallbackTried) {
+        state.authFallbackTried = true;
+        startStream(item, state.loadSeq, 'direct', state.activeAudioIdx, getEffectiveCurrentTime(), true, true);
+        return;
+      }
       if (item && state.streamMode !== 'transcode' && !state.hybridFallbackTried) {
         state.hybridFallbackTried = true;
         showHud('Switching to compatible stream...', 2000);
-        startStream(item, state.loadSeq, 'transcode', state.activeAudioIdx, getEffectiveCurrentTime(), true);
+        startStream(item, state.loadSeq, 'transcode', state.activeAudioIdx, getEffectiveCurrentTime(), true, true);
         return;
       }
       if (item && state.streamMode !== 'direct' && !state.directFallbackTried) {
         state.directFallbackTried = true;
         showHud('Retrying direct stream...', 1800);
-        startStream(item, state.loadSeq, 'direct', state.activeAudioIdx, getEffectiveCurrentTime(), true);
+        startStream(item, state.loadSeq, 'direct', state.activeAudioIdx, getEffectiveCurrentTime(), true, true);
         return;
       }
       setLoading(false);
+      if (state.els.errorDetail) {
+        var errCode = (v.error && v.error.code) ? v.error.code : 0;
+        var errNames = { 1: 'ABORTED', 2: 'NETWORK', 3: 'DECODE', 4: 'SRC_NOT_SUPPORTED' };
+        var p = state.probeInfo || {};
+        var aCodec = (Array.isArray(p.audio_tracks) && p.audio_tracks[0] && p.audio_tracks[0].codec) ? p.audio_tracks[0].codec : '-';
+        var baseDiag = 'mode=' + state.streamMode + ' | err=' + (errNames[errCode] || errCode) +
+          ' | v=' + (p.video_codec || '-') + ' a=' + aCodec +
+          ' | probe=' + (p.playback_mode || '-');
+        state.els.errorDetail.textContent = baseDiag;
+        if (state.lastStreamUrl) {
+          var diagSeq = state.loadSeq;
+          var diagUrl = state.lastStreamUrl;
+          fetch(diagUrl, { headers: { Range: 'bytes=0-1' } })
+            .then(function (r) {
+              if (diagSeq !== state.loadSeq || !state.els.errorDetail) return;
+              var ct = r.headers.get('content-type') || '';
+              if (!r.ok) {
+                return r.text().then(function (txt) {
+                  if (diagSeq !== state.loadSeq || !state.els.errorDetail) return;
+                  var extraMsg = '';
+                  try {
+                    var j = JSON.parse(txt);
+                    if (j && j.detail) extraMsg = ' · ' + String(j.detail).slice(0, 120);
+                  } catch (_) {}
+                  state.els.errorDetail.textContent = baseDiag + ' | HTTP ' + r.status + extraMsg;
+                });
+              }
+              state.els.errorDetail.textContent = baseDiag + ' | HTTP ' + r.status + (ct ? ' (' + ct.split(';')[0] + ')' : '');
+            })
+            .catch(function (fe) {
+              if (diagSeq !== state.loadSeq || !state.els.errorDetail) return;
+              state.els.errorDetail.textContent = baseDiag + ' | net=' + (fe && fe.message ? fe.message : 'failed');
+            });
+        }
+      }
       if (state.els.errorCard) state.els.errorCard.classList.add('is-visible');
       setControlsVisible(true);
     });

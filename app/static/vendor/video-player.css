@@ -533,6 +533,27 @@
   color: rgba(244, 246, 248, 0.88);
 }
 
+.vp-error-detail {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: rgba(244, 246, 248, 0.62);
+  word-break: break-word;
+  max-width: 100%;
+}
+
+.vp-error-detail:empty {
+  display: none;
+}
+
+.vp-error-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
 .vp-error-btn {
   height: 40px;
   padding: 0 18px;
@@ -543,6 +564,12 @@
   font-size: 13px;
   font-weight: 700;
   cursor: pointer;
+}
+
+.vp-error-btn.is-sec {
+  background: #1F2326;
+  color: #F4F6F8;
+  border: 1px solid rgba(255, 255, 255, 0.12);
 }
 
 /* Fase 3.4: Speed boost pill & accumulative double-tap seek HUD */
