@@ -271,6 +271,8 @@ html[data-theme="light"] #musicPlayerOverlay .phone-np .home-indicator {
   display: flex;
   visibility: hidden;
   pointer-events: none;
+  touch-action: none;
+  overscroll-behavior: none;
   transform: translate3d(0, 100%, 0);
   opacity: 0.96;
   border-radius: 28px 28px 0 0;
@@ -407,6 +409,7 @@ html[data-theme="light"] #musicPlayerOverlay .p1-top-scrim {
   overflow: visible;
   overscroll-behavior: contain;
   scrollbar-width: none;
+  -ms-overflow-style: none;
   display: flex;
   flex-direction: column;
   justify-content: flex-start;
@@ -414,11 +417,16 @@ html[data-theme="light"] #musicPlayerOverlay .p1-top-scrim {
 }
 #musicPlayerOverlay .p2-body.is-p2-scrollable {
   overflow-y: auto;
+  touch-action: pan-y;
 }
 #musicPlayerOverlay .p2-body.is-p2-scrollable.is-p2-swinging {
   overflow: visible;
 }
-#musicPlayerOverlay .p2-body::-webkit-scrollbar { display: none; }
+#musicPlayerOverlay #phone-p2.is-p2-dragging .p2-body {
+  overflow: hidden !important;
+  touch-action: none !important;
+}
+#musicPlayerOverlay .p2-body::-webkit-scrollbar { display: none; width: 0; height: 0; }
 
 /* Shared Circle Buttons (exact My-Server 44px topbar size) */
 #musicPlayerOverlay .circle-btn {
@@ -2027,7 +2035,10 @@ html[data-theme="dark"] #musicPlayerOverlay .mp-search-results {
 #musicPlayerOverlay #phone-p2 .p2-swing-slot.is-under .p2-art-card,
 #musicPlayerOverlay #phone-p2 .p2-swing-slot.is-exit-clone .p2-art-card {
   transition: none !important;
-  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.28), 0 0 0 1px rgba(255, 255, 255, 0.06);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.22), 0 0 0 1px rgba(255, 255, 255, 0.06);
+}
+#musicPlayerOverlay #phone-p2 .p2-swing-slot.is-exit-clone .p2-art-card {
+  isolation: auto;
 }
 #musicPlayerOverlay #phone-p2 .p2-art-card.is-paused {
   transform: scale(0.955);
@@ -2138,6 +2149,43 @@ html[data-theme="dark"] #musicPlayerOverlay .mp-search-results {
   }
   #musicPlayerOverlay #phone-p2 .p2-art-card {
     border-radius: var(--p2-art-r);
+  }
+}
+@media (orientation: portrait) and (max-height: 640px) {
+  #musicPlayerOverlay #phone-p2 .p2-body {
+    padding: calc(6px + env(safe-area-inset-top)) 16px calc(14px + env(safe-area-inset-bottom));
+  }
+  #musicPlayerOverlay #phone-p2 .p2-drag-handle {
+    padding: 0 0 4px;
+  }
+  #musicPlayerOverlay #phone-p2 .p2-media-zone {
+    min-height: 0;
+  }
+  #musicPlayerOverlay #phone-p2 .p2-art-stage {
+    min-height: 0;
+    padding: 6px 0 4px;
+  }
+  #musicPlayerOverlay #phone-p2 .p2-swing-layer {
+    --p2-art-r: 18px;
+    width: min(58vw, 200px, 28dvh);
+  }
+  #musicPlayerOverlay #phone-p2 .p2-lower {
+    gap: 6px;
+  }
+  #musicPlayerOverlay #phone-p2 .p2-title {
+    font-size: 18px;
+  }
+  #musicPlayerOverlay #phone-p2 .ctrl-lime {
+    width: 54px;
+    height: 54px;
+  }
+  #musicPlayerOverlay #phone-p2 .ctrl-circle {
+    width: 42px;
+    height: 42px;
+  }
+  #musicPlayerOverlay #phone-p2 .ctrl-plain {
+    width: 34px;
+    height: 34px;
   }
 }
 #musicPlayerOverlay .p2-lower {
@@ -2386,7 +2434,8 @@ html[data-theme="dark"] #musicPlayerOverlay .mp-search-results {
   box-shadow: 0 0 0 2px rgba(15, 18, 22, 0.55);
 }
 
-#musicPlayerOverlay .p2-seek { margin-top: 2px; }
+#musicPlayerOverlay .p2-seek { margin-top: 2px; touch-action: pan-x; }
+#musicPlayerOverlay #phone-p2 .p2-seek .lime-range { touch-action: pan-x; }
 #musicPlayerOverlay .lime-range {
   -webkit-appearance: none;
   appearance: none;
@@ -4616,6 +4665,229 @@ html[data-theme="light"] #musicPlayerOverlay .p1-mini-bar {
   }
 }
 
+/* Compact Smartphone Landscape 2-Column Now Playing (324dp+ height) */
+@media (orientation: landscape) and (max-height: 540px) and (min-width: 500px) {
+  #musicPlayerOverlay #phone-p2 .p2-drag-handle { display: none; }
+  #musicPlayerOverlay #phone-p2 .p2-hero-blur-fade { display: none; }
+  #musicPlayerOverlay #phone-p2 .p2-hero-art {
+    top: 0;
+    bottom: 0;
+    left: 0;
+    right: auto;
+    width: 84%;
+    height: 100%;
+    border-radius: 0;
+    box-shadow: none;
+    overflow: hidden;
+    opacity: 0.94;
+    transform: none;
+    mask-image: linear-gradient(
+      to right,
+      rgba(0, 0, 0, 0.96) 0%,
+      rgba(0, 0, 0, 0.92) 24%,
+      rgba(0, 0, 0, 0.78) 38%,
+      rgba(0, 0, 0, 0.56) 50%,
+      rgba(0, 0, 0, 0.34) 62%,
+      rgba(0, 0, 0, 0.16) 74%,
+      rgba(0, 0, 0, 0.055) 84%,
+      rgba(0, 0, 0, 0.012) 93%,
+      transparent 100%
+    );
+    -webkit-mask-image: linear-gradient(
+      to right,
+      rgba(0, 0, 0, 0.96) 0%,
+      rgba(0, 0, 0, 0.92) 24%,
+      rgba(0, 0, 0, 0.78) 38%,
+      rgba(0, 0, 0, 0.56) 50%,
+      rgba(0, 0, 0, 0.34) 62%,
+      rgba(0, 0, 0, 0.16) 74%,
+      rgba(0, 0, 0, 0.055) 84%,
+      rgba(0, 0, 0, 0.012) 93%,
+      transparent 100%
+    );
+  }
+  #musicPlayerOverlay #phone-p2 .p2-hero-art.is-paused {
+    transform: none;
+  }
+  #musicPlayerOverlay #phone-p2 .p2-hero-art img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: center;
+    filter: blur(40px) saturate(1.32) brightness(0.86);
+    transform: scale(1.20);
+  }
+  #musicPlayerOverlay #phone-p2 .p2-hero-art img.is-preblurred {
+    filter: none !important;
+  }
+  #musicPlayerOverlay #phone-p2 .p2-hero-art .mp-hero-art-fallback {
+    padding: 0;
+    transform: scale(1.14);
+  }
+  #musicPlayerOverlay #phone-p2 .p2-body {
+    max-width: min(920px, 100%);
+    height: 100%;
+    max-height: 100dvh;
+    overflow: visible;
+    padding: max(8px, env(safe-area-inset-top)) max(18px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left));
+    display: grid;
+    grid-template-columns: minmax(150px, 0.88fr) minmax(240px, 1.12fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    column-gap: clamp(16px, 3.6vw, 36px);
+    row-gap: 4px;
+    align-items: center;
+  }
+  #musicPlayerOverlay #phone-p2 .p2-top-group {
+    grid-column: 1 / -1;
+    grid-row: 1;
+    width: 100%;
+    align-self: start;
+  }
+  #musicPlayerOverlay #phone-p2 .p2-header {
+    min-height: 36px;
+  }
+  #musicPlayerOverlay #phone-p2 .p2-header .circle-btn {
+    width: 36px;
+    height: 36px;
+  }
+  #musicPlayerOverlay #phone-p2 .p2-hdr-title {
+    font-size: 13.5px;
+    line-height: 1.2;
+  }
+  #musicPlayerOverlay #phone-p2 .p2-hdr-sub {
+    font-size: 10.5px;
+    margin-top: 1px;
+  }
+  #musicPlayerOverlay #phone-p2.is-light-top .p2-hdr-title {
+    color: #FFFFFF;
+    text-shadow: none;
+  }
+  #musicPlayerOverlay #phone-p2.is-light-top .p2-hdr-sub {
+    color: rgba(255, 255, 255, 0.72);
+  }
+  #musicPlayerOverlay #phone-p2.is-light-top .circle-btn.light-glass {
+    background: rgba(255, 255, 255, 0.18);
+    color: #FFFFFF;
+  }
+  #musicPlayerOverlay #phone-p2 .p2-media-zone {
+    grid-column: 1;
+    grid-row: 2;
+    min-height: 0;
+    height: 100%;
+    max-height: 100%;
+    width: 100%;
+  }
+  #musicPlayerOverlay #phone-p2 .p2-art-stage {
+    min-height: 0;
+    height: 100%;
+    padding: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  #musicPlayerOverlay #phone-p2 .p2-swing-layer {
+    --p2-art-r: 18px;
+    width: min(244px, 34vw, calc(100dvh - 82px));
+  }
+  #musicPlayerOverlay #phone-p2 .p2-art-card {
+    border-radius: var(--p2-art-r);
+  }
+  #musicPlayerOverlay #phone-p2 .p2-art-card.is-paused {
+    transform: scale(0.96);
+  }
+  #musicPlayerOverlay #phone-p2 .p2-lyrics-stage {
+    padding: 0;
+  }
+  #musicPlayerOverlay #phone-p2 .p2-ls-scroll {
+    padding: 10px 4px 30%;
+    gap: 10px;
+  }
+  #musicPlayerOverlay #phone-p2 .p2-ls-txt {
+    font-size: clamp(15px, 2.6vw, 19px);
+  }
+  #musicPlayerOverlay #phone-p2 .p2-ls-line.is-active .p2-ls-txt {
+    font-size: clamp(17px, 3.1vw, 22px);
+  }
+  #musicPlayerOverlay #phone-p2 .p2-ls-rom {
+    font-size: clamp(11.5px, 2vw, 13.5px);
+  }
+  #musicPlayerOverlay #phone-p2 .p2-spacer { display: none; }
+  #musicPlayerOverlay #phone-p2 .p2-lower {
+    grid-column: 2;
+    grid-row: 2;
+    margin: 0;
+    width: 100%;
+    max-width: 440px;
+    min-width: 0;
+    justify-self: center;
+    gap: 6px;
+  }
+  #musicPlayerOverlay #phone-p2 .p2-title-wrap {
+    height: 22px;
+    line-height: 22px;
+  }
+  #musicPlayerOverlay #phone-p2 .p2-title {
+    font-size: 16.5px;
+    line-height: 22px;
+  }
+  #musicPlayerOverlay #phone-p2 .p2-artist {
+    margin-top: 2px;
+    height: 16px;
+    line-height: 16px;
+    font-size: 12px;
+  }
+  #musicPlayerOverlay #phone-p2 .p2-meta-sub {
+    margin-top: 2px;
+    height: 14px;
+    line-height: 14px;
+    font-size: 11px;
+  }
+  #musicPlayerOverlay #phone-p2 .p2-lyrics {
+    min-height: 18px;
+    max-height: 32px;
+  }
+  #musicPlayerOverlay #phone-p2 .p2-lyrics.is-two-line {
+    min-height: 30px;
+  }
+  #musicPlayerOverlay #phone-p2 .lyric-trio {
+    font-size: 12px;
+    line-height: 1.22;
+  }
+  #musicPlayerOverlay #phone-p2 .lyric-trio.sub {
+    font-size: 11px;
+  }
+  #musicPlayerOverlay #phone-p2 .p2-utility-row {
+    margin: 0;
+  }
+  #musicPlayerOverlay #phone-p2 .p2-lyrics-cfg-pill {
+    height: 26px;
+    padding: 0 10px;
+    font-size: 11px;
+  }
+  #musicPlayerOverlay #phone-p2 .p2-seek {
+    margin-top: 0;
+  }
+  #musicPlayerOverlay #phone-p2 .p2-times {
+    margin-top: 4px;
+    font-size: 10.5px;
+  }
+  #musicPlayerOverlay #phone-p2 .p2-controls {
+    padding: 2px 0 0;
+  }
+  #musicPlayerOverlay #phone-p2 .ctrl-plain {
+    width: 32px;
+    height: 32px;
+  }
+  #musicPlayerOverlay #phone-p2 .ctrl-circle {
+    width: 38px;
+    height: 38px;
+  }
+  #musicPlayerOverlay #phone-p2 .ctrl-lime {
+    width: 48px;
+    height: 48px;
+  }
+}
+
 /* ==================== SETTINGS GROUPED CARDS (My-Server Flat Design System) ==================== */
 #musicPlayerOverlay .p4-hero-wrap {
   margin: 4px 0 18px;
@@ -6075,6 +6347,31 @@ html[data-theme="light"] #musicPlayerOverlay.is-theme-mg #phone-p2.is-light-top 
   #musicPlayerOverlay.is-theme-mg #btnP2Play {
     width: 108px;
     height: 82px;
+  }
+}
+@media (orientation: landscape) and (max-height: 540px) and (min-width: 500px) {
+  #musicPlayerOverlay.is-theme-mg #btnP2Prev,
+  #musicPlayerOverlay.is-theme-mg #btnP2Next {
+    width: 48px;
+    height: 54px;
+    border-radius: 27px;
+  }
+  #musicPlayerOverlay.is-theme-mg #btnP2Play {
+    width: 88px;
+    height: 54px;
+    border-radius: 27px;
+  }
+  #musicPlayerOverlay.is-theme-mg #btnP2Play.is-mg-playing {
+    border-radius: 16px;
+  }
+  #musicPlayerOverlay.is-theme-mg #btnP2Play svg {
+    width: 28px;
+    height: 28px;
+  }
+  #musicPlayerOverlay.is-theme-mg #btnP2Prev svg,
+  #musicPlayerOverlay.is-theme-mg #btnP2Next svg {
+    width: 22px;
+    height: 22px;
   }
 }
 @media (prefers-reduced-motion: reduce) {

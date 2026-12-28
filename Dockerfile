@@ -23,6 +23,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     procps \
     ffmpeg \
     libheif-examples \
+    tesseract-ocr \
+    tesseract-ocr-eng \
+    tesseract-ocr-ind \
     && rm -rf /var/lib/apt/lists/*
 
 COPY requirements.txt ./

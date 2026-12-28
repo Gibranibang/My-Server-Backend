@@ -6951,6 +6951,14 @@
     html.is-overlay-scroll-locked body {
       overflow: hidden !important;
       overscroll-behavior: none !important;
+      scrollbar-width: none !important;
+      -ms-overflow-style: none !important;
+    }
+    html.is-overlay-scroll-locked::-webkit-scrollbar,
+    html.is-overlay-scroll-locked body::-webkit-scrollbar {
+      display: none !important;
+      width: 0 !important;
+      height: 0 !important;
     }
     html.is-music-overlay-settled #app-frame {
       visibility: hidden !important;
@@ -15102,7 +15110,8 @@
       }
     }
   </style>
-  <link rel="stylesheet" href="/static/vendor/music-player.css?v=3.6.2">
+  <link rel="stylesheet" href="/static/vendor/music-player.css?v=3.7.0">
+  <link rel="stylesheet" href="/static/vendor/doc-scanner.css?v=3.7.0">
 </head>
 <body>
   <canvas id="myserverAmbientBgCanvas" aria-hidden="true"></canvas>
@@ -16511,6 +16520,17 @@
               <span class="tool-desc">Stream Server music library</span>
             </div>
           </button>
+
+          <button type="button" class="tool-card" id="v3ToolDocScannerCard" onclick="openDocScanner()">
+            <div class="tool-card-top">
+              <span class="tool-icon tone-green"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8V6a2 2 0 0 1 2-2h2"/><path d="M20 8V6a2 2 0 0 0-2-2h-2"/><path d="M4 16v2a2 2 0 0 0 2 2h2"/><path d="M20 16v2a2 2 0 0 1-2 2h-2"/><line x1="7" y1="12" x2="17" y2="12"/></svg></span>
+              <span class="tool-status live" id="v3ToolDocScannerStatus">Scan</span>
+            </div>
+            <div class="tool-card-body">
+              <span class="tool-title">Document Scanner</span>
+              <span class="tool-desc">Capture, enhance &amp; export PDF/JPG/PNG</span>
+            </div>
+          </button>
         </div>
 
         <div class="tools-section-head">
@@ -16586,6 +16606,9 @@
         </div>
       </div>
 
+      <!-- Document Scanner Full-Page View -->
+      <div id="docScannerView" class="workspace-view" style="display: none;"></div>
+
       <!-- Backend Options & Settings View -->
       <div id="settingsView" class="workspace-view" style="display: none;">
         <div class="hero-header">
@@ -16622,11 +16645,11 @@
                   <h2 id="hdrSetUpdates" class="t-heading" style="margin:0; font-size:15px;">Updates &amp; Diagnostics</h2>
                 </div>
               </div>
-              <span class="status-pill neutral mono" id="settingsBackendVersionChip">v3.6.2</span>
+              <span class="status-pill neutral mono" id="settingsBackendVersionChip">v3.7.0</span>
             </div>
             <div class="sheet-field-group">
               <div class="sheet-field-head">
-                <div class="switch-info"><strong>My-Server Backend</strong><span id="v3SettingsVerText">v3.6.2 · Running live</span></div>
+                <div class="switch-info"><strong>My-Server Backend</strong><span id="v3SettingsVerText">v3.7.0 · Running live</span></div>
               </div>
               <div id="settingsBackendUpdateBtns" class="settings-btn-flex-row">
                 <button type="button" class="btn-sm primary" id="btnSettingsCheckBackendUpdate" onclick="settingsCheckBackendUpdate()">Check Update</button>
@@ -21305,6 +21328,7 @@
         gallery: document.getElementById('galleryView'),
         'shared-links': document.getElementById('sharedLinksView'),
         tools: document.getElementById('toolsView'),
+        'doc-scanner': document.getElementById('docScannerView'),
         settings: document.getElementById('settingsView'),
         admin: document.getElementById('adminView'),
       };
@@ -21314,6 +21338,8 @@
       document.getElementById('sharedLinksView').style.display = viewName === 'shared-links' ? 'flex' : 'none';
       const toolsEl = document.getElementById('toolsView');
       if (toolsEl) toolsEl.style.display = viewName === 'tools' ? 'flex' : 'none';
+      const docScannerEl = document.getElementById('docScannerView');
+      if (docScannerEl) docScannerEl.style.display = viewName === 'doc-scanner' ? 'flex' : 'none';
       const settingsEl = document.getElementById('settingsView');
       if (settingsEl) settingsEl.style.display = viewName === 'settings' ? 'flex' : 'none';
       document.getElementById('adminView').style.display = (viewName === 'admin' && currentUserIsAdmin) ? 'flex' : 'none';
@@ -29424,7 +29450,7 @@
       const viewerOpen = document.body.classList.contains('has-viewer-open');
       const switcherOpen = Boolean(document.getElementById('accountSwitcherPopover')?.classList.contains('active'));
       const notifOpen = Boolean(document.getElementById('notifCenterPanel')?.classList.contains('active'));
-      const musicOpen = Boolean(document.getElementById('musicPlayerOverlay')?.classList.contains('is-open'));
+      const musicOpen = Boolean(document.getElementById('musicPlayerOverlay')?.classList.contains('is-open') || document.getElementById('dsLiveOverlayRoot')?.classList.contains('is-open'));
       const sheetOpen = Boolean(
         document.getElementById('clipboardSyncModal')?.classList.contains('active') ||
         document.getElementById('quickShareHubModal')?.classList.contains('active') ||
@@ -40036,6 +40062,7 @@
         gallery: 'galleryView',
         'shared-links': 'sharedLinksView',
         tools: 'toolsView',
+        'doc-scanner': 'docScannerView',
         settings: 'settingsView',
         admin: 'adminView',
       };
@@ -40124,6 +40151,7 @@
         'shared-with-me': 1,
         gallery: 2,
         tools: 3,
+        'doc-scanner': 3,
         'shared-links': 3,
         admin: 3,
       };
@@ -41031,6 +41059,9 @@
       if (window.MusicPlayerUI && typeof window.MusicPlayerUI.handleBack === 'function' && window.MusicPlayerUI.handleBack()) {
         return true;
       }
+      if (window.DocScannerUI && typeof window.DocScannerUI.handleBack === 'function' && window.DocScannerUI.handleBack()) {
+        return true;
+      }
       if (document.getElementById('explorerConflictModal')?.classList.contains('active')) { resolveExplorerConflict(null); return true; }
       if (document.getElementById('notifCenterPanel')?.classList.contains('active')) { v3CloseNotifCenter(); return true; }
       if (document.getElementById('mediaViewerModal')?.classList.contains('active')) { closeMediaViewer(); return true; }
@@ -41057,7 +41088,7 @@
       if (cur === 'explorer' && currentPath) { goParentFolder(); return true; }
       if (cur === 'shared-with-me') { openToolsView(true); return true; }
       if (cur === 'gallery' && typeof galleryActiveAlbum !== 'undefined' && galleryActiveAlbum) { closeGalleryAlbumDetail(true); return true; }
-      if (cur === 'shared-links' || cur === 'admin') { openToolsView(true); return true; }
+      if (cur === 'shared-links' || cur === 'admin' || cur === 'doc-scanner') { openToolsView(true); return true; }
       if (cur === 'settings') { openToolsView(true); return true; }
       if (cur !== 'home') { openHomeView(); return true; }
       return false;
@@ -41256,7 +41287,7 @@
           if (res.status === 401) return;
           if (!res.ok) throw new Error(`HTTP ${res.status}`);
           const data = await res.json();
-          const curVer = data.current_version || (dashboardSummary && dashboardSummary.version) || '3.6.2';
+          const curVer = data.current_version || (dashboardSummary && dashboardSummary.version) || '3.7.0';
           if (chip) chip.textContent = `v${curVer}`;
           if (data.status !== 'ok') {
             if (!silent && detail) detail.textContent = `v${curVer} · Offline / check failed`;
@@ -41284,7 +41315,7 @@
         } else if (!silent) {
           const res = await authFetch(`${backendOrigin}/api/v1/dashboard/summary`);
           const data = res.ok ? await res.json() : null;
-          const curVer = (data && data.version) || (dashboardSummary && dashboardSummary.version) || '3.6.2';
+          const curVer = (data && data.version) || (dashboardSummary && dashboardSummary.version) || '3.7.0';
           if (chip) chip.textContent = `v${curVer}`;
           if (detail) detail.textContent = `v${curVer} · Running live (admin required for OTA)`;
           if (updBtn) updBtn.style.display = 'none';
@@ -42365,7 +42396,7 @@
         if (document.documentElement.classList.contains('is-auth-active')) return true;
         if (document.body.classList.contains('has-viewer-open')) return true;
         if (document.getElementById('notifCenterPanel')?.classList.contains('active')) return true;
-        if (document.getElementById('musicPlayerOverlay')?.classList.contains('is-open')) return true;
+        if (document.getElementById('musicPlayerOverlay')?.classList.contains('is-open') || document.getElementById('dsLiveOverlayRoot')?.classList.contains('is-open')) return true;
         if (document.querySelector('.modal-backdrop.active, #dash-wrap.is-edit-mode')) return true;
         return false;
       };
@@ -44399,6 +44430,7 @@
 
     <div class="ms-toast-box" id="msToastBox" aria-live="polite"></div>
   </div>
-  <script src="/static/vendor/music-player.js?v=3.6.2"></script>
+  <script src="/static/vendor/music-player.js?v=3.7.0"></script>
+  <script src="/static/vendor/doc-scanner.js?v=3.7.0"></script>
 </body>
 </html>
