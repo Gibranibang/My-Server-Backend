@@ -5570,7 +5570,9 @@
     'а':'a','б':'b','в':'v','г':'g','д':'d','е':'e','ё':'yo','ж':'zh','з':'z','и':'i','й':'y',
     'к':'k','л':'l','м':'m','н':'n','о':'o','п':'p','р':'r','с':'s','т':'t','у':'u','ф':'f',
     'х':'kh','ц':'ts','ч':'ch','ш':'sh','щ':'shch','ъ':'','ы':'y','ь':'','э':'e','ю':'yu','я':'ya',
-    'і':'i','ї':'yi','є':'ye','ґ':'g','ў':'u'
+    'я':'ya',
+    'і':'i','ї':'yi','є':'ye','ґ':'g','ў':'u',
+    'ђ':'dj','ј':'j','љ':'lj','њ':'nj','ћ':'c','џ':'dz','ѕ':'dz'
   };
   var _HG_L = ['g','kk','n','d','tt','r','m','b','pp','s','ss','','j','jj','ch','k','t','p','h'];
   var _HG_V = ['a','ae','ya','yae','eo','e','yeo','ye','o','wa','wae','oe','yo','u','wo','we','wi','yu','eu','ui','i'];
@@ -5596,7 +5598,8 @@
 
   function romanizeLyricLine(text) {
     var s = String(text || '');
-    if (!s || !/[\u0400-\u04FF\uAC00-\uD7A3\u3040-\u30FF]/.test(s)) return '';
+    if (!s || /[\u3400-\u4DBF\u4E00-\u9FFF]/.test(s)) return '';
+    if (!/[\u0400-\u04FF\uAC00-\uD7A3\u3040-\u30FF]/.test(s)) return '';
     var out = '';
     var hira = '';
     for (var hi = 0; hi < s.length; hi++) {
@@ -5973,7 +5976,9 @@
             renderP2Lyrics(t, curDuration || t.duration);
             if ($('msLyricsSheet') && !$('msLyricsSheet').hidden) renderFullLyrics();
           }
-          if (!opts.refreshBackground) return lyricsStateByKey[t.key];
+          var _needsRomanRefresh = lyricsRomanizeEnabled && !hit.romanText &&
+            /[\u0370-\u03FF\u0400-\u052F\u0590-\u06FF\u0900-\u0E7F\u3040-\u30FF\u3400-\u4DBF\u4E00-\u9FFF\uAC00-\uD7A3]/.test(hit.lyricsText || '');
+          if (!opts.refreshBackground && !_needsRomanRefresh) return lyricsStateByKey[t.key];
         }
       } catch (_) {}
     }

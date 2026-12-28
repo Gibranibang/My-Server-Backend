@@ -11,6 +11,8 @@ import difflib
 import json
 import os
 import re
+import subprocess
+import sys
 import threading
 import time
 import urllib.parse
@@ -43,6 +45,281 @@ except ImportError:
 
 
 router = APIRouter(prefix="/api/v1/lyrics", tags=["lyrics"])
+
+_ROMAN_INSTALL_LOCK = threading.Lock()
+_ROMAN_INSTALL_ATTEMPTED = False
+_KAKASI_INSTANCE = None
+_KAKASI_LOAD_ATTEMPTED = False
+_PYPINYIN_MOD = None
+_PYPINYIN_LOAD_ATTEMPTED = False
+_ANYASCII_FN = None
+_ANYASCII_LOAD_ATTEMPTED = False
+
+_HAS_KANA_RE = re.compile(r"[\u3040-\u30FF]")
+_HAS_CJK_RE = re.compile(r"[\u3400-\u4DBF\u4E00-\u9FFF]")
+_HAS_HANGUL_RE = re.compile(r"[\uAC00-\uD7A3]")
+_HAS_CYRILLIC_RE = re.compile(r"[\u0400-\u04FF]")
+_HAS_NON_LATIN_LETTER_RE = re.compile(
+    r"[\u0370-\u03FF\u0400-\u052F\u0590-\u06FF\u0900-\u0E7F\u10A0-\u10FF\u3040-\u30FF\u3400-\u4DBF\u4E00-\u9FFF\uAC00-\uD7A3]"
+)
+_LRC_LEADING_TS_RE = re.compile(r"^((?:\[\d{1,3}:\d{2}(?:[.:]\d{1,3})?\])+)(.*)$")
+_LRC_META_RE = re.compile(r"^\[(?:ar|ti|al|au|by|length|re|ve|id|offset):", re.IGNORECASE)
+_CJK_RUN_RE = re.compile(r"[\u3400-\u4DBF\u4E00-\u9FFF]+")
+
+_HG_L = ("g", "kk", "n", "d", "tt", "r", "m", "b", "pp", "s", "ss", "", "j", "jj", "ch", "k", "t", "p", "h")
+_HG_V = ("a", "ae", "ya", "yae", "eo", "e", "yeo", "ye", "o", "wa", "wae", "oe", "yo", "u", "wo", "we", "wi", "yu", "eu", "ui", "i")
+_HG_T = ("", "k", "k", "ks", "n", "nj", "nh", "d", "l", "lg", "lm", "lb", "ls", "lt", "lp", "lh", "m", "b", "bs", "s", "ss", "ng", "j", "ch", "k", "t", "p", "h")
+
+_CYR_MAP = {
+    "а": "a", "б": "b", "в": "v", "г": "g", "д": "d", "е": "e", "ё": "yo", "ж": "zh",
+    "з": "z", "и": "i", "й": "y", "к": "k", "л": "l", "м": "m", "н": "n", "о": "o",
+    "п": "p", "р": "r", "с": "s", "т": "t", "у": "u", "ф": "f", "х": "kh", "ц": "ts",
+    "ч": "ch", "ш": "sh", "щ": "shch", "ъ": "", "ы": "y", "ь": "", "э": "e", "ю": "yu",
+    "я": "ya", "і": "i", "ї": "yi", "є": "ye", "ґ": "g", "ў": "u",
+    "ђ": "dj", "ј": "j", "љ": "lj", "њ": "nj", "ћ": "c", "џ": "dz", "ѕ": "dz",
+}
+
+
+def _ensure_romanizer_packages_bg() -> None:
+    """Install paket romanisasi ringan di latar belakang untuk container OTA lama."""
+    global _ROMAN_INSTALL_ATTEMPTED
+    with _ROMAN_INSTALL_LOCK:
+        if _ROMAN_INSTALL_ATTEMPTED:
+            return
+        _ROMAN_INSTALL_ATTEMPTED = True
+
+    def _worker() -> None:
+        global _KAKASI_LOAD_ATTEMPTED, _PYPINYIN_LOAD_ATTEMPTED, _ANYASCII_LOAD_ATTEMPTED
+        missing: List[str] = []
+        for mod_name, pkg_spec in (
+            ("pykakasi", "pykakasi>=2.3.0"),
+            ("pypinyin", "pypinyin>=0.51.0"),
+            ("anyascii", "anyascii>=0.3.2"),
+        ):
+            try:
+                __import__(mod_name)
+            except ImportError:
+                missing.append(pkg_spec)
+        if not missing:
+            return
+        try:
+            subprocess.run(
+                [sys.executable, "-m", "pip", "install", "--no-cache-dir", "--quiet", *missing],
+                check=False,
+                timeout=120,
+            )
+            _KAKASI_LOAD_ATTEMPTED = False
+            _PYPINYIN_LOAD_ATTEMPTED = False
+            _ANYASCII_LOAD_ATTEMPTED = False
+        except Exception:
+            pass
+
+    threading.Thread(target=_worker, name="lyrics-roman-installer", daemon=True).start()
+
+
+def _get_kakasi():
+    global _KAKASI_INSTANCE, _KAKASI_LOAD_ATTEMPTED
+    if _KAKASI_LOAD_ATTEMPTED:
+        return _KAKASI_INSTANCE
+    _KAKASI_LOAD_ATTEMPTED = True
+    try:
+        import pykakasi
+        _KAKASI_INSTANCE = pykakasi.kakasi()
+    except Exception:
+        _KAKASI_INSTANCE = None
+        _ensure_romanizer_packages_bg()
+    return _KAKASI_INSTANCE
+
+
+def _get_pypinyin():
+    global _PYPINYIN_MOD, _PYPINYIN_LOAD_ATTEMPTED
+    if _PYPINYIN_LOAD_ATTEMPTED:
+        return _PYPINYIN_MOD
+    _PYPINYIN_LOAD_ATTEMPTED = True
+    try:
+        import pypinyin
+        _PYPINYIN_MOD = pypinyin
+    except Exception:
+        _PYPINYIN_MOD = None
+        _ensure_romanizer_packages_bg()
+    return _PYPINYIN_MOD
+
+
+def _get_anyascii():
+    global _ANYASCII_FN, _ANYASCII_LOAD_ATTEMPTED
+    if _ANYASCII_LOAD_ATTEMPTED:
+        return _ANYASCII_FN
+    _ANYASCII_LOAD_ATTEMPTED = True
+    try:
+        from anyascii import anyascii
+        _ANYASCII_FN = anyascii
+    except Exception:
+        _ANYASCII_FN = None
+        _ensure_romanizer_packages_bg()
+    return _ANYASCII_FN
+
+
+def _romanize_hangul(text: str) -> str:
+    out: List[str] = []
+    for ch in text:
+        code = ord(ch)
+        if 0xAC00 <= code <= 0xD7A3:
+            idx = code - 0xAC00
+            l = idx // 588
+            v = (idx % 588) // 28
+            t = idx % 28
+            out.append(_HG_L[l] + _HG_V[v] + _HG_T[t])
+        else:
+            out.append(ch)
+    return "".join(out)
+
+
+def _romanize_cyrillic(text: str) -> str:
+    out: List[str] = []
+    for ch in text:
+        low = ch.lower()
+        tr = _CYR_MAP.get(low)
+        if tr is not None:
+            if ch != low and tr:
+                out.append(tr[0].upper() + tr[1:])
+            else:
+                out.append(tr)
+        else:
+            out.append(ch)
+    return "".join(out)
+
+
+def _romanize_japanese(text: str) -> str:
+    kks = _get_kakasi()
+    if kks is None:
+        return ""
+    try:
+        parts = kks.convert(text)
+    except Exception:
+        return ""
+    tokens: List[str] = []
+    for p in parts:
+        orig = str(p.get("orig") or "")
+        hep = str(p.get("hepburn") or "")
+        tok = hep if hep else orig
+        if not tok:
+            continue
+        if not tokens:
+            tokens.append(tok)
+        elif tok[0] in " ,.!?;:)]}」』】）〉》…・'" or tokens[-1][-1] in " ([{「『【（〈《":
+            tokens[-1] += tok
+        elif _HAS_KANA_RE.search(orig) or _HAS_CJK_RE.search(orig):
+            tokens.append(tok)
+        else:
+            tokens.append(tok)
+    joined = " ".join(t.strip() for t in tokens if t.strip())
+    joined = re.sub(r"\s+([,.!?;:)\]」』】）〉》])", r"\1", joined)
+    joined = re.sub(r"([(\[「『【（〈《])\s+", r"\1", joined)
+    joined = re.sub(r"\s+", " ", joined).strip()
+    return joined
+
+
+def _romanize_mandarin(text: str) -> str:
+    pp = _get_pypinyin()
+    if pp is None:
+        return ""
+    try:
+        style = pp.Style.NORMAL
+
+        def _repl(m: re.Match) -> str:
+            seg = m.group(0)
+            pinyins = pp.lazy_pinyin(seg, style=style)
+            return " " + " ".join(x for x in pinyins if x) + " "
+
+        joined = _CJK_RUN_RE.sub(_repl, text)
+        joined = re.sub(r"\s+([,.!?;:)\]」』】）〉》])", r"\1", joined)
+        joined = re.sub(r"([(\[「『【（〈《])\s+", r"\1", joined)
+        joined = re.sub(r"\s+", " ", joined).strip()
+        return joined
+    except Exception:
+        return ""
+
+
+def _romanize_line_body(text: str, doc_is_japanese: bool) -> str:
+    s = str(text or "").strip()
+    if not s or not _HAS_NON_LATIN_LETTER_RE.search(s):
+        return ""
+    cur = s
+    if _HAS_KANA_RE.search(cur) or (_HAS_CJK_RE.search(cur) and doc_is_japanese):
+        jp = _romanize_japanese(cur)
+        if not jp:
+            return ""
+        cur = jp
+    elif _HAS_CJK_RE.search(cur):
+        zh = _romanize_mandarin(cur)
+        if not zh:
+            return ""
+        cur = zh
+    if _HAS_HANGUL_RE.search(cur):
+        cur = _romanize_hangul(cur)
+    if _HAS_CYRILLIC_RE.search(cur):
+        cur = _romanize_cyrillic(cur)
+    if _HAS_NON_LATIN_LETTER_RE.search(cur):
+        aa = _get_anyascii()
+        if aa is not None:
+            try:
+                cur = aa(cur)
+            except Exception:
+                pass
+    cur = re.sub(r"\s+", " ", cur).strip()
+    if not cur or cur.lower() == s.lower():
+        return ""
+    if _HAS_CJK_RE.search(cur) or _HAS_KANA_RE.search(cur) or _HAS_HANGUL_RE.search(cur) or _HAS_CYRILLIC_RE.search(cur):
+        return ""
+    return cur
+
+
+def _romanize_lyrics_text(lyrics_text: str) -> str:
+    raw = str(lyrics_text or "")
+    if not raw or not _HAS_NON_LATIN_LETTER_RE.search(raw):
+        return ""
+    doc_is_japanese = bool(_HAS_KANA_RE.search(raw))
+    out_lines: List[str] = []
+    any_rom = False
+    for line in raw.splitlines():
+        trimmed = line.strip()
+        if not trimmed or _LRC_META_RE.match(trimmed):
+            out_lines.append("")
+            continue
+        m = _LRC_LEADING_TS_RE.match(trimmed)
+        if m:
+            ts_prefix, body = m.group(1), m.group(2)
+            rom_body = _romanize_line_body(body, doc_is_japanese)
+            if rom_body:
+                any_rom = True
+            out_lines.append(f"{ts_prefix}{rom_body}" if rom_body else f"{ts_prefix}")
+        else:
+            rom_body = _romanize_line_body(trimmed, doc_is_japanese)
+            if rom_body:
+                any_rom = True
+            out_lines.append(rom_body)
+    return "\n".join(out_lines) if any_rom else ""
+
+
+def _ensure_roman_text(lyrics_text: str, existing_roman: str = "") -> str:
+    ex = str(existing_roman or "").strip()
+    if ex and not _HAS_CJK_RE.search(ex) and not _HAS_KANA_RE.search(ex):
+        return ex
+    return _romanize_lyrics_text(lyrics_text)
+
+
+def _backfill_cached_roman(db_path: str, track_key: str, provider: str, roman_text: str) -> None:
+    if not track_key or not provider or not roman_text:
+        return
+    try:
+        with get_db(db_path) as conn:
+            conn.execute(
+                "UPDATE music_lyrics_cache SET roman_text = ? WHERE track_key = ? AND provider = ?",
+                (roman_text, track_key, provider),
+            )
+            conn.commit()
+    except Exception:
+        pass
 
 _LYRICS_DB_LOCK = threading.Lock()
 _LYRICS_DB_READY: set = set()
@@ -1174,6 +1451,11 @@ def lookup_lyrics(
 
     if not req.force and not custom_query:
         if selected_cached:
+            sel_text = selected_cached["lrc_text"] if selected_cached["is_synced"] else selected_cached["plain_text"]
+            sel_roman_orig = selected_cached.get("roman_text") or ""
+            sel_roman = _ensure_roman_text(sel_text, sel_roman_orig)
+            if sel_roman and sel_roman != sel_roman_orig:
+                _backfill_cached_roman(db_path, track_key, selected_cached["provider"], sel_roman)
             return {
                 "status": "ok",
                 "track_key": track_key,
@@ -1181,12 +1463,13 @@ def lookup_lyrics(
                 "source_type": "provider",
                 "active_provider": selected_cached["provider"],
                 "is_synced": selected_cached["is_synced"],
-                "lyrics_text": selected_cached["lrc_text"] if selected_cached["is_synced"] else selected_cached["plain_text"],
-                "roman_text": selected_cached.get("roman_text") or "",
+                "lyrics_text": sel_text,
+                "roman_text": sel_roman,
                 "timing_offset_ms": timing_offset_ms,
                 "providers": _build_providers_response(enabled, cache_map, selected_cached["provider"], embedded_entry, sidecar_entry, bool(prefs["genius_token"])),
             }
         if embedded_entry:
+            emb_text = embedded_entry["lrc_text"] if embedded_entry["is_synced"] else embedded_entry["plain_text"]
             return {
                 "status": "ok",
                 "track_key": track_key,
@@ -1194,11 +1477,13 @@ def lookup_lyrics(
                 "source_type": "embedded",
                 "active_provider": "embedded",
                 "is_synced": embedded_entry["is_synced"],
-                "lyrics_text": embedded_entry["lrc_text"] if embedded_entry["is_synced"] else embedded_entry["plain_text"],
+                "lyrics_text": emb_text,
+                "roman_text": _ensure_roman_text(emb_text),
                 "timing_offset_ms": timing_offset_ms,
                 "providers": _build_providers_response(enabled, cache_map, "embedded", embedded_entry, sidecar_entry, bool(prefs["genius_token"])),
             }
         if sidecar_entry:
+            sc_text = sidecar_entry["lrc_text"] if sidecar_entry["is_synced"] else sidecar_entry["plain_text"]
             return {
                 "status": "ok",
                 "track_key": track_key,
@@ -1206,7 +1491,8 @@ def lookup_lyrics(
                 "source_type": "sidecar",
                 "active_provider": "sidecar_lrc",
                 "is_synced": sidecar_entry["is_synced"],
-                "lyrics_text": sidecar_entry["lrc_text"] if sidecar_entry["is_synced"] else sidecar_entry["plain_text"],
+                "lyrics_text": sc_text,
+                "roman_text": _ensure_roman_text(sc_text),
                 "timing_offset_ms": timing_offset_ms,
                 "providers": _build_providers_response(enabled, cache_map, "sidecar_lrc", embedded_entry, sidecar_entry, bool(prefs["genius_token"])),
             }
@@ -1215,6 +1501,11 @@ def lookup_lyrics(
             if found_cached:
                 found_cached.sort(key=lambda c: (1 if c["is_synced"] else 0, -enabled.index(c["provider"])), reverse=True)
                 pick = found_cached[0]
+                pick_text = pick["lrc_text"] if pick["is_synced"] else pick["plain_text"]
+                pick_roman_orig = pick.get("roman_text") or ""
+                pick_roman = _ensure_roman_text(pick_text, pick_roman_orig)
+                if pick_roman and pick_roman != pick_roman_orig:
+                    _backfill_cached_roman(db_path, track_key, pick["provider"], pick_roman)
                 return {
                     "status": "ok",
                     "track_key": track_key,
@@ -1222,8 +1513,8 @@ def lookup_lyrics(
                     "source_type": "cache",
                     "active_provider": pick["provider"],
                     "is_synced": pick["is_synced"],
-                    "lyrics_text": pick["lrc_text"] if pick["is_synced"] else pick["plain_text"],
-                    "roman_text": pick.get("roman_text") or "",
+                    "lyrics_text": pick_text,
+                    "roman_text": pick_roman,
                     "timing_offset_ms": timing_offset_ms,
                     "providers": _build_providers_response(enabled, cache_map, pick["provider"], embedded_entry, sidecar_entry, bool(prefs["genius_token"])),
                 }
@@ -1267,6 +1558,9 @@ def lookup_lyrics(
                     results.append(_miss(futs[fut]))
 
     for r in results:
+        if r.get("status") == "found":
+            r_body = r["lrc_text"] if r.get("is_synced") else r["plain_text"]
+            r["roman_text"] = _ensure_roman_text(r_body, r.get("roman_text") or "")
         cache_map[r["provider"]] = {
             "provider": r["provider"],
             "query_text": query_used,
@@ -1318,6 +1612,11 @@ def lookup_lyrics(
             "providers": _build_providers_response(enabled, cache_map, "", embedded_entry, sidecar_entry, bool(prefs["genius_token"])),
         }
 
+    best_body = best_entry["lrc_text"] if best_entry["is_synced"] else best_entry["plain_text"]
+    best_roman = _ensure_roman_text(best_body, best_entry.get("roman_text") or "")
+    if best_roman and best_roman != (best_entry.get("roman_text") or ""):
+        best_entry["roman_text"] = best_roman
+        _backfill_cached_roman(db_path, track_key, best_provider, best_roman)
     return {
         "status": "ok",
         "track_key": track_key,
@@ -1325,8 +1624,8 @@ def lookup_lyrics(
         "source_type": "provider",
         "active_provider": best_provider,
         "is_synced": best_entry["is_synced"],
-        "lyrics_text": best_entry["lrc_text"] if best_entry["is_synced"] else best_entry["plain_text"],
-        "roman_text": best_entry.get("roman_text") or "",
+        "lyrics_text": best_body,
+        "roman_text": best_roman,
         "timing_offset_ms": timing_offset_ms,
         "providers": _build_providers_response(enabled, cache_map, best_provider, embedded_entry, sidecar_entry, bool(prefs["genius_token"])),
     }
@@ -1417,6 +1716,10 @@ def select_lyrics_provider(
         if save_sidecar and can_write_sidecar and abs_path and lyrics_text:
             _write_sidecar_lrc_safe(abs_path, lyrics_text)
 
+    sel_roman_orig = (cache_map.get(pid) or {}).get("roman_text", "") if source_type == "provider" else ""
+    sel_roman = _ensure_roman_text(lyrics_text, sel_roman_orig)
+    if source_type == "provider" and sel_roman and sel_roman != sel_roman_orig:
+        _backfill_cached_roman(db_path, track_key, pid, sel_roman)
     return {
         "status": "ok",
         "track_key": track_key,
@@ -1424,7 +1727,7 @@ def select_lyrics_provider(
         "active_provider": pid,
         "is_synced": is_synced,
         "lyrics_text": lyrics_text,
-        "roman_text": (cache_map.get(pid) or {}).get("roman_text", "") if source_type == "provider" else "",
+        "roman_text": sel_roman,
         "timing_offset_ms": _get_timing_offset(db_path, track_key),
         "providers": _build_providers_response(prefs["enabled_providers"], cache_map, pid, embedded_entry, sidecar_entry, bool(prefs["genius_token"])),
     }
