@@ -429,6 +429,28 @@ html[data-theme="light"] #docScannerView {
   padding-bottom: 2px;
 }
 
+#docScannerView .ds-hist-del-btn {
+  width: 34px;
+  height: 34px;
+  flex-shrink: 0;
+  border-radius: 999px;
+  border: 1px solid var(--line, rgba(20, 22, 25, 0.1));
+  background: var(--danger-bg, rgba(220, 38, 38, 0.12));
+  color: var(--danger-ink, #B42318);
+  font-size: 17px;
+  line-height: 1;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+}
+
+#docScannerView .ds-hist-del-btn:active {
+  transform: scale(0.93);
+}
+
 #docScannerView .ds-hist-fmt {
   width: 42px;
   height: 42px;

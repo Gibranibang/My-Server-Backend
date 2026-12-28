@@ -24,8 +24,8 @@ from app.auth import (
     verify_active_jwt_user,
 )
 from app.config import SERVER_VERSION, DB_PATH
-from app.database import init_db, cleanup_database_retention, backup_sqlite_database
-from app.routers import system, auth, devices, tasks, backup, storage, vms, smb, share, clipboard, mobile_share, ssh, remote, notifications, music_sync, music_library, lyrics, music_autotag, music_automove, doc_scanner
+from app.database import init_db, cleanup_database_retention, backup_sqlite_database, get_db
+from app.routers import system, auth, devices, tasks, backup, storage, vms, smb, share, clipboard, mobile_share, ssh, remote, notifications, music_sync, music_library, lyrics, music_autotag, music_automove, doc_scanner, video_player
 from app.services.dashboard_service import (
     build_pwa_manifest,
     build_service_worker_js,
@@ -173,6 +173,10 @@ async def lifespan(app: FastAPI):
         doc_scanner.init_doc_scanner_tables(DB_PATH)
     except Exception as exc:
         logger.warning(f"Inisialisasi Document Scanner tables dilewati: {exc}")
+    try:
+        video_player.init_video_player_tables(DB_PATH)
+    except Exception as exc:
+        logger.warning(f"Inisialisasi Video Player tables dilewati: {exc}")
     yield
     _STOP_MAINTENANCE.set()
     music_automove.stop_automove_scheduler()
@@ -409,6 +413,7 @@ app.include_router(lyrics.router)
 app.include_router(music_autotag.router)
 app.include_router(music_automove.router)
 app.include_router(doc_scanner.router)
+app.include_router(video_player.router)
 
 
 def serve_static_bundle(subdir: str, asset_path: str) -> FileResponse:

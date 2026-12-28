@@ -14065,6 +14065,26 @@
       padding: calc(12px + env(safe-area-inset-top, 0px)) 16px 20px !important;
       background: linear-gradient(to bottom, rgba(13, 15, 16, 0.88) 0%, rgba(13, 15, 16, 0.42) 60%, transparent 100%) !important;
       border-bottom: none !important;
+      gap: 10px !important;
+    }
+    #mediaViewerModal .viewer-topbar-left {
+      min-width: 0 !important;
+      flex: 1 1 auto !important;
+      display: flex !important;
+      align-items: center !important;
+      gap: 8px !important;
+    }
+    #mediaViewerModal #viewerTitle {
+      min-width: 0 !important;
+      overflow: hidden !important;
+      text-overflow: ellipsis !important;
+      white-space: nowrap !important;
+    }
+    #mediaViewerModal .viewer-topbar-actions {
+      flex-shrink: 0 !important;
+      display: flex !important;
+      align-items: center !important;
+      gap: 6px !important;
     }
     #mediaViewerModal .viewer-topbar .viewer-btn-dark {
       border: none !important;
@@ -14088,17 +14108,22 @@
     #mediaViewerModal #viewerCounter,
     #mediaViewerModal #pdfPageIndicator {
       font-family: var(--font-doto), var(--font-mono) !important;
-      font-weight: 700 !important;
+      font-weight: 800 !important;
       font-size: 12px !important;
       font-variant-numeric: tabular-nums;
-      padding: 6px 11px !important;
+      padding: 5px 11px !important;
       border-radius: 999px;
-      background: rgba(22, 25, 27, 0.78);
+      background: rgba(22, 25, 27, 0.84);
+      border: 1px solid rgba(255, 255, 255, 0.08);
       -webkit-backdrop-filter: blur(18px) saturate(1.2);
       backdrop-filter: blur(18px) saturate(1.2);
-      color: #F4F6F8 !important;
+      color: #A6D957 !important;
       white-space: nowrap;
+      flex-shrink: 0;
       box-shadow: 0 4px 16px rgba(0, 0, 0, 0.30);
+    }
+    #mediaViewerModal #viewerCounter:empty {
+      display: none !important;
     }
     #mediaViewerModal .viewer-stage {
       padding: 0 12px !important;
@@ -14280,6 +14305,33 @@
     #mediaViewerModal .viewer-filmstrip-item.is-active {
       border-color: #A6D957 !important;
       box-shadow: 0 0 0 2px rgba(166, 217, 87, 0.28) !important;
+    }
+    #mediaViewerModal.is-unified-video .viewer-topbar,
+    #mediaViewerModal.is-unified-video .viewer-filmstrip,
+    #mediaViewerModal.is-unified-video .viewer-nav-btn {
+      display: none !important;
+    }
+    #mediaViewerModal.is-unified-video .viewer-stage {
+      padding: 0 !important;
+    }
+    #mediaViewerModal.is-unified-video .viewer-zoom-surface {
+      position: relative;
+      width: 100%;
+      height: 100%;
+    }
+    .viewer-flip-ghost {
+      position: fixed;
+      z-index: 1260;
+      pointer-events: none;
+      overflow: hidden;
+      background: #0D0F10;
+      will-change: transform, width, height, top, left, border-radius, opacity;
+    }
+    .viewer-flip-ghost img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
     }
     #floatingMediaPill.viewer-floating-pill {
       border-radius: 20px !important;
@@ -15110,8 +15162,9 @@
       }
     }
   </style>
-  <link rel="stylesheet" href="/static/vendor/music-player.css?v=3.7.1">
-  <link rel="stylesheet" href="/static/vendor/doc-scanner.css?v=3.7.1">
+  <link rel="stylesheet" href="/static/vendor/music-player.css?v=3.8.0">
+  <link rel="stylesheet" href="/static/vendor/doc-scanner.css?v=3.8.0">
+  <link rel="stylesheet" href="/static/vendor/video-player.css?v=3.8.0">
 </head>
 <body>
   <canvas id="myserverAmbientBgCanvas" aria-hidden="true"></canvas>
@@ -16645,11 +16698,11 @@
                   <h2 id="hdrSetUpdates" class="t-heading" style="margin:0; font-size:15px;">Updates &amp; Diagnostics</h2>
                 </div>
               </div>
-              <span class="status-pill neutral mono" id="settingsBackendVersionChip">v3.7.1</span>
+              <span class="status-pill neutral mono" id="settingsBackendVersionChip">v3.8.0</span>
             </div>
             <div class="sheet-field-group">
               <div class="sheet-field-head">
-                <div class="switch-info"><strong>My-Server Backend</strong><span id="v3SettingsVerText">v3.7.1 · Running live</span></div>
+                <div class="switch-info"><strong>My-Server Backend</strong><span id="v3SettingsVerText">v3.8.0 · Running live</span></div>
               </div>
               <div id="settingsBackendUpdateBtns" class="settings-btn-flex-row">
                 <button type="button" class="btn-sm primary" id="btnSettingsCheckBackendUpdate" onclick="settingsCheckBackendUpdate()">Check Update</button>
@@ -16864,6 +16917,15 @@
             <div class="switch-row" id="v3SettingsAdminRow" style="display: none;">
               <div class="switch-info"><strong>Admin Control Panel</strong><span>Users, SMB disks, updates &amp; SSH</span></div>
               <button type="button" class="btn-sm primary" onclick="openAdminView()">Open Admin</button>
+            </div>
+            <div class="sheet-field-group" id="v3SettingsSystemPowerGroup" style="display: none;">
+              <div class="sheet-field-head">
+                <div class="switch-info"><strong>Server Power</strong><span>Safely reboot or shut down host machine</span></div>
+              </div>
+              <div class="settings-btn-flex-row" style="flex-wrap:wrap;gap:8px;">
+                <button type="button" class="btn-sm" id="btnServerReboot" onclick="triggerServerPowerAction('reboot', this)">Reboot Server</button>
+                <button type="button" class="btn-sm danger" id="btnServerShutdown" onclick="triggerServerPowerAction('shutdown', this)">Shut Down</button>
+              </div>
             </div>
             <div class="switch-row">
               <div class="switch-info"><strong>Account Security</strong><span>Password, avatar &amp; sessions</span></div>
@@ -17449,6 +17511,12 @@
           <div class="form-group">
             <label class="form-label" for="accConfirmPwInput" id="lblAccConfirmPw">Confirm New Password</label>
             <input type="password" class="form-input" id="accConfirmPwInput" autocomplete="new-password">
+          </div>
+          <div class="sheet-field-group" style="border-bottom:none;padding:8px 0 0;border-top:1px solid var(--line);">
+            <div class="sheet-field-head">
+              <div class="switch-info"><strong>Active Sessions</strong><span>Revoke sign-in across every phone, browser, and desktop</span></div>
+            </div>
+            <button type="button" class="btn btn-danger" id="btnLogoutAllDevices" style="width:100%;min-height:42px;border-radius:999px;" onclick="logoutAllDevices(this)">Sign Out All Devices</button>
           </div>
         </div>
         <div class="modal-footer" style="justify-content: space-between;">
@@ -19350,11 +19418,48 @@
       return `${n} ${t(n === 1 ? singularKey : pluralKey)}`;
     }
 
+    function isNativeDesktopApp() {
+      return Boolean(
+        window.MyServerDesktopBridge &&
+        typeof window.MyServerDesktopBridge.isNativeTauri === 'function' &&
+        window.MyServerDesktopBridge.isNativeTauri()
+      );
+    }
+
     function withAuthToken(url) {
       if (!authToken) return url;
       return url.includes('?')
         ? `${url}&token=${encodeURIComponent(authToken)}`
         : `${url}?token=${encodeURIComponent(authToken)}`;
+    }
+
+    const _streamTokenCache = new Map();
+
+    async function resolveScopedStreamUrl(relativePath, endpoint = '/api/v1/storage/stream', extraQuery = '') {
+      const base = `${backendOrigin}${endpoint}?path=${encodeURIComponent(relativePath || '')}${extraQuery || ''}`;
+      const fallbackUrl = withAuthToken(base);
+      if (!authToken || !relativePath) return fallbackUrl;
+      const now = Date.now();
+      const cached = _streamTokenCache.get(relativePath);
+      if (cached && cached.token && (cached.expMs - now) > 45000) {
+        return `${base}&token=${encodeURIComponent(cached.token)}`;
+      }
+      try {
+        const res = await authFetch(`${backendOrigin}/api/v1/auth/stream-token`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ path: relativePath }),
+        });
+        if (!res.ok) return fallbackUrl;
+        const data = await res.json();
+        const tok = data && typeof data.stream_token === 'string' ? data.stream_token.trim() : '';
+        if (!tok) return fallbackUrl;
+        const ttlMs = Math.max(60, Number(data.expires_in) || 300) * 1000;
+        _streamTokenCache.set(relativePath, { token: tok, expMs: Date.now() + ttlMs });
+        return `${base}&token=${encodeURIComponent(tok)}`;
+      } catch (_) {
+        return fallbackUrl;
+      }
     }
 
     function _scheduleToastRemoval(toastEl) {
@@ -21537,6 +21642,31 @@
                   }
                 }
               } catch (_) {}
+            } else if (frame.includes('event: clipboard_updated')) {
+              const cm = document.getElementById('clipboardSyncModal');
+              if (cm && cm.classList.contains('active') && typeof loadClipboardHistory === 'function') {
+                loadClipboardHistory();
+              }
+            } else if (frame.includes('event: device_revoked')) {
+              try {
+                const dataLine = frame.split('\n').find((l) => l.startsWith('data:'));
+                if (dataLine) {
+                  const parsed = JSON.parse(dataLine.slice(5).trim());
+                  const revokedId = String((parsed.data && parsed.data.device_id) || parsed.device_id || '').trim();
+                  const myId = typeof getOrCreateWebDeviceInfo === 'function' ? String(getOrCreateWebDeviceInfo().device_id || '').trim() : '';
+                  if (revokedId && myId && revokedId === myId) {
+                    if (typeof showToast === 'function') showToast('Session Revoked', 'This device was signed out remotely.', 'warn');
+                    if (typeof signOutActiveAccount === 'function') signOutActiveAccount();
+                  }
+                }
+              } catch (_) {}
+            } else if (frame.includes('event: smb_mode_changed') || frame.includes('event: smb_synced')) {
+              if (activeView === 'home' && !document.hidden && typeof fetchDashboardSummary === 'function') {
+                fetchDashboardSummary(false);
+              }
+              if (activeView === 'admin' && typeof loadAdminSmbStatus === 'function') {
+                loadAdminSmbStatus();
+              }
             }
           }
         }
@@ -29373,7 +29503,20 @@
       setViewerZoom(clamped, nextPanX, nextPanY, animate);
     }
 
+    let _videoMountDebounceTimer = null;
+    let _pendingVideoStartSeconds = 0;
+    let _viewerOpenSkipVideoDebounce = false;
+
     function pauseActiveViewerMedia() {
+      if (_videoMountDebounceTimer) {
+        clearTimeout(_videoMountDebounceTimer);
+        _videoMountDebounceTimer = null;
+      }
+      if (window.VideoPlayerUI && typeof window.VideoPlayerUI.unmountInline === 'function') {
+        try { window.VideoPlayerUI.unmountInline(); } catch (_) {}
+      }
+      const vm = document.getElementById('mediaViewerModal');
+      if (vm) vm.classList.remove('is-unified-video');
       const content = document.getElementById('viewerContent');
       if (!content) return;
       content.querySelectorAll('video, audio').forEach((el) => {
@@ -29450,7 +29593,7 @@
       const viewerOpen = document.body.classList.contains('has-viewer-open');
       const switcherOpen = Boolean(document.getElementById('accountSwitcherPopover')?.classList.contains('active'));
       const notifOpen = Boolean(document.getElementById('notifCenterPanel')?.classList.contains('active'));
-      const musicOpen = Boolean(document.getElementById('musicPlayerOverlay')?.classList.contains('is-open') || document.getElementById('dsLiveOverlayRoot')?.classList.contains('is-open'));
+      const musicOpen = Boolean(document.getElementById('musicPlayerOverlay')?.classList.contains('is-open') || document.getElementById('videoPlayerOverlay')?.classList.contains('is-open') || document.getElementById('dsLiveOverlayRoot')?.classList.contains('is-open'));
       const sheetOpen = Boolean(
         document.getElementById('clipboardSyncModal')?.classList.contains('active') ||
         document.getElementById('quickShareHubModal')?.classList.contains('active') ||
@@ -29653,18 +29796,177 @@
       syncOverlayScrollLock();
     }
 
+    function prefersReducedMotion() {
+      try {
+        return Boolean(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+      } catch (_) {
+        return false;
+      }
+    }
+
+    function cleanupViewerFlipGhosts() {
+      try {
+        document.querySelectorAll('.viewer-flip-ghost').forEach((el) => el.remove());
+      } catch (_) {}
+    }
+
+    function computeFitTargetRect(aspect) {
+      const vw = Math.max(1, window.innerWidth || document.documentElement.clientWidth || 1);
+      const vh = Math.max(1, window.innerHeight || document.documentElement.clientHeight || 1);
+      const ratio = (aspect && isFinite(aspect) && aspect > 0.05) ? aspect : (vw / vh);
+      let w = vw;
+      let h = vw / ratio;
+      if (h > vh) {
+        h = vh;
+        w = vh * ratio;
+      }
+      return {
+        left: Math.round((vw - w) / 2),
+        top: Math.round((vh - h) / 2),
+        width: Math.max(1, Math.round(w)),
+        height: Math.max(1, Math.round(h))
+      };
+    }
+
+    function runViewerFlipIn(item) {
+      cleanupViewerFlipGhosts();
+      const content = document.getElementById('viewerContent');
+      if (!item || prefersReducedMotion()) {
+        if (content) content.style.opacity = '';
+        return;
+      }
+      const tileEl = typeof findUnderlyingMediaElement === 'function' ? findUnderlyingMediaElement(item) : null;
+      if (!tileEl) {
+        if (content) content.style.opacity = '';
+        return;
+      }
+      const rect = tileEl.getBoundingClientRect();
+      const vh = window.innerHeight || 0;
+      if (!rect || rect.width <= 10 || rect.height <= 10 || rect.bottom <= 0 || rect.top >= vh) {
+        if (content) content.style.opacity = '';
+        return;
+      }
+      const tileImg = tileEl.querySelector ? tileEl.querySelector('img') : null;
+      const src = (tileImg && (tileImg.currentSrc || tileImg.src)) || buildThumbUrl(item, 256);
+      if (!src) {
+        if (content) content.style.opacity = '';
+        return;
+      }
+      const aspect = (tileImg && tileImg.naturalWidth > 0 && tileImg.naturalHeight > 0)
+        ? (tileImg.naturalWidth / tileImg.naturalHeight)
+        : (rect.width / rect.height);
+      const target = computeFitTargetRect(aspect);
+
+      const ghost = document.createElement('div');
+      ghost.className = 'viewer-flip-ghost';
+      ghost.style.left = `${rect.left}px`;
+      ghost.style.top = `${rect.top}px`;
+      ghost.style.width = `${rect.width}px`;
+      ghost.style.height = `${rect.height}px`;
+      ghost.style.borderRadius = '12px';
+      ghost.style.opacity = '1';
+      const gImg = document.createElement('img');
+      gImg.src = src;
+      gImg.alt = '';
+      ghost.appendChild(gImg);
+      document.body.appendChild(ghost);
+
+      if (content) content.style.opacity = '0';
+      let done = false;
+      const finish = () => {
+        if (done) return;
+        done = true;
+        if (content) content.style.opacity = '';
+        try { ghost.remove(); } catch (_) {}
+      };
+      ghost.addEventListener('transitionend', finish, { once: true });
+      setTimeout(finish, 300);
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          ghost.style.transition = 'left 240ms cubic-bezier(0.22, 1, 0.36, 1), top 240ms cubic-bezier(0.22, 1, 0.36, 1), width 240ms cubic-bezier(0.22, 1, 0.36, 1), height 240ms cubic-bezier(0.22, 1, 0.36, 1), border-radius 240ms cubic-bezier(0.22, 1, 0.36, 1)';
+          ghost.style.left = `${target.left}px`;
+          ghost.style.top = `${target.top}px`;
+          ghost.style.width = `${target.width}px`;
+          ghost.style.height = `${target.height}px`;
+          ghost.style.borderRadius = '0px';
+        });
+      });
+    }
+
+    function runViewerFlipOut(item, fromRect) {
+      cleanupViewerFlipGhosts();
+      if (!item || !fromRect || fromRect.width <= 10 || fromRect.height <= 10 || prefersReducedMotion()) return;
+      const tileEl = typeof findUnderlyingMediaElement === 'function' ? findUnderlyingMediaElement(item) : null;
+      if (!tileEl) return;
+      const target = tileEl.getBoundingClientRect();
+      const vh = window.innerHeight || 0;
+      if (!target || target.width <= 10 || target.height <= 10 || target.bottom <= 0 || target.top >= vh) return;
+      const tileImg = tileEl.querySelector ? tileEl.querySelector('img') : null;
+      const src = (tileImg && (tileImg.currentSrc || tileImg.src)) || buildThumbUrl(item, 256);
+      if (!src) return;
+
+      const ghost = document.createElement('div');
+      ghost.className = 'viewer-flip-ghost';
+      ghost.style.left = `${fromRect.left}px`;
+      ghost.style.top = `${fromRect.top}px`;
+      ghost.style.width = `${fromRect.width}px`;
+      ghost.style.height = `${fromRect.height}px`;
+      ghost.style.borderRadius = '0px';
+      ghost.style.opacity = '1';
+      const gImg = document.createElement('img');
+      gImg.src = src;
+      gImg.alt = '';
+      ghost.appendChild(gImg);
+      document.body.appendChild(ghost);
+
+      let done = false;
+      const finish = () => {
+        if (done) return;
+        done = true;
+        try { ghost.remove(); } catch (_) {}
+      };
+      ghost.addEventListener('transitionend', finish, { once: true });
+      setTimeout(finish, 290);
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          ghost.style.transition = 'left 230ms cubic-bezier(0.22, 1, 0.36, 1), top 230ms cubic-bezier(0.22, 1, 0.36, 1), width 230ms cubic-bezier(0.22, 1, 0.36, 1), height 230ms cubic-bezier(0.22, 1, 0.36, 1), border-radius 230ms cubic-bezier(0.22, 1, 0.36, 1), opacity 230ms ease';
+          ghost.style.left = `${target.left}px`;
+          ghost.style.top = `${target.top}px`;
+          ghost.style.width = `${target.width}px`;
+          ghost.style.height = `${target.height}px`;
+          ghost.style.borderRadius = '12px';
+          ghost.style.opacity = '0.88';
+        });
+      });
+    }
+
     function closeMediaViewer(skipSwipeReset = false) {
       const lastViewedItem = activeViewerItem;
       const shouldSyncScroll = Boolean(lastViewedItem && !pdfDocProxy && (isImageExtension(lastViewedItem.extension) || isVideoExtension(lastViewedItem.extension)));
+      let fromRect = null;
+      if (!skipSwipeReset && shouldSyncScroll) {
+        const activeMediaEl = document.querySelector('#viewerContent video, #viewerContent img');
+        if (activeMediaEl && typeof activeMediaEl.getBoundingClientRect === 'function') {
+          fromRect = activeMediaEl.getBoundingClientRect();
+        }
+      }
+      _pendingVideoStartSeconds = 0;
+      _viewerOpenSkipVideoDebounce = false;
       closeFloatingMediaPill();
       pauseActiveViewerMedia();
       if (!skipSwipeReset && typeof resetViewerVertSwipeStyles === 'function') resetViewerVertSwipeStyles();
       resetViewerState();
       activeViewerItem = null;
-      document.getElementById('mediaViewerModal').classList.remove('active');
+      const vm = document.getElementById('mediaViewerModal');
+      if (vm) {
+        vm.classList.remove('active', 'is-unified-video');
+      }
       syncViewerBodyLock();
       if (shouldSyncScroll) {
         scrollUnderlyingViewToMediaItem(lastViewedItem, true);
+        if (!skipSwipeReset && fromRect) {
+          runViewerFlipOut(lastViewedItem, fromRect);
+        }
       }
     }
 
@@ -29672,12 +29974,16 @@
       if (activeViewerItem) downloadItem(activeViewerItem);
     }
 
-    function openLightbox(item) {
+    function openLightbox(item, opts = {}) {
       closeFloatingMediaPill();
       if (typeof resetViewerVertSwipeStyles === 'function') resetViewerVertSwipeStyles();
       resetViewerState();
+      _pendingVideoStartSeconds = Math.max(0, Number(opts && opts.startSeconds) || 0);
+      _viewerOpenSkipVideoDebounce = true;
       activeViewerItem = item;
-      if (!viewerMediaList.length && galleryImages.length) {
+      if (opts && Array.isArray(opts.mediaList) && opts.mediaList.length) {
+        viewerMediaList = opts.mediaList.slice();
+      } else if (!viewerMediaList.length && galleryImages.length) {
         viewerMediaList = galleryImages.slice();
       }
       activeMediaIndex = viewerMediaList.findIndex((x) => x.relative_path === item.relative_path);
@@ -29690,6 +29996,7 @@
       syncViewerBodyLock();
       pushSpaOverlayState('viewer');
       renderActiveLightboxMedia();
+      runViewerFlipIn(item);
     }
 
     function renderAdjacentSlidePreview(slideEl, adjItem) {
@@ -29751,6 +30058,162 @@
       content.dataset.renderSeq = String(renderSeq);
       const streamUrl = withAuthToken(`${backendOrigin}/api/v1/storage/stream?path=${encodeURIComponent(mediaItem.relative_path)}`);
       const isVid = isVideoExtension(mediaItem.extension) || mediaItem.media_kind === 'video';
+      const vmEl = document.getElementById('mediaViewerModal');
+      const useUnifiedInlineVideo = Boolean(
+        isVid &&
+        window.VideoPlayerUI &&
+        typeof window.VideoPlayerUI.mountInline === 'function' &&
+        !(window.MyServerNativeAndroid && typeof window.MyServerNativeAndroid.openNativeVideoPlayer === 'function')
+      );
+
+      if (useUnifiedInlineVideo) {
+        if (vmEl) vmEl.classList.add('is-unified-video');
+        content.innerHTML = '';
+        const posterImg = document.createElement('img');
+        posterImg.src = buildThumbUrl(mediaItem, 1280);
+        posterImg.alt = mediaItem.name || '';
+        posterImg.decoding = 'async';
+        content.appendChild(posterImg);
+
+        const startSec = _pendingVideoStartSeconds;
+        _pendingVideoStartSeconds = 0;
+        const skipDebounce = _viewerOpenSkipVideoDebounce || startSec > 0;
+        _viewerOpenSkipVideoDebounce = false;
+        const delayMs = skipDebounce ? 0 : 120;
+
+        if (_videoMountDebounceTimer) clearTimeout(_videoMountDebounceTimer);
+        _videoMountDebounceTimer = setTimeout(() => {
+          _videoMountDebounceTimer = null;
+          if (renderSeq !== viewerRenderSeq) return;
+          const modalNow = document.getElementById('mediaViewerModal');
+          if (!modalNow || !modalNow.classList.contains('active')) return;
+          content.innerHTML = '';
+          window.VideoPlayerUI.mountInline(content, mediaItem, {
+            startSeconds: startSec,
+            canPrev: activeMediaIndex > 0,
+            canNext: activeMediaIndex < viewerMediaList.length - 1,
+            counterText: viewerMediaList.length > 1 ? `${activeMediaIndex + 1} / ${viewerMediaList.length}` : '',
+            onNavigate: (dir) => navigateLightbox(dir),
+            onClose: () => closeMediaViewer(),
+            onVertDismissDrag: (dx, dy) => {
+              const vc = document.getElementById('viewerContent');
+              const vm = document.getElementById('mediaViewerModal');
+              const absDy = Math.abs(dy);
+              const sc = Math.max(0.76, 1 - Math.min(1, absDy / 520) * 0.24);
+              const radius = Math.min(18, absDy * 0.1);
+              const bgAlpha = Math.max(0.15, 1 - absDy / 340);
+              if (vc) {
+                vc.style.transition = 'none';
+                vc.style.transform = `translate3d(${(dx * 0.2).toFixed(1)}px, ${dy.toFixed(1)}px, 0) scale(${sc.toFixed(3)})`;
+                vc.style.borderRadius = `${radius.toFixed(1)}px`;
+                vc.style.opacity = String(Math.max(0.45, 1 - absDy / 460));
+              }
+              if (vm) {
+                vm.style.transition = 'none';
+                vm.style.backgroundColor = `rgba(13, 15, 16, ${(0.96 * bgAlpha).toFixed(3)})`;
+              }
+            },
+            onVertDismissEnd: (dx, dy, vy, cancelled) => {
+              const vc = document.getElementById('viewerContent');
+              const vm = document.getElementById('mediaViewerModal');
+              const shouldDismiss = !cancelled && (Math.abs(dy) >= 85 || (Math.abs(dy) >= 36 && Math.abs(vy) >= 0.45));
+              if (shouldDismiss) {
+                triggerHaptic(10);
+                const dir = dy < 0 ? -1 : 1;
+                const flyY = dir * Math.max(260, window.innerHeight * 0.45);
+                if (vc) {
+                  vc.style.transition = 'transform 220ms cubic-bezier(0.2, 0.85, 0.3, 1), opacity 200ms ease-out, border-radius 200ms ease-out';
+                  vc.style.transform = `translate3d(${(dx * 0.25).toFixed(1)}px, ${flyY.toFixed(1)}px, 0) scale(0.72)`;
+                  vc.style.opacity = '0';
+                }
+                if (vm) {
+                  vm.style.transition = 'background-color 200ms ease-out';
+                  vm.style.backgroundColor = 'rgba(13, 15, 16, 0)';
+                }
+                setTimeout(() => {
+                  if (vm) {
+                    vm.style.transition = 'none';
+                    vm.style.opacity = '0';
+                    vm.style.visibility = 'hidden';
+                  }
+                  closeMediaViewer(true);
+                  setTimeout(() => {
+                    resetViewerVertSwipeStyles();
+                    if (vm) {
+                      vm.style.opacity = '';
+                      vm.style.visibility = '';
+                    }
+                  }, 60);
+                }, 210);
+              } else {
+                if (vc) {
+                  vc.style.transition = 'transform 240ms cubic-bezier(0.22, 1.15, 0.36, 1), opacity 220ms ease, border-radius 220ms ease';
+                  vc.style.transform = 'translate3d(0, 0, 0) scale(1)';
+                  vc.style.opacity = '1';
+                  vc.style.borderRadius = '0px';
+                }
+                if (vm) {
+                  vm.style.transition = 'background-color 220ms ease';
+                  vm.style.backgroundColor = '';
+                }
+                setTimeout(() => resetViewerVertSwipeStyles(), 260);
+              }
+            },
+            onSwipeDrag: (dx) => {
+              const track = document.getElementById('viewerCarouselTrack');
+              if (!track) return;
+              let renderDx = dx;
+              if ((activeMediaIndex === 0 && dx > 0) || (activeMediaIndex >= viewerMediaList.length - 1 && dx < 0)) {
+                renderDx = dx * 0.25;
+              }
+              track.classList.add('is-dragging');
+              track.style.transition = 'none';
+              track.style.transform = `translate3d(${renderDx}px, 0, 0)`;
+            },
+            onSwipeEnd: (dx) => {
+              const track = document.getElementById('viewerCarouselTrack');
+              if (!track) return;
+              const canGoNext = dx < 0 && activeMediaIndex < viewerMediaList.length - 1;
+              const canGoPrev = dx > 0 && activeMediaIndex > 0;
+              viewerCarouselAnimating = true;
+              const animSeq = ++viewerSwipeSeq;
+              if (viewerCarouselAnimTimer) clearTimeout(viewerCarouselAnimTimer);
+              track.classList.remove('is-dragging');
+              track.classList.add('is-animating');
+              track.style.transition = 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1)';
+              if (Math.abs(dx) >= 56 && (canGoNext || canGoPrev)) {
+                const dir = dx < 0 ? 1 : -1;
+                const targetIdx = activeMediaIndex + dir;
+                track.style.transform = `translate3d(${dir > 0 ? '-100%' : '100%'}, 0, 0)`;
+                viewerCarouselAnimTimer = setTimeout(() => {
+                  viewerCarouselAnimTimer = null;
+                  if (animSeq !== viewerSwipeSeq) return;
+                  viewerCarouselAnimating = false;
+                  track.classList.remove('is-animating');
+                  track.style.transition = 'none';
+                  track.style.transform = 'translate3d(0, 0, 0)';
+                  jumpToLightboxIndex(targetIdx);
+                }, 220);
+              } else {
+                track.style.transform = 'translate3d(0, 0, 0)';
+                viewerCarouselAnimTimer = setTimeout(() => {
+                  viewerCarouselAnimTimer = null;
+                  if (animSeq !== viewerSwipeSeq) return;
+                  viewerCarouselAnimating = false;
+                  track.classList.remove('is-animating');
+                  track.style.transition = 'none';
+                }, 220);
+              }
+            }
+          });
+        }, delayMs);
+        preloadAdjacentLightboxImages(activeMediaIndex);
+        return;
+      }
+
+      if (vmEl) vmEl.classList.remove('is-unified-video');
+      _viewerOpenSkipVideoDebounce = false;
+      _pendingVideoStartSeconds = 0;
 
       if (isVid) {
         content.innerHTML = '';
@@ -29765,7 +30228,10 @@
           }
         });
         videoEl.poster = buildThumbUrl(mediaItem, 256);
-        videoEl.src = streamUrl;
+        resolveScopedStreamUrl(mediaItem.relative_path).then((scopedUrl) => {
+          if (renderSeq !== viewerRenderSeq) return;
+          videoEl.src = scopedUrl;
+        });
         videoEl.onerror = () => {
           if (renderSeq !== viewerRenderSeq) return;
           content.innerHTML = `<div class="state-center active"><p class="t-body">${escapeHtml(t('mediaUnsupported'))}</p><button type="button" class="btn btn-primary" onclick="downloadActiveMedia()">${escapeHtml(t('downloadFile'))}</button></div>`;
@@ -30361,10 +30827,39 @@
     }
 
     function openMediaPlayer(item, startSeconds = 0) {
+      if (
+        item &&
+        isVideoExtension(item.extension) &&
+        window.VideoPlayerUI &&
+        typeof window.VideoPlayerUI.mountInline === 'function' &&
+        !(window.MyServerNativeAndroid && typeof window.MyServerNativeAndroid.openNativeVideoPlayer === 'function')
+      ) {
+        const mixedMedia = (Array.isArray(currentItems) ? currentItems : []).filter(
+          (x) => x && !x.is_dir && (isImageExtension(x.extension) || isVideoExtension(x.extension)) && x.relative_path
+        );
+        const list = mixedMedia.length ? mixedMedia : [item];
+        openLightbox(item, { startSeconds: Math.max(0, Number(startSeconds) || 0), mediaList: list });
+        return;
+      }
+      if (
+        item &&
+        isVideoExtension(item.extension) &&
+        window.VideoPlayerUI &&
+        typeof window.VideoPlayerUI.open === 'function' &&
+        !(window.MyServerNativeAndroid && typeof window.MyServerNativeAndroid.openNativeVideoPlayer === 'function')
+      ) {
+        const folderVideos = (Array.isArray(currentItems) ? currentItems : []).filter(
+          (x) => x && !x.is_dir && isVideoExtension(x.extension) && x.relative_path
+        );
+        const list = folderVideos.length ? folderVideos : [item];
+        window.VideoPlayerUI.open(item, list, { startSeconds: Math.max(0, Number(startSeconds) || 0) });
+        return;
+      }
       resetViewerState();
+      const seq = viewerOpenSeq;
       activeViewerItem = item;
       const contBtn = document.getElementById('viewerContinueDesktopBtn');
-      if (contBtn) contBtn.style.display = isVideoExtension(item.extension) ? 'inline-flex' : 'none';
+      if (contBtn) contBtn.style.display = (isVideoExtension(item.extension) && !isNativeDesktopApp()) ? 'inline-flex' : 'none';
       document.getElementById('viewerTitle').textContent = item.name;
       const streamUrl = withAuthToken(`${backendOrigin}/api/v1/storage/stream?path=${encodeURIComponent(item.relative_path)}`);
       const content = document.getElementById('viewerContent');
@@ -30375,7 +30870,10 @@
         video.playsInline = true;
         video.preload = 'metadata';
         const seekSec = Math.max(0, Math.floor(Number(startSeconds) || 0));
-        video.src = seekSec > 0 ? `${streamUrl}#t=${seekSec}` : streamUrl;
+        resolveScopedStreamUrl(item.relative_path).then((scopedUrl) => {
+          if (seq !== viewerOpenSeq) return;
+          video.src = seekSec > 0 ? `${scopedUrl}#t=${seekSec}` : scopedUrl;
+        });
         if (seekSec > 0) {
           let resumeApplied = false;
           const applyResumeSeek = () => {
@@ -30474,6 +30972,7 @@
         }
       } catch (e) {}
     }
+    window.consumePendingHashVideoOpen = consumePendingHashVideoOpen;
     window.addEventListener('hashchange', consumePendingHashVideoOpen);
 
     async function openTextPreview(item) {
@@ -33014,7 +33513,12 @@
 
     function getOrCreateWebDeviceInfo() {
       let desktopDevId = '';
-      try { desktopDevId = (localStorage.getItem('myserver_desktop_device_id') || '').trim(); } catch (e) {}
+      if (isNativeDesktopApp() && typeof window.MyServerDesktopBridge.getStableDeviceId === 'function') {
+        try { desktopDevId = String(window.MyServerDesktopBridge.getStableDeviceId() || '').trim(); } catch (e) {}
+      }
+      if (!desktopDevId) {
+        try { desktopDevId = (localStorage.getItem('myserver_desktop_device_id') || '').trim(); } catch (e) {}
+      }
       const storageKey = `myserver_web_device_id_${currentUser || 'anon'}`;
       let devId = desktopDevId;
       if (!devId) {
@@ -33037,12 +33541,16 @@
       else if (/Chrome\//i.test(ua) && !/Edg\//i.test(ua)) browser = 'Chrome';
       else if (/Firefox\//i.test(ua)) browser = 'Firefox';
       else if (/Safari\//i.test(ua) && !/Chrome\//i.test(ua)) browser = 'Safari';
+      const isDesktopBridge = isNativeDesktopApp();
+      const desktopName = (isDesktopBridge && typeof window.MyServerDesktopBridge.getDeviceName === 'function')
+        ? String(window.MyServerDesktopBridge.getDeviceName() || '').trim()
+        : '';
       return {
         device_id: devId,
-        device_name: `${browser} (${osName})`,
+        device_name: desktopName || `${browser} (${osName})`,
         device_type: devType,
         app_version: '2.5.1',
-        channel: 'web_session',
+        channel: isDesktopBridge ? 'desktop_app' : 'web_session',
       };
     }
 
@@ -33338,6 +33846,45 @@
       syncViewerBodyLock();
     }
 
+    async function runVmAction(vmId, action, btnEl) {
+      if (!vmId || !action) return;
+      if (action === 'delete' && btnEl && btnEl.dataset.confirmArmed !== '1') {
+        btnEl.dataset.confirmArmed = '1';
+        btnEl.textContent = 'Confirm Delete';
+        btnEl.style.background = '#DC2626';
+        btnEl.style.color = '#FFFFFF';
+        setTimeout(() => {
+          if (btnEl.isConnected) {
+            btnEl.dataset.confirmArmed = '0';
+            btnEl.textContent = 'Delete';
+            btnEl.style.background = '';
+            btnEl.style.color = '';
+          }
+        }, 4000);
+        return;
+      }
+      if (btnEl) btnEl.disabled = true;
+      try {
+        const url = action === 'delete'
+          ? `${backendOrigin}/api/v1/vms/${encodeURIComponent(String(vmId))}`
+          : `${backendOrigin}/api/v1/vms/${encodeURIComponent(String(vmId))}/${action}`;
+        const res = await authFetch(url, { method: action === 'delete' ? 'DELETE' : 'POST' });
+        if (!res.ok) {
+          let detail = '';
+          try { const j = await res.json(); detail = j && j.detail ? String(j.detail) : ''; } catch (_) {}
+          showToast('VM Action Failed', detail || `HTTP ${res.status}`, 'err');
+        } else {
+          const labels = { wake: 'VM wake sent', sleep: 'VM sleep sent', 'smart-reset': 'VM reset triggered', delete: 'VM deleted' };
+          showToast(labels[action] || 'VM updated', '', 'ok');
+          loadVmsList();
+        }
+      } catch (e) {
+        showToast('VM Action Failed', String((e && e.message) || ''), 'err');
+      } finally {
+        if (btnEl && btnEl.isConnected) btnEl.disabled = false;
+      }
+    }
+
     async function loadVmsList() {
       const body = document.getElementById('vmsModalBody');
       if (!body) return;
@@ -33380,7 +33927,15 @@
               <div><span class="t-meta">${escapeHtml(t('providerLabel'))}: </span><span>${escapeHtml(vm.provider || 'instabox')}</span></div>
               <div><span class="t-meta">${escapeHtml(t('lastSeenLabel'))}: </span><span>${escapeHtml(formatDeviceLastSeen(vm.last_wake_time || vm.updated_at))}</span></div>
             </div>
+            <div class="settings-btn-flex-row" style="flex-wrap:wrap;gap:8px;margin-top:12px;">
+              <button type="button" class="btn-sm primary" data-vm-act="${isRunning ? 'sleep' : 'wake'}">${isRunning ? 'Sleep' : 'Wake'}</button>
+              <button type="button" class="btn-sm" data-vm-act="smart-reset">Reset</button>
+              <button type="button" class="btn-sm danger" data-vm-act="delete">Delete</button>
+            </div>
           `;
+          card.querySelectorAll('[data-vm-act]').forEach((btn) => {
+            btn.addEventListener('click', () => runVmAction(vm.id, btn.dataset.vmAct, btn));
+          });
           stack.appendChild(card);
         });
         body.innerHTML = '';
@@ -33700,7 +34255,7 @@
       } else if (document.getElementById('memoriesStoryModal').classList.contains('active')) {
         if (e.key === 'ArrowRight') storyNextSlide();
         else if (e.key === 'ArrowLeft') storyPrevSlide();
-      } else if (document.getElementById('mediaViewerModal').classList.contains('active')) {
+      } else if (document.getElementById('mediaViewerModal').classList.contains('active') && !(window.VideoPlayerUI && window.VideoPlayerUI.isOpen())) {
         if (e.key === 'ArrowRight') navigateLightbox(1);
         else if (e.key === 'ArrowLeft') navigateLightbox(-1);
       }
@@ -33894,6 +34449,7 @@
     }
 
     viewerStageEl.addEventListener('touchstart', (e) => {
+      if (document.getElementById('mediaViewerModal')?.classList.contains('is-unified-video')) return;
       if (!e.touches) return;
       if (e.touches.length === 2) {
         const dist = getTouchDistance(e.touches);
@@ -33989,7 +34545,28 @@
         e.preventDefault();
         const dx = e.touches[0].clientX - panStartX;
         const dy = e.touches[0].clientY - panStartY;
-        setViewerZoom(viewerScale, panOriginX + dx, panOriginY + dy, false);
+        const rawPanX = panOriginX + dx;
+        const stage = document.getElementById('viewerStage');
+        const mediaEl = document.querySelector('#viewerContent img, #viewerContent video');
+        const stageW = (stage && stage.clientWidth) ? stage.clientWidth : (window.innerWidth || 800);
+        const mediaW = (mediaEl && mediaEl.offsetWidth) ? mediaEl.offsetWidth : stageW;
+        const limitX = Math.max(0, (mediaW * viewerScale - stageW) / 2);
+        if (viewerMediaList.length > 1 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+          const overLeft = rawPanX - limitX;
+          const overRight = -limitX - rawPanX;
+          if ((overLeft > 56 && activeMediaIndex > 0) || (overRight > 56 && activeMediaIndex < viewerMediaList.length - 1)) {
+            panDragging = false;
+            viewerCarouselDragging = true;
+            swipeLockedAxis = 'x';
+            touchStartX = e.touches[0].clientX;
+            viewerScale = 1.0;
+            viewerPanX = 0;
+            viewerPanY = 0;
+            applyViewerTransform(false);
+            return;
+          }
+        }
+        setViewerZoom(viewerScale, rawPanX, panOriginY + dy, false);
       } else if (e.touches.length === 1 && (swipeTrackActive || viewerCanVertSwipe) && !pinchActive && !pdfDocProxy && viewerScale <= 1.05 && !viewerCarouselAnimating) {
         const dx = e.touches[0].clientX - touchStartX;
         const dy = e.touches[0].clientY - swipeStartY;
@@ -34212,6 +34789,7 @@
     }, { passive: true });
 
     viewerStageEl.addEventListener('click', (e) => {
+      if (document.getElementById('mediaViewerModal')?.classList.contains('is-unified-video')) return;
       if (Date.now() - lastTouchInputTs < 650) return;
       if (pdfDocProxy || isProtectedVideoControlTap(e.target, e.clientY)) return;
       if (!document.querySelector('#viewerContent img, #viewerContent video')) return;
@@ -34224,6 +34802,7 @@
 
     viewerStageEl.addEventListener('wheel', (e) => {
       if (!document.getElementById('mediaViewerModal').classList.contains('active')) return;
+      if (document.getElementById('mediaViewerModal').classList.contains('is-unified-video')) return;
       if (pdfDocProxy) {
         if (!e.ctrlKey && !e.metaKey) return;
         e.preventDefault();
@@ -34239,6 +34818,7 @@
     }, { passive: false });
 
     viewerStageEl.addEventListener('dblclick', (e) => {
+      if (document.getElementById('mediaViewerModal')?.classList.contains('is-unified-video')) return;
       if (Date.now() - lastTouchInputTs < 650) return;
       if (isProtectedVideoControlTap(e.target, e.clientY)) return;
       if (singleTapImmersiveTimer) {
@@ -34253,6 +34833,7 @@
     });
 
     viewerStageEl.addEventListener('mousedown', (e) => {
+      if (document.getElementById('mediaViewerModal')?.classList.contains('is-unified-video')) return;
       if (pdfDocProxy || viewerScale <= 1.02 || e.button !== 0 || e.target.closest('button, a, video, audio')) return;
       panDragging = true;
       panStartX = e.clientX;
@@ -34353,6 +34934,9 @@
           const openModal = document.querySelector('.modal-backdrop.active');
           if (openModal) {
             openModal.classList.remove('active');
+            return;
+          }
+          if (window.VideoPlayerUI && typeof window.VideoPlayerUI.handleBack === 'function' && window.VideoPlayerUI.handleBack()) {
             return;
           }
           if (document.getElementById('mediaViewerModal').classList.contains('active')) {
@@ -34717,7 +35301,7 @@
         let vPtrId = null;
 
         const onViewerVertMove = (e) => {
-          if (!vTracking || viewerScale > 1.05) return;
+          if (!vTracking || viewerScale > 1.05 || document.getElementById('mediaViewerModal')?.classList.contains('is-unified-video')) return;
           if (vPtrId !== null && e.pointerId !== vPtrId) return;
           const dx = e.clientX - vStartX;
           const dy = e.clientY - vStartY;
@@ -34810,7 +35394,7 @@
         };
 
         viewerStageEl.addEventListener('pointerdown', (e) => {
-          if (e.pointerType === 'touch' || pdfDocProxy || viewerStageEl.classList.contains('is-pdf') || viewerStageEl.classList.contains('is-text') || viewerScale > 1.05 || (e.target && e.target.closest && e.target.closest('button, video'))) return;
+          if (e.pointerType === 'touch' || document.getElementById('mediaViewerModal')?.classList.contains('is-unified-video') || pdfDocProxy || viewerStageEl.classList.contains('is-pdf') || viewerStageEl.classList.contains('is-text') || viewerScale > 1.05 || (e.target && e.target.closest && e.target.closest('button, video'))) return;
           vStartX = e.clientX;
           vStartY = e.clientY;
           vLastDy = 0;
@@ -35669,6 +36253,8 @@
         </div>
 
         <div id="quickSharePanelMobile" role="tabpanel" style="display:none;flex-direction:column;gap:10px;">
+          <input type="file" id="mobileShareUploadInput" style="display:none;" onchange="uploadFileToMobileShare(this)">
+          <button type="button" class="btn btn-primary" style="width:100%;min-height:42px;border-radius:999px;" onclick="document.getElementById('mobileShareUploadInput')?.click()">Send File to Mobile</button>
           <div class="clip-history-meta-bar">
             <span class="t-meta" id="lblMobileShareInboxMeta">Files sent from desktop</span>
             <button type="button" class="btn-sm danger" id="btnClearMobileShareInbox" onclick="clearMobileShareInbox()">Clear All</button>
@@ -39798,6 +40384,12 @@
     }
 
     function getWebClipboardDeviceId() {
+      if (isNativeDesktopApp() && typeof window.MyServerDesktopBridge.getStableDeviceId === 'function') {
+        try {
+          const bridgeId = String(window.MyServerDesktopBridge.getStableDeviceId() || '').trim();
+          if (bridgeId) return bridgeId;
+        } catch (_) {}
+      }
       let id = localStorage.getItem('myserver_web_device_id') || '';
       if (!id) {
         id = (typeof crypto !== 'undefined' && crypto.randomUUID)
@@ -39870,7 +40462,9 @@
             kind: 'text',
             text,
             device_id: getWebClipboardDeviceId(),
-            device_name: navigator.userAgent.includes('Android') ? 'Android Web' : 'Web',
+            device_name: isNativeDesktopApp() && typeof window.MyServerDesktopBridge.getDeviceName === 'function'
+              ? window.MyServerDesktopBridge.getDeviceName()
+              : (navigator.userAgent.includes('Android') ? 'Android Web' : 'Web'),
           }),
         });
         if (res.ok) {
@@ -39888,7 +40482,9 @@
         const fd = new FormData();
         fd.append('file', file);
         fd.append('device_id', getWebClipboardDeviceId());
-        fd.append('device_name', navigator.userAgent.includes('Android') ? 'Android Web' : 'Web');
+        fd.append('device_name', isNativeDesktopApp() && typeof window.MyServerDesktopBridge.getDeviceName === 'function'
+          ? window.MyServerDesktopBridge.getDeviceName()
+          : (navigator.userAgent.includes('Android') ? 'Android Web' : 'Web'));
         const res = await authFetch(`${backendOrigin}/api/v1/clipboard/push`, { method: 'POST', body: fd });
         if (res.ok) {
           if (typeof showToast === 'function') showToast('Image synced to clipboard', 'ok');
@@ -39909,6 +40505,20 @@
       } catch (_) {}
     }
 
+    async function deleteClipboardItem(clipId) {
+      if (!clipId) return;
+      try {
+        const res = await authFetch(`${backendOrigin}/api/v1/clipboard/${encodeURIComponent(String(clipId))}`, { method: 'DELETE' });
+        if (res.ok) {
+          cachedClipboardItems = (cachedClipboardItems || []).filter((x) => String(x.id) !== String(clipId));
+          const allBtn = document.querySelector('#clipFilterStrip [data-clip-filter="all"]');
+          if (allBtn) allBtn.textContent = `All (${cachedClipboardItems.length})`;
+          renderFilteredClipboardHistory();
+          if (typeof showToast === 'function') showToast('Clipboard item deleted', 'ok');
+        }
+      } catch (_) {}
+    }
+
     function renderFilteredClipboardHistory() {
       const wrap = document.getElementById('clipHistoryList');
       if (!wrap) return;
@@ -39920,7 +40530,9 @@
       const textIco = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/></svg>';
       const copyActIco = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>';
       const saveActIco = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>';
+      const delActIco = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/></svg>';
       wrap.innerHTML = `<div class="clip-history-card">${items.map((it) => {
+        const clipIdEnc = encodeURIComponent(String(it.id || ''));
         if (it.kind === 'image') {
           const imgSrc = withAuthToken(`${backendOrigin}${it.image_url}`);
           return `<div class="clip-row">
@@ -39928,7 +40540,10 @@
             <div class="clip-body">
               <div class="clip-meta-row"><strong>${escapeHtml(it.device_name || 'Device')}</strong><span>Screenshot</span></div>
               <div class="clip-snippet">${escapeHtml(it.filename || 'Screenshot')}</div>
-              <div class="clip-row-actions settings-btn-flex-row"><a class="btn-sm" href="${imgSrc}" download="${escapeHtml(it.filename || 'screenshot.png')}">${saveActIco} Save</a></div>
+              <div class="clip-row-actions settings-btn-flex-row" style="flex-wrap:wrap;gap:8px;">
+                <a class="btn-sm" href="${imgSrc}" download="${escapeHtml(it.filename || 'screenshot.png')}">${saveActIco} Save</a>
+                ${it.id ? `<button type="button" class="btn-sm danger" onclick="deleteClipboardItem(decodeURIComponent('${clipIdEnc}'))">${delActIco} Delete</button>` : ''}
+              </div>
             </div>
           </div>`;
         }
@@ -39939,7 +40554,10 @@
           <div class="clip-body">
             <div class="clip-meta-row"><strong>${escapeHtml(it.device_name || 'Device')}</strong><span>Text</span></div>
             <div class="clip-snippet">${safeTxt}</div>
-            <div class="clip-row-actions settings-btn-flex-row"><button type="button" class="btn-sm" onclick="copyClipText(decodeURIComponent('${encTxt}'))">${copyActIco} Copy</button></div>
+            <div class="clip-row-actions settings-btn-flex-row" style="flex-wrap:wrap;gap:8px;">
+              <button type="button" class="btn-sm" onclick="copyClipText(decodeURIComponent('${encTxt}'))">${copyActIco} Copy</button>
+              ${it.id ? `<button type="button" class="btn-sm danger" onclick="deleteClipboardItem(decodeURIComponent('${clipIdEnc}'))">${delActIco} Delete</button>` : ''}
+            </div>
           </div>
         </div>`;
       }).join('')}</div>`;
@@ -41056,6 +41674,9 @@
         closeAddAccountModal();
         return true;
       }
+      if (window.VideoPlayerUI && typeof window.VideoPlayerUI.handleBack === 'function' && window.VideoPlayerUI.handleBack()) {
+        return true;
+      }
       if (window.MusicPlayerUI && typeof window.MusicPlayerUI.handleBack === 'function' && window.MusicPlayerUI.handleBack()) {
         return true;
       }
@@ -41117,6 +41738,8 @@
 
       const adminRow = document.getElementById('v3SettingsAdminRow');
       if (adminRow) adminRow.style.display = isAdmin ? 'flex' : 'none';
+      const powerGroup = document.getElementById('v3SettingsSystemPowerGroup');
+      if (powerGroup) powerGroup.style.display = isAdmin ? 'flex' : 'none';
       const srvNameGroup = document.getElementById('v3SettingsServerNameGroup');
       if (srvNameGroup) srvNameGroup.style.display = isAdmin ? 'flex' : 'none';
       const srvNameIn = document.getElementById('settingsServerNameInput');
@@ -41287,7 +41910,7 @@
           if (res.status === 401) return;
           if (!res.ok) throw new Error(`HTTP ${res.status}`);
           const data = await res.json();
-          const curVer = data.current_version || (dashboardSummary && dashboardSummary.version) || '3.7.1';
+          const curVer = data.current_version || (dashboardSummary && dashboardSummary.version) || '3.8.0';
           if (chip) chip.textContent = `v${curVer}`;
           if (data.status !== 'ok') {
             if (!silent && detail) detail.textContent = `v${curVer} · Offline / check failed`;
@@ -41315,7 +41938,7 @@
         } else if (!silent) {
           const res = await authFetch(`${backendOrigin}/api/v1/dashboard/summary`);
           const data = res.ok ? await res.json() : null;
-          const curVer = (data && data.version) || (dashboardSummary && dashboardSummary.version) || '3.7.1';
+          const curVer = (data && data.version) || (dashboardSummary && dashboardSummary.version) || '3.8.0';
           if (chip) chip.textContent = `v${curVer}`;
           if (detail) detail.textContent = `v${curVer} · Running live (admin required for OTA)`;
           if (updBtn) updBtn.style.display = 'none';
@@ -42219,6 +42842,131 @@
       if (modal) modal.classList.remove('active');
       if (typeof syncOverlayScrollLock === 'function') syncOverlayScrollLock();
     }
+
+    async function uploadFileToMobileShare(inputEl) {
+      const file = inputEl && inputEl.files && inputEl.files[0];
+      if (inputEl) inputEl.value = '';
+      if (!file) return;
+      try {
+        const fd = new FormData();
+        fd.append('file', file);
+        const devName = (typeof isNativeDesktopApp === 'function' && isNativeDesktopApp() && typeof window.MyServerDesktopBridge.getDeviceName === 'function')
+          ? window.MyServerDesktopBridge.getDeviceName()
+          : 'Web';
+        fd.append('device_name', devName);
+        showToast('Sending to Mobile...', file.name, 'info');
+        const res = await authFetch(`${backendOrigin}/api/v1/mobile-share/upload`, { method: 'POST', body: fd });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        showToast('Sent to Mobile inbox', file.name, 'ok');
+        loadMobileShareInbox();
+      } catch (err) {
+        showToast('Send failed', String((err && err.message) || 'error'), 'err');
+      }
+    }
+
+    async function logoutAllDevices(btnEl) {
+      if (btnEl && btnEl.dataset.confirmArmed !== '1') {
+        btnEl.dataset.confirmArmed = '1';
+        btnEl.dataset.origText = btnEl.textContent || 'Sign Out All Devices';
+        btnEl.textContent = 'Confirm Sign Out All';
+        btnEl.style.background = '#DC2626';
+        btnEl.style.color = '#FFFFFF';
+        setTimeout(() => {
+          if (btnEl.isConnected) {
+            btnEl.dataset.confirmArmed = '0';
+            btnEl.textContent = btnEl.dataset.origText || 'Sign Out All Devices';
+            btnEl.style.background = '';
+            btnEl.style.color = '';
+          }
+        }, 4000);
+        return;
+      }
+      if (btnEl) btnEl.disabled = true;
+      try {
+        const res = await authFetch(`${backendOrigin}/api/v1/auth/logout-all`, { method: 'POST' });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        showToast('All sessions revoked', 'Signing out...', 'ok');
+        closeAccountSettingsModal();
+        if (typeof signOutActiveAccount === 'function') signOutActiveAccount();
+      } catch (err) {
+        showToast('Failed to revoke sessions', String((err && err.message) || ''), 'err');
+      } finally {
+        if (btnEl && btnEl.isConnected) btnEl.disabled = false;
+      }
+    }
+
+    async function triggerServerPowerAction(action, btnEl) {
+      if (action !== 'reboot' && action !== 'shutdown') return;
+      const defaultLbl = action === 'reboot' ? 'Reboot Server' : 'Shut Down';
+      if (btnEl && btnEl.dataset.confirmArmed !== '1') {
+        btnEl.dataset.confirmArmed = '1';
+        btnEl.textContent = action === 'reboot' ? 'Confirm Reboot' : 'Confirm Shut Down';
+        btnEl.style.background = '#DC2626';
+        btnEl.style.color = '#FFFFFF';
+        setTimeout(() => {
+          if (btnEl.isConnected) {
+            btnEl.dataset.confirmArmed = '0';
+            btnEl.textContent = defaultLbl;
+            btnEl.style.background = '';
+            btnEl.style.color = '';
+          }
+        }, 4000);
+        return;
+      }
+      if (btnEl) btnEl.disabled = true;
+      try {
+        const res = await authFetch(`${backendOrigin}/api/v1/system/power`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action }),
+        });
+        if (!res.ok) {
+          let detail = '';
+          try { const j = await res.json(); detail = j && j.detail ? String(j.detail) : ''; } catch (_) {}
+          showToast('Power action failed', detail || `HTTP ${res.status}`, 'err');
+        } else {
+          showToast(action === 'reboot' ? 'Server rebooting...' : 'Server shutting down...', '', 'ok');
+        }
+      } catch (err) {
+        showToast('Power action failed', String((err && err.message) || ''), 'err');
+      } finally {
+        if (btnEl && btnEl.isConnected) {
+          btnEl.disabled = false;
+          btnEl.dataset.confirmArmed = '0';
+          btnEl.textContent = defaultLbl;
+          btnEl.style.background = '';
+          btnEl.style.color = '';
+        }
+      }
+    }
+
+    async function runStorageAsyncJob(kind, payload) {
+      try {
+        const startRes = await authFetch(`${backendOrigin}/api/v1/storage/jobs/${encodeURIComponent(kind)}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload || {}),
+        });
+        if (startRes.status === 404 || startRes.status === 405) return { ok: false, fallback: true };
+        if (!startRes.ok) return { ok: false, status: startRes.status };
+        const started = await startRes.json();
+        const jobId = started && (started.job_id || started.id);
+        if (!jobId) return { ok: true, result: started };
+        for (let i = 0; i < 150; i++) {
+          await new Promise((r) => setTimeout(r, 400));
+          const stRes = await authFetch(`${backendOrigin}/api/v1/storage/jobs/${encodeURIComponent(jobId)}`);
+          if (!stRes.ok) return { ok: false, status: stRes.status };
+          const st = await stRes.json();
+          const status = String((st && st.status) || '').toLowerCase();
+          if (status === 'completed' || status === 'done') return { ok: true, result: st };
+          if (status === 'failed' || status === 'error') return { ok: false, result: st, error: st && st.error };
+        }
+        return { ok: false, error: 'timeout' };
+      } catch (err) {
+        return { ok: false, error: String((err && err.message) || 'error') };
+      }
+    }
+    window.runStorageAsyncJob = runStorageAsyncJob;
 
     async function loadMobileShareInbox() {
       const listEl = document.getElementById('mobileShareInboxList');
@@ -44430,7 +45178,8 @@
 
     <div class="ms-toast-box" id="msToastBox" aria-live="polite"></div>
   </div>
-  <script src="/static/vendor/music-player.js?v=3.7.1"></script>
-  <script src="/static/vendor/doc-scanner.js?v=3.7.1"></script>
+  <script src="/static/vendor/music-player.js?v=3.8.0"></script>
+  <script src="/static/vendor/doc-scanner.js?v=3.8.0"></script>
+  <script src="/static/vendor/video-player.js?v=3.8.0"></script>
 </body>
 </html>

@@ -759,6 +759,7 @@
             '<span class="' + fmtClass + '">' + esc(h.format || 'pdf') + '</span>' +
             '<div class="ds-hist-copy"><div class="ds-hist-name">' + esc(h.title || 'Scan') + '</div><div class="ds-hist-meta">' + esc(meta) + '</div></div>' +
             (srvDir ? '<button type="button" class="ds-pill-btn" data-ds-open-dir="' + esc(srvDir) + '">Open</button>' : '') +
+            (h.id != null ? '<button type="button" class="ds-hist-del-btn" data-ds-del-hist="' + esc(String(h.id)) + '" aria-label="Delete scan history item" title="Delete">&times;</button>' : '') +
           '</div>';
         }).join('');
       }
@@ -2699,6 +2700,16 @@
       }
       var openDir = t.closest('[data-ds-open-dir]');
       if (openDir) openServerFolderInFm(openDir.dataset.dsOpenDir);
+      var delHist = t.closest('[data-ds-del-hist]');
+      if (delHist) {
+        var delId = delHist.dataset.dsDelHist;
+        if (delId) {
+          apiFetch('/history/' + encodeURIComponent(delId), { method: 'DELETE' }).catch(function () {});
+          state.history = (state.history || []).filter(function (x) { return String(x.id) !== String(delId); });
+          renderHome();
+          toast('Scan removed from history');
+        }
+      }
     });
 
     var wrap = $('dsCanvasWrap');
