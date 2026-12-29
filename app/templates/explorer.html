@@ -15804,11 +15804,27 @@
       display: flex !important;
       flex-direction: column !important;
     }
+    #remoteTouchpadModal.is-gamepad-fullscreen .modal-body,
+    #remoteTouchpadModal.is-gamepad-fullscreen .rc-fs-inner {
+      flex: 1 1 auto !important;
+      display: flex !important;
+      flex-direction: column !important;
+      height: 100% !important;
+      min-height: 0 !important;
+      width: 100% !important;
+      max-width: none !important;
+      margin: 0 !important;
+      gap: 0 !important;
+    }
+    #remoteTouchpadModal.is-gamepad-fullscreen .rc-fs-inner {
+      padding: 0 !important;
+    }
     #remoteTouchpadModal:not(.is-gamepad-fullscreen) .rc-fs-topbar {
       display: flex !important;
+      flex-wrap: nowrap !important;
       align-items: center !important;
       justify-content: space-between !important;
-      gap: 12px !important;
+      gap: 10px !important;
       border-bottom: none !important;
       background: transparent !important;
       padding: calc(12px + env(safe-area-inset-top, 0px)) 16px 10px !important;
@@ -15819,13 +15835,14 @@
     }
     #remoteTouchpadModal:not(.is-gamepad-fullscreen) .rc-fs-topbar-left {
       display: flex;
+      flex: 1 1 auto;
       align-items: center;
       gap: 12px;
       min-width: 0;
     }
     #remoteTouchpadModal:not(.is-gamepad-fullscreen) .rc-fs-back-btn {
-      width: 44px !important;
-      height: 44px !important;
+      width: 42px !important;
+      height: 42px !important;
       border-radius: 50% !important;
       background: var(--card) !important;
       color: var(--ink) !important;
@@ -15834,23 +15851,27 @@
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      flex: 0 0 44px;
+      flex: 0 0 42px;
     }
     html[data-theme="dark"] #remoteTouchpadModal:not(.is-gamepad-fullscreen) .rc-fs-back-btn {
       border: 1px solid var(--line) !important;
       box-shadow: none !important;
     }
     #remoteTouchpadModal:not(.is-gamepad-fullscreen) .rc-fs-title {
-      font-family: var(--font-doto), var(--font-display), sans-serif !important;
+      font-family: var(--font-display), sans-serif !important;
       font-weight: 800 !important;
-      font-size: 24px !important;
+      font-size: 22px !important;
+      line-height: 1.15;
       letter-spacing: -0.02em;
+      color: var(--ink);
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
+      min-width: 0;
     }
     #remoteTouchpadModal:not(.is-gamepad-fullscreen) .rc-top-status-pill {
-      flex-shrink: 0;
+      flex: 0 0 auto;
+      white-space: nowrap;
       font-size: 11.5px;
       font-weight: 700;
       padding: 6px 12px;
@@ -15861,6 +15882,11 @@
     #remoteTouchpadModal:not(.is-gamepad-fullscreen) .rc-top-status-pill.neutral {
       background: var(--card);
       color: var(--ink-muted);
+      box-shadow: var(--shadow-card);
+    }
+    html[data-theme="dark"] #remoteTouchpadModal:not(.is-gamepad-fullscreen) .rc-top-status-pill.neutral {
+      border: 1px solid var(--line);
+      box-shadow: none;
     }
     #remoteTouchpadModal:not(.is-gamepad-fullscreen) .rc-fs-body {
       flex: 1 1 auto !important;
@@ -15874,7 +15900,10 @@
       margin: 0 auto;
       display: flex;
       flex-direction: column;
-      gap: 14px;
+      gap: 12px;
+    }
+    #remoteTouchpadModal:not(.is-gamepad-fullscreen) .segmented-bar {
+      margin-bottom: 0 !important;
     }
     #remoteTouchpadModal:not(.is-gamepad-fullscreen) .rc-conn-card {
       background: var(--card);
@@ -15889,12 +15918,24 @@
       border: 1px solid var(--line);
       box-shadow: none;
     }
+    #remoteTouchpadModal:not(.is-gamepad-fullscreen) .rc-conn-card .settings-select {
+      background-color: var(--card-alt) !important;
+      border: none !important;
+      box-shadow: none !important;
+      min-height: 40px !important;
+    }
+    html[data-theme="dark"] #remoteTouchpadModal:not(.is-gamepad-fullscreen) .rc-conn-card .settings-select {
+      border: 1px solid var(--line) !important;
+    }
     #remoteTouchpadModal:not(.is-gamepad-fullscreen) .rc-icon-circle-sm {
       width: 40px;
       height: 40px;
       border: none;
       background: var(--card-alt);
       color: var(--ink);
+    }
+    html[data-theme="dark"] #remoteTouchpadModal:not(.is-gamepad-fullscreen) .rc-icon-circle-sm {
+      border: 1px solid var(--line);
     }
     #remoteTouchpadModal:not(.is-gamepad-fullscreen) #btnRemoteConnectToggle {
       min-height: 40px;
@@ -15911,8 +15952,59 @@
     #remoteTouchpadModal:not(.is-gamepad-fullscreen) #remoteControlStage {
       display: flex;
       flex-direction: column;
-      gap: 12px;
+      gap: 10px;
       min-width: 0;
+    }
+    #remoteTouchpadModal:not(.is-gamepad-fullscreen) .btn-sec {
+      background: var(--card) !important;
+      color: var(--ink) !important;
+      border: none !important;
+      box-shadow: var(--shadow-card) !important;
+    }
+    html[data-theme="dark"] #remoteTouchpadModal:not(.is-gamepad-fullscreen) .btn-sec {
+      background: var(--card) !important;
+      color: var(--ink) !important;
+      border: 1px solid var(--line) !important;
+      box-shadow: none !important;
+    }
+    #remoteTouchpadModal:not(.is-gamepad-fullscreen) .btn-sec:active:not(:disabled) {
+      transform: scale(0.97);
+    }
+    #remoteTouchpadModal:not(.is-gamepad-fullscreen) .rc-conn-card .btn-sec,
+    #remoteTouchpadModal:not(.is-gamepad-fullscreen) .rc-layouts-card .btn-sec {
+      background: var(--card-alt) !important;
+      box-shadow: none !important;
+    }
+    #remoteTouchpadModal:not(.is-gamepad-fullscreen) .rc-touchpad-surface {
+      background: var(--card) !important;
+      border: 1.5px dashed var(--line-strong) !important;
+      box-shadow: var(--shadow-card) !important;
+      border-radius: 22px !important;
+      margin-bottom: 0 !important;
+    }
+    html[data-theme="dark"] #remoteTouchpadModal:not(.is-gamepad-fullscreen) .rc-touchpad-surface {
+      background: var(--card) !important;
+      border: 1.5px dashed var(--line-strong) !important;
+      box-shadow: none !important;
+    }
+    #remoteTouchpadModal:not(.is-gamepad-fullscreen) #remoteTypeTextInput {
+      background: var(--card) !important;
+      color: var(--ink) !important;
+      border: none !important;
+      box-shadow: var(--shadow-card) !important;
+      border-radius: 999px !important;
+      padding: 0 16px !important;
+    }
+    html[data-theme="dark"] #remoteTouchpadModal:not(.is-gamepad-fullscreen) #remoteTypeTextInput {
+      border: 1px solid var(--line) !important;
+      box-shadow: none !important;
+    }
+    #remoteTouchpadModal:not(.is-gamepad-fullscreen) #remoteTypeTextInput:focus {
+      outline: none !important;
+      box-shadow: inset 0 0 0 1.5px var(--brand-green), var(--shadow-card) !important;
+    }
+    html[data-theme="dark"] #remoteTouchpadModal:not(.is-gamepad-fullscreen) #remoteTypeTextInput:focus {
+      box-shadow: inset 0 0 0 1.5px var(--brand-green) !important;
     }
     #remoteTouchpadModal:not(.is-gamepad-fullscreen) .rc-layouts-card {
       background: var(--card);
@@ -16002,9 +16094,9 @@
       color: var(--ink-muted) !important;
     }
   </style>
-  <link rel="stylesheet" href="/static/vendor/music-player.css?v=3.8.6">
-  <link rel="stylesheet" href="/static/vendor/doc-scanner.css?v=3.8.6">
-  <link rel="stylesheet" href="/static/vendor/video-player.css?v=3.8.6">
+  <link rel="stylesheet" href="/static/vendor/music-player.css?v=3.8.7">
+  <link rel="stylesheet" href="/static/vendor/doc-scanner.css?v=3.8.7">
+  <link rel="stylesheet" href="/static/vendor/video-player.css?v=3.8.7">
 </head>
 <body>
   <canvas id="myserverAmbientBgCanvas" aria-hidden="true"></canvas>
@@ -17706,11 +17798,11 @@
                   <h2 id="hdrSetUpdates" class="t-heading" style="margin:0; font-size:15px;">Updates</h2>
                 </div>
               </div>
-              <span class="status-pill neutral mono" id="settingsBackendVersionChip">v3.8.6</span>
+              <span class="status-pill neutral mono" id="settingsBackendVersionChip">v3.8.7</span>
             </div>
             <div class="sheet-field-group">
               <div class="sheet-field-head">
-                <div class="switch-info"><strong>My-Server Backend</strong><span id="v3SettingsVerText">v3.8.6 · Running live</span></div>
+                <div class="switch-info"><strong>My-Server Backend</strong><span id="v3SettingsVerText">v3.8.7 · Running live</span></div>
               </div>
               <div id="settingsBackendUpdateBtns" class="settings-btn-flex-row">
                 <button type="button" class="btn-sm primary" id="btnSettingsCheckBackendUpdate" onclick="settingsCheckBackendUpdate()">Check Update</button>
@@ -34619,7 +34711,7 @@
         : '';
       const srvVer = (typeof dashboardSummary !== 'undefined' && dashboardSummary && dashboardSummary.version)
         ? String(dashboardSummary.version)
-        : (document.getElementById('settingsBackendVersionChip')?.textContent || '3.8.6').replace(/^v/i, '');
+        : (document.getElementById('settingsBackendVersionChip')?.textContent || '3.8.7').replace(/^v/i, '');
       return {
         device_id: devId,
         device_name: desktopName || osLabel,
@@ -43155,7 +43247,7 @@
           if (res.status === 401) return;
           if (!res.ok) throw new Error(`HTTP ${res.status}`);
           const data = await res.json();
-          const curVer = data.current_version || (dashboardSummary && dashboardSummary.version) || '3.8.6';
+          const curVer = data.current_version || (dashboardSummary && dashboardSummary.version) || '3.8.7';
           if (chip) chip.textContent = `v${curVer}`;
           if (data.status !== 'ok') {
             if (!silent && detail) detail.textContent = `v${curVer} · Offline / check failed`;
@@ -43183,7 +43275,7 @@
         } else if (!silent) {
           const res = await authFetch(`${backendOrigin}/api/v1/dashboard/summary`);
           const data = res.ok ? await res.json() : null;
-          const curVer = (data && data.version) || (dashboardSummary && dashboardSummary.version) || '3.8.6';
+          const curVer = (data && data.version) || (dashboardSummary && dashboardSummary.version) || '3.8.7';
           if (chip) chip.textContent = `v${curVer}`;
           if (detail) detail.textContent = `v${curVer} · Running live (admin required for OTA)`;
           if (updBtn) updBtn.style.display = 'none';
@@ -46437,8 +46529,8 @@
 
     <div class="ms-toast-box" id="msToastBox" aria-live="polite"></div>
   </div>
-  <script src="/static/vendor/music-player.js?v=3.8.6"></script>
-  <script src="/static/vendor/doc-scanner.js?v=3.8.6"></script>
-  <script src="/static/vendor/video-player.js?v=3.8.6"></script>
+  <script src="/static/vendor/music-player.js?v=3.8.7"></script>
+  <script src="/static/vendor/doc-scanner.js?v=3.8.7"></script>
+  <script src="/static/vendor/video-player.js?v=3.8.7"></script>
 </body>
 </html>
