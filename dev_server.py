@@ -2391,7 +2391,7 @@ class NativeBackupHandler(BaseHTTPRequestHandler):
                 user_id=uid,
                 device_name=payload.get("device_name", "Device"),
                 device_type=payload.get("device_type", "windows"),
-                app_version=payload.get("app_version", "3.8.10"),
+                app_version=payload.get("app_version", "3.8.11"),
                 db_path=db_path,
                 ip_address=payload.get("ip_address") or "",
                 mac_address=payload.get("mac_address") or "",

@@ -111,6 +111,7 @@ html[data-theme="dark"] #screenStreamView {
   margin: 0;
   font-family: var(--ss-doto);
   font-weight: 800;
+  font-size: clamp(20px, 5.2vw, 28px);
   letter-spacing: -0.02em;
   color: var(--ss-ink);
   min-width: 0;

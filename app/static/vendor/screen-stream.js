@@ -27,6 +27,8 @@
   var _activeSession = null;
   var _hostStatus = null;
   var _androidHostStatus = null;
+  var _targetsError = '';
+  var _pollTimer = null;
   var _armedKey = '';
   var _armedTimer = null;
   var _feedback = { text: '', tone: '' };
@@ -121,6 +123,19 @@
     if (window.__MYSERVER_DESKTOP_SHELL__) return 'My-Server Desktop';
     if (window.MyServerNativeAndroid) return 'My-Server Android';
     return 'Web Browser';
+  }
+
+  function getAndroidHostDeviceId() {
+    try {
+      var id = localStorage.getItem('myserver_android_host_device_id');
+      if (!id) {
+        id = 'and_host_' + getDeviceId().replace(/^web_/, '').slice(0, 24);
+        localStorage.setItem('myserver_android_host_device_id', id);
+      }
+      return id;
+    } catch (_) {
+      return 'and_host_01';
+    }
   }
 
   function getClientPubkeyB64() {
@@ -329,7 +344,7 @@
                 '<h1 class="hero-title" id="ssPageTitle">Screen Stream</h1>' +
                 '<span class="ss-count-pill" id="ssTargetCountPill">0</span>' +
               '</div>' +
-              '<p class="hero-sub" id="ssPageSub">Remote PC &amp; Remote Phone over encrypted WebRTC</p>' +
+              '<p class="hero-sub" id="ssPageSub">Remote PC &amp; Remote Phone</p>' +
             '</div>' +
             '<button type="button" class="hero-pill" id="btnSsRefresh">Refresh</button>' +
           '</div>' +
@@ -466,7 +481,7 @@
       if (el) el.textContent = text;
     };
     setText('ssPageTitle', t('Screen Stream', 'Screen Stream'));
-    setText('ssPageSub', t('Remote PC & Remote Phone over encrypted WebRTC', 'Remote PC & Remote Phone lewat WebRTC terenkripsi'));
+    setText('ssPageSub', t('Remote PC & Remote Phone', 'Remote PC & Remote Phone'));
     setText('lblSsTabPc', t('Remote PC', 'Remote PC'));
     setText('lblSsTabPhone', t('Remote Phone', 'Remote Phone'));
     setText('lblSsTargetsHeading', _activeSubTab === 'remote_pc' ? t('Available PCs', 'Perangkat PC') : t('Available Phones', 'Perangkat Ponsel'));
@@ -539,11 +554,14 @@
     popCountPill('ssTargetCountPill', items.length);
 
     if (!items.length) {
+      var emptyMsg = _targetsError
+        ? t('Failed to load devices: ', 'Gagal memuat perangkat: ') + _targetsError
+        : (_activeSubTab === 'remote_pc'
+            ? t('No PC hosts online on this account yet.', 'Belum ada PC host online di akun ini.')
+            : t('No phone hosts online on this account yet.', 'Belum ada HP host online di akun ini.'));
       listEl.innerHTML =
-        '<div class="ss-card"><div class="ss-empty">' +
-        esc(_activeSubTab === 'remote_pc'
-          ? t('No PC hosts online on this account yet.', 'Belum ada PC host online di akun ini.')
-          : t('No phone hosts online on this account yet.', 'Belum ada HP host online di akun ini.')) +
+        '<div class="ss-card"><div class="ss-empty' + (_targetsError ? ' is-error' : '') + '">' +
+        esc(emptyMsg) +
         '</div></div>';
       return;
     }
@@ -620,7 +638,15 @@
       return;
     }
     var running = Boolean(_hostStatus && _hostStatus.running);
-    var pidText = running && _hostStatus.pid ? ('PID ' + _hostStatus.pid) : t('Sidecar stopped', 'Sidecar berhenti');
+    var wsOnline = Boolean(_hostStatus && _hostStatus.signaling_connected);
+    var sessState = (_hostStatus && _hostStatus.session_state) ? String(_hostStatus.session_state) : 'idle';
+    var lastErr = (_hostStatus && _hostStatus.last_error) ? String(_hostStatus.last_error) : '';
+    var pidText = running
+      ? ((_hostStatus.pid ? ('PID ' + _hostStatus.pid + ' · ') : '') + (wsOnline ? 'WS Online' : 'WS Offline') + (sessState && sessState !== 'idle' ? (' · ' + sessState) : ''))
+      : t('Sidecar stopped', 'Sidecar berhenti');
+    var errHtml = lastErr
+      ? '<p class="ss-feedback is-error">' + esc(lastErr) + '</p>'
+      : '';
     slot.hidden = false;
     slot.innerHTML =
       '<div class="ss-card">' +
@@ -629,8 +655,9 @@
             '<span class="ss-row-title">' + esc(t('This PC Host Sidecar', 'Host Sidecar PC Ini')) + '</span>' +
             '<span class="ss-row-sub">' + esc(pidText) + '</span>' +
           '</div>' +
-          '<span class="ss-badge ' + (running ? 'is-online' : '') + '">' + esc(running ? t('Running', 'Aktif') : t('Idle', 'Mati')) + '</span>' +
+          '<span class="ss-badge ' + (running && wsOnline ? 'is-online' : (running ? 'is-blue' : '')) + '">' + esc(running ? (wsOnline ? t('Online', 'Online') : t('Connecting', 'Konek')) : t('Idle', 'Mati')) + '</span>' +
         '</div>' +
+        errHtml +
         '<div class="settings-btn-flex-row">' +
           (running
             ? '<button type="button" class="ss-btn-danger" id="btnSsHostStop">' + esc(t('Stop Host', 'Stop Host')) + '</button>'
@@ -674,9 +701,27 @@
       : (turbo
           ? '<span class="ss-badge is-online">' + esc(t('Turbo Ready', 'Turbo Siap')) + '</span>'
           : '<span class="ss-badge is-blue">' + esc(t('Standard Mode', 'Mode Standar')) + '</span>');
-    var warnHtml = st.secureFlagWarning
-      ? '<p class="ss-feedback is-error">' + esc(t('FLAG_SECURE app detected: screen may appear black in Standard Mode.', 'Aplikasi FLAG_SECURE terdeteksi: layar bisa hitam di Mode Standar.')) + '</p>'
-      : '';
+    var hs = (st.hostState && typeof st.hostState === 'object') ? st.hostState : {};
+    var hsState = hs.state ? String(hs.state) : (running ? 'starting' : 'idle');
+    var hostErr = hs.last_error || st.scrcpyLastError || '';
+    var statusSub = running
+      ? (paused
+          ? t('Privacy pause active (blackout)', 'Jeda privasi aktif (layar gelap)')
+          : (hsState === 'ws_connected' || hsState === 'ready'
+              ? t('Online on signaling · waiting for viewer', 'Online di signaling · menunggu viewer')
+              : (hsState === 'streaming'
+                  ? t('Streaming live over WebRTC', 'Streaming aktif lewat WebRTC')
+                  : (hsState === 'error'
+                      ? t('Signaling error', 'Gangguan signaling')
+                      : t('Starting host: ', 'Menyalakan host: ') + hsState))))
+      : t('Share this phone screen to PC or Web', 'Bagikan layar ponsel ini ke PC atau Web');
+    var warnHtml =
+      (st.secureFlagWarning
+        ? '<p class="ss-feedback is-error">' + esc(t('FLAG_SECURE app detected: screen may appear black in Standard Mode.', 'Aplikasi FLAG_SECURE terdeteksi: layar bisa hitam di Mode Standar.')) + '</p>'
+        : '') +
+      (hostErr
+        ? '<p class="ss-feedback is-error">' + esc(String(hostErr)) + '</p>'
+        : '');
     var setupBtns = '';
     if (!turbo || !a11yOk) {
       setupBtns =
@@ -695,9 +740,7 @@
         '<div class="ss-banner-main">' +
           '<div class="ss-row-text">' +
             '<span class="ss-row-title">' + esc(t('Remote Phone Host', 'Host Remote Phone')) + '</span>' +
-            '<span class="ss-row-sub">' + esc(running
-              ? (paused ? t('Privacy pause active (blackout)', 'Jeda privasi aktif (layar gelap)') : t('Sharing screen over encrypted WebRTC', 'Berbagi layar lewat WebRTC terenkripsi'))
-              : t('Share this phone screen to PC or Web', 'Bagikan layar ponsel ini ke PC atau Web')) + '</span>' +
+            '<span class="ss-row-sub">' + esc(statusSub) + '</span>' +
           '</div>' +
           engineBadge +
         '</div>' +
@@ -812,8 +855,11 @@
     if (getAuthToken()) {
       tasks.push(
         apiFetch('/api/v1/screen-stream/targets').then(function (data) {
+          _targetsError = '';
           _targets = Array.isArray(data.targets) ? data.targets : (Array.isArray(data) ? data : []);
-        }).catch(function () {})
+        }).catch(function (err) {
+          _targetsError = (err && err.message) ? err.message : 'Network error';
+        })
       );
       tasks.push(
         apiFetch('/api/v1/screen-stream/trusted-peers').then(function (data) {
@@ -1103,7 +1149,7 @@
           var ok = window.MyServerNativeAndroid.startScreenHost(JSON.stringify({
             backendOrigin: getApiBase(),
             authToken: getAuthToken(),
-            deviceId: getDeviceId(),
+            deviceId: getAndroidHostDeviceId(),
             deviceName: getDeviceName(),
             platform: 'android'
           }));
@@ -1687,6 +1733,21 @@
     if (isOpen()) connectHubWs();
   }
 
+  function startPolling() {
+    stopPolling();
+    _pollTimer = setInterval(function () {
+      if (!isOpen() || isViewerOpen()) return;
+      fetchData();
+    }, 6000);
+  }
+
+  function stopPolling() {
+    if (_pollTimer) {
+      clearInterval(_pollTimer);
+      _pollTimer = null;
+    }
+  }
+
   function open(initialTab) {
     mountDom();
     if (initialTab === 'mirror_hp' || initialTab === 'remote_pc') {
@@ -1701,10 +1762,12 @@
     renderAll();
     fetchData();
     connectHubWs();
+    startPolling();
   }
 
   function close() {
     clearArmed();
+    stopPolling();
     if (isViewerOpen()) closeViewer();
     disconnectHubWs();
     if (typeof openToolsView === 'function') {
@@ -1750,6 +1813,14 @@
       } else if (detail.event === 'stats' && detail.snapshot) {
         _viewerLastStats = Object.assign({}, _viewerLastStats, detail.snapshot);
         updateViewerHud();
+      } else if (detail.event === 'signaling_state') {
+        if (_hostStatus) _hostStatus.signaling_connected = Boolean(detail.connected);
+        renderDesktopHostCard();
+        if (detail.connected) fetchData();
+      } else if (detail.event === 'error' && detail.message) {
+        if (_hostStatus) _hostStatus.last_error = String(detail.message);
+        renderDesktopHostCard();
+        notifyToast(t('Host Sidecar Error', 'Error Host Sidecar'), String(detail.message), 'error');
       } else if (detail.event === 'session_state') {
         if (detail.state === 'idle' || detail.state === 'revoked') {
           _activeSession = null;

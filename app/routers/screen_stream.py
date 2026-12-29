@@ -1470,9 +1470,29 @@ async def _handle_session_kick(
         await _send_ws_json(target_peer.get("ws"), kick_msg)
 
 
+async def _broadcast_devices_update(owner_user_id: int) -> None:
+    """Push fresh same-account host target list to every online socket of this account."""
+    uid = int(owner_user_id)
+    for (p_uid, p_dev_id), p_entry in list(_PEERS.items()):
+        if p_uid != uid:
+            continue
+        p_ws = p_entry.get("ws")
+        if p_ws is None:
+            continue
+        await _send_ws_json(
+            p_ws,
+            {
+                "type": "devices_update",
+                "targets": _list_targets_for_user(uid, client_device_id=p_dev_id),
+            },
+        )
+
+
 async def _cleanup_disconnected_peer(peer_key: Tuple[int, str], ws: Any) -> None:
     cur = _PEERS.get(peer_key)
+    removed_host = False
     if cur is not None and cur.get("ws") is ws:
+        removed_host = bool(cur.get("host_ready"))
         _PEERS.pop(peer_key, None)
     for sid, sess in list(_SESSIONS.items()):
         host_key = (int(sess["host_user_id"]), str(sess["host_device_id"]))
@@ -1487,6 +1507,8 @@ async def _cleanup_disconnected_peer(peer_key: Tuple[int, str], ws: Any) -> None
                 other_peer.get("ws"),
                 {"type": "session_kick", "session_id": sid, "reason": "peer_disconnected"},
             )
+    if removed_host:
+        await _broadcast_devices_update(peer_key[0])
 
 
 @router.websocket("/ws")
@@ -1630,6 +1652,8 @@ async def screen_stream_ws(
                         "targets": _list_targets_for_user(uid, client_device_id=dev_id),
                     },
                 )
+                if peer.get("host_ready"):
+                    await _broadcast_devices_update(uid)
             elif msg_type == "session_request":
                 await _handle_session_request(ws, peer, msg)
             elif msg_type == "host_decision":
