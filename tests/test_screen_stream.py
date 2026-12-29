@@ -167,6 +167,7 @@ class TestScreenStreamFase0(unittest.TestCase):
             "target_kind": "android_host",
             "host_ready": True,
             "pubkey_b64": "pk-b",
+            "turbo_mode": True,
             "ws": None,
             "connected_at": 1001,
         }
@@ -174,10 +175,14 @@ class TestScreenStreamFase0(unittest.TestCase):
         resp = _FakeResponse()
         alice_targets = screen_stream.get_screen_stream_targets(client_device_id="phone-a", response=resp, current_user=self.alice)
         self.assertEqual([t["device_id"] for t in alice_targets["targets"]], ["pc-a"])
+        self.assertFalse(alice_targets["targets"][0]["trusted"])
+        self.assertFalse(alice_targets["targets"][0]["require_pin_every_session"])
+        self.assertFalse(alice_targets["targets"][0]["turbo_mode"])
         self.assertIn("no-store", resp.headers.get("Cache-Control", ""))
 
         bob_targets = screen_stream.get_screen_stream_targets(client_device_id="pc-b", current_user=self.bob)
         self.assertEqual([t["device_id"] for t in bob_targets["targets"]], ["phone-b"])
+        self.assertTrue(bob_targets["targets"][0]["turbo_mode"])
 
     def test_trusted_device_pairing_sha256_single_use_and_revoke(self):
         pin_res = screen_stream.create_pair_pin(
@@ -539,11 +544,16 @@ class TestScreenStreamFase0(unittest.TestCase):
             ws_pc.drain_sent()
             ws_phone.drain_sent()
 
-            # Untrusted device blocked
+            # Default same-account direct connect WITHOUT PIN or prior pairing succeeds
             await ws_phone.push_json({"type": "session_request", "host_device_id": "pc-a", "mode": "control"})
             await asyncio.sleep(0.05)
-            msgs = ws_phone.drain_sent()
-            self.assertTrue(any(m.get("code") == "untrusted_device" for m in msgs))
+            direct_ready = ws_phone.drain_sent()
+            self.assertTrue(any(m.get("type") == "session_ready" for m in direct_ready))
+            direct_sid = next(m["session_id"] for m in direct_ready if m.get("type") == "session_ready")
+            await ws_phone.push_json({"type": "session_kick", "session_id": direct_sid, "reason": "done"})
+            await asyncio.sleep(0.05)
+            ws_phone.drain_sent()
+            ws_pc.drain_sent()
 
             # Pair phone -> pc
             pair_pin = screen_stream.create_pair_pin({"host_device_id": "pc-a"}, current_user=self.alice)["pin_code"]
@@ -566,6 +576,18 @@ class TestScreenStreamFase0(unittest.TestCase):
             await ws_phone.push_json({"type": "session_request", "host_device_id": "pc-a", "mode": "control"})
             await asyncio.sleep(0.05)
             self.assertTrue(any(m.get("code") == "pin_required" for m in ws_phone.drain_sent()))
+
+            # Strict PIN toggle accepts valid one-time pin_code
+            sess_pin = screen_stream.create_pair_pin({"host_device_id": "pc-a"}, current_user=self.alice)["pin_code"]
+            await ws_phone.push_json({"type": "session_request", "host_device_id": "pc-a", "mode": "control", "pin_code": sess_pin})
+            await asyncio.sleep(0.05)
+            pin_ready = ws_phone.drain_sent()
+            self.assertTrue(any(m.get("type") == "session_ready" for m in pin_ready))
+            pin_sid = next(m["session_id"] for m in pin_ready if m.get("type") == "session_ready")
+            await ws_phone.push_json({"type": "session_kick", "session_id": pin_sid, "reason": "done"})
+            await asyncio.sleep(0.05)
+            ws_phone.drain_sent()
+            ws_pc.drain_sent()
 
             # Disable strict PIN -> auto-negotiate works
             screen_stream.update_host_settings(

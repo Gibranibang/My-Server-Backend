@@ -531,6 +531,7 @@ def _list_targets_for_user(
                 "default_guest_mode": settings["default_guest_mode"],
                 "connected_at": int(peer.get("connected_at") or 0),
                 "pubkey_b64": str(peer.get("pubkey_b64") or ""),
+                "turbo_mode": bool(peer.get("turbo_mode", False)),
             }
         )
     targets.sort(key=lambda x: x["device_name"].lower())
@@ -1246,13 +1247,6 @@ async def _handle_session_request(
         await _send_ws_json(ws, {"type": "error", "code": "pin_required", "message": "Host ini mewajibkan PIN untuk setiap sesi."})
         return
 
-    if not trusted_rec and not pin_verified:
-        await _send_ws_json(
-            ws,
-            {"type": "error", "code": "untrusted_device", "message": "Perangkat belum dipasangkan. Lakukan pairing PIN terlebih dahulu."},
-        )
-        return
-
     if trusted_rec:
         _touch_trusted_peer(trusted_rec["id"])
 
@@ -1566,11 +1560,14 @@ async def screen_stream_ws(
         "target_kind": eff_target_kind,
         "host_ready": eff_role in ("host", "both"),
         "pubkey_b64": "",
+        "turbo_mode": False,
         "ws": ws,
         "connected_at": int(now),
         "last_seen": now,
     }
     _PEERS[peer_key] = peer
+    if peer.get("host_ready"):
+        await _broadcast_devices_update(uid)
     await _send_ws_json(
         ws,
         {
@@ -1639,21 +1636,15 @@ async def screen_stream_ws(
                     peer["device_name"] = _clean_device_name(msg.get("device_name"), fallback=dev_id)
                 if "host_ready" in msg:
                     peer["host_ready"] = bool(msg.get("host_ready"))
+                if "turbo_mode" in msg:
+                    peer["turbo_mode"] = bool(msg.get("turbo_mode"))
                 if "pubkey_b64" in msg and msg.get("pubkey_b64"):
                     peer["pubkey_b64"] = str(msg.get("pubkey_b64"))[:512]
                 if "target_kind" in msg:
                     tk = str(msg.get("target_kind") or "").strip().lower()
                     if tk in _ALLOWED_TARGET_KINDS:
                         peer["target_kind"] = tk
-                await _send_ws_json(
-                    ws,
-                    {
-                        "type": "devices_update",
-                        "targets": _list_targets_for_user(uid, client_device_id=dev_id),
-                    },
-                )
-                if peer.get("host_ready"):
-                    await _broadcast_devices_update(uid)
+                await _broadcast_devices_update(uid)
             elif msg_type == "session_request":
                 await _handle_session_request(ws, peer, msg)
             elif msg_type == "host_decision":

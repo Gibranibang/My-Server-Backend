@@ -27,6 +27,9 @@
   var _activeSession = null;
   var _hostStatus = null;
   var _androidHostStatus = null;
+  var _hostSettingsMap = {}; // host_device_id -> { require_pin_every_session, allow_guest_pin, ... }
+  var _inlinePinTargetId = '';
+  var _inlinePinError = '';
   var _targetsError = '';
   var _pollTimer = null;
   var _armedKey = '';
@@ -41,6 +44,9 @@
   var _viewerInputDc = null;
   var _viewerSessionId = '';
   var _viewerOfferSent = false;
+  var _viewerPendingIce = [];
+  var _viewerStream = null;
+  var _viewerAutoMuted = false;
   var _viewerStatsTimer = null;
   var _viewerHeartbeatTimer = null;
   var _viewerSeq = 1;
@@ -82,6 +88,17 @@
       .replace(/"/g, '&quot;');
   }
 
+  function isLoopbackUrl(raw) {
+    if (!raw) return true;
+    try {
+      var u = new URL(raw);
+      var h = (u.hostname || '').toLowerCase();
+      return h === '127.0.0.1' || h === 'localhost' || h === '::1' || h === '[::1]';
+    } catch (_) {
+      return /^https?:\/\/(127\.0\.0\.1|localhost|\[?::1\]?)(:\d+)?(\/|$)/i.test(String(raw));
+    }
+  }
+
   function getApiBase() {
     try {
       if (typeof window.backendOrigin === 'string' && window.backendOrigin.trim()) {
@@ -92,6 +109,18 @@
       }
     } catch (_) {}
     return (window.location && window.location.origin) ? window.location.origin.replace(/\/+$/, '') : '';
+  }
+
+  function getSignalingWsBase() {
+    try {
+      var direct = (typeof window.__MYSERVER_ACTIVE_SERVER_URL__ === 'string')
+        ? window.__MYSERVER_ACTIVE_SERVER_URL__.trim().replace(/\/+$/, '')
+        : '';
+      if (direct && !isLoopbackUrl(direct)) {
+        return direct;
+      }
+    } catch (_) {}
+    return getApiBase();
   }
 
   function getAuthToken() {
@@ -307,8 +336,62 @@
     sendInputPacket(0x05, p);
   }
 
+  function sendUnicodeText(text) {
+    if (!text) return;
+    var clean = String(text).replace(/[\x00-\x1F\x7F]/g, '');
+    if (!clean) return;
+    var encoded;
+    try {
+      encoded = new TextEncoder().encode(clean);
+    } catch (_) {
+      var arr = [];
+      for (var i = 0; i < clean.length; i++) {
+        var c = clean.charCodeAt(i);
+        if (c < 128) arr.push(c);
+      }
+      encoded = new Uint8Array(arr);
+    }
+    if (!encoded.length) return;
+    if (encoded.length > 120) encoded = encoded.slice(0, 120);
+    var p = new Uint8Array(1 + encoded.length);
+    p[0] = encoded.length;
+    p.set(encoded, 1);
+    sendInputPacket(0x06, p);
+  }
+
   function sendAndroidNav(actionCode) {
     sendInputPacket(0x08, new Uint8Array([actionCode & 0xFF]));
+  }
+
+  function mapKeyboardCodeToScancode(code) {
+    var table = {
+      Escape: [0x01, false],
+      Digit1: [0x02, false], Digit2: [0x03, false], Digit3: [0x04, false], Digit4: [0x05, false],
+      Digit5: [0x06, false], Digit6: [0x07, false], Digit7: [0x08, false], Digit8: [0x09, false],
+      Digit9: [0x0A, false], Digit0: [0x0B, false], Minus: [0x0C, false], Equal: [0x0D, false],
+      Backspace: [0x0E, false], Tab: [0x0F, false],
+      KeyQ: [0x10, false], KeyW: [0x11, false], KeyE: [0x12, false], KeyR: [0x13, false],
+      KeyT: [0x14, false], KeyY: [0x15, false], KeyU: [0x16, false], KeyI: [0x17, false],
+      KeyO: [0x18, false], KeyP: [0x19, false], BracketLeft: [0x1A, false], BracketRight: [0x1B, false],
+      Enter: [0x1C, false], ControlLeft: [0x1D, false],
+      KeyA: [0x1E, false], KeyS: [0x1F, false], KeyD: [0x20, false], KeyF: [0x21, false],
+      KeyG: [0x22, false], KeyH: [0x23, false], KeyJ: [0x24, false], KeyK: [0x25, false],
+      KeyL: [0x26, false], Semicolon: [0x27, false], Quote: [0x28, false], Backquote: [0x29, false],
+      ShiftLeft: [0x2A, false], Backslash: [0x2B, false],
+      KeyZ: [0x2C, false], KeyX: [0x2D, false], KeyC: [0x2E, false], KeyV: [0x2F, false],
+      KeyB: [0x30, false], KeyN: [0x31, false], KeyM: [0x32, false], Comma: [0x33, false],
+      Period: [0x34, false], Slash: [0x35, false], ShiftRight: [0x36, false],
+      AltLeft: [0x38, false], Space: [0x39, false], CapsLock: [0x3A, false],
+      F1: [0x3B, false], F2: [0x3C, false], F3: [0x3D, false], F4: [0x3E, false],
+      F5: [0x3F, false], F6: [0x40, false], F7: [0x41, false], F8: [0x42, false],
+      F9: [0x43, false], F10: [0x44, false], F11: [0x57, false], F12: [0x58, false],
+      ArrowUp: [0x48, true], ArrowDown: [0x50, true], ArrowLeft: [0x4B, true], ArrowRight: [0x4D, true],
+      Home: [0x47, true], End: [0x4F, true], PageUp: [0x49, true], PageDown: [0x51, true],
+      Insert: [0x52, true], Delete: [0x53, true],
+      ControlRight: [0x1D, true], AltRight: [0x38, true],
+      MetaLeft: [0x5B, true], MetaRight: [0x5C, true]
+    };
+    return table[code] || null;
   }
 
   function sendReleaseAll() {
@@ -446,6 +529,7 @@
             '<span class="ss-viewer-route-badge" id="ssViewerRouteBadge">LAN</span>' +
           '</div>' +
           '<div class="ss-viewer-top-right">' +
+            '<button type="button" class="ss-viewer-btn" id="btnSsViewerUnmute" hidden>Unmute</button>' +
             '<button type="button" class="ss-viewer-btn is-active" id="btnSsViewerHudToggle">HUD</button>' +
             '<button type="button" class="ss-viewer-btn" id="btnSsViewerInputMode">Direct</button>' +
             '<button type="button" class="ss-viewer-btn is-danger" id="btnSsViewerStop">Stop</button>' +
@@ -577,9 +661,22 @@
       }
       var trustBadge = item.trusted
         ? '<span class="ss-badge is-online">' + esc(t('Trusted', 'Tepercaya')) + '</span>'
-        : '<span class="ss-badge">' + esc(t('Pair PIN', 'PIN Pairing')) + '</span>';
-      var strictBadge = item.require_pin_every_session
+        : (item.require_pin_every_session
+            ? '<span class="ss-badge is-blue">' + esc(t('PIN Required', 'Wajib PIN')) + '</span>'
+            : '<span class="ss-badge is-online">' + esc(t('Direct', 'Langsung')) + '</span>');
+      var strictBadge = (item.trusted && item.require_pin_every_session)
         ? '<span class="ss-badge is-blue">' + esc(t('PIN Strict', 'PIN Ketat')) + '</span>'
+        : '';
+      var showInlinePin = _inlinePinTargetId && _inlinePinTargetId === item.device_id;
+      var inlinePinHtml = showInlinePin
+        ? '<div class="ss-inline-pin-wrap">' +
+            '<input type="text" class="ss-input ss-pin-input" id="ssInlinePinInput" maxlength="10" autocomplete="off" spellcheck="false" placeholder="' + esc(t('Enter host PIN', 'Masukkan PIN host')) + '" aria-label="Session PIN">' +
+            (_inlinePinError ? '<p class="ss-feedback is-error">' + esc(_inlinePinError) + '</p>' : '') +
+            '<div class="settings-btn-flex-row">' +
+              '<button type="button" class="ss-btn-secondary" data-ss-inline-pin-cancel="1">' + esc(t('Cancel', 'Batal')) + '</button>' +
+              '<button type="button" class="ss-btn-primary" data-ss-inline-pin-submit="' + esc(item.device_id) + '">' + esc(t('Join with PIN', 'Masuk dengan PIN')) + '</button>' +
+            '</div>' +
+          '</div>'
         : '';
 
       return '<div class="ss-device-card">' +
@@ -591,6 +688,7 @@
             '<div class="ss-row-badges">' + trustBadge + strictBadge + engineLabel + '</div>' +
           '</div>' +
         '</div>' +
+        inlinePinHtml +
         '<div class="settings-btn-flex-row">' +
           '<button type="button" class="ss-btn-primary" data-ss-connect="' + esc(item.device_id) + '"' + (online ? '' : ' disabled') + '>' +
             esc(t('Connect', 'Sambung')) +
@@ -629,6 +727,42 @@
     }).join('');
   }
 
+  function getLocalHostDeviceId() {
+    if (isDesktopTauri()) {
+      if (_hostStatus && _hostStatus.device_id) return String(_hostStatus.device_id);
+      return '';
+    }
+    if (isAndroidNative()) {
+      return getAndroidHostDeviceId();
+    }
+    return '';
+  }
+
+  function loadHostSettingsFor(hostDevId) {
+    if (!hostDevId || !getAuthToken()) return Promise.resolve(null);
+    return apiFetch('/api/v1/screen-stream/host-settings?host_device_id=' + encodeURIComponent(hostDevId))
+      .then(function (data) {
+        if (data && data.settings) {
+          _hostSettingsMap[hostDevId] = data.settings;
+        }
+        return _hostSettingsMap[hostDevId] || null;
+      })
+      .catch(function () { return null; });
+  }
+
+  function renderHostPinToggleHtml(hostDevId, inputId) {
+    if (!hostDevId) return '';
+    var st = _hostSettingsMap[hostDevId] || {};
+    var checked = Boolean(st.require_pin_every_session);
+    return '<label class="ss-toggle-row" for="' + esc(inputId) + '">' +
+      '<div class="ss-row-text">' +
+        '<span class="ss-toggle-title">' + esc(t('Require PIN every session', 'Wajib PIN setiap sesi')) + '</span>' +
+        '<span class="ss-row-sub">' + esc(t('Off by default: your own devices connect directly without a PIN.', 'Default mati: perangkat akun sendiri langsung konek tanpa PIN.')) + '</span>' +
+      '</div>' +
+      '<input type="checkbox" class="ss-toggle-check" id="' + esc(inputId) + '" data-ss-host-pin-toggle="' + esc(hostDevId) + '"' + (checked ? ' checked' : '') + '>' +
+    '</label>';
+  }
+
   function renderDesktopHostCard() {
     var slot = document.getElementById('ssDesktopHostSlot');
     if (!slot) return;
@@ -647,6 +781,7 @@
     var errHtml = lastErr
       ? '<p class="ss-feedback is-error">' + esc(lastErr) + '</p>'
       : '';
+    var hostDevId = getLocalHostDeviceId();
     slot.hidden = false;
     slot.innerHTML =
       '<div class="ss-card">' +
@@ -657,6 +792,7 @@
           '</div>' +
           '<span class="ss-badge ' + (running && wsOnline ? 'is-online' : (running ? 'is-blue' : '')) + '">' + esc(running ? (wsOnline ? t('Online', 'Online') : t('Connecting', 'Konek')) : t('Idle', 'Mati')) + '</span>' +
         '</div>' +
+        renderHostPinToggleHtml(hostDevId, 'chkSsDesktopRequirePin') +
         errHtml +
         '<div class="settings-btn-flex-row">' +
           (running
@@ -675,6 +811,12 @@
     try {
       var raw = window.MyServerNativeAndroid.getScreenHostStatusJson();
       _androidHostStatus = raw ? JSON.parse(raw) : null;
+      var pc = _androidHostStatus && _androidHostStatus.hostState && _androidHostStatus.hostState.pending_confirm;
+      if (pc && pc.session_id) {
+        if (!_pendingConfirm || _pendingConfirm.session_id !== pc.session_id) {
+          showHostConfirm(pc);
+        }
+      }
     } catch (_) {
       _androidHostStatus = null;
     }
@@ -744,6 +886,7 @@
           '</div>' +
           engineBadge +
         '</div>' +
+        renderHostPinToggleHtml(getAndroidHostDeviceId(), 'chkSsAndroidRequirePin') +
         warnHtml +
         '<div class="settings-btn-flex-row">' +
           (running
@@ -854,7 +997,7 @@
     var tasks = [];
     if (getAuthToken()) {
       tasks.push(
-        apiFetch('/api/v1/screen-stream/targets').then(function (data) {
+        apiFetch('/api/v1/screen-stream/targets?client_device_id=' + encodeURIComponent(getDeviceId())).then(function (data) {
           _targetsError = '';
           _targets = Array.isArray(data.targets) ? data.targets : (Array.isArray(data) ? data : []);
         }).catch(function (err) {
@@ -874,11 +1017,15 @@
       tasks.push(
         tauriInvoke('screen_host_status').then(function (st) {
           _hostStatus = st;
+          if (st && st.device_id) {
+            return loadHostSettingsFor(String(st.device_id));
+          }
         }).catch(function () {})
       );
     }
     if (isAndroidNative()) {
       readAndroidHostStatus();
+      tasks.push(loadHostSettingsFor(getAndroidHostDeviceId()));
     }
     return Promise.all(tasks).then(function () {
       renderAll();
@@ -926,7 +1073,7 @@
       return;
     }
 
-    var hostDevId = getDeviceId();
+    var hostDevId = isAndroidNative() ? getAndroidHostDeviceId() : getDeviceId();
     if (!isAndroidNative()) {
       var tabTargets = filteredTargets().filter(function (item) { return item && item.online !== false && item.device_id; });
       if (tabTargets.length > 0) hostDevId = tabTargets[0].device_id;
@@ -1129,8 +1276,15 @@
       if (id === 'btnSsConfirmAllow') { decideHostConfirm(true); return; }
       if (id === 'btnSsConfirmDecline') { decideHostConfirm(false); return; }
       if (id === 'btnSsHostStart') {
-        tauriInvoke('screen_host_start', { options: {} }).then(function (st) {
+        var activeSrvUrl = (typeof window.__MYSERVER_ACTIVE_SERVER_URL__ === 'string') ? window.__MYSERVER_ACTIVE_SERVER_URL__.trim() : '';
+        tauriInvoke('screen_host_start', {
+          options: {
+            bearer_token: getAuthToken(),
+            backend_base_url: activeSrvUrl
+          }
+        }).then(function (st) {
           _hostStatus = st;
+          if (st && st.device_id) loadHostSettingsFor(String(st.device_id)).then(renderDesktopHostCard);
           renderDesktopHostCard();
         }).catch(function (err) {
           notifyToast(t('Start Failed', 'Gagal Memulai Host'), err.message, 'error');
@@ -1207,10 +1361,54 @@
       var tab = btn.getAttribute('data-ss-tab');
       if (tab) { setSubTab(tab); return; }
 
+      var inlineCancel = btn.getAttribute('data-ss-inline-pin-cancel');
+      if (inlineCancel) {
+        _inlinePinTargetId = '';
+        _inlinePinError = '';
+        renderTargets();
+        return;
+      }
+
+      var inlineSubmitId = btn.getAttribute('data-ss-inline-pin-submit');
+      if (inlineSubmitId) {
+        var pinInp = document.getElementById('ssInlinePinInput');
+        var rawPin = pinInp ? pinInp.value.replace(/[\s-]/g, '').toUpperCase() : '';
+        if (rawPin.length < 6 || rawPin.length > 8) {
+          _inlinePinError = t('PIN must be 6 to 8 characters.', 'PIN harus 6 sampai 8 karakter.');
+          renderTargets();
+          return;
+        }
+        var pinTarget = _targets.find(function (x) { return x && x.device_id === inlineSubmitId; });
+        if (pinTarget) {
+          _inlinePinTargetId = '';
+          _inlinePinError = '';
+          var withPin = Object.assign({}, pinTarget, { pin_code: rawPin });
+          renderTargets();
+          if (isDesktopTauri() && window.location.search.indexOf('window=screen-viewer') === -1) {
+            tauriInvoke('open_screen_viewer_window', { params: withPin }).catch(function () {
+              openViewer(withPin);
+            });
+          } else {
+            openViewer(withPin);
+          }
+        }
+        return;
+      }
+
       var connectId = btn.getAttribute('data-ss-connect');
       if (connectId) {
         var found = _targets.find(function (x) { return x && x.device_id === connectId; });
         if (found) {
+          if (found.require_pin_every_session && !found.pin_code) {
+            _inlinePinTargetId = found.device_id;
+            _inlinePinError = '';
+            renderTargets();
+            setTimeout(function () {
+              var inp = document.getElementById('ssInlinePinInput');
+              if (inp) inp.focus();
+            }, 30);
+            return;
+          }
           if (isDesktopTauri() && window.location.search.indexOf('window=screen-viewer') === -1) {
             tauriInvoke('open_screen_viewer_window', { params: found }).catch(function () {
               openViewer(found);
@@ -1240,6 +1438,32 @@
           notifyToast(t('Revoke Failed', 'Gagal Mencabut'), err.message, 'error');
         });
       }
+    });
+
+    viewEl.addEventListener('change', function (ev) {
+      var el = ev.target;
+      if (!el || !el.getAttribute) return;
+      var hostId = el.getAttribute('data-ss-host-pin-toggle');
+      if (!hostId) return;
+      var checked = Boolean(el.checked);
+      apiFetch('/api/v1/screen-stream/host-settings', {
+        method: 'PUT',
+        body: { host_device_id: hostId, require_pin_every_session: checked }
+      }).then(function (data) {
+        if (data && data.settings) {
+          _hostSettingsMap[hostId] = data.settings;
+        }
+        notifyToast(
+          t('Host Security Updated', 'Keamanan Host Diperbarui'),
+          checked
+            ? t('One-time PIN is now required every session.', 'PIN sekali pakai wajib untuk setiap sesi.')
+            : t('Same-account devices can connect directly without PIN.', 'Perangkat akun sendiri bisa konek langsung tanpa PIN.'),
+          'ok'
+        );
+      }).catch(function (err) {
+        el.checked = !checked;
+        notifyToast(t('Update Failed', 'Gagal Memperbarui'), err.message, 'error');
+      });
     });
 
     var pinInput = document.getElementById('ssGuestPinInput');
@@ -1320,6 +1544,16 @@
         closeViewer();
         return;
       }
+      if (btn.id === 'btnSsViewerUnmute') {
+        var uv = document.getElementById('ssViewerVideo');
+        if (uv) {
+          uv.muted = false;
+          uv.play().catch(function () {});
+        }
+        _viewerAutoMuted = false;
+        btn.hidden = true;
+        return;
+      }
       if (btn.id === 'btnSsViewerHudToggle') {
         _viewerHudVisible = !_viewerHudVisible;
         var hud = document.getElementById('ssViewerHud');
@@ -1393,18 +1627,43 @@
 
     var video = document.getElementById('ssViewerVideo');
     if (video) {
+      var resolveVideoNorm = function (ev) {
+        var rect = video.getBoundingClientRect();
+        if (!rect || rect.width <= 0 || rect.height <= 0) return null;
+        var vw = video.videoWidth || rect.width;
+        var vh = video.videoHeight || rect.height;
+        var vidAspect = vw / Math.max(1, vh);
+        var boxAspect = rect.width / Math.max(1, rect.height);
+        var contentW, contentH, contentLeft, contentTop;
+        if (vidAspect > boxAspect) {
+          contentW = rect.width;
+          contentH = rect.width / vidAspect;
+          contentLeft = rect.left;
+          contentTop = rect.top + (rect.height - contentH) * 0.5;
+        } else {
+          contentH = rect.height;
+          contentW = rect.height * vidAspect;
+          contentLeft = rect.left + (rect.width - contentW) * 0.5;
+          contentTop = rect.top;
+        }
+        var nx = Math.max(0, Math.min(1, (ev.clientX - contentLeft) / Math.max(1, contentW)));
+        var ny = Math.max(0, Math.min(1, (ev.clientY - contentTop) / Math.max(1, contentH)));
+        return [nx, ny];
+      };
       video.addEventListener('pointermove', function (ev) {
         if (!_viewerInputDc || _viewerInputDc.readyState !== 'open') return;
         if (_viewerInputMode === 'rel') {
           sendMoveRel(ev.movementX || 0, ev.movementY || 0);
         } else {
-          var rect = video.getBoundingClientRect();
-          if (rect.width > 0 && rect.height > 0) {
-            sendMoveAbs((ev.clientX - rect.left) / rect.width, (ev.clientY - rect.top) / rect.height);
-          }
+          var norm = resolveVideoNorm(ev);
+          if (norm) sendMoveAbs(norm[0], norm[1]);
         }
       });
       video.addEventListener('pointerdown', function (ev) {
+        if (_viewerInputMode === 'abs') {
+          var norm = resolveVideoNorm(ev);
+          if (norm) sendMoveAbs(norm[0], norm[1]);
+        }
         var b = ev.button === 2 ? 1 : (ev.button === 1 ? 2 : 0);
         sendMouseBtn(b, true);
       });
@@ -1419,16 +1678,44 @@
       }, { passive: false });
       video.addEventListener('contextmenu', function (ev) { ev.preventDefault(); });
     }
+
+    var isTypingTarget = function (el) {
+      if (!el || !el.tagName) return false;
+      var tag = el.tagName.toUpperCase();
+      return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || el.isContentEditable;
+    };
+    window.addEventListener('keydown', function (ev) {
+      if (!isViewerOpen() || !_viewerInputDc || _viewerInputDc.readyState !== 'open') return;
+      if (isTypingTarget(document.activeElement)) return;
+      var mapped = mapKeyboardCodeToScancode(ev.code);
+      if (mapped) {
+        ev.preventDefault();
+        sendKeyScancode(mapped[0], true, mapped[1]);
+      } else if (ev.key && ev.key.length === 1 && !ev.ctrlKey && !ev.metaKey && !ev.altKey) {
+        ev.preventDefault();
+        sendUnicodeText(ev.key);
+      }
+    });
+    window.addEventListener('keyup', function (ev) {
+      if (!isViewerOpen() || !_viewerInputDc || _viewerInputDc.readyState !== 'open') return;
+      if (isTypingTarget(document.activeElement)) return;
+      var mapped = mapKeyboardCodeToScancode(ev.code);
+      if (mapped) {
+        ev.preventDefault();
+        sendKeyScancode(mapped[0], false, mapped[1]);
+      }
+    });
   }
 
-  function buildSignalingWsUrl(tok, role) {
-    var base = getApiBase();
+  function buildSignalingWsUrl(tok, role, overrideDeviceId) {
+    var base = getSignalingWsBase();
     var wsBase = base.replace(/^https:/i, 'wss:').replace(/^http:/i, 'ws:');
+    var devId = overrideDeviceId || getDeviceId();
     return wsBase + '/api/v1/screen-stream/ws?token=' + encodeURIComponent(tok) +
-      '&device_id=' + encodeURIComponent(getDeviceId()) +
+      '&device_id=' + encodeURIComponent(devId) +
       '&device_name=' + encodeURIComponent(getDeviceName()) +
       '&platform=' + encodeURIComponent(isDesktopTauri() ? 'windows' : (isAndroidNative() ? 'android' : 'web')) +
-      '&role=' + encodeURIComponent(role || 'both');
+      '&role=' + encodeURIComponent(role || 'client');
   }
 
   function disconnectHubWs() {
@@ -1440,20 +1727,21 @@
 
   function connectHubWs() {
     if (isViewerOpen() || !getAuthToken() || typeof WebSocket === 'undefined') return;
+    if (window.location && window.location.search && window.location.search.indexOf('window=screen-viewer') !== -1) return;
     if (_hubWs && (_hubWs.readyState === 0 || _hubWs.readyState === 1)) return;
-    // Desktop Tauri uses myserver-screen.exe for Host signaling, so keep passive Hub WS in client role.
-    var role = isDesktopTauri() ? 'client' : 'both';
+    // Use dedicated '_hub' suffix so Main Window never collides with screen-viewer _viewerWs.
+    var hubDeviceId = getDeviceId() + '_hub';
     try {
-      var ws = new WebSocket(buildSignalingWsUrl(getAuthToken(), role));
+      var ws = new WebSocket(buildSignalingWsUrl(getAuthToken(), 'client', hubDeviceId));
       _hubWs = ws;
       ws.onopen = function () {
         ws.send(JSON.stringify({
           type: 'hello',
-          device_id: getDeviceId(),
+          device_id: hubDeviceId,
           device_name: getDeviceName(),
           platform: isDesktopTauri() ? 'windows' : (isAndroidNative() ? 'android' : 'web'),
           protocol_version: 1,
-          host_ready: isAndroidNative()
+          host_ready: false
         }));
       };
       ws.onmessage = function (ev) {
@@ -1478,17 +1766,42 @@
     } catch (_) {}
   }
 
+  function flushPendingIceCandidates() {
+    if (!_viewerWs || _viewerWs.readyState !== 1 || !_viewerSessionId || !_viewerPendingIce.length) return;
+    var queued = _viewerPendingIce.splice(0, _viewerPendingIce.length);
+    for (var i = 0; i < queued.length; i++) {
+      var c = queued[i];
+      try {
+        _viewerWs.send(JSON.stringify({
+          type: 'ice_candidate',
+          session_id: _viewerSessionId,
+          candidate: c.candidate,
+          sdp_mid: c.sdpMid,
+          sdp_mline_index: c.sdpMLineIndex
+        }));
+      } catch (_) {}
+    }
+  }
+
   function startViewerWebRtc(target) {
     disconnectHubWs();
     teardownViewerWebRtc();
     var stateText = document.getElementById('ssViewerStateText');
     var placeholder = document.getElementById('ssViewerPlaceholder');
+    var unmuteBtn = document.getElementById('btnSsViewerUnmute');
+    if (unmuteBtn) unmuteBtn.hidden = true;
     if (placeholder) placeholder.hidden = false;
     if (stateText) stateText.textContent = t('Negotiating ICE & DTLS-SRTP...', 'Menegosiasikan ICE & DTLS-SRTP...');
 
     var tok = getAuthToken();
     if (!tok || typeof RTCPeerConnection === 'undefined') {
-      if (stateText) stateText.textContent = t('Preview mode (signaling offline)', 'Mode pratinjau (signaling offline)');
+      if (stateText) stateText.textContent = t('Waiting for authentication or WebRTC...', 'Menunggu autentikasi atau WebRTC...');
+      return;
+    }
+
+    var targetHostId = target.host_device_id || target.device_id || '';
+    if (!targetHostId) {
+      if (stateText) stateText.textContent = t('No target device selected.', 'Belum ada perangkat tujuan dipilih.');
       return;
     }
 
@@ -1497,6 +1810,8 @@
     }).then(function (iceCfg) {
       var pc = new RTCPeerConnection({ iceServers: iceCfg.ice_servers || [] });
       _viewerPc = pc;
+      _viewerStream = new MediaStream();
+      _viewerAutoMuted = false;
       pc.addTransceiver('video', { direction: 'recvonly' });
       pc.addTransceiver('audio', { direction: 'recvonly' });
 
@@ -1504,24 +1819,85 @@
       inputDc.binaryType = 'arraybuffer';
       _viewerInputDc = inputDc;
 
+      var hidePlaceholderWhenReady = function () {
+        if (placeholder) placeholder.hidden = true;
+      };
+
       pc.ontrack = function (ev) {
         var vid = document.getElementById('ssViewerVideo');
-        if (vid && ev.streams && ev.streams[0]) {
-          vid.srcObject = ev.streams[0];
-          if (placeholder) placeholder.hidden = true;
+        if (!vid) return;
+        if (!_viewerStream) _viewerStream = new MediaStream();
+        if (ev.track && _viewerStream.getTracks().indexOf(ev.track) === -1) {
+          _viewerStream.addTrack(ev.track);
+        }
+        if (ev.streams && ev.streams[0]) {
+          ev.streams[0].getTracks().forEach(function (tr) {
+            if (_viewerStream.getTracks().indexOf(tr) === -1) {
+              _viewerStream.addTrack(tr);
+            }
+          });
+        }
+        if (vid.srcObject !== _viewerStream) {
+          vid.srcObject = _viewerStream;
+        }
+        vid.onloadeddata = hidePlaceholderWhenReady;
+        vid.onplaying = hidePlaceholderWhenReady;
+        if (ev.track && ev.track.kind === 'video') {
+          ev.track.onunmute = hidePlaceholderWhenReady;
+        }
+        var playPromise = vid.play();
+        if (playPromise && typeof playPromise.catch === 'function') {
+          playPromise.catch(function () {
+            vid.muted = true;
+            _viewerAutoMuted = true;
+            if (unmuteBtn) unmuteBtn.hidden = false;
+            vid.play().catch(function () {});
+          });
+        }
+      };
+
+      pc.oniceconnectionstatechange = function () {
+        var iceState = pc.iceConnectionState;
+        if (iceState === 'checking') {
+          if (stateText) stateText.textContent = t('Checking peer connection (ICE)...', 'Memeriksa jalur P2P (ICE)...');
+        } else if (iceState === 'connected' || iceState === 'completed') {
+          if (stateText) stateText.textContent = t('Connected — waiting for first frame...', 'Terhubung — menunggu frame pertama...');
+        } else if (iceState === 'disconnected') {
+          if (placeholder) placeholder.hidden = false;
+          if (stateText) stateText.textContent = t('Connection interrupted — recovering...', 'Koneksi terganggu — memulihkan...');
+        } else if (iceState === 'failed') {
+          if (placeholder) placeholder.hidden = false;
+          if (stateText) stateText.textContent = t('ICE connection failed. Check LAN/ZeroTier/TURN.', 'Koneksi ICE gagal. Cek jaringan LAN/ZeroTier/TURN.');
+        }
+      };
+
+      pc.onconnectionstatechange = function () {
+        if (pc.connectionState === 'failed' && stateText) {
+          if (placeholder) placeholder.hidden = false;
+          stateText.textContent = t('WebRTC peer connection failed.', 'Koneksi WebRTC gagal.');
         }
       };
 
       pc.onicecandidate = function (ev) {
-        if (!ev || !ev.candidate || !_viewerWs || _viewerWs.readyState !== 1) return;
-        if (!_viewerSessionId) return;
+        if (!ev || !ev.candidate || !ev.candidate.candidate) return;
+        // Ignore mDNS .local candidates that non-mDNS Rust ICE agents cannot resolve
+        if (ev.candidate.candidate.indexOf('.local') !== -1) return;
+        var entry = {
+          candidate: ev.candidate.candidate,
+          sdpMid: ev.candidate.sdpMid,
+          sdpMLineIndex: ev.candidate.sdpMLineIndex
+        };
+        if (!_viewerWs || _viewerWs.readyState !== 1 || !_viewerSessionId) {
+          _viewerPendingIce.push(entry);
+          return;
+        }
         try {
           _viewerWs.send(JSON.stringify({
             type: 'ice_candidate',
             session_id: _viewerSessionId,
-            candidate: ev.candidate.candidate,
-            sdp_mid: ev.candidate.sdpMid,
-            sdp_mline_index: ev.candidate.sdpMLineIndex
+            candidate: entry.candidate,
+            sdp_mid: entry.sdpMid,
+            sdp_mline_index: entry.sdpMLineIndex
           }));
         } catch (_) {}
       };
@@ -1538,6 +1914,7 @@
                 session_id: _viewerSessionId,
                 sdp: offer.sdp
               }));
+              flushPendingIceCandidates();
             }
           });
         }).catch(function () {
@@ -1545,12 +1922,7 @@
         });
       };
 
-      var base = getApiBase();
-      var wsBase = base.replace(/^https:/i, 'wss:').replace(/^http:/i, 'ws:');
-      var wsUrl = wsBase + '/api/v1/screen-stream/ws?token=' + encodeURIComponent(tok) +
-        '&device_id=' + encodeURIComponent(getDeviceId()) +
-        '&device_name=' + encodeURIComponent(getDeviceName()) +
-        '&platform=' + encodeURIComponent(isDesktopTauri() ? 'windows' : 'web');
+      var wsUrl = buildSignalingWsUrl(tok, 'client', getDeviceId());
 
       try {
         var ws = new WebSocket(wsUrl);
@@ -1560,22 +1932,30 @@
             type: 'hello',
             device_id: getDeviceId(),
             device_name: getDeviceName(),
-            platform: isDesktopTauri() ? 'windows' : 'web',
+            platform: isDesktopTauri() ? 'windows' : (isAndroidNative() ? 'android' : 'web'),
             protocol_version: 1,
             host_ready: false
           }));
           ws.send(JSON.stringify({
             type: 'session_request',
-            host_device_id: target.host_device_id || target.device_id,
+            host_device_id: targetHostId,
             client_device_id: getDeviceId(),
             client_name: getDeviceName(),
             mode: target.mode || 'control',
+            pin_code: target.pin_code || null,
             guest_ticket: target.guest_ticket || null
           }));
+        };
+        ws.onerror = function () {
+          if (stateText) stateText.textContent = t('Signaling WebSocket error.', 'Gangguan WebSocket signaling.');
         };
         ws.onmessage = function (ev) {
           try {
             var msg = JSON.parse(ev.data);
+            if (msg.type === 'ping') {
+              ws.send(JSON.stringify({ type: 'pong', ts: Math.floor(Date.now() / 1000) }));
+              return;
+            }
             if (msg.type === 'session_ready') {
               if (msg.session_id) {
                 _viewerSessionId = String(msg.session_id);
@@ -1587,6 +1967,7 @@
                 renderActiveSession();
               }
               sendViewerSdpOffer();
+              flushPendingIceCandidates();
             } else if (msg.type === 'host_confirm_pending' || msg.type === 'session_pending') {
               if (msg.session_id) _viewerSessionId = String(msg.session_id);
               if (stateText) {
@@ -1606,6 +1987,7 @@
                   renderActiveSession();
                 }
                 sendViewerSdpOffer();
+                flushPendingIceCandidates();
               } else {
                 var declineMsg = msg.reason || t('Host declined the connection.', 'Host menolak koneksi.');
                 notifyToast(t('Connection Declined', 'Koneksi Ditolak'), declineMsg, 'error');
@@ -1679,6 +2061,9 @@
     }
     _viewerSessionId = '';
     _viewerOfferSent = false;
+    _viewerPendingIce = [];
+    _viewerStream = null;
+    _viewerAutoMuted = false;
     var vid = document.getElementById('ssViewerVideo');
     if (vid) vid.srcObject = null;
   }
@@ -1724,12 +2109,28 @@
     startViewerWebRtc(_viewerTarget);
   }
 
+  function isDedicatedViewerWindow() {
+    return Boolean(window.location && window.location.search && window.location.search.indexOf('window=screen-viewer') !== -1);
+  }
+
   function closeViewer() {
     teardownViewerWebRtc();
     var viewer = document.getElementById(VIEWER_ID);
     if (viewer) viewer.classList.remove('active');
     _viewerTarget = null;
     safeScrollLock();
+    if (isDedicatedViewerWindow() && isDesktopTauri()) {
+      tauriInvoke('plugin:window|close', { label: 'screen-viewer' }).catch(function () {
+        try {
+          if (window.__TAURI__ && window.__TAURI__.window && typeof window.__TAURI__.window.getCurrentWindow === 'function') {
+            window.__TAURI__.window.getCurrentWindow().close();
+            return;
+          }
+        } catch (_) {}
+        try { window.close(); } catch (_) {}
+      });
+      return;
+    }
     if (isOpen()) connectHubWs();
   }
 
@@ -1866,11 +2267,33 @@
 
   // Auto-open viewer when launched inside dedicated Tauri screen-viewer window
   try {
-    if (window.location && window.location.search && window.location.search.indexOf('window=screen-viewer') !== -1) {
+    if (isDedicatedViewerWindow()) {
+      var bootDedicatedViewer = function () {
+        mountDom();
+        var viewer = document.getElementById(VIEWER_ID);
+        if (viewer) viewer.classList.add('active');
+        var stateText = document.getElementById('ssViewerStateText');
+        if (stateText) stateText.textContent = t('Preparing secure connection...', 'Menyiapkan koneksi aman...');
+        var deadline = Date.now() + 5000;
+        var waitForBootstrap = function () {
+          var params = (window.__MYSERVER_SCREEN_VIEWER_PARAMS__ && typeof window.__MYSERVER_SCREEN_VIEWER_PARAMS__ === 'object')
+            ? window.__MYSERVER_SCREEN_VIEWER_PARAMS__
+            : {};
+          var tok = getAuthToken();
+          var wsBase = getSignalingWsBase();
+          var ready = Boolean(tok && (!isDesktopTauri() || (wsBase && !isLoopbackUrl(wsBase))));
+          if (ready || Date.now() >= deadline) {
+            openViewer(params);
+            return;
+          }
+          setTimeout(waitForBootstrap, 120);
+        };
+        waitForBootstrap();
+      };
       if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', function () { openViewer({}); });
+        document.addEventListener('DOMContentLoaded', bootDedicatedViewer);
       } else {
-        openViewer({});
+        bootDedicatedViewer();
       }
     }
   } catch (_) {}

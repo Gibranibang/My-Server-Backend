@@ -725,6 +725,40 @@ html[data-theme="dark"] #screenStreamView .ss-pin-ttl {
   flex-shrink: 0;
 }
 
+#screenStreamView .ss-toggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 16px;
+  background: var(--ss-card-alt);
+  cursor: pointer;
+}
+
+#screenStreamView .ss-toggle-title {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--ss-ink);
+}
+
+#screenStreamView .ss-toggle-check {
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+  accent-color: var(--ss-green);
+  cursor: pointer;
+}
+
+#screenStreamView .ss-inline-pin-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 16px;
+  background: var(--ss-card-alt);
+}
+
 #screenStreamView button:focus-visible,
 #screenStreamView input:focus-visible,
 #screenStreamView select:focus-visible,
@@ -762,7 +796,7 @@ html[data-theme="dark"] #screenStreamView .ss-pin-ttl {
 #screenStreamViewer {
   position: fixed;
   inset: 0;
-  z-index: 1700;
+  z-index: 9999;
   background: #0D0F10;
   color: #F4F6F8;
   display: flex;
