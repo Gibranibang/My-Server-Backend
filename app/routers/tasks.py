@@ -101,7 +101,7 @@ def create_or_update_task(
                 )
 
     safe_target_folder = _assert_target_folder_acl_or_403(req.target_folder, caller)
-    eff_username = req_user_clean if (is_admin and req_user_clean) else caller_name
+    eff_username = req_user_clean if (is_admin and username_supplied and req_user_clean) else caller_name
     eff_device_id = req.device_id
     if dev_row is None:
         up_dev = upsert_device(

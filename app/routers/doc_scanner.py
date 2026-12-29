@@ -17,6 +17,7 @@ Features:
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import io
 import json
@@ -160,7 +161,7 @@ def _caller_acl(current_user: Dict[str, Any]) -> Tuple[int, str, Optional[List[s
     uid = int(user_rec["id"])
     uname = str(user_rec.get("username") or "").strip().lower()
     role = str(user_rec.get("role") or "").strip().lower()
-    is_admin = bool(role in ("admin", "root") or uname in ("admin", "root"))
+    is_admin = bool(role in ("admin", "root") or app_config.is_admin_username(uname))
     allowed = _parse_allowed_disks(user_rec.get("allowed_disks"))
     return uid, uname, allowed, is_admin
 
@@ -168,7 +169,16 @@ def _caller_acl(current_user: Dict[str, Any]) -> Tuple[int, str, Optional[List[s
 def _validate_server_folder(raw_folder: str, uname: str, allowed: Optional[List[str]], is_admin: bool) -> Tuple[str, str]:
     clean = str(raw_folder or "").strip().replace("\\", "/").strip("/")
     root = _storage_dir()
-    canon_rel, abs_dir = resolve_safe_storage_target(root, clean)
+    try:
+        canon_rel, abs_dir = resolve_safe_storage_target(root, clean)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    if not is_admin:
+        low_rel = canon_rel.lower()
+        if low_rel == ".trash" or low_rel.startswith(".trash/"):
+            raise HTTPException(status_code=403, detail="Folder tujuan server tidak diizinkan untuk akun ini.")
+        if allowed and not canon_rel:
+            raise HTTPException(status_code=403, detail="Folder tujuan server tidak diizinkan untuk akun ini.")
     if canon_rel and is_storage_path_forbidden(canon_rel, uname, allowed, is_admin=is_admin):
         raise HTTPException(status_code=403, detail="Folder tujuan server tidak diizinkan untuk akun ini.")
     return canon_rel, abs_dir
@@ -845,7 +855,9 @@ def get_doc_scanner_config(current_user: Dict[str, Any] = Depends(get_current_us
 
 @router.post("/ocr/install")
 def install_doc_scanner_ocr(current_user: Dict[str, Any] = Depends(get_current_user)):
-    _caller_acl(current_user)
+    _uid, _uname, _allowed, is_admin = _caller_acl(current_user)
+    if not is_admin:
+        raise HTTPException(status_code=403, detail="Hanya admin yang dapat menginstal mesin OCR.")
     cap = _ensure_ocr_runtime_installed(force_retry=True)
     return {
         "status": "ok" if cap.get("available") else "error",
@@ -1171,13 +1183,25 @@ async def export_scanned_document(
 
     raw_bytes_list: List[bytes] = []
     for up in pages:
-        data = await up.read()
-        if not data or len(data) > MAX_UPLOAD_BYTES_PER_PAGE:
+        chunks: List[bytes] = []
+        total_read = 0
+        while True:
+            read_lim = min(64 * 1024, (MAX_UPLOAD_BYTES_PER_PAGE + 1) - total_read)
+            chunk = await up.read(read_lim)
+            if not chunk:
+                break
+            total_read += len(chunk)
+            if total_read > MAX_UPLOAD_BYTES_PER_PAGE:
+                raise HTTPException(status_code=400, detail="Ukuran berkas halaman tidak valid (maks 25 MB).")
+            chunks.append(chunk)
+        data = b"".join(chunks)
+        if not data:
             raise HTTPException(status_code=400, detail="Ukuran berkas halaman tidak valid (maks 25 MB).")
         raw_bytes_list.append(data)
 
     try:
-        outputs, ocr_used, ocr_text, ocr_note = process_scan_pages(
+        outputs, ocr_used, ocr_text, ocr_note = await asyncio.to_thread(
+            process_scan_pages,
             raw_bytes_list,
             page_specs,
             fmt=fmt,

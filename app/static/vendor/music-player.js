@@ -14751,12 +14751,30 @@
         handleSyncMessage(JSON.parse(ev.data));
       } catch (_) {}
     };
-    syncWs.onclose = function () {
+    syncWs.onclose = function (ev) {
       clearSyncWsProbeTimer();
       syncWs = null;
       updateSyncStatusPill();
       if (syncPingTimer) { clearInterval(syncPingTimer); syncPingTimer = null; }
       if (syncStatusTimer) { clearInterval(syncStatusTimer); syncStatusTimer = null; }
+      var code = ev && typeof ev.code === 'number' ? ev.code : 0;
+      if (code === 4000) return;
+      if (code === 4001) {
+        var refreshFn = (typeof refreshActiveAccountToken === 'function')
+          ? refreshActiveAccountToken
+          : (typeof window.refreshActiveAccountToken === 'function' ? window.refreshActiveAccountToken : null);
+        if (refreshFn && !resettingAccount) {
+          var seqAtClose = accountSyncSeq;
+          Promise.resolve(refreshFn()).then(function (refreshed) {
+            if (resettingAccount || seqAtClose !== accountSyncSeq) return;
+            if (refreshed && refreshed.access_token && (isOverlayOpen || (syncRoom && syncRoom.code) || remoteDeviceId !== 'phone')) {
+              syncReconnectAttempt = 0;
+              connectMusicSyncWs();
+            }
+          }).catch(function () {});
+        }
+        return;
+      }
       if (isOverlayOpen || (syncRoom && syncRoom.code) || remoteDeviceId !== 'phone') {
         var delays = [2000, 5000, 10000, 20000];
         var d = delays[Math.min(syncReconnectAttempt++, delays.length - 1)];
@@ -20426,9 +20444,41 @@
       accountStatePushTimer = null;
     }
     pendingAccountStatePatch = null;
+    try { stopAmPoll(); } catch (_) {}
+    amState = {
+      isAdmin: false,
+      activeUserId: null,
+      isRunning: false,
+      maxParallel: 1,
+      rule: null,
+      users: [],
+      allRules: [],
+      logs: [],
+      pollTimer: null,
+      lastKnownMovedAt: 0
+    };
+    try { stopGmPollTimer(); } catch (_) {}
+    gmActiveJobId = '';
+    gmActiveJob = null;
+    gmReviewItems = [];
+    gmExpandedBatchId = '';
+    gmBatchItemsCache = Object.create(null);
+    gmCoverCandidates = [];
+    gmStagedCover = { mode: 'keep', value: '', previewUrl: '' };
+    if (sleepTimer) {
+      clearInterval(sleepTimer);
+      sleepTimer = null;
+    }
+    sleepMode = 'off';
+    sleepRemaining = 0;
+    var slValReset = $('msSleepVal');
+    if (slValReset) slValReset.textContent = 'Off';
     try { cleanupCalibration(); } catch (_) {}
     try { stopSyncLoops(); } catch (_) {}
     try { exitRoomWebAudioToElement(false); } catch (_) {}
+    roomBufCache = [];
+    if (syncReconnectTimer) { clearTimeout(syncReconnectTimer); syncReconnectTimer = null; }
+    syncReconnectAttempt = 0;
     syncRoom = null;
     syncOwnDevices = [];
     syncSavedRooms = [];

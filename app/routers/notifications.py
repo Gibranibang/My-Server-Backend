@@ -12,7 +12,7 @@ from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
 
-from app.auth import get_current_user, publish_realtime_event
+from app.auth import get_control_plane_user, publish_realtime_event
 from app.database import DB_PATH, get_db
 
 logger = logging.getLogger("myserver.notifications")
@@ -312,7 +312,7 @@ class NotificationPrefsRequest(BaseModel):
 @router.get("")
 def list_notifications(
     limit: int = Query(default=60, ge=1, le=100),
-    current_user: Dict[str, Any] = Depends(get_current_user),
+    current_user: Dict[str, Any] = Depends(get_control_plane_user),
 ):
     uid = int(current_user["user_id"])
     prune_old_notifications(user_id=uid)
@@ -339,7 +339,7 @@ def list_notifications(
 @router.post("")
 def create_notification(
     req: CreateNotificationRequest,
-    current_user: Dict[str, Any] = Depends(get_current_user),
+    current_user: Dict[str, Any] = Depends(get_control_plane_user),
 ):
     uid = int(current_user["user_id"])
     uname = str(current_user.get("username") or "")
@@ -361,7 +361,7 @@ def create_notification(
 @router.post("/{notif_id}/read")
 def mark_notification_read(
     notif_id: str,
-    current_user: Dict[str, Any] = Depends(get_current_user),
+    current_user: Dict[str, Any] = Depends(get_control_plane_user),
 ):
     uid = int(current_user["user_id"])
     with get_db(_current_db_path()) as conn:
@@ -376,7 +376,7 @@ def mark_notification_read(
 
 @router.post("/read-all")
 def mark_all_notifications_read(
-    current_user: Dict[str, Any] = Depends(get_current_user),
+    current_user: Dict[str, Any] = Depends(get_control_plane_user),
 ):
     uid = int(current_user["user_id"])
     with get_db(_current_db_path()) as conn:
@@ -387,7 +387,7 @@ def mark_all_notifications_read(
 @router.delete("/{notif_id}")
 def delete_notification(
     notif_id: str,
-    current_user: Dict[str, Any] = Depends(get_current_user),
+    current_user: Dict[str, Any] = Depends(get_control_plane_user),
 ):
     uid = int(current_user["user_id"])
     with get_db(_current_db_path()) as conn:
@@ -399,7 +399,7 @@ def delete_notification(
 
 @router.delete("")
 def clear_notifications(
-    current_user: Dict[str, Any] = Depends(get_current_user),
+    current_user: Dict[str, Any] = Depends(get_control_plane_user),
 ):
     uid = int(current_user["user_id"])
     with get_db(_current_db_path()) as conn:
@@ -409,7 +409,7 @@ def clear_notifications(
 
 @router.get("/preferences")
 def get_my_notification_preferences(
-    current_user: Dict[str, Any] = Depends(get_current_user),
+    current_user: Dict[str, Any] = Depends(get_control_plane_user),
 ):
     uid = int(current_user["user_id"])
     return {"preferences": get_notification_preferences(uid)}
@@ -418,7 +418,7 @@ def get_my_notification_preferences(
 @router.put("/preferences")
 def update_my_notification_preferences(
     req: NotificationPrefsRequest,
-    current_user: Dict[str, Any] = Depends(get_current_user),
+    current_user: Dict[str, Any] = Depends(get_control_plane_user),
 ):
     uid = int(current_user["user_id"])
     uname = str(current_user.get("username") or "")

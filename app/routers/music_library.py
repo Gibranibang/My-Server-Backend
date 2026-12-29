@@ -464,7 +464,7 @@ def scan_my_server_music_library(
     user_rec = verify_active_jwt_user(current_user, allow_stream_scope=False)
     uname = str(user_rec.get("username") or "").strip().lower()
     role = str(user_rec.get("role") or "").strip().lower()
-    is_admin = bool(role in ("admin", "root") or uname in ("admin", "root"))
+    is_admin = bool(role in ("admin", "root") or app_config.is_admin_username(uname))
     allowed = _parse_allowed_disks(user_rec.get("allowed_disks"))
     folders = getattr(req, "folders", None) if req is not None else None
     storage_root = str(getattr(app_config, "STORAGE_DIR", app_config.STORAGE_DIR))

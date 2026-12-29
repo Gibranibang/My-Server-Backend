@@ -441,7 +441,7 @@ class TestPhase13TransferBackend(unittest.TestCase):
 
         self.assertNotIn("127.0.0.1:48123", html_src)
         self.assertIn("async function copyToDesktopClipboard(item)", html_src)
-        self.assertIn("/api/v1/storage/desktop-clipboard", html_src)
+        self.assertIn("copyItemToDesktopFolder", html_src)
         self.assertIn("id: 'copy_desktop'", html_src)
         self.assertIn("activeView === 'explorer' || activeView === 'shared-with-me'", html_src)
 

@@ -420,9 +420,11 @@ def verify_auth(req: AuthVerifyRequest, request: Request = None):
 
 
 @router.post("/refresh", response_model=AuthResponse)
-def refresh_auth_session(req: RefreshTokenRequest):
+def refresh_auth_session(req: RefreshTokenRequest, request: Request = None):
     """Memperbarui access_token menggunakan refresh_token aktif yang belum dicabut."""
-    enforce_rate_limit("auth:refresh", max_attempts=30, window_seconds=60.0)
+    client_host = getattr(getattr(request, "client", None), "host", None)
+    rl_key = f"auth:refresh:{str(client_host or 'local').strip().lower()}"
+    enforce_rate_limit(rl_key, max_attempts=30, window_seconds=60.0)
     payload = verify_refresh_token(getattr(req, "refresh_token", "") or "")
     if not payload:
         raise HTTPException(
@@ -625,6 +627,21 @@ def update_my_profile(
 
     eff_username = str(updated.get("username") or old_username).strip().lower()
     eff_display_name = str(updated.get("display_name") or "").strip() or eff_username
+    if eff_username != old_username:
+        try:
+            disconnect_realtime_subscribers(old_username)
+        except Exception as exc:
+            logger.warning(f"Gagal memutus sesi SSE username lama '{old_username}': {exc}")
+        try:
+            from app.routers.remote import disconnect_remote_agent
+            disconnect_remote_agent(old_username)
+        except Exception as exc:
+            logger.warning(f"Gagal memutus remote agent username lama '{old_username}': {exc}")
+        try:
+            from app.routers.mobile_share import migrate_mobile_share_username
+            migrate_mobile_share_username(old_username, eff_username)
+        except Exception as exc:
+            logger.warning(f"Gagal memigrasikan antrean mobile_share '{old_username}' -> '{eff_username}': {exc}")
     if new_username or new_password:
         try:
             if new_username and new_username != old_username:
@@ -925,6 +942,7 @@ def issue_scoped_stream_token(
         user_id=int(user_rec["id"]),
         path=canonical_rel,
         ttl_seconds=300,
+        token_version=int(user_rec.get("token_version") or 1),
     )
     return StreamTokenResponse(
         success=True,

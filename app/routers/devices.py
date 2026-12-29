@@ -31,15 +31,33 @@ from app.database import (
     upsert_device,
     update_device_heartbeat,
     deduplicate_devices_by_ip,
-    get_or_create_user,
+    get_user_by_username,
     get_db,
     log_activity,
     DB_PATH,
     _parse_known_ips,
     _parse_channels,
+    _normalize_device_fingerprint,
+    _is_generic_web_device_name,
 )
 
 _HEADER_DEVICE_ID_RE = re.compile(r"^[A-Za-z0-9._-]{4,80}$")
+_HEADER_FP_RE = re.compile(r"^[A-Za-z0-9._-]{8,96}$")
+_ANDROID_MODEL_RE = re.compile(r"Android\s+[\d.]+;\s*([^;)]+?)(?:\s+Build/|\))", re.IGNORECASE)
+
+
+def _resolve_header_device_fingerprint(request: Optional[Any]) -> str:
+    if request is None:
+        return ""
+    try:
+        headers = getattr(request, "headers", None)
+        if headers is not None:
+            raw = str(headers.get("x-myserver-device-fp") or headers.get("X-MyServer-Device-FP") or "").strip().lower()
+            if raw and _HEADER_FP_RE.fullmatch(raw):
+                return raw
+    except Exception:
+        pass
+    return ""
 
 
 def _resolve_header_device_id(request: Optional[Any]) -> str:
@@ -60,6 +78,9 @@ def _hydrate_device_response(item: Dict[str, Any]) -> DeviceResponse:
     d = dict(item or {})
     d["known_ips"] = _parse_known_ips(d.get("known_ips"))
     d["channels"] = _parse_channels(d.get("channels"))
+    d["username"] = str(d.get("username") or "").strip()
+    d["display_name"] = str(d.get("display_name") or d["username"]).strip()
+    d["device_fingerprint"] = _normalize_device_fingerprint(d.get("device_fingerprint"))
     return DeviceResponse(**d)
 
 _INITIAL_DB_PATH = DB_PATH
@@ -121,26 +142,48 @@ def _resolve_client_ip(request: Optional[Any], fallback: Optional[str] = "") -> 
     return ""
 
 
+def _resolve_peer_ip(request: Optional[Any]) -> str:
+    """Resolve unforgeable direct socket peer IP without trusting forwarding headers."""
+    if request is not None:
+        try:
+            client = getattr(request, "client", None)
+            if client and getattr(client, "host", None):
+                host = str(client.host).strip()
+                return host[7:] if host.startswith("::ffff:") else host
+        except Exception:
+            pass
+    return ""
+
+
 def _parse_client_ua(ua: str) -> tuple:
     raw = str(ua or "")
     low = raw.lower()
     if "iphone" in low:
-        os_name, dev_type = "iPhone", "ios"
+        dev_name, dev_type = "iPhone", "ios"
     elif "ipad" in low:
-        os_name, dev_type = "iPad", "ios"
+        dev_name, dev_type = "iPad", "ios"
     elif "android" in low:
-        os_name, dev_type = "Android", "android"
+        dev_type = "android"
+        model_name = ""
+        m = _ANDROID_MODEL_RE.search(raw)
+        if m:
+            cand = str(m.group(1) or "").strip()
+            if cand and cand.lower() not in ("k", "wv", "mobile", "android", "linux"):
+                model_name = cand[:48]
+        dev_name = model_name or "Android Device"
     elif "windows" in low:
-        os_name, dev_type = "Windows", "windows"
+        dev_name, dev_type = "Windows PC", "windows"
     elif "macintosh" in low or "mac os" in low:
-        os_name, dev_type = "macOS", "macos"
+        dev_name, dev_type = "Mac", "macos"
     elif "linux" in low:
-        os_name, dev_type = "Linux", "linux"
+        dev_name, dev_type = "Linux PC", "linux"
     else:
-        os_name, dev_type = "Web", "web"
+        dev_name, dev_type = "Web Device", "web"
 
     if "edg/" in low:
         browser = "Edge"
+    elif "opr/" in low or "opera" in low:
+        browser = "Opera"
     elif "chrome/" in low:
         browser = "Chrome"
     elif "firefox/" in low:
@@ -150,8 +193,8 @@ def _parse_client_ua(ua: str) -> tuple:
     elif "myserver" in low:
         browser = "MyServer App"
     else:
-        browser = "Client"
-    return f"{browser} ({os_name})", dev_type
+        browser = "Web"
+    return dev_name, dev_type, browser
 
 
 def record_authenticated_client_device(
@@ -160,7 +203,7 @@ def record_authenticated_client_device(
     request: Optional[Any],
     db_path: Optional[str] = None,
 ) -> None:
-    """Mencatat sesi perangkat & akun terautentikasi ke tabel devices untuk tampilan admin."""
+    """Mencatat sesi perangkat & akun terautentikasi ke tabel devices dengan dedup lintas browser per akun."""
     if request is None or not user_id:
         return
     try:
@@ -170,19 +213,30 @@ def record_authenticated_client_device(
             ua = str(headers.get("user-agent") or headers.get("User-Agent") or "").strip()
         client_ip = _resolve_client_ip(request, "")
         mac_addr = _lookup_lan_mac_from_arp(client_ip)
-        dev_name, dev_type = _parse_client_ua(ua)
+        fp_hdr = _resolve_header_device_fingerprint(request)
+        dev_name, dev_type, browser_name = _parse_client_ua(ua)
         header_dev_id = _resolve_header_device_id(request)
         use_header_id = False
         if header_dev_id:
-            if header_dev_id.startswith("desktop-") and "myserver" not in ua.lower():
-                with get_db(db_path or _current_db_path()) as conn:
-                    owner_row = conn.execute(
-                        "SELECT user_id FROM devices WHERE device_id = ? LIMIT 1",
-                        (header_dev_id,),
-                    ).fetchone()
-                use_header_id = owner_row is None or int(owner_row["user_id"] or 0) == int(user_id)
-            else:
+            with get_db(db_path or _current_db_path()) as conn:
+                owner_row = conn.execute(
+                    """
+                    SELECT d.user_id, u.username, u.password_hash
+                    FROM devices d
+                    LEFT JOIN users u ON d.user_id = u.id
+                    WHERE d.device_id = ? LIMIT 1
+                    """,
+                    (header_dev_id,),
+                ).fetchone()
+            if owner_row is None:
                 use_header_id = True
+            else:
+                owner_uid = int(owner_row["user_id"] or 0)
+                is_phantom_owner = (
+                    str(owner_row["username"] or "").strip().lower() == "admin"
+                    and str(owner_row["password_hash"] or "").strip() == ""
+                )
+                use_header_id = (owner_uid == int(user_id)) or is_phantom_owner
         if use_header_id:
             dev_id = header_dev_id
             ch_name = "desktop_agent" if (header_dev_id.startswith("desktop-") and "myserver" in ua.lower()) else "web_session"
@@ -190,6 +244,8 @@ def record_authenticated_client_device(
             matched_existing_id = ""
             try:
                 with get_db(db_path or _current_db_path()) as conn:
+                    dev_cols = {r["name"] for r in conn.execute("PRAGMA table_info(devices)").fetchall()}
+                    has_fp_col = "device_fingerprint" in dev_cols
                     if mac_addr:
                         r_mac = conn.execute(
                             "SELECT device_id FROM devices WHERE user_id = ? AND UPPER(TRIM(mac_address)) = ? ORDER BY last_seen DESC LIMIT 1",
@@ -197,6 +253,13 @@ def record_authenticated_client_device(
                         ).fetchone()
                         if r_mac:
                             matched_existing_id = str(r_mac["device_id"])
+                    if not matched_existing_id and fp_hdr and has_fp_col:
+                        r_fp = conn.execute(
+                            "SELECT device_id FROM devices WHERE user_id = ? AND LOWER(TRIM(device_type)) = ? AND LOWER(TRIM(device_fingerprint)) = ? ORDER BY last_seen DESC LIMIT 1",
+                            (int(user_id), dev_type.lower(), fp_hdr),
+                        ).fetchone()
+                        if r_fp:
+                            matched_existing_id = str(r_fp["device_id"])
                     if not matched_existing_id and client_ip and client_ip not in ("127.0.0.1", "::1", "localhost"):
                         cand_rows = conn.execute(
                             "SELECT device_id, ip_address, known_ips FROM devices WHERE user_id = ? ORDER BY last_seen DESC",
@@ -208,7 +271,7 @@ def record_authenticated_client_device(
                             if ip_norm in cips:
                                 matched_existing_id = str(cr["device_id"])
                                 break
-                    if not matched_existing_id:
+                    if not matched_existing_id and not _is_generic_web_device_name(dev_name):
                         r_name = conn.execute(
                             "SELECT device_id FROM devices WHERE user_id = ? AND LOWER(TRIM(device_type)) = ? AND LOWER(TRIM(device_name)) = ? ORDER BY last_seen DESC LIMIT 1",
                             (int(user_id), str(dev_type).strip().lower(), str(dev_name).strip().lower()),
@@ -220,7 +283,7 @@ def record_authenticated_client_device(
             if matched_existing_id:
                 dev_id = matched_existing_id
             else:
-                fp_basis = f"{int(user_id)}|{dev_type}|{dev_name}"
+                fp_basis = f"{int(user_id)}|{dev_type}|{fp_hdr or dev_name}"
                 fp = hashlib.sha256(fp_basis.encode("utf-8", "ignore")).hexdigest()[:12]
                 dev_id = f"sess-{int(user_id)}-{fp}"
             ch_name = "web_session"
@@ -229,12 +292,13 @@ def record_authenticated_client_device(
             user_id=int(user_id),
             device_name=dev_name,
             device_type=dev_type,
-            app_version=str(SERVER_VERSION or "2.5.1"),
+            app_version=str(SERVER_VERSION or "3.8.5"),
             db_path=db_path or _current_db_path(),
             ip_address=client_ip,
             mac_address=mac_addr,
+            device_fingerprint=fp_hdr,
             channel=ch_name,
-            channel_meta={"client": dev_name, "ip": client_ip},
+            channel_meta={"client": f"{browser_name} ({dev_name})", "browser": browser_name, "ip": client_ip},
             known_ips=[client_ip] if client_ip else None,
         )
     except Exception:
@@ -258,8 +322,10 @@ def register_device(
     username_supplied = ("username" in fields_set) if fields_set is not None else (raw_req_user is not None)
 
     req_ip = _resolve_client_ip(request, "")
+    peer_ip = _resolve_peer_ip(request)
     client_ip = _resolve_client_ip(request, getattr(req, "ip_address", ""))
     mac_addr = str(getattr(req, "mac_address", "") or "").strip() or _lookup_lan_mac_from_arp(client_ip)
+    can_reclaim_desktop = False
 
     if not is_admin:
         if username_supplied and req_user_clean and req_user_clean != caller_name:
@@ -280,15 +346,15 @@ def register_device(
                 ).fetchone()
                 has_linked_tasks = t_row is not None
         if existing_dev is not None and int(existing_dev["user_id"] or -1) != caller_uid:
-            can_reclaim_desktop = False
             if str(req.device_id).startswith("desktop-") and not has_linked_tasks:
                 ex_mac = str(existing_dev["mac_address"] or "").strip().upper()
                 ex_ips = set(_parse_known_ips([existing_dev["ip_address"], *_parse_known_ips(existing_dev["known_ips"])]))
-                in_ips = {ip for ip in (req_ip, client_ip, *(getattr(req, "known_ips", None) or [])) if ip}
-                same_hw = (
-                    (mac_addr and ex_mac and mac_addr.upper() == ex_mac)
-                    or bool(ex_ips and in_ips and (ex_ips & in_ips))
-                    or req_ip in ("127.0.0.1", "::1", "localhost")
+                observed_mac = _lookup_lan_mac_from_arp(peer_ip)
+                is_true_loopback = peer_ip in ("127.0.0.1", "::1", "localhost")
+                same_hw = bool(
+                    (observed_mac and ex_mac and observed_mac.upper() == ex_mac)
+                    or (peer_ip and peer_ip in ex_ips)
+                    or is_true_loopback
                 )
                 other_live_sse = False
                 if same_hw:
@@ -311,16 +377,38 @@ def register_device(
         eff_username = caller_name
         user_id = caller_uid
     else:
-        eff_username = req_user_clean or caller_name
-        user_id = caller_uid if eff_username == caller_name else get_or_create_user(eff_username, db_path=_current_db_path())
+        if username_supplied and req_user_clean and req_user_clean != caller_name:
+            target_rec = get_user_by_username(req_user_clean, db_path=_current_db_path())
+            if not target_rec:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail=f"Pengguna '{req_user_clean}' tidak ditemukan.",
+                )
+            eff_username = req_user_clean
+            user_id = int(target_rec["id"])
+        else:
+            eff_username = caller_name
+            user_id = caller_uid
 
     all_ips = [ip for ip in [client_ip, req_ip, *(getattr(req, "known_ips", None) or [])] if ip]
+    fp_val = _normalize_device_fingerprint(getattr(req, "device_fingerprint", "") or "") or _resolve_header_device_fingerprint(request)
+    ua_raw = ""
+    if request is not None:
+        try:
+            headers = getattr(request, "headers", None)
+            if headers is not None:
+                ua_raw = str(headers.get("user-agent") or headers.get("User-Agent") or "").strip()
+        except Exception:
+            ua_raw = ""
+    _, _, parsed_browser = _parse_client_ua(ua_raw)
+    browser_val = str(getattr(req, "browser_name", "") or "").strip()[:24] or (parsed_browser if ua_raw else "")
     ch_name = getattr(req, "channel", None) or (
         "desktop_agent" if str(req.device_id).startswith("desktop-") else ("smb" if req.device_type == "smb" else "web_session")
     )
     ch_meta = {
         "version": req.app_version,
         "client": req.device_name,
+        "browser": browser_val if ch_name == "web_session" else "",
         "ip": client_ip,
         "smb_drive": str(getattr(req, "smb_drive", "") or "").strip(),
         "route": str(getattr(req, "route", "") or "").strip(),
@@ -335,19 +423,27 @@ def register_device(
     except Exception:
         _is_new_device = False
 
-    device_data = upsert_device(
-        device_id=req.device_id,
-        user_id=user_id,
-        device_name=req.device_name,
-        device_type=req.device_type,
-        app_version=req.app_version,
-        db_path=_current_db_path(),
-        ip_address=client_ip,
-        mac_address=mac_addr,
-        channel=ch_name,
-        channel_meta=ch_meta,
-        known_ips=all_ips,
-    )
+    try:
+        device_data = upsert_device(
+            device_id=req.device_id,
+            user_id=user_id,
+            device_name=req.device_name,
+            device_type=req.device_type,
+            app_version=req.app_version,
+            db_path=_current_db_path(),
+            ip_address=client_ip,
+            mac_address=mac_addr,
+            device_fingerprint=fp_val,
+            channel=ch_name,
+            channel_meta=ch_meta,
+            known_ips=all_ips,
+            allow_cross_user_merge=bool(can_reclaim_desktop),
+        )
+    except PermissionError:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="ID perangkat sudah terdaftar milik pengguna lain.",
+        )
 
     if _is_new_device and str(req.device_type or "").lower() not in ("smb",):
         try:
@@ -405,9 +501,12 @@ def heartbeat_device(
     req_ip = _resolve_client_ip(request, "")
     client_ip = _resolve_client_ip(request, getattr(req, "ip_address", ""))
     mac_addr = str(getattr(req, "mac_address", "") or "").strip() or _lookup_lan_mac_from_arp(client_ip)
+    fp_val = _normalize_device_fingerprint(getattr(req, "device_fingerprint", "") or "") or _resolve_header_device_fingerprint(request)
+    browser_val = str(getattr(req, "browser_name", "") or "").strip()[:24]
     all_ips = [ip for ip in [client_ip, req_ip, *(getattr(req, "known_ips", None) or [])] if ip]
     ch_meta = {
         "ip": client_ip,
+        "browser": browser_val,
         "smb_drive": str(getattr(req, "smb_drive", "") or "").strip(),
         "route": str(getattr(req, "route", "") or "").strip(),
     }
@@ -416,6 +515,7 @@ def heartbeat_device(
         db_path=_current_db_path(),
         ip_address=client_ip,
         mac_address=mac_addr,
+        device_fingerprint=fp_val,
         known_ips=all_ips,
         channel=getattr(req, "channel", None),
         channel_meta=ch_meta,
@@ -518,7 +618,7 @@ def list_devices(
                 """
                 SELECT d.*, u.username, COALESCE(NULLIF(TRIM(u.display_name), ''), u.username) AS display_name
                 FROM devices d
-                LEFT JOIN users u ON d.user_id = u.id
+                INNER JOIN users u ON d.user_id = u.id
                 WHERE d.user_id = ?
                 ORDER BY d.last_seen DESC
                 """,
@@ -529,7 +629,7 @@ def list_devices(
                 """
                 SELECT d.*, u.username, COALESCE(NULLIF(TRIM(u.display_name), ''), u.username) AS display_name
                 FROM devices d
-                LEFT JOIN users u ON d.user_id = u.id
+                INNER JOIN users u ON d.user_id = u.id
                 WHERE LOWER(u.username) = LOWER(?)
                 ORDER BY d.last_seen DESC
                 """,
@@ -540,7 +640,7 @@ def list_devices(
                 """
                 SELECT d.*, u.username, COALESCE(NULLIF(TRIM(u.display_name), ''), u.username) AS display_name
                 FROM devices d
-                LEFT JOIN users u ON d.user_id = u.id
+                INNER JOIN users u ON d.user_id = u.id
                 ORDER BY d.last_seen DESC
                 """
             ).fetchall()
@@ -548,27 +648,34 @@ def list_devices(
         deduped: List[DeviceResponse] = []
         seen_ip_keys = set()
         seen_macs = set()
+        seen_fps = set()
         seen_name_keys = set()
         for r in rows:
             item = dict(r)
             uid_val = int(item.get("user_id") or 0)
+            dtype_norm = str(item.get("device_type") or "").strip().lower()
+            fp_norm = _normalize_device_fingerprint(item.get("device_fingerprint"))
             mac_norm = str(item.get("mac_address") or "").strip().upper()
             if mac_norm and mac_norm != "00:00:00:00:00:00":
-                if mac_norm in seen_macs:
+                mkey = (uid_val, mac_norm)
+                if mkey in seen_macs:
                     continue
-                seen_macs.add(mac_norm)
+                seen_macs.add(mkey)
+            if fp_norm and dtype_norm:
+                fkey = (uid_val, dtype_norm, fp_norm)
+                if fkey in seen_fps:
+                    continue
+                seen_fps.add(fkey)
             ip_norm = str(item.get("ip_address") or "").strip().lower()
             if ip_norm.startswith("::ffff:"):
                 ip_norm = ip_norm[7:]
-            if ip_norm:
-                is_loop = ip_norm in ("127.0.0.1", "::1", "localhost")
-                key = (ip_norm, uid_val) if is_loop else (ip_norm, None)
+            if ip_norm and not fp_norm:
+                key = (uid_val, ip_norm)
                 if key in seen_ip_keys:
                     continue
                 seen_ip_keys.add(key)
             dname_norm = str(item.get("device_name") or "").strip().lower()
-            dtype_norm = str(item.get("device_type") or "").strip().lower()
-            if dname_norm and dtype_norm and dname_norm != "device":
+            if dname_norm and dtype_norm and not _is_generic_web_device_name(dname_norm) and not fp_norm:
                 nkey = (uid_val, dtype_norm, dname_norm)
                 if nkey in seen_name_keys:
                     continue

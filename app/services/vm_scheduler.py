@@ -888,12 +888,15 @@ async def _process_single_vm_cycle(
 
 
 async def vm_scheduler_worker_loop():
-    """Worker loop utama yang mem-poll seluruh VM secara paralel (asyncio.Semaphore) setiap 25 detik."""
+    """Worker loop utama yang mem-poll seluruh VM secara paralel (asyncio.Semaphore) dengan kompensasi drift."""
     global _scheduler_running
     logger.info("[vm_scheduler] Background Daemon 24/7 MyServer VM Scheduler aktif (v2.5.1 Parallel + Circuit Breaker).")
     poll_sem = asyncio.Semaphore(4)
+    poll_interval_sec = 25.0
+    next_tick = time.monotonic()
 
     while _scheduler_running:
+        next_tick += poll_interval_sec
         try:
             vms = await asyncio.to_thread(get_all_managed_vms)
             now_utc = datetime.now(timezone.utc)
@@ -913,7 +916,13 @@ async def vm_scheduler_worker_loop():
         except Exception as e:
             logger.error(f"[vm_scheduler] Error pada siklus worker: {e}", exc_info=True)
 
-        await asyncio.sleep(25)
+        now_after = time.monotonic()
+        sleep_for = next_tick - now_after
+        if sleep_for <= 0.0:
+            # If polling took longer than interval, yield briefly and resync schedule without skipping minutes.
+            next_tick = now_after
+            sleep_for = 0.5
+        await asyncio.sleep(sleep_for)
 
 
 def start_vm_scheduler():

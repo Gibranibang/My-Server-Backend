@@ -77,6 +77,7 @@
     directFallbackTried: false,
     authFallbackTried: false,
     lastStreamUrl: '',
+    diagAbortCtrl: null,
     knownDurationSec: 0,
     hideTimer: null,
     hudTimer: null,
@@ -760,7 +761,14 @@
     });
   }
 
-  function seekToAbsolute(targetSec) {
+  function abortDiagFetch() {
+    if (state.diagAbortCtrl) {
+      try { state.diagAbortCtrl.abort(); } catch (_) {}
+      state.diagAbortCtrl = null;
+    }
+  }
+
+  function seekToAbsolute(targetSec, forceAutoPlay) {
     var item = getActiveItem();
     var v = state.els.video;
     if (!item || !v) return;
@@ -770,7 +778,8 @@
     state.seekGuardUntilMs = Date.now() + 1400;
     if (state.els.elapsed) state.els.elapsed.textContent = formatTime(clamped);
     if (isHybridMode()) {
-      startStream(item, state.loadSeq, state.streamMode, state.activeAudioIdx, clamped, !v.paused);
+      var shouldPlay = (typeof forceAutoPlay === 'boolean') ? forceAutoPlay : !v.paused;
+      startStream(item, state.loadSeq, state.streamMode, state.activeAudioIdx, clamped, shouldPlay);
     } else {
       try { v.currentTime = clamped; } catch (_) {}
     }
@@ -803,6 +812,7 @@
     state.activeAudioIdx = 0;
     state.streamMode = 'direct';
     state.hybridOffsetSec = 0;
+    abortDiagFetch();
     state.hybridFallbackTried = false;
     state.directFallbackTried = false;
     state.authFallbackTried = false;
@@ -1541,8 +1551,7 @@
       kickWaveDraw();
       saveProgress(true, false);
       if (state.loopEnabled && isHybridMode()) {
-        seekToAbsolute(0);
-        v.play().catch(function () {});
+        seekToAbsolute(0, true);
       } else if (!state.loopEnabled && state.inlineMode && state.inlineCallbacks && state.inlineCallbacks.canNext && typeof state.inlineCallbacks.onNavigate === 'function') {
         state.inlineCallbacks.onNavigate(1);
       } else if (!state.loopEnabled && state.currentIndex < state.playlist.length - 1) {
@@ -1554,8 +1563,9 @@
     v.addEventListener('error', function () {
       if (!state.open || !v.getAttribute('src')) return;
       var item = getActiveItem();
-      if (item && state.streamMode === 'direct' && !state.authFallbackTried) {
+      if (item && state.streamMode === 'direct' && !state.authFallbackTried && !state.directFallbackTried) {
         state.authFallbackTried = true;
+        state.directFallbackTried = true;
         startStream(item, state.loadSeq, 'direct', state.activeAudioIdx, getEffectiveCurrentTime(), true, true);
         return;
       }
@@ -1567,6 +1577,7 @@
       }
       if (item && state.streamMode !== 'direct' && !state.directFallbackTried) {
         state.directFallbackTried = true;
+        state.authFallbackTried = true;
         showHud('Retrying direct stream...', 1800);
         startStream(item, state.loadSeq, 'direct', state.activeAudioIdx, getEffectiveCurrentTime(), true, true);
         return;
@@ -1582,12 +1593,21 @@
           ' | probe=' + (p.playback_mode || '-');
         state.els.errorDetail.textContent = baseDiag;
         if (state.lastStreamUrl) {
+          abortDiagFetch();
           var diagSeq = state.loadSeq;
           var diagUrl = state.lastStreamUrl;
-          fetch(diagUrl, { headers: { Range: 'bytes=0-1' } })
+          var diagCtrl = typeof AbortController === 'function' ? new AbortController() : null;
+          state.diagAbortCtrl = diagCtrl;
+          var diagOpts = { headers: { Range: 'bytes=0-1' } };
+          if (diagCtrl) diagOpts.signal = diagCtrl.signal;
+          fetch(diagUrl, diagOpts)
             .then(function (r) {
-              if (diagSeq !== state.loadSeq || !state.els.errorDetail) return;
               var ct = r.headers.get('content-type') || '';
+              if (diagSeq !== state.loadSeq || !state.els.errorDetail) {
+                try { if (r.body && typeof r.body.cancel === 'function') r.body.cancel().catch(function () {}); } catch (_) {}
+                if (diagCtrl) { try { diagCtrl.abort(); } catch (_) {} }
+                return;
+              }
               if (!r.ok) {
                 return r.text().then(function (txt) {
                   if (diagSeq !== state.loadSeq || !state.els.errorDetail) return;
@@ -1600,10 +1620,16 @@
                 });
               }
               state.els.errorDetail.textContent = baseDiag + ' | HTTP ' + r.status + (ct ? ' (' + ct.split(';')[0] + ')' : '');
+              try { if (r.body && typeof r.body.cancel === 'function') r.body.cancel().catch(function () {}); } catch (_) {}
+              if (diagCtrl) { try { diagCtrl.abort(); } catch (_) {} }
             })
             .catch(function (fe) {
+              if (fe && fe.name === 'AbortError') return;
               if (diagSeq !== state.loadSeq || !state.els.errorDetail) return;
               state.els.errorDetail.textContent = baseDiag + ' | net=' + (fe && fe.message ? fe.message : 'failed');
+            })
+            .then(function () {
+              if (state.diagAbortCtrl === diagCtrl) state.diagAbortCtrl = null;
             });
         }
       }
@@ -1693,6 +1719,7 @@
   function unmountInline() {
     if (!state.inlineMode) return;
     stopWaveLoop();
+    abortDiagFetch();
     resetInlineControlsDragStyle();
     saveProgress(true, false);
     state.open = false;
@@ -1788,6 +1815,7 @@
       return;
     }
     stopWaveLoop();
+    abortDiagFetch();
     saveProgress(true, false);
     state.open = false;
     state.loadSeq += 1;

@@ -217,9 +217,11 @@ class DeviceRegisterRequest(BaseModel):
     device_name: str = Field(..., description="Nama perangkat yang mudah dibaca")
     device_type: str = Field(..., description="windows, android, ios, linux, macos")
     app_version: str = Field(..., description="Versi MyServer Desktop atau Mobile")
-    username: Optional[str] = Field("admin", description="Nama pengguna pemilik perangkat")
+    username: Optional[str] = Field(None, description="Nama pengguna pemilik perangkat (opsional; default akun pemanggil)")
     ip_address: Optional[str] = Field("", description="Alamat IP perangkat")
     mac_address: Optional[str] = Field("", description="Alamat MAC perangkat")
+    device_fingerprint: Optional[str] = Field("", description="Sidik perangkat deterministik lintas browser")
+    browser_name: Optional[str] = Field("", description="Nama browser klien jika sesi web")
     known_ips: Optional[List[str]] = Field(default=None, description="Daftar alamat IP lokal/mesh perangkat")
     channel: Optional[str] = Field(default=None, description="Channel aktif: desktop_agent, web_session, smb")
     smb_drive: Optional[str] = Field(default="", description="Huruf drive SMB yang sedang terpasang")
@@ -231,10 +233,11 @@ class DeviceResponse(BaseModel):
     device_name: str
     device_type: str
     app_version: str
-    username: Optional[str] = "admin"
+    username: Optional[str] = ""
     display_name: Optional[str] = ""
     ip_address: Optional[str] = ""
     mac_address: Optional[str] = ""
+    device_fingerprint: Optional[str] = ""
     known_ips: List[str] = Field(default_factory=list)
     channels: Dict[str, Any] = Field(default_factory=dict)
     last_seen: Optional[str] = None
@@ -245,6 +248,8 @@ class DeviceHeartbeatRequest(BaseModel):
     device_id: str
     ip_address: Optional[str] = ""
     mac_address: Optional[str] = ""
+    device_fingerprint: Optional[str] = ""
+    browser_name: Optional[str] = ""
     known_ips: Optional[List[str]] = None
     channel: Optional[str] = None
     smb_drive: Optional[str] = ""
@@ -261,7 +266,7 @@ class TaskCreateRequest(BaseModel):
     task_name: str
     target_folder: str = Field(..., description="Subdirektori tujuan di server")
     sync_mode: str = Field("one_way", description="one_way (client->server) atau mirror")
-    username: Optional[str] = Field("admin", description="Pemilik akun tugas backup untuk isolasi data")
+    username: Optional[str] = Field(None, description="Pemilik akun tugas backup untuk isolasi data (default akun pemanggil)")
 
 
 class TaskResponse(BaseModel):
@@ -270,7 +275,7 @@ class TaskResponse(BaseModel):
     task_name: str
     target_folder: str
     sync_mode: str
-    username: Optional[str] = "admin"
+    username: Optional[str] = ""
     status: str
     total_files: int
     total_bytes: int

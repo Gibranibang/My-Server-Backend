@@ -41,10 +41,21 @@
   var toastTimer = null;
   var liveStream = null;
   var liveDetectTimer = null;
+  var liveRafId = 0;
+  var liveLastDetectTs = 0;
+  var liveLastVideoTime = -1;
+  var liveCamSeq = 0;
   var liveScratchCanvas = null;
   var liveDetectedQuad = null;
+  var liveDisplayQuad = null;
   var liveMissCount = 0;
+  var liveStableFrames = 0;
   var liveFacing = 'environment';
+  var liveTorchOn = false;
+  var liveTorchSupported = false;
+  var liveFocusResumeTimer = null;
+  var liveFocusHideTimer = null;
+  var dsBufPool = { n: 0 };
   var lastExportResult = null;
   var isExporting = false;
   var pickerMode = 'server'; // server | local | import
@@ -569,8 +580,12 @@
         '<div class="ds-live-top">',
         '  <button type="button" class="ds-live-circle-btn" id="btnDsLiveBack" aria-label="Close camera"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button>',
         '  <span class="ds-live-status" id="dsLiveStatus">Align document in frame</span>',
-        '  <button type="button" class="ds-live-circle-btn" id="btnDsLiveFlip" aria-label="Switch camera"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></svg></button>',
+        '  <div class="ds-live-top-actions">',
+        '    <button type="button" class="ds-live-circle-btn" id="btnDsLiveFlash" aria-label="Toggle flash" aria-pressed="false" hidden><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg></button>',
+        '    <button type="button" class="ds-live-circle-btn" id="btnDsLiveFlip" aria-label="Switch camera"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></svg></button>',
+        '  </div>',
         '</div>',
+        '<div class="ds-live-focus-ring" id="dsLiveFocusRing" aria-hidden="true"><span></span></div>',
         '<div class="ds-live-bottom">',
         '  <button type="button" class="ds-live-pill" id="btnDsLiveCount">0 pages</button>',
         '  <button type="button" class="ds-shutter-btn" id="btnDsShutter" aria-label="Capture page"></button>',
@@ -797,9 +812,32 @@
     return bestT;
   }
 
-  function dsMorphClose3x3(mask, w, h) {
+  function dsGetBuffers(n) {
+    if (dsBufPool.n === n) return dsBufPool;
+    dsBufPool = {
+      n: n,
+      gray: new Float32Array(n),
+      blurL: new Float32Array(n),
+      gx: new Float32Array(n),
+      gy: new Float32Array(n),
+      mag: new Float32Array(n),
+      distArr: new Uint8Array(n),
+      maskDist: new Uint8Array(n),
+      maskBright: new Uint8Array(n),
+      dil: new Uint8Array(n),
+      closed: new Uint8Array(n),
+      visited: new Uint8Array(n),
+      queue: new Int32Array(n),
+      nms: new Float32Array(n),
+      hist256: new Int32Array(256)
+    };
+    return dsBufPool;
+  }
+
+  function dsMorphClose3x3(mask, w, h, buf) {
     var n = w * h;
-    var dil = new Uint8Array(n);
+    var dil = (buf && buf.dil && buf.dil.length === n) ? buf.dil : new Uint8Array(n);
+    var out = (buf && buf.closed && buf.closed.length === n) ? buf.closed : new Uint8Array(n);
     for (var y = 0; y < h; y++) {
       var y0 = y > 0 ? y - 1 : 0, y1 = y < h - 1 ? y + 1 : h - 1;
       for (var x = 0; x < w; x++) {
@@ -814,7 +852,6 @@
         dil[y * w + x] = hit;
       }
     }
-    var out = new Uint8Array(n);
     for (var ey = 0; ey < h; ey++) {
       var ey0 = ey > 0 ? ey - 1 : 0, ey1 = ey < h - 1 ? ey + 1 : h - 1;
       for (var ex = 0; ex < w; ex++) {
@@ -957,22 +994,34 @@
     return out;
   }
 
-  function dsScoreQuadEdges(quad, gx, gy, sw, sh, areaBonus, extentBonus) {
-    var samplesPerEdge = 32;
+  function dsScoreQuadEdges(quad, gx, gy, sw, sh, areaBonus, extentBonus, data, mag) {
+    var samplesPerEdge = 28;
     var totalSupport = 0;
     var minEdgeSupport = 1e9;
     var totalCov = 0;
     var minEdgeCov = 1e9;
+    var qcx = (quad[0].x + quad[1].x + quad[2].x + quad[3].x) * 0.25;
+    var qcy = (quad[0].y + quad[1].y + quad[2].y + quad[3].y) * 0.25;
+    var posStepCount = 0;
+    var negStepCount = 0;
+    var stepBonus = 0;
     for (var e = 0; e < 4; e++) {
       var p1 = quad[e], p2 = quad[(e + 1) % 4];
       var ex = (p2.x - p1.x) * sw, ey = (p2.y - p1.y) * sh;
-      var elen = Math.hypot(ex, ey);
+      var elen = Math.sqrt(ex * ex + ey * ey);
       if (elen < 10) return -1;
       var nx = -ey / elen, ny = ex / elen;
+      // Ensure (inx, iny) points inward toward quad centroid
+      var midX = (p1.x + p2.x) * 0.5, midY = (p1.y + p2.y) * 0.5;
+      var inSign = ((qcx - midX) * nx + (qcy - midY) * ny) >= 0 ? 1 : -1;
+      var inx = nx * inSign, iny = ny * inSign;
       var edgeVals = [];
       var cov = 0;
+      var lumaStepSum = 0;
+      var chromaStepSum = 0;
+      var stepSamples = 0;
       for (var s = 0; s < samplesPerEdge; s++) {
-        var t = 0.06 + (s / (samplesPerEdge - 1)) * 0.88;
+        var t = 0.07 + (s / (samplesPerEdge - 1)) * 0.86;
         var sx = p1.x * (sw - 1) + (p2.x - p1.x) * (sw - 1) * t;
         var sy = p1.y * (sh - 1) + (p2.y - p1.y) * (sh - 1) * t;
         var best = 0;
@@ -982,28 +1031,58 @@
           if (px < 1 || px >= sw - 1 || py < 1 || py >= sh - 1) continue;
           var idx = py * sw + px;
           var align = Math.abs(gx[idx] * nx + gy[idx] * ny) * 0.25;
+          if (mag && mag[idx] > align * 1.15) {
+            var mBoost = mag[idx] * 0.35 + align * 0.65;
+            if (mBoost > align) align = mBoost;
+          }
           if (align > best) best = align;
         }
         edgeVals.push(best);
-        if (best >= 4.5) cov++;
+        if (best >= 4.2) cov++;
+        if (data) {
+          var ix = Math.round(sx + inx * 3);
+          var iy = Math.round(sy + iny * 3);
+          var ox = Math.round(sx - inx * 3);
+          var oy = Math.round(sy - iny * 3);
+          if (ix >= 0 && ix < sw && iy >= 0 && iy < sh && ox >= 0 && ox < sw && oy >= 0 && oy < sh) {
+            var io = (iy * sw + ix) * 4;
+            var oo = (oy * sw + ox) * 4;
+            var li = 0.299 * data[io] + 0.587 * data[io + 1] + 0.114 * data[io + 2];
+            var lo = 0.299 * data[oo] + 0.587 * data[oo + 1] + 0.114 * data[oo + 2];
+            var dr = data[io] - data[oo], dg = data[io + 1] - data[oo + 1], db = data[io + 2] - data[oo + 2];
+            lumaStepSum += (li - lo);
+            chromaStepSum += Math.sqrt(dr * dr + dg * dg + db * db);
+            stepSamples++;
+          }
+        }
       }
       edgeVals.sort(function (a, b) { return a - b; });
-      // Trim extremes (30th..80th percentile avg) so single occluding finger doesn't ruin score
-      var lo = Math.floor(edgeVals.length * 0.30);
-      var hi = Math.floor(edgeVals.length * 0.80);
+      // Trim extremes (25th..80th percentile avg) so single occluding finger doesn't ruin score
+      var loIdx = Math.floor(edgeVals.length * 0.25);
+      var hiIdx = Math.floor(edgeVals.length * 0.80);
       var acc = 0, cnt = 0;
-      for (var vi = lo; vi <= hi; vi++) { acc += edgeVals[vi]; cnt++; }
+      for (var vi = loIdx; vi <= hiIdx; vi++) { acc += edgeVals[vi]; cnt++; }
       var eSupp = cnt > 0 ? acc / cnt : 0;
       var eCov = cov / samplesPerEdge;
       totalSupport += eSupp;
       totalCov += eCov;
       if (eSupp < minEdgeSupport) minEdgeSupport = eSupp;
       if (eCov < minEdgeCov) minEdgeCov = eCov;
+      if (stepSamples >= 6) {
+        var avgLS = lumaStepSum / stepSamples;
+        var avgCS = chromaStepSum / stepSamples;
+        if (avgLS > 8) posStepCount++;
+        else if (avgLS < -8) negStepCount++;
+        stepBonus += Math.min(3.5, avgCS / 24);
+      }
     }
     var avgSupp = totalSupport * 0.25;
     var avgCov = totalCov * 0.25;
-    if (minEdgeCov < 0.25 || minEdgeSupport < 3.0) return -1;
-    // Slight preference for balanced document area & non-frame-hugging corners
+    if (minEdgeCov < 0.25 || minEdgeSupport < 2.8) return -1;
+    // Reward consistent inside-vs-outside polarity across all 4 edges (rejects interior banners/text blocks)
+    var polarityBonus = 0;
+    if (posStepCount === 4 || negStepCount === 4) polarityBonus = 9;
+    else if (posStepCount === 3 || negStepCount === 3) polarityBonus = 3;
     var area = dsPolyArea(quad);
     var borderHug = 0;
     for (var bi = 0; bi < 4; bi++) {
@@ -1012,19 +1091,121 @@
     }
     return Math.min(18, avgSupp) * 1.2
       + avgCov * 32
-      + Math.min(1, area / 0.55) * 6
+      + Math.min(1, area / 0.58) * 6.5
+      + polarityBonus
+      + stepBonus
       + (areaBonus || 0)
       + (extentBonus || 0)
-      - borderHug * 1.5;
+      - borderHug * 1.2;
   }
 
-  function dsBlobCandidates(mask, sw, sh, gx, gy, outCands) {
-    var closed = dsMorphClose3x3(mask, sw, sh);
+  function dsFitLineTLS(pts) {
+    if (!pts || pts.length < 4) return null;
+    var mx = 0, my = 0;
+    for (var i = 0; i < pts.length; i++) { mx += pts[i].x; my += pts[i].y; }
+    mx /= pts.length; my /= pts.length;
+    var sxx = 0, syy = 0, sxy = 0;
+    for (var j = 0; j < pts.length; j++) {
+      var dx = pts[j].x - mx, dy = pts[j].y - my;
+      sxx += dx * dx; syy += dy * dy; sxy += dx * dy;
+    }
+    var theta = 0.5 * Math.atan2(2 * sxy, sxx - syy);
+    var nx = -Math.sin(theta), ny = Math.cos(theta);
+    return { a: nx, b: ny, c: nx * mx + ny * my };
+  }
+
+  function dsRefineQuadEdges(quad, gx, gy, mag, data, sw, sh, rawScore) {
+    if (!quad || quad.length !== 4) return quad;
+    var lines = [];
+    var searchR = Math.max(4, Math.min(7, Math.round(Math.min(sw, sh) * 0.045)));
+    var samples = 24;
+    for (var e = 0; e < 4; e++) {
+      var p1 = quad[e], p2 = quad[(e + 1) % 4];
+      var x1 = p1.x * (sw - 1), y1 = p1.y * (sh - 1);
+      var x2 = p2.x * (sw - 1), y2 = p2.y * (sh - 1);
+      var ex = x2 - x1, ey = y2 - y1;
+      var elen = Math.sqrt(ex * ex + ey * ey);
+      if (elen < 12) return quad;
+      var nx = -ey / elen, ny = ex / elen;
+      var hits = [];
+      for (var s = 0; s < samples; s++) {
+        var t = 0.10 + (s / (samples - 1)) * 0.80;
+        var sx = x1 + ex * t;
+        var sy = y1 + ey * t;
+        var bestD = 0, bestV = 0;
+        var vals = new Float32Array(searchR * 2 + 1);
+        for (var d = -searchR; d <= searchR; d++) {
+          var px = Math.round(sx + nx * d);
+          var py = Math.round(sy + ny * d);
+          if (px < 1 || px >= sw - 1 || py < 1 || py >= sh - 1) continue;
+          var idx = py * sw + px;
+          var align = Math.abs(gx[idx] * nx + gy[idx] * ny) * 0.25;
+          var v = mag ? (align * 0.72 + mag[idx] * 0.28) : align;
+          vals[d + searchR] = v;
+          if (v > bestV) { bestV = v; bestD = d; }
+        }
+        if (bestV >= 3.2) {
+          // Parabolic sub-pixel interpolation around peak
+          var bi = bestD + searchR;
+          var sub = 0;
+          if (bi > 0 && bi < searchR * 2) {
+            var vl = vals[bi - 1], vc = vals[bi], vr = vals[bi + 1];
+            var denom = (vl - 2 * vc + vr);
+            if (Math.abs(denom) > 1e-4) {
+              sub = 0.5 * (vl - vr) / denom;
+              if (sub < -0.5) sub = -0.5;
+              if (sub > 0.5) sub = 0.5;
+            }
+          }
+          var dSub = bestD + sub;
+          hits.push({ d: dSub, x: sx + nx * dSub, y: sy + ny * dSub });
+        }
+      }
+      if (hits.length < 8) {
+        lines.push({ a: nx, b: ny, c: nx * x1 + ny * y1 });
+        continue;
+      }
+      // Trim top/bottom 20% offset outliers (fingers, clipped corner shadows)
+      hits.sort(function (u, v) { return u.d - v.d; });
+      var trim = Math.floor(hits.length * 0.20);
+      var inliers = hits.slice(trim, hits.length - trim);
+      var fit = dsFitLineTLS(inliers.length >= 5 ? inliers : hits);
+      lines.push(fit || { a: nx, b: ny, c: nx * x1 + ny * y1 });
+    }
+    var inter = function (l1, l2) {
+      var det = l1.a * l2.b - l2.a * l1.b;
+      if (Math.abs(det) < 0.12) return null;
+      return {
+        x: (l1.c * l2.b - l2.c * l1.b) / (det * (sw - 1)),
+        y: (l1.a * l2.c - l2.a * l1.c) / (det * (sh - 1))
+      };
+    };
+    var pts = [
+      inter(lines[3], lines[0]),
+      inter(lines[0], lines[1]),
+      inter(lines[1], lines[2]),
+      inter(lines[2], lines[3])
+    ];
+    for (var pi = 0; pi < 4; pi++) {
+      if (!pts[pi] || pts[pi].x < -0.04 || pts[pi].x > 1.04 || pts[pi].y < -0.04 || pts[pi].y > 1.04) return quad;
+      pts[pi] = { x: Math.max(0, Math.min(1, pts[pi].x)), y: Math.max(0, Math.min(1, pts[pi].y)) };
+    }
+    var valid = dsValidateQuad(pts, 0.10, 0.96, 45, 145, 0.14);
+    if (!valid) return quad;
+    var refScore = dsScoreQuadEdges(valid, gx, gy, sw, sh, 0, 0, data, mag);
+    if (refScore < 0) return quad;
+    var baseRaw = typeof rawScore === 'number' ? rawScore : dsScoreQuadEdges(quad, gx, gy, sw, sh, 0, 0, data, mag);
+    return refScore >= baseRaw * 0.95 ? valid : quad;
+  }
+
+  function dsBlobCandidates(mask, sw, sh, gx, gy, mag, data, outCands, buf) {
+    var closed = dsMorphClose3x3(mask, sw, sh, buf);
     var n = sw * sh;
-    var visited = new Uint8Array(n);
-    var queue = new Int32Array(n);
-    var minArea = n * 0.12;
-    var maxArea = n * 0.94;
+    var visited = (buf && buf.visited && buf.visited.length === n) ? buf.visited : new Uint8Array(n);
+    visited.fill(0);
+    var queue = (buf && buf.queue && buf.queue.length === n) ? buf.queue : new Int32Array(n);
+    var minArea = n * 0.10;
+    var maxArea = n * 0.95;
     var perimTotal = 2 * (sw + sh) - 4;
 
     for (var i = 0; i < n; i++) {
@@ -1048,52 +1229,52 @@
       }
       var area = tail;
       if (area < minArea || area > maxArea) continue;
-      if (borderTouch / perimTotal > 0.65) continue;
-      if (boundary.length < 24) continue;
+      if (borderTouch / perimTotal > 0.72) continue;
+      if (boundary.length < 22) continue;
       var hull = dsConvexHull(boundary);
       var rawQuads = dsSimplifyHullToQuads(hull, sw, sh);
       for (var qIdx = 0; qIdx < rawQuads.length; qIdx++) {
-        var valid = dsValidateQuad(rawQuads[qIdx], 0.12, 0.95, 50, 140, 0.16);
+        var valid = dsValidateQuad(rawQuads[qIdx], 0.10, 0.96, 48, 142, 0.15);
         if (!valid) continue;
         var qArea = dsPolyArea(valid);
         var extent = (area / n) / Math.max(1e-4, qArea);
-        if (extent < 0.72) continue;
-        // Favor Strategy A blobs with high fill extent (solid paper sheets) so interior banners cannot steal edges
-        var score = dsScoreQuadEdges(valid, gx, gy, sw, sh, (extent >= 0.85 ? 18 : 8), Math.min(12, extent * 10));
+        if (extent < 0.70) continue;
+        var score = dsScoreQuadEdges(valid, gx, gy, sw, sh, (extent >= 0.85 ? 18 : 8), Math.min(12, extent * 10), data, mag);
         if (score > 0) outCands.push({ quad: valid, score: score });
       }
     }
   }
 
-  function dsHoughCandidates(gx, gy, mag, nms, sw, sh, outCands) {
-    // Adaptive NMS edge threshold (top ~12% nonzero NMS magnitudes, clamped low enough for light-on-light paper)
-    var hist = new Int32Array(256);
+  function dsHoughCandidates(gx, gy, mag, nms, data, sw, sh, outCands) {
+    var hist = dsBufPool.hist256 || new Int32Array(256);
+    hist.fill(0);
     var nz = 0;
-    for (var i = 0; i < sw * sh; i++) {
+    var n = sw * sh;
+    for (var i = 0; i < n; i++) {
       var v = nms[i];
       if (v > 0.5) {
-        var bi = v > 255 ? 255 : Math.round(v);
+        var bi = v > 255 ? 255 : (v + 0.5) | 0;
         hist[bi]++;
         nz++;
       }
     }
-    if (nz < 40) return;
-    var need = Math.floor(nz * 0.12);
-    var accN = 0, edgeThresh = 16;
+    if (nz < 36) return;
+    var need = Math.floor(nz * 0.14);
+    var accN = 0, edgeThresh = 14;
     for (var hi = 255; hi >= 0; hi--) {
       accN += hist[hi];
       if (accN >= need) { edgeThresh = hi; break; }
     }
-    if (edgeThresh < 6) edgeThresh = 6;
+    if (edgeThresh < 5) edgeThresh = 5;
     if (edgeThresh > 34) edgeThresh = 34;
 
-    var diag = Math.ceil(Math.hypot(sw, sh));
+    var diag = Math.ceil(Math.sqrt(sw * sw + sh * sh));
     var rhoStep = 2;
     var rhoBins = Math.ceil((2 * diag) / rhoStep) + 1;
     var midRho = diag;
 
     var buildFamily = function (degStart, degEnd, isHoriz) {
-      var degStep = 3;
+      var degStep = 2;
       var nA = Math.floor((degEnd - degStart) / degStep) + 1;
       var cosT = new Float32Array(nA), sinT = new Float32Array(nA);
       for (var ai = 0; ai < nA; ai++) {
@@ -1109,8 +1290,8 @@
           var nv = nms[idx];
           if (nv < edgeThresh) continue;
           var agx = Math.abs(gx[idx]), agy = Math.abs(gy[idx]);
-          if (isHoriz ? (agy < agx * 0.85) : (agx < agy * 0.85)) continue;
-          var w = Math.min(20, nv);
+          if (isHoriz ? (agy < agx * 0.72) : (agx < agy * 0.72)) continue;
+          var w = nv > 20 ? 20 : nv;
           for (var a = 0; a < nA; a++) {
             var rho = x * cosT[a] + y * sinT[a];
             var rb = Math.round((rho + midRho) / rhoStep);
@@ -1118,13 +1299,12 @@
           }
         }
       }
-      // Extract non-suppressed peaks
       var peaks = [];
       for (var pa = 0; pa < nA; pa++) {
         var base = pa * rhoBins;
         for (var pr = 2; pr < rhoBins - 2; pr++) {
           var val = grid[base + pr];
-          if (val < 60) continue;
+          if (val < 52) continue;
           var isMax = true;
           for (var da = -2; da <= 2 && isMax; da++) {
             var aa = pa + da;
@@ -1144,30 +1324,30 @@
         }
       }
       peaks.sort(function (a, b) { return b.val - a.val; });
-      return peaks.slice(0, 12);
+      return peaks.slice(0, 14);
     };
 
-    var hPeaks = buildFamily(55, 125, true);
-    var vPeaks = buildFamily(-35, 35, false);
+    var hPeaks = buildFamily(45, 135, true);
+    var vPeaks = buildFamily(-45, 45, false);
     var topL = [], botL = [], leftL = [], rightL = [];
     for (var hi2 = 0; hi2 < hPeaks.length; hi2++) {
       var hl = hPeaks[hi2];
       var yMid = (hl.rho - (sw * 0.5) * hl.c) / (Math.abs(hl.s) > 1e-4 ? hl.s : 1e-4);
       var yn = yMid / sh;
-      if (yn > 0.01 && yn < 0.52 && topL.length < 2) topL.push(hl);
-      if (yn > 0.48 && yn < 0.99 && botL.length < 2) botL.push(hl);
+      if (yn > 0.01 && yn < 0.52 && topL.length < 3) topL.push(hl);
+      if (yn > 0.48 && yn < 0.99 && botL.length < 3) botL.push(hl);
     }
     for (var vi2 = 0; vi2 < vPeaks.length; vi2++) {
       var vl = vPeaks[vi2];
       var xMid = (vl.rho - (sh * 0.5) * vl.s) / (Math.abs(vl.c) > 1e-4 ? vl.c : 1e-4);
       var xn = xMid / sw;
-      if (xn > 0.01 && xn < 0.52 && leftL.length < 2) leftL.push(vl);
-      if (xn > 0.48 && xn < 0.99 && rightL.length < 2) rightL.push(vl);
+      if (xn > 0.01 && xn < 0.52 && leftL.length < 3) leftL.push(vl);
+      if (xn > 0.48 && xn < 0.99 && rightL.length < 3) rightL.push(vl);
     }
 
     var interLine = function (l1, l2) {
       var det = l1.c * l2.s - l2.c * l1.s;
-      if (Math.abs(det) < 0.15) return null;
+      if (Math.abs(det) < 0.14) return null;
       return {
         x: (l1.rho * l2.s - l2.rho * l1.s) / (det * sw),
         y: (l1.c * l2.rho - l2.c * l1.rho) / (det * sh)
@@ -1190,9 +1370,9 @@
               pts[pk] = { x: Math.max(0, Math.min(1, pts[pk].x)), y: Math.max(0, Math.min(1, pts[pk].y)) };
             }
             if (!inBounds) continue;
-            var valid = dsValidateQuad(pts, 0.14, 0.94, 55, 135, 0.18);
+            var valid = dsValidateQuad(pts, 0.12, 0.95, 48, 140, 0.16);
             if (!valid) continue;
-            var score = dsScoreQuadEdges(valid, gx, gy, sw, sh, 0, 0);
+            var score = dsScoreQuadEdges(valid, gx, gy, sw, sh, 0, 0, data, mag);
             if (score > 0) outCands.push({ quad: valid, score: score });
           }
         }
@@ -1203,14 +1383,15 @@
   function detectQuadFromImageData(data, sw, sh, threshold) {
     if (!data || sw < 24 || sh < 24) return null;
     var n = sw * sh;
-    var gray = new Float32Array(n);
+    var buf = dsGetBuffers(n);
+    var gray = buf.gray;
     for (var i = 0; i < n; i++) {
       var o = i * 4;
       gray[i] = 0.299 * data[o] + 0.587 * data[o + 1] + 0.114 * data[o + 2];
     }
 
     // 1. 3x3 Gaussian blur to suppress sensor noise and desk wood/fabric texture
-    var blurL = new Float32Array(n);
+    var blurL = buf.blurL;
     for (var by = 0; by < sh; by++) {
       var yUp = by > 0 ? by - 1 : 0, yDn = by < sh - 1 ? by + 1 : sh - 1;
       for (var bx = 0; bx < sw; bx++) {
@@ -1223,10 +1404,11 @@
       }
     }
 
-    // 2. Sobel gradients & magnitude on blurred luminance
-    var gx = new Float32Array(n);
-    var gy = new Float32Array(n);
-    var mag = new Float32Array(n);
+    // 2. Color-channel-aware Sobel gradients & magnitude (catches colored sheets on similar-brightness desks)
+    var gx = buf.gx;
+    var gy = buf.gy;
+    var mag = buf.mag;
+    mag.fill(0);
     var maxMag = 0;
     for (var sy = 1; sy < sh - 1; sy++) {
       var r0 = (sy - 1) * sw, r1 = sy * sw, r2 = (sy + 1) * sw;
@@ -1239,71 +1421,99 @@
         var idx = r1 + sx;
         gx[idx] = gxv;
         gy[idx] = gyv;
-        var m = Math.hypot(gxv, gyv) * 0.25;
+        var m = Math.sqrt(gxv * gxv + gyv * gyv) * 0.25;
+        // Boost with local RGB channel difference for colored documents/cards
+        var oL = (r1 + sx - 1) * 4, oR = (r1 + sx + 1) * 4;
+        var oU = (r0 + sx) * 4, oD = (r2 + sx) * 4;
+        var dChR = Math.abs(data[oR] - data[oL]) + Math.abs(data[oD] - data[oU]);
+        var dChG = Math.abs(data[oR + 1] - data[oL + 1]) + Math.abs(data[oD + 1] - data[oU + 1]);
+        var dChB = Math.abs(data[oR + 2] - data[oL + 2]) + Math.abs(data[oD + 2] - data[oU + 2]);
+        var maxCh = (dChR > dChG ? (dChR > dChB ? dChR : dChB) : (dChG > dChB ? dChG : dChB)) * 0.25;
+        if (maxCh > m) m = m * 0.5 + maxCh * 0.5;
         mag[idx] = m;
         if (m > maxMag) maxMag = m;
       }
     }
-    // Plain uniform background fast exit (0 false positives)
-    if (maxMag < 10) return null;
+    if (maxMag < 9) return null;
 
     var candidates = [];
 
-    // 3. Strategy A: Outer 4% border-ring median background segmentation + Convex Hull quad fit
+    // 3. Strategy A: Dual-cue background estimation (outer 4% border ring + 4 corner patches)
     var bR = [], bG = [], bB = [], bL = [];
     var ringY = Math.max(2, Math.floor(sh * 0.04));
     var ringX = Math.max(2, Math.floor(sw * 0.04));
+    var cPatch = Math.max(4, Math.floor(Math.min(sw, sh) * 0.06));
     for (var ry = 0; ry < sh; ry += 2) {
       for (var rx = 0; rx < sw; rx += 2) {
-        if (ry >= ringY && ry < sh - ringY && rx >= ringX && rx < sw - ringX) continue;
+        var inCorner = (rx < cPatch || rx >= sw - cPatch) && (ry < cPatch || ry >= sh - cPatch);
+        if (!inCorner && ry >= ringY && ry < sh - ringY && rx >= ringX && rx < sw - ringX) continue;
         var bi = ry * sw + rx;
         var bo = bi * 4;
         bR.push(data[bo]); bG.push(data[bo + 1]); bB.push(data[bo + 2]); bL.push(blurL[bi]);
       }
     }
-    var bgR = dsMedian(bR), bgG = dsMedian(bG), bgB = dsMedian(bB), bgL = dsMedian(bL);
+    var sortedL = bL.slice().sort(function (a, b) { return a - b; });
+    var bgLP25 = sortedL[Math.floor(sortedL.length * 0.25)] || 0;
+    var bgLMed = sortedL[Math.floor(sortedL.length * 0.5)] || 0;
+    var bgLP75 = sortedL[Math.floor(sortedL.length * 0.75)] || 0;
+    var bgR = dsMedian(bR), bgG = dsMedian(bG), bgB = dsMedian(bB);
+    var bgL = (bgLP75 - bgLP25 > 38) ? bgLP25 : bgLMed;
+    if (bgLP75 - bgLP25 > 38) {
+      var darkR = [], darkG = [], darkB = [];
+      for (var ki = 0; ki < bL.length; ki++) {
+        if (bL[ki] <= bgLMed) { darkR.push(bR[ki]); darkG.push(bG[ki]); darkB.push(bB[ki]); }
+      }
+      if (darkR.length >= 6) {
+        bgR = dsMedian(darkR); bgG = dsMedian(darkG); bgB = dsMedian(darkB);
+      }
+    }
 
-    // Mask 1: Capped color/luma distance from background so dark text/banners merge WITH paper instead of stealing Otsu
-    var distArr = new Uint8Array(n);
-    var distHist = new Int32Array(256);
+    // Mask 1: Capped color distance from background
+    var distArr = buf.distArr;
+    var distHist = buf.hist256;
+    distHist.fill(0);
     for (var di = 0; di < n; di++) {
       var doff = di * 4;
-      var dd = Math.hypot(data[doff] - bgR, data[doff + 1] - bgG, data[doff + 2] - bgB);
-      var qd = dd > 100 ? 100 : Math.round(dd);
+      var dr = data[doff] - bgR, dg = data[doff + 1] - bgG, db = data[doff + 2] - bgB;
+      var dd = Math.sqrt(dr * dr + dg * dg + db * db);
+      var qd = dd > 100 ? 100 : (dd + 0.5) | 0;
       distArr[di] = qd;
       distHist[qd]++;
     }
-    var otsuD = Math.max(22, dsOtsuThreshold(distHist, n));
-    var maskDist = new Uint8Array(n);
+    var otsuD = Math.max(18, dsOtsuThreshold(distHist, n));
+    var maskDist = buf.maskDist;
     for (var mi = 0; mi < n; mi++) maskDist[mi] = distArr[mi] >= otsuD ? 1 : 0;
-    dsBlobCandidates(maskDist, sw, sh, gx, gy, candidates);
+    dsBlobCandidates(maskDist, sw, sh, gx, gy, mag, data, candidates, buf);
 
-    // Mask 2: Brighter-than-background adaptive Otsu on blurL (skip if Mask 1 already found a high-confidence sheet)
+    // Mask 2: Brighter-than-background adaptive Otsu on blurL
     var bestMask1 = 0;
     for (var m1i = 0; m1i < candidates.length; m1i++) {
       if (candidates[m1i].score > bestMask1) bestMask1 = candidates[m1i].score;
     }
-    if (bestMask1 < 50 && bgL <= 212) {
-      var lumHist = new Int32Array(256);
+    if (bestMask1 < 56 && bgL <= 216) {
+      var lumHist = buf.hist256;
+      lumHist.fill(0);
       for (var li = 0; li < n; li++) {
-        var ql = blurL[li] > 255 ? 255 : (blurL[li] < 0 ? 0 : Math.round(blurL[li]));
+        var lv = blurL[li];
+        var ql = lv > 255 ? 255 : (lv < 0 ? 0 : (lv + 0.5) | 0);
         lumHist[ql]++;
       }
       var otsuL = dsOtsuThreshold(lumHist, n);
-      if (otsuL - bgL >= 10) {
-        var maskBright = new Uint8Array(n);
+      if (otsuL - bgL >= 9) {
+        var maskBright = buf.maskBright;
         for (var mb = 0; mb < n; mb++) maskBright[mb] = blurL[mb] >= otsuL ? 1 : 0;
-        dsBlobCandidates(maskBright, sw, sh, gx, gy, candidates);
+        dsBlobCandidates(maskBright, sw, sh, gx, gy, mag, data, candidates, buf);
       }
     }
 
-    // 4. Strategy B: NMS + 2-family fast Hough Transform (skip when Strategy A already found a solid high-confidence sheet)
+    // 4. Strategy B: NMS + improved fast Hough fallback
     var bestStratA = 0;
     for (var ci = 0; ci < candidates.length; ci++) {
       if (candidates[ci].score > bestStratA) bestStratA = candidates[ci].score;
     }
-    if (bestStratA < 46) {
-      var nms = new Float32Array(n);
+    if (bestStratA < 52) {
+      var nms = buf.nms;
+      nms.fill(0);
       for (var ny = 2; ny < sh - 2; ny++) {
         var nr = ny * sw;
         for (var nx = 2; nx < sw - 2; nx++) {
@@ -1320,12 +1530,14 @@
           if (nm >= m1 && nm >= m2) nms[ni] = nm;
         }
       }
-      dsHoughCandidates(gx, gy, mag, nms, sw, sh, candidates);
+      dsHoughCandidates(gx, gy, mag, nms, data, sw, sh, candidates);
     }
 
     if (!candidates.length) return null;
     candidates.sort(function (a, b) { return b.score - a.score; });
-    return candidates[0].score >= 16 ? candidates[0].quad : null;
+    if (candidates[0].score < 16) return null;
+    // 5. Sub-pixel 1D normal-profile edge refinement on winning candidate
+    return dsRefineQuadEdges(candidates[0].quad, gx, gy, mag, data, sw, sh, candidates[0].score);
   }
 
   function normRotDeg(deg) {
@@ -1405,7 +1617,7 @@
     try {
       var iw = img.naturalWidth || img.width || 1;
       var ih = img.naturalHeight || img.height || 1;
-      var sw = 240;
+      var sw = 280;
       var sh = Math.max(96, Math.round((ih / Math.max(1, iw)) * sw));
       var cv = document.createElement('canvas');
       cv.width = sw;
@@ -1522,19 +1734,202 @@
     if (el) el.textContent = pages.length + (pages.length === 1 ? ' page' : ' pages');
   }
 
+  function getActiveLiveTrack() {
+    if (!liveStream) return null;
+    try {
+      var tracks = liveStream.getVideoTracks();
+      return tracks && tracks.length ? tracks[0] : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function updateLiveFlashButton() {
+    var btn = $('btnDsLiveFlash');
+    if (!btn) return;
+    btn.hidden = !liveTorchSupported || liveFacing === 'user';
+    btn.classList.toggle('is-active', Boolean(liveTorchOn));
+    btn.setAttribute('aria-pressed', liveTorchOn ? 'true' : 'false');
+    btn.innerHTML = liveTorchOn
+      ? '<svg width="19" height="19" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>'
+      : '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>';
+  }
+
+  function syncLiveCameraCapabilities(track) {
+    liveTorchSupported = false;
+    liveTorchOn = false;
+    if (track && typeof track.getCapabilities === 'function') {
+      try {
+        var caps = track.getCapabilities() || {};
+        liveTorchSupported = Boolean(caps.torch) && liveFacing !== 'user';
+      } catch (_) {
+        liveTorchSupported = false;
+      }
+    }
+    updateLiveFlashButton();
+  }
+
+  async function setLiveFlash(on) {
+    var track = getActiveLiveTrack();
+    if (!track || typeof track.applyConstraints !== 'function') {
+      liveTorchOn = false;
+      updateLiveFlashButton();
+      return false;
+    }
+    try {
+      await track.applyConstraints({ advanced: [{ torch: Boolean(on) }] });
+      liveTorchOn = Boolean(on);
+      updateLiveFlashButton();
+      return true;
+    } catch (_) {
+      liveTorchOn = false;
+      updateLiveFlashButton();
+      return false;
+    }
+  }
+
+  async function toggleLiveFlash() {
+    if (!liveTorchSupported) {
+      toast('Flash is unavailable on this camera');
+      return;
+    }
+    var ok = await setLiveFlash(!liveTorchOn);
+    if (!ok) toast('Could not change flash state');
+  }
+
+  async function applyContinuousAutoFocus(track) {
+    if (!track || typeof track.applyConstraints !== 'function') return;
+    try {
+      var caps = (typeof track.getCapabilities === 'function') ? (track.getCapabilities() || {}) : {};
+      var adv = {};
+      if (Array.isArray(caps.focusMode) && caps.focusMode.indexOf('continuous') !== -1) adv.focusMode = 'continuous';
+      if (Array.isArray(caps.exposureMode) && caps.exposureMode.indexOf('continuous') !== -1) adv.exposureMode = 'continuous';
+      if (Array.isArray(caps.whiteBalanceMode) && caps.whiteBalanceMode.indexOf('continuous') !== -1) adv.whiteBalanceMode = 'continuous';
+      if (Object.keys(adv).length > 0) {
+        await track.applyConstraints({ advanced: [adv] });
+      }
+    } catch (_) {}
+  }
+
+  function showLiveFocusRing(x, y, locked) {
+    var ring = $('dsLiveFocusRing');
+    if (!ring) return;
+    ring.style.left = Math.round(x) + 'px';
+    ring.style.top = Math.round(y) + 'px';
+    ring.classList.remove('is-locked');
+    ring.classList.remove('is-show');
+    void ring.offsetWidth;
+    ring.classList.add('is-show');
+    if (locked) ring.classList.add('is-locked');
+    if (liveFocusHideTimer) clearTimeout(liveFocusHideTimer);
+    liveFocusHideTimer = setTimeout(function () {
+      var r = $('dsLiveFocusRing');
+      if (r) r.classList.remove('is-show', 'is-locked');
+    }, 1250);
+  }
+
+  async function triggerLiveTapFocus(ev) {
+    if (!isLiveOpen || !liveEl) return;
+    if (ev && ev.target && (!ev.target.isConnected || (ev.target.closest && (ev.target.closest('.ds-live-top') || ev.target.closest('.ds-live-bottom'))))) return;
+    var vid = $('dsLiveVideo');
+    if (!vid || !vid.videoWidth || !vid.videoHeight) return;
+    var rect = liveEl.getBoundingClientRect();
+    var lx = (ev ? ev.clientX : rect.left + rect.width * 0.5) - rect.left;
+    var ly = (ev ? ev.clientY : rect.top + rect.height * 0.5) - rect.top;
+    if (lx < 0 || ly < 0 || lx > rect.width || ly > rect.height) return;
+
+    showLiveFocusRing(lx, ly, false);
+
+    // Map tapped screen coordinates -> normalized video sensor coordinates (object-fit: cover)
+    var scale = Math.max(rect.width / vid.videoWidth, rect.height / vid.videoHeight);
+    var drawW = vid.videoWidth * scale;
+    var drawH = vid.videoHeight * scale;
+    var ox = (rect.width - drawW) * 0.5;
+    var oy = (rect.height - drawH) * 0.5;
+    var nx = Math.max(0, Math.min(1, (lx - ox) / Math.max(1, drawW)));
+    var ny = Math.max(0, Math.min(1, (ly - oy) / Math.max(1, drawH)));
+    if (liveFacing === 'user') nx = 1 - nx;
+
+    var track = getActiveLiveTrack();
+    if (track && typeof track.applyConstraints === 'function') {
+      var caps = (typeof track.getCapabilities === 'function') ? (track.getCapabilities() || {}) : {};
+      var modes = Array.isArray(caps.focusMode) ? caps.focusMode : [];
+      var hasPoi = Boolean(caps.pointsOfInterest);
+      var applied = false;
+      try {
+        if (hasPoi && modes.indexOf('single-shot') !== -1) {
+          await track.applyConstraints({ advanced: [{ pointsOfInterest: [{ x: nx, y: ny }], focusMode: 'single-shot' }] });
+          applied = true;
+        } else if (hasPoi) {
+          await track.applyConstraints({ advanced: [{ pointsOfInterest: [{ x: nx, y: ny }] }] });
+          applied = true;
+        } else if (modes.indexOf('single-shot') !== -1) {
+          await track.applyConstraints({ advanced: [{ focusMode: 'single-shot' }] });
+          applied = true;
+        } else if (modes.indexOf('continuous') !== -1) {
+          await track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] });
+          applied = true;
+        }
+      } catch (_) {}
+      if (applied) {
+        setTimeout(function () {
+          var r = $('dsLiveFocusRing');
+          if (r && r.classList.contains('is-show')) r.classList.add('is-locked');
+        }, 280);
+      }
+      if (liveFocusResumeTimer) clearTimeout(liveFocusResumeTimer);
+      liveFocusResumeTimer = setTimeout(function () {
+        if (isLiveOpen) applyContinuousAutoFocus(getActiveLiveTrack());
+      }, 1800);
+    }
+    liveLastDetectTs = 0;
+  }
+
+  function quadMaxCornerDelta(a, b) {
+    if (!a || !b || a.length !== 4 || b.length !== 4) return 1;
+    var md = 0;
+    for (var i = 0; i < 4; i++) {
+      var dx = a[i].x - b[i].x, dy = a[i].y - b[i].y;
+      var d = Math.sqrt(dx * dx + dy * dy);
+      if (d > md) md = d;
+    }
+    return md;
+  }
+
+  function startLiveRenderLoop() {
+    if (liveRafId) { cancelAnimationFrame(liveRafId); liveRafId = 0; }
+    var step = function (now) {
+      if (!isLiveOpen) { liveRafId = 0; return; }
+      tickLiveEdgeTracking(now);
+      liveRafId = requestAnimationFrame(step);
+    };
+    liveRafId = requestAnimationFrame(step);
+  }
+
   async function startLiveCamera(keepOverlayOpen) {
     if (!isLiveCameraSupported()) {
       toast('Live camera requires HTTPS, Android APK, or Desktop WebView');
       return;
     }
+    var myCamSeq = ++liveCamSeq;
     if (liveDetectTimer) { clearInterval(liveDetectTimer); liveDetectTimer = null; }
+    if (liveRafId) { cancelAnimationFrame(liveRafId); liveRafId = 0; }
+    if (liveFocusResumeTimer) { clearTimeout(liveFocusResumeTimer); liveFocusResumeTimer = null; }
+    if (liveTorchOn) { await setLiveFlash(false); }
     if (liveStream) {
       try { liveStream.getTracks().forEach(function (tr) { tr.stop(); }); } catch (_) {}
       liveStream = null;
     }
     isLiveOpen = true;
     liveDetectedQuad = null;
+    liveDisplayQuad = null;
     liveMissCount = 0;
+    liveStableFrames = 0;
+    liveLastDetectTs = 0;
+    liveLastVideoTime = -1;
+    liveTorchSupported = false;
+    liveTorchOn = false;
+    updateLiveFlashButton();
     if (keepOverlayOpen !== true) {
       liveEl.hidden = false;
       requestAnimationFrame(function () { liveEl.classList.add('is-open'); });
@@ -1542,33 +1937,64 @@
     }
     updateLiveCount();
     try {
-      liveStream = await navigator.mediaDevices.getUserMedia({
+      var stream = await navigator.mediaDevices.getUserMedia({
         video: { facingMode: { ideal: liveFacing }, width: { ideal: 1920 }, height: { ideal: 1080 } },
         audio: false
       });
+      if (myCamSeq !== liveCamSeq || !isLiveOpen) {
+        try { stream.getTracks().forEach(function (tr) { tr.stop(); }); } catch (_) {}
+        return;
+      }
+      liveStream = stream;
       var vid = $('dsLiveVideo');
       if (vid) {
         vid.srcObject = liveStream;
         await vid.play().catch(function () {});
       }
-      if (liveDetectTimer) clearInterval(liveDetectTimer);
-      liveDetectTimer = setInterval(tickLiveEdgeTracking, 160);
+      if (myCamSeq !== liveCamSeq || !isLiveOpen) {
+        if (liveStream) {
+          try { liveStream.getTracks().forEach(function (tr) { tr.stop(); }); } catch (_) {}
+          liveStream = null;
+        }
+        if (vid) vid.srcObject = null;
+        return;
+      }
+      var track = getActiveLiveTrack();
+      syncLiveCameraCapabilities(track);
+      applyContinuousAutoFocus(track);
+      startLiveRenderLoop();
     } catch (_) {
+      if (myCamSeq !== liveCamSeq) return;
       toast('Camera permission denied or unavailable');
       stopLiveCamera();
     }
   }
 
   function stopLiveCamera() {
+    liveCamSeq += 1;
     if (liveDetectTimer) { clearInterval(liveDetectTimer); liveDetectTimer = null; }
+    if (liveRafId) { cancelAnimationFrame(liveRafId); liveRafId = 0; }
+    if (liveFocusResumeTimer) { clearTimeout(liveFocusResumeTimer); liveFocusResumeTimer = null; }
+    if (liveFocusHideTimer) { clearTimeout(liveFocusHideTimer); liveFocusHideTimer = null; }
+    var activeTrack = getActiveLiveTrack();
+    if (liveTorchOn && activeTrack && typeof activeTrack.applyConstraints === 'function') {
+      try { activeTrack.applyConstraints({ advanced: [{ torch: false }] }).catch(function () {}); } catch (_) {}
+    }
+    liveTorchOn = false;
+    liveTorchSupported = false;
+    updateLiveFlashButton();
     if (liveStream) {
       try { liveStream.getTracks().forEach(function (tr) { tr.stop(); }); } catch (_) {}
       liveStream = null;
     }
     var vid = $('dsLiveVideo');
     if (vid) vid.srcObject = null;
+    var ring = $('dsLiveFocusRing');
+    if (ring) ring.classList.remove('is-show', 'is-locked');
     liveDetectedQuad = null;
+    liveDisplayQuad = null;
     liveMissCount = 0;
+    liveStableFrames = 0;
     isLiveOpen = false;
     if (liveEl) {
       liveEl.classList.remove('is-open');
@@ -1577,7 +2003,7 @@
     if (typeof window.syncOverlayScrollLock === 'function') window.syncOverlayScrollLock();
   }
 
-  function tickLiveEdgeTracking() {
+  function tickLiveEdgeTracking(nowTs) {
     var ov = $('dsLiveOverlay');
     var vid = $('dsLiveVideo');
     var st = $('dsLiveStatus');
@@ -1588,60 +2014,86 @@
     if (ov.width !== dispW || ov.height !== dispH) { ov.width = dispW; ov.height = dispH; }
     var ctx = ov.getContext('2d');
     if (!ctx) return;
-    ctx.clearRect(0, 0, dispW, dispH);
 
-    // Scratch frame for Sobel detection
-    if (!liveScratchCanvas) liveScratchCanvas = document.createElement('canvas');
-    var sw = 160;
-    var sh = Math.max(80, Math.round((vid.videoHeight / vid.videoWidth) * sw));
-    if (liveScratchCanvas.width !== sw || liveScratchCanvas.height !== sh) {
-      liveScratchCanvas.width = sw;
-      liveScratchCanvas.height = sh;
-    }
-    var sCtx = liveScratchCanvas.getContext('2d', { willReadFrequently: true });
-    sCtx.drawImage(vid, 0, 0, sw, sh);
-    var frameData = sCtx.getImageData(0, 0, sw, sh).data;
-    var found = detectQuadFromImageData(frameData, sw, sh, 54);
-    if (found) {
-      liveDetectedQuad = smoothQuad(liveDetectedQuad, found, 0.35);
-      liveMissCount = 0;
-    } else {
-      liveMissCount++;
-      if (liveMissCount >= 3) liveDetectedQuad = null;
+    var now = typeof nowTs === 'number' ? nowTs : (typeof performance !== 'undefined' ? performance.now() : Date.now());
+    var curVidTime = Number(vid.currentTime || 0);
+    var shouldDetect = (now - liveLastDetectTs >= 55) && (liveLastDetectTs === 0 || curVidTime !== liveLastVideoTime || now - liveLastDetectTs >= 110);
+
+    if (shouldDetect) {
+      liveLastDetectTs = now;
+      liveLastVideoTime = curVidTime;
+      if (!liveScratchCanvas) liveScratchCanvas = document.createElement('canvas');
+      var sw = 144;
+      var sh = Math.max(72, Math.round((vid.videoHeight / vid.videoWidth) * sw));
+      if (liveScratchCanvas.width !== sw || liveScratchCanvas.height !== sh) {
+        liveScratchCanvas.width = sw;
+        liveScratchCanvas.height = sh;
+      }
+      var sCtx = liveScratchCanvas.getContext('2d', { willReadFrequently: true });
+      sCtx.drawImage(vid, 0, 0, sw, sh);
+      var frameData = sCtx.getImageData(0, 0, sw, sh).data;
+      var found = detectQuadFromImageData(frameData, sw, sh, 50);
+      if (found) {
+        var delta = quadMaxCornerDelta(liveDetectedQuad, found);
+        var alpha = delta > 0.04 ? 0.72 : (delta < 0.012 ? 0.24 : 0.45);
+        liveDetectedQuad = smoothQuad(liveDetectedQuad, found, alpha);
+        if (!liveDisplayQuad) liveDisplayQuad = liveDetectedQuad.map(function (p) { return { x: p.x, y: p.y }; });
+        liveMissCount = 0;
+        if (delta < 0.015) liveStableFrames++;
+        else liveStableFrames = Math.max(0, liveStableFrames - 2);
+      } else {
+        liveMissCount++;
+        liveStableFrames = 0;
+        if (liveMissCount >= 4) {
+          liveDetectedQuad = null;
+          liveDisplayQuad = null;
+        }
+      }
     }
 
     if (liveDetectedQuad) {
-      // Map normalized video coords -> displayed object-fit: cover canvas coords
+      liveDisplayQuad = smoothQuad(liveDisplayQuad, liveDetectedQuad, 0.35);
+    }
+
+    ctx.clearRect(0, 0, dispW, dispH);
+    var drawQuad = liveDisplayQuad || liveDetectedQuad;
+
+    if (drawQuad) {
       var scale = Math.max(dispW / vid.videoWidth, dispH / vid.videoHeight);
       var drawW = vid.videoWidth * scale;
       var drawH = vid.videoHeight * scale;
       var ox = (dispW - drawW) * 0.5;
       var oy = (dispH - drawH) * 0.5;
+      var isSteady = liveStableFrames >= 6;
       ctx.beginPath();
-      liveDetectedQuad.forEach(function (pt, idx) {
+      drawQuad.forEach(function (pt, idx) {
         var px = ox + pt.x * drawW;
         var py = oy + pt.y * drawH;
         if (idx === 0) ctx.moveTo(px, py);
         else ctx.lineTo(px, py);
       });
       ctx.closePath();
-      ctx.fillStyle = 'rgba(166, 217, 87, 0.16)';
+      ctx.fillStyle = isSteady ? 'rgba(166, 217, 87, 0.22)' : 'rgba(166, 217, 87, 0.14)';
       ctx.fill();
       ctx.strokeStyle = '#A6D957';
-      ctx.lineWidth = 2.8;
+      ctx.lineWidth = isSteady ? 3.2 : 2.6;
       ctx.stroke();
-      liveDetectedQuad.forEach(function (pt) {
+      drawQuad.forEach(function (pt) {
         var px = ox + pt.x * drawW;
         var py = oy + pt.y * drawH;
         ctx.beginPath();
-        ctx.arc(px, py, 6, 0, Math.PI * 2);
+        ctx.arc(px, py, isSteady ? 6.5 : 5.5, 0, Math.PI * 2);
         ctx.fillStyle = '#FFFFFF';
         ctx.fill();
         ctx.lineWidth = 2.5;
         ctx.strokeStyle = '#A6D957';
         ctx.stroke();
       });
-      if (st) { st.textContent = 'Document detected'; st.classList.add('is-locked'); }
+      if (st) {
+        st.textContent = isSteady ? 'Steady · tap shutter' : 'Document detected';
+        st.classList.add('is-locked');
+        st.classList.toggle('is-steady', isSteady);
+      }
     } else {
       var m = Math.round(Math.min(dispW, dispH) * 0.08);
       var c = 28;
@@ -1659,7 +2111,10 @@
         ctx.lineTo(pts[2][0], pts[2][1]);
         ctx.stroke();
       });
-      if (st) { st.textContent = 'Align document in frame'; st.classList.remove('is-locked'); }
+      if (st) {
+        st.textContent = 'Align document in frame';
+        st.classList.remove('is-locked', 'is-steady');
+      }
     }
   }
 
@@ -2444,8 +2899,12 @@
     $('dsCameraInput').addEventListener('change', function (e) { handleFileList(e.target.files); e.target.value = ''; });
     $('dsGalleryInput').addEventListener('change', function (e) { handleFileList(e.target.files); e.target.value = ''; });
 
-    $('btnDsLiveBack').addEventListener('click', function () { stopLiveCamera(); if (pages.length && curPage === 'home') setPage('editor'); });
-    $('btnDsLiveFlip').addEventListener('click', function () { liveFacing = liveFacing === 'environment' ? 'user' : 'environment'; startLiveCamera(true); });
+    $('btnDsLiveBack').addEventListener('click', function (ev) { if (ev) ev.stopPropagation(); stopLiveCamera(); if (pages.length && curPage === 'home') setPage('editor'); });
+    if ($('btnDsLiveFlash')) $('btnDsLiveFlash').addEventListener('click', function (ev) { if (ev) ev.stopPropagation(); toggleLiveFlash(); });
+    $('btnDsLiveFlip').addEventListener('click', function (ev) { if (ev) ev.stopPropagation(); liveFacing = liveFacing === 'environment' ? 'user' : 'environment'; startLiveCamera(true); });
+    if (liveEl) {
+      liveEl.addEventListener('click', function (ev) { triggerLiveTapFocus(ev); });
+    }
     $('btnDsLiveCount').addEventListener('click', function () {
       if (pages.length > 0) {
         stopLiveCamera();

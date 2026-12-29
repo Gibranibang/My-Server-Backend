@@ -153,6 +153,7 @@ from app.database import (
     delete_internal_shares_under_path, list_share_account_candidates,
     record_internal_share_upload, get_internal_upload_owner, list_internal_owned_paths_in_dir,
     is_internal_dir_fully_owned_by_user, remove_internal_upload_records, move_internal_upload_records,
+    move_share_target_paths,
 )
 from app.services.smb_manager import (
     _UPLOAD_RENAME_LOCK,
@@ -649,6 +650,63 @@ def resolve_effective_path_permission(
     return {"level": "none", "via": "none", "grant": None, "is_share_root": False}
 
 
+def _is_trash_rel(rel_path: str) -> bool:
+    norm = str(rel_path or "").strip().replace("\\", "/").strip("/")
+    return norm == ".trash" or norm.startswith(".trash/")
+
+
+def _is_protected_trash_meta_rel(rel_path: str) -> bool:
+    norm = str(rel_path or "").strip().replace("\\", "/").strip("/")
+    if not norm:
+        return False
+    parts = [p for p in norm.split("/") if p and p != "."]
+    if not parts:
+        return False
+    if parts[-1].lower() == ".trash_meta.json":
+        return True
+    return len(parts) >= 2 and parts[0].lower() == ".trash" and parts[1].lower() == ".trash_meta.json"
+
+
+def _trash_top_entry_name(rel_path: str) -> Optional[str]:
+    norm = str(rel_path or "").strip().replace("\\", "/").strip("/")
+    if not norm.startswith(".trash/"):
+        return None
+    rest = norm[len(".trash/"):]
+    top = rest.split("/", 1)[0].strip()
+    return top or None
+
+
+def _can_access_trash_entry(
+    storage_root: str,
+    canonical_rel: str,
+    eff_user: str,
+    is_admin: bool,
+    meta: Optional[Dict[str, Dict[str, Any]]] = None,
+) -> bool:
+    top_entry = _trash_top_entry_name(canonical_rel)
+    if top_entry == ".trash_meta.json":
+        return False
+    if is_admin:
+        return True
+    if not top_entry:
+        return False
+    trash_meta = meta if meta is not None else _load_trash_meta(storage_root)
+    deleted_by = str((trash_meta.get(top_entry) or {}).get("deleted_by") or "").strip().lower()
+    clean_u = str(eff_user or "").strip().lower()
+    return bool(clean_u and deleted_by and deleted_by == clean_u)
+
+
+def _resolve_clipboard_owner(current_user: Any) -> Tuple[str, bool]:
+    if isinstance(current_user, dict):
+        user_rec = verify_active_jwt_user(current_user, allow_stream_scope=False)
+        uid = int(user_rec.get("id") or 0)
+        uname = str(user_rec.get("username") or "").strip().lower()
+        role = normalize_user_role(user_rec.get("role"))
+        caller_is_admin = bool(role in ("admin", "root") or is_admin_username(uname))
+        return f"u:{uid}", caller_is_admin
+    return "u:0", True
+
+
 def _resolve_simple_user(
     current_user: Any,
     username: Optional[str],
@@ -854,6 +912,8 @@ def browse_storage(
     user_rec = _resolve_caller_user_record(current_user, eff_user)
 
     if canonical_rel:
+        if canonical_rel.startswith(".trash/") and not _can_access_trash_entry(storage_root, canonical_rel, eff_user, is_admin):
+            raise HTTPException(status_code=403, detail="Tidak diizinkan mengakses item Trash milik pengguna lain.")
         perm = resolve_effective_path_permission(canonical_rel, user_rec, allowed_list, is_admin)
         if perm["level"] == "none":
             raise HTTPException(status_code=403, detail="Tidak diizinkan mengakses direktori milik pengguna lain atau disk yang tidak diotorisasi.")
@@ -870,14 +930,19 @@ def browse_storage(
         perm = {"level": "system_admin" if is_admin else "owner", "via": "admin" if is_admin else "disk", "grant": None, "is_share_root": False}
         os.makedirs(target_dir, exist_ok=True)
 
+    trash_meta = _load_trash_meta(storage_root) if canonical_rel == ".trash" else {}
     dirs = []
     try:
         for entry in _scandir_bounded(target_dir, include_stat=False):
             if entry["is_dir"]:
+                if canonical_rel == ".trash" and entry["name"] == ".trash_meta.json":
+                    continue
                 raw_sub = f"{canonical_rel}/{entry['name']}" if canonical_rel else entry["name"]
                 try:
                     sub_rel, _ = resolve_safe_storage_target(storage_root, raw_sub)
                 except ValueError:
+                    continue
+                if canonical_rel == ".trash" and not is_admin and not _can_access_trash_entry(storage_root, sub_rel, eff_user, is_admin, meta=trash_meta):
                     continue
                 if perm["via"] != "internal_share" and is_forbidden_for_user(sub_rel, eff_user, allowed_list, is_admin=is_admin):
                     continue
@@ -916,6 +981,8 @@ def make_directory(
     eff_user, allowed_list, is_admin = _resolve_authenticated_acl(
         current_user, username or req.username, allowed_disks
     )
+    if _is_protected_trash_meta_rel(dir_name) or (not is_admin and _is_trash_rel(dir_name)):
+        raise HTTPException(status_code=403, detail="Tidak diizinkan membuat direktori di dalam Trash.")
     user_rec = _resolve_caller_user_record(current_user, eff_user)
     db_path = _db_path()
     perm = resolve_effective_path_permission(dir_name, user_rec, allowed_list, is_admin, db_path=db_path)
@@ -968,6 +1035,8 @@ def browse_files_and_folders(
     db_path = _db_path()
 
     if canonical_rel:
+        if canonical_rel.startswith(".trash/") and not _can_access_trash_entry(storage_root, canonical_rel, eff_user, is_admin):
+            raise HTTPException(status_code=403, detail="Tidak diizinkan mengakses item Trash milik pengguna lain.")
         perm = resolve_effective_path_permission(canonical_rel, user_rec, allowed_list, is_admin, db_path=db_path)
         if perm["level"] == "none":
             raise HTTPException(status_code=403, detail="Tidak diizinkan mengakses direktori milik pengguna lain atau disk yang tidak diotorisasi.")
@@ -1035,8 +1104,7 @@ def browse_files_and_folders(
                 orig_path = str(tmeta.get("original_path") or "").strip()
                 if not is_admin:
                     owner_ok = bool(deleted_by and eff_user and deleted_by == eff_user.strip().lower())
-                    path_ok = bool(orig_path and not is_forbidden_for_user(orig_path, eff_user, allowed_list, is_admin=False))
-                    if not (owner_ok or path_ok):
+                    if not owner_ok:
                         continue
                 row_obj["is_trash_item"] = True
                 if tmeta:
@@ -1404,6 +1472,8 @@ def stream_media(
         allow_stream_scope=True,
         target_path=canonical_rel,
     )
+    if canonical_rel.startswith(".trash/") and not _can_access_trash_entry(storage_root, canonical_rel, eff_user, is_admin):
+        raise HTTPException(status_code=403, detail="Tidak diizinkan mengakses item Trash milik pengguna lain.")
     user_rec = _resolve_caller_user_record(current_user, eff_user)
     perm = resolve_effective_path_permission(canonical_rel, user_rec, allowed_list, is_admin)
     if perm["level"] == "none":
@@ -1472,13 +1542,22 @@ def get_media_player(
     scoped_token = ""
     if isinstance(current_user, dict):
         uid_val = current_user.get("uid")
+        tv_rec = user_rec
         if uid_val is None and eff_user:
             u_rec = get_user_by_username(eff_user)
             if u_rec:
                 uid_val = u_rec.get("id")
+                tv_rec = u_rec
         if eff_user and uid_val is not None:
             try:
-                scoped_token = create_stream_token(eff_user, int(uid_val), canonical_rel, ttl_seconds=300)
+                tv_val = int((tv_rec or {}).get("token_version") or current_user.get("tv") or 1)
+                scoped_token = create_stream_token(
+                    eff_user,
+                    int(uid_val),
+                    canonical_rel,
+                    ttl_seconds=300,
+                    token_version=tv_val,
+                )
             except Exception:
                 scoped_token = ""
 
@@ -1528,6 +1607,8 @@ def download_file(
         allow_stream_scope=True,
         target_path=canonical_rel,
     )
+    if canonical_rel.startswith(".trash/") and not _can_access_trash_entry(storage_root, canonical_rel, eff_user, is_admin):
+        raise HTTPException(status_code=403, detail="Tidak diizinkan mengunduh item Trash milik pengguna lain.")
     user_rec = _resolve_caller_user_record(current_user, eff_user)
     perm = resolve_effective_path_permission(canonical_rel, user_rec, allowed_list, is_admin)
     if perm["level"] == "none":
@@ -1656,6 +1737,8 @@ async def upload_direct_file(
 
     file_candidate_rel = f"{canonical_rel}/{clean_filename}" if canonical_rel else clean_filename
     actual_rel, target_file = _resolve_storage_or_400(storage_root, file_candidate_rel)
+    if _is_protected_trash_meta_rel(actual_rel) or (not is_admin and (_is_trash_rel(canonical_rel) or _is_trash_rel(actual_rel))):
+        raise HTTPException(status_code=403, detail="Tidak diizinkan mengunggah berkas ke dalam Trash.")
     file_perm = resolve_effective_path_permission(actual_rel, user_rec, allowed_list, is_admin, db_path=db_path)
     if (not is_admin and not actual_rel) or file_perm["level"] not in ("system_admin", "owner", "administrator", "editor"):
         raise HTTPException(status_code=403, detail="Tidak diizinkan mengunggah berkas ke direktori terlarang.")
@@ -1756,17 +1839,30 @@ async def upload_explorer_chunk(
     current_user: Dict[str, Any] = Depends(get_current_user),
 ):
     """Endpoint upload chunked untuk Web Explorer agar file besar tahan timeout Cloudflare/WAN."""
-    verify_active_jwt_user(current_user, allow_stream_scope=False)
+    user_rec = verify_active_jwt_user(current_user, allow_stream_scope=False)
+    caller_uid = int((user_rec or {}).get("id") or 0)
     clean_uid = str(upload_id or "").strip()
     if not _STORAGE_CHUNK_UPLOAD_ID_RE.match(clean_uid):
         raise HTTPException(status_code=400, detail="Format upload_id tidak valid.")
     if total_chunks <= 0 or chunk_index < 0 or chunk_index >= total_chunks or total_chunks > 10000:
         raise HTTPException(status_code=400, detail="Indeks chunk tidak valid.")
 
-    chunk_dir = os.path.join(_temp_dir(), f"web_{clean_uid}")
+    max_upload = int(getattr(app.config, "MAX_UPLOAD_SIZE_BYTES", 4096 * 1024 * 1024))
+    chunk_dir = os.path.join(_temp_dir(), f"web_u{caller_uid}_{clean_uid}")
     chunk_path = os.path.join(chunk_dir, f"part_{chunk_index:06d}.tmp")
     stage_path = f"{chunk_path}.{uuid.uuid4().hex[:6]}"
     await asyncio.to_thread(os.makedirs, chunk_dir, exist_ok=True)
+    current_name = f"part_{chunk_index:06d}.tmp"
+    existing_staged_bytes = 0
+    try:
+        for entry in os.scandir(chunk_dir):
+            if entry.is_file(follow_symlinks=False) and entry.name.startswith("part_") and entry.name.endswith(".tmp") and entry.name != current_name:
+                try:
+                    existing_staged_bytes += int(entry.stat(follow_symlinks=False).st_size)
+                except OSError:
+                    pass
+    except OSError:
+        pass
     bytes_written = 0
     fh = await asyncio.to_thread(open, stage_path, "wb")
     try:
@@ -1775,6 +1871,11 @@ async def upload_explorer_chunk(
             if not part:
                 break
             bytes_written += len(part)
+            if (existing_staged_bytes + bytes_written) > max_upload:
+                raise HTTPException(
+                    status_code=413,
+                    detail=f"Ukuran unggahan melebihi batas maksimal ({max_upload // (1024 * 1024)} MB).",
+                )
             await asyncio.to_thread(fh.write, part)
 
         def _commit_chunk():
@@ -1812,10 +1913,17 @@ def commit_explorer_chunked_upload(
     clean_uid = str(upload_id or "").strip()
     if not _STORAGE_CHUNK_UPLOAD_ID_RE.match(clean_uid):
         raise HTTPException(status_code=400, detail="Format upload_id tidak valid.")
+    if total_chunks <= 0 or total_chunks > 10000:
+        raise HTTPException(status_code=400, detail="Jumlah chunk tidak valid.")
     storage_root = _storage_dir()
     canonical_rel, target_dir = _resolve_storage_or_400(storage_root, path)
     eff_user, allowed_list, is_admin = _resolve_authenticated_acl(current_user, username, allowed_disks)
     user_rec = _resolve_caller_user_record(current_user, eff_user)
+    if isinstance(current_user, dict):
+        caller_rec = verify_active_jwt_user(current_user, allow_stream_scope=False)
+        caller_uid = int((caller_rec or {}).get("id") or 0)
+    else:
+        caller_uid = int((user_rec or {}).get("id") or 0)
     db_path = _db_path()
     clean_filename = os.path.basename(filename.strip().replace("\\", "/"))
     if not clean_filename or clean_filename in (".", ".."):
@@ -1823,16 +1931,34 @@ def commit_explorer_chunked_upload(
     actual_rel, target_file = _resolve_storage_or_400(
         storage_root, f"{canonical_rel}/{clean_filename}" if canonical_rel else clean_filename
     )
+    if _is_protected_trash_meta_rel(actual_rel) or (not is_admin and (_is_trash_rel(canonical_rel) or _is_trash_rel(actual_rel))):
+        raise HTTPException(status_code=403, detail="Tidak diizinkan mengunggah berkas ke dalam Trash.")
     perm = resolve_effective_path_permission(actual_rel, user_rec, allowed_list, is_admin, db_path=db_path)
     if (not is_admin and not actual_rel) or perm["level"] not in ("system_admin", "owner", "administrator", "editor"):
         raise HTTPException(status_code=403, detail="Tidak diizinkan mengunggah ke direktori terlarang.")
 
-    chunk_dir = os.path.join(_temp_dir(), f"web_{clean_uid}")
+    max_upload = int(getattr(app.config, "MAX_UPLOAD_SIZE_BYTES", 4096 * 1024 * 1024))
+    chunk_dir = os.path.join(_temp_dir(), f"web_u{caller_uid}_{clean_uid}")
+    staged_total = 0
     for idx in range(total_chunks):
-        if not os.path.isfile(os.path.join(chunk_dir, f"part_{idx:06d}.tmp")):
+        cpath = os.path.join(chunk_dir, f"part_{idx:06d}.tmp")
+        if not os.path.isfile(cpath):
             raise HTTPException(status_code=400, detail=f"Potongan chunk ke-{idx} belum tersedia.")
+        staged_total += int(os.path.getsize(cpath))
+    if staged_total > max_upload:
+        raise HTTPException(
+            status_code=413,
+            detail=f"Ukuran unggahan melebihi batas maksimal ({max_upload // (1024 * 1024)} MB).",
+        )
 
     os.makedirs(target_dir, exist_ok=True)
+    try:
+        if shutil.disk_usage(target_dir).free < staged_total:
+            raise HTTPException(status_code=507, detail="Ruang disk server tidak mencukupi untuk menggabungkan unggahan.")
+    except HTTPException:
+        raise
+    except OSError:
+        pass
     tmp_target = f"{target_file}.tmp.{uuid.uuid4().hex[:8]}"
     bytes_written = 0
     is_internal_editor = (perm["level"] == "editor")
@@ -1843,8 +1969,13 @@ def commit_explorer_chunked_upload(
             for idx in range(total_chunks):
                 with open(os.path.join(chunk_dir, f"part_{idx:06d}.tmp"), "rb") as f_in:
                     while buf := f_in.read(256 * 1024):
-                        f_out.write(buf)
                         bytes_written += len(buf)
+                        if bytes_written > max_upload:
+                            raise HTTPException(
+                                status_code=413,
+                                detail=f"Ukuran unggahan melebihi batas maksimal ({max_upload // (1024 * 1024)} MB).",
+                            )
+                        f_out.write(buf)
             f_out.flush()
             os.fsync(f_out.fileno())
         if is_internal_editor:
@@ -3540,11 +3671,13 @@ def _resolve_thumb_permission_cached(
     is_admin: bool,
     current_user: Dict[str, Any],
 ) -> bool:
-    """Cache izin baca thumbnail berdasar folder induk selama 5 detik untuk meredam burst SQLite."""
+    """Cache izin baca thumbnail per path kanonik selama 5 detik (tanpa kebocoran sibling single-file share)."""
+    if canonical_rel.startswith(".trash/"):
+        if not _can_access_trash_entry(_storage_dir(), canonical_rel, eff_user, is_admin):
+            return False
     if is_admin and not allowed_list:
         return True
-    parent_dir = canonical_rel.rsplit("/", 1)[0] if "/" in canonical_rel else canonical_rel
-    cache_key = (str(eff_user or ""), bool(is_admin), parent_dir)
+    cache_key = (str(eff_user or ""), bool(is_admin), tuple(allowed_list or ()), canonical_rel)
     now_mono = time.monotonic()
     if not ("unittest" in sys.modules or "pytest" in sys.modules):
         with _THUMB_ACL_CACHE_LOCK:
@@ -3555,7 +3688,7 @@ def _resolve_thumb_permission_cached(
     perm = resolve_effective_path_permission(canonical_rel, user_rec, allowed_list, is_admin)
     allowed = perm["level"] != "none"
     with _THUMB_ACL_CACHE_LOCK:
-        if len(_THUMB_ACL_CACHE) >= 256:
+        if len(_THUMB_ACL_CACHE) >= 1024:
             _THUMB_ACL_CACHE.clear()
         _THUMB_ACL_CACHE[cache_key] = (allowed, now_mono)
     return allowed
@@ -3716,13 +3849,16 @@ def _clipboard_job_prune() -> None:
         _CLIPBOARD_JOBS.pop(jid, None)
 
 
-def _clipboard_job_init(job_id: str, owner_key: str, op: str, total_bytes: int, total_items: int) -> None:
+def _clipboard_job_init(job_id: str, owner_key: str, op: str, total_bytes: int, total_items: int, is_admin: bool = False) -> None:
     clean_id = str(job_id or "").strip()
     if not clean_id:
         return
     now = time.monotonic()
     with _CLIPBOARD_JOBS_LOCK:
         _clipboard_job_prune()
+        existing = _CLIPBOARD_JOBS.get(clean_id)
+        if existing and existing.get("owner_key") and existing.get("owner_key") != str(owner_key or "") and not is_admin:
+            raise HTTPException(status_code=403, detail="Not authorized to overwrite this transfer job")
         _CLIPBOARD_JOBS[clean_id] = {
             "job_id": clean_id,
             "owner_key": str(owner_key or ""),
@@ -3981,8 +4117,7 @@ def cancel_clipboard_job(
     clean_id = str(job_id or "").strip()
     if not clean_id:
         return {"ok": False, "found": False}
-    caller_key = str(current_user.get("username") or current_user.get("id") or "")
-    is_admin = bool(current_user.get("is_admin") or str(current_user.get("role") or "").lower() == "admin")
+    caller_key, is_admin = _resolve_clipboard_owner(current_user)
     with _CLIPBOARD_JOBS_LOCK:
         rec = _CLIPBOARD_JOBS.get(clean_id)
         if not rec:
@@ -4004,8 +4139,7 @@ def get_clipboard_progress(
     clean_id = str(job_id or "").strip()
     if not clean_id:
         return {"found": False}
-    caller_key = str(current_user.get("username") or current_user.get("id") or "")
-    is_admin = bool(current_user.get("is_admin") or str(current_user.get("role") or "").lower() == "admin")
+    caller_key, is_admin = _resolve_clipboard_owner(current_user)
     with _CLIPBOARD_JOBS_LOCK:
         _clipboard_job_prune()
         rec = _CLIPBOARD_JOBS.get(clean_id)
@@ -4063,6 +4197,8 @@ def create_empty_file(
     eff_user, allowed_list, is_admin = _resolve_authenticated_acl(
         current_user, username or req.username, allowed_disks
     )
+    if _is_protected_trash_meta_rel(canonical_rel) or (not is_admin and _is_trash_rel(canonical_rel)):
+        raise HTTPException(status_code=403, detail="Tidak diizinkan membuat berkas di dalam Trash.")
     user_rec = _resolve_caller_user_record(current_user, eff_user)
     db_path = _db_path()
     perm = resolve_effective_path_permission(canonical_rel, user_rec, allowed_list, is_admin, db_path=db_path)
@@ -4133,6 +4269,8 @@ def check_copy_move_conflicts(
     db_path = _db_path()
 
     dest_rel, dest_full = _resolve_storage_or_400(storage_root, req.dest_dir)
+    if _is_protected_trash_meta_rel(dest_rel) or (not is_admin and _is_trash_rel(dest_rel)):
+        raise HTTPException(status_code=403, detail="Tidak diizinkan menyalin atau memindahkan ke dalam Trash.")
     dest_perm = resolve_effective_path_permission(dest_rel, user_rec, allowed_list, is_admin, db_path=db_path)
     allowed_dest_levels = ("system_admin", "owner", "administrator") if op == "move" else ("system_admin", "owner", "administrator", "editor")
     if (not is_admin and not dest_rel) or dest_perm["level"] not in allowed_dest_levels:
@@ -4147,6 +4285,8 @@ def check_copy_move_conflicts(
         src_rel, src_full = _resolve_storage_or_400(storage_root, s)
         if not src_rel or not os.path.exists(src_full):
             continue
+        if src_rel.startswith(".trash/") and not _can_access_trash_entry(storage_root, src_rel, eff_user, is_admin):
+            raise HTTPException(status_code=403, detail="Tidak diizinkan mengakses item Trash milik pengguna lain.")
         src_perm = resolve_effective_path_permission(src_rel, user_rec, allowed_list, is_admin, db_path=db_path)
         if (not is_admin and not src_rel) or src_perm["level"] == "none":
             raise HTTPException(status_code=403, detail="Tidak diizinkan mengakses berkas sumber terlarang.")
@@ -4228,6 +4368,8 @@ def copy_files_or_folders(
     db_path = _db_path()
 
     dest_rel, dest_full = _resolve_storage_or_400(storage_root, req.dest_dir)
+    if _is_protected_trash_meta_rel(dest_rel) or (not is_admin and _is_trash_rel(dest_rel)):
+        raise HTTPException(status_code=403, detail="Tidak diizinkan menyalin ke dalam Trash.")
     dest_perm = resolve_effective_path_permission(dest_rel, user_rec, allowed_list, is_admin, db_path=db_path)
     if (not is_admin and not dest_rel) or dest_perm["level"] not in ("system_admin", "owner", "administrator", "editor"):
         raise HTTPException(status_code=403, detail="Tidak diizinkan menyalin ke direktori tujuan.")
@@ -4237,6 +4379,8 @@ def copy_files_or_folders(
     validated_srcs = []
     for s in req.src_paths:
         src_rel, src_full = _resolve_storage_or_400(storage_root, s)
+        if src_rel.startswith(".trash/") and not _can_access_trash_entry(storage_root, src_rel, eff_user, is_admin):
+            raise HTTPException(status_code=403, detail="Tidak diizinkan menyalin item Trash milik pengguna lain.")
         src_perm = resolve_effective_path_permission(src_rel, user_rec, allowed_list, is_admin, db_path=db_path)
         if (not is_admin and not src_rel) or src_perm["level"] == "none":
             raise HTTPException(status_code=403, detail="Tidak diizinkan menyalin berkas dari direktori sumber terlarang.")
@@ -4246,11 +4390,11 @@ def copy_files_or_folders(
     os.makedirs(dest_full, exist_ok=True)
 
     job_id = str(req.job_id or "").strip() or None
-    owner_key = str(current_user.get("username") or current_user.get("id") or "")
+    owner_key, owner_is_admin = _resolve_clipboard_owner(current_user)
     if job_id:
         existing_srcs = [sf for _, sf in validated_srcs if os.path.exists(sf)]
         total_bytes = sum(_calc_path_bytes(sf) for sf in existing_srcs)
-        _clipboard_job_init(job_id, owner_key, "copy", total_bytes, len(existing_srcs))
+        _clipboard_job_init(job_id, owner_key, "copy", total_bytes, len(existing_srcs), is_admin=owner_is_admin)
 
     raw_custom_names = req.custom_names if isinstance(req.custom_names, dict) else {}
     custom_names: Dict[str, str] = {}
@@ -4282,6 +4426,8 @@ def copy_files_or_folders(
             base_name = custom_names.get(src_rel) or os.path.basename(src_full)
             target_rel = f"{dest_rel}/{base_name}" if dest_rel else base_name
             target_rel_checked, target_item = _resolve_storage_or_400(storage_root, target_rel)
+            if _is_protected_trash_meta_rel(target_rel_checked) or (not is_admin and _is_trash_rel(target_rel_checked)):
+                raise HTTPException(status_code=403, detail="Tidak diizinkan menyalin ke dalam Trash.")
             target_perm = resolve_effective_path_permission(target_rel_checked, user_rec, allowed_list, is_admin, db_path=db_path)
             if target_perm["level"] not in ("system_admin", "owner", "administrator", "editor"):
                 raise HTTPException(status_code=403, detail="Tidak diizinkan menyalin ke target terlarang.")
@@ -4540,7 +4686,8 @@ def get_desktop_targets(
     """Mengembalikan daftar PC Desktop online milik akun pemilik sesi (dan opsional akun lain yang opt-in)."""
     if response is not None:
         response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate"
-    caller_user = str(current_user.get("username") or current_user.get("sub") or "").strip().lower()
+    user_rec = verify_active_jwt_user(current_user, allow_stream_scope=False)
+    caller_user = str(user_rec.get("username") or "").strip().lower()
     inc_cross = bool(include_cross_account) if isinstance(include_cross_account, bool) else False
     return list_grouped_sse_desktop_targets(caller_user, include_cross_account=inc_cross)
 
@@ -4729,7 +4876,8 @@ def open_item_on_desktop(
     if not is_dir:
         try:
             uid_val = int((user_rec or {}).get("id") or (current_user.get("uid") if isinstance(current_user, dict) else 0) or 0)
-            stream_token = create_stream_token(caller_user, uid_val, rel_p, ttl_seconds=7200)
+            tv_val = int((user_rec or {}).get("token_version") or (current_user.get("tv") if isinstance(current_user, dict) else 1) or 1)
+            stream_token = create_stream_token(caller_user, uid_val, rel_p, ttl_seconds=7200, token_version=tv_val)
         except Exception:
             stream_token = ""
     sse_payload: Dict[str, Any] = {
@@ -5032,24 +5180,40 @@ def commit_share_relay_chunked_upload(
     current_user: Dict[str, Any] = Depends(get_current_user),
 ):
     """Combine staged relay chunks into a single temporary relay item ready for Desktop delivery."""
-    verify_active_jwt_user(current_user, allow_stream_scope=False)
+    user_rec = verify_active_jwt_user(current_user, allow_stream_scope=False)
+    caller_uid = int((user_rec or {}).get("id") or 0)
     eff_user, _, _ = _resolve_authenticated_acl(current_user, None, None)
     caller_user = str(eff_user or current_user.get("username") or current_user.get("sub") or "").strip().lower()
     clean_uid = str(upload_id or "").strip()
     if not _STORAGE_CHUNK_UPLOAD_ID_RE.match(clean_uid):
         raise HTTPException(status_code=400, detail="Invalid upload_id.")
+    if total_chunks <= 0 or total_chunks > 10000:
+        raise HTTPException(status_code=400, detail="Invalid total_chunks.")
     clean_name = os.path.basename(str(filename).strip().replace("\\", "/"))
     if not clean_name or clean_name in (".", ".."):
         raise HTTPException(status_code=400, detail="Invalid file name.")
 
-    chunk_dir = os.path.join(_temp_dir(), f"web_{clean_uid}")
+    max_upload = int(getattr(app.config, "MAX_UPLOAD_SIZE_BYTES", 2048 * 1024 * 1024))
+    chunk_dir = os.path.join(_temp_dir(), f"web_u{caller_uid}_{clean_uid}")
+    staged_total = 0
     for idx in range(total_chunks):
-        if not os.path.isfile(os.path.join(chunk_dir, f"part_{idx:06d}.tmp")):
+        cpath = os.path.join(chunk_dir, f"part_{idx:06d}.tmp")
+        if not os.path.isfile(cpath):
             raise HTTPException(status_code=400, detail=f"Missing upload chunk {idx}.")
+        staged_total += int(os.path.getsize(cpath))
+    if staged_total > max_upload:
+        raise HTTPException(status_code=413, detail="Relay upload exceeds maximum allowed size.")
 
     _prune_share_relay_state()
     relay_id = "rly_" + uuid.uuid4().hex[:20]
     relay_dir = _share_relay_dir()
+    try:
+        if shutil.disk_usage(relay_dir).free < staged_total:
+            raise HTTPException(status_code=507, detail="Insufficient server disk space for relay upload.")
+    except HTTPException:
+        raise
+    except OSError:
+        pass
     dst_path = os.path.join(relay_dir, f"{relay_id}.bin")
     tmp_path = f"{dst_path}.tmp"
     bytes_written = 0
@@ -5058,8 +5222,10 @@ def commit_share_relay_chunked_upload(
             for idx in range(total_chunks):
                 with open(os.path.join(chunk_dir, f"part_{idx:06d}.tmp"), "rb") as f_in:
                     while buf := f_in.read(256 * 1024):
-                        f_out.write(buf)
                         bytes_written += len(buf)
+                        if bytes_written > max_upload:
+                            raise HTTPException(status_code=413, detail="Relay upload exceeds maximum allowed size.")
+                        f_out.write(buf)
             f_out.flush()
         os.replace(tmp_path, dst_path)
     except Exception:
@@ -5298,7 +5464,8 @@ def share_file_to_desktop_folder(
         sse_payload["relative_path"] = rel_p
         try:
             uid_val = int((user_rec or {}).get("id") or (current_user.get("uid") if isinstance(current_user, dict) else 0) or 0)
-            sse_payload["stream_token"] = create_stream_token(caller_user, uid_val, rel_p, ttl_seconds=1800)
+            tv_val = int((user_rec or {}).get("token_version") or (current_user.get("tv") if isinstance(current_user, dict) else 1) or 1)
+            sse_payload["stream_token"] = create_stream_token(caller_user, uid_val, rel_p, ttl_seconds=1800, token_version=tv_val)
         except Exception:
             pass
 
@@ -5342,6 +5509,8 @@ def move_files_or_folders(
     db_path = _db_path()
 
     dest_rel, dest_full = _resolve_storage_or_400(storage_root, req.dest_dir)
+    if _is_protected_trash_meta_rel(dest_rel) or (not is_admin and _is_trash_rel(dest_rel)):
+        raise HTTPException(status_code=403, detail="Tidak diizinkan memindahkan ke dalam Trash.")
     dest_perm = resolve_effective_path_permission(dest_rel, user_rec, allowed_list, is_admin, db_path=db_path)
     if (not is_admin and not dest_rel) or dest_perm["level"] not in ("system_admin", "owner", "administrator"):
         raise HTTPException(status_code=403, detail="Tidak diizinkan memindahkan ke direktori tujuan.")
@@ -5349,6 +5518,8 @@ def move_files_or_folders(
     validated_srcs = []
     for s in req.src_paths:
         src_rel, src_full = _resolve_storage_or_400(storage_root, s)
+        if src_rel.startswith(".trash/") and not _can_access_trash_entry(storage_root, src_rel, eff_user, is_admin):
+            raise HTTPException(status_code=403, detail="Tidak diizinkan memindahkan item Trash milik pengguna lain.")
         src_perm = resolve_effective_path_permission(src_rel, user_rec, allowed_list, is_admin, db_path=db_path)
         if (not is_admin and not src_rel) or src_perm["level"] not in ("system_admin", "owner", "administrator"):
             raise HTTPException(status_code=403, detail="Tidak diizinkan memindahkan berkas dari direktori sumber terlarang.")
@@ -5360,11 +5531,11 @@ def move_files_or_folders(
     os.makedirs(dest_full, exist_ok=True)
 
     job_id = str(req.job_id or "").strip() or None
-    owner_key = str(current_user.get("username") or current_user.get("id") or "")
+    owner_key, owner_is_admin = _resolve_clipboard_owner(current_user)
     if job_id:
         existing_srcs = [sf for _, sf in validated_srcs if os.path.exists(sf)]
         total_bytes = sum(_calc_path_bytes(sf) for sf in existing_srcs)
-        _clipboard_job_init(job_id, owner_key, "move", total_bytes, len(existing_srcs))
+        _clipboard_job_init(job_id, owner_key, "move", total_bytes, len(existing_srcs), is_admin=owner_is_admin)
 
     raw_mode = str(req.conflict_mode or "rename").strip().lower()
     if raw_mode not in ("rename", "overwrite", "skip"):
@@ -5403,6 +5574,8 @@ def move_files_or_folders(
 
             target_rel = f"{dest_rel}/{base_name}" if dest_rel else base_name
             target_rel_checked, target_item = _resolve_storage_or_400(storage_root, target_rel)
+            if _is_protected_trash_meta_rel(target_rel_checked) or (not is_admin and _is_trash_rel(target_rel_checked)):
+                raise HTTPException(status_code=403, detail="Tidak diizinkan memindahkan ke dalam Trash.")
             target_perm = resolve_effective_path_permission(target_rel_checked, user_rec, allowed_list, is_admin, db_path=db_path)
             if target_perm["level"] not in ("system_admin", "owner", "administrator"):
                 raise HTTPException(status_code=403, detail="Tidak diizinkan memindahkan ke target terlarang.")
@@ -5456,6 +5629,9 @@ def move_files_or_folders(
                         _clipboard_job_add_bytes(job_id, 0, current_item=base_name, done_items=len(moved_items) + len(skipped_items) + 1)
                 moved_items.append(os.path.basename(target_item))
                 move_internal_upload_records(src_rel, target_rel_checked, is_dir=was_dir, db_path=db_path)
+                move_media_metadata_and_favorites(src_rel, target_rel_checked, is_dir=was_dir, db_path=db_path)
+                move_music_library_paths(src_rel, target_rel_checked, is_dir=was_dir, db_path=db_path)
+                move_share_target_paths(src_rel, target_rel_checked, is_dir=was_dir, db_path=db_path)
             except _ClipboardCancelledError:
                 cancelled = True
                 if was_dir and os.path.exists(target_item):
@@ -5481,6 +5657,8 @@ def move_files_or_folders(
     except Exception:
         pass
 
+    if moved_items:
+        invalidate_gallery_scan_cache()
     invalidate_disk_usage_cache()
     return {
         "success": True,
@@ -5507,6 +5685,8 @@ def rename_file_or_folder(
     eff_user, allowed_list, is_admin = _resolve_authenticated_acl(
         current_user, username or req.username, allowed_disks
     )
+    if _is_protected_trash_meta_rel(canonical_rel) or (not is_admin and _is_trash_rel(canonical_rel)):
+        raise HTTPException(status_code=403, detail="Tidak diizinkan mengganti nama item di dalam Trash.")
     user_rec = _resolve_caller_user_record(current_user, eff_user)
     db_path = _db_path()
 
@@ -5532,6 +5712,8 @@ def rename_file_or_folder(
     parent_rel = os.path.dirname(canonical_rel).replace("\\", "/").strip("/")
     new_rel_raw = f"{parent_rel}/{raw_new_name}" if parent_rel else raw_new_name
     new_rel, new_abs = _resolve_storage_or_400(storage_root, new_rel_raw)
+    if _is_protected_trash_meta_rel(new_rel) or (not is_admin and _is_trash_rel(new_rel)):
+        raise HTTPException(status_code=403, detail="Tidak diizinkan mengganti nama ke dalam Trash.")
     new_perm = resolve_effective_path_permission(new_rel, user_rec, allowed_list, is_admin, db_path=db_path)
     if new_perm["level"] not in ("system_admin", "owner", "administrator"):
         raise HTTPException(status_code=403, detail="Tidak diizinkan mengganti nama ke lokasi terlarang.")
@@ -5547,6 +5729,7 @@ def rename_file_or_folder(
     move_internal_upload_records(canonical_rel, new_rel, is_dir=was_dir, db_path=db_path)
     move_media_metadata_and_favorites(canonical_rel, new_rel, is_dir=was_dir, db_path=db_path)
     move_music_library_paths(canonical_rel, new_rel, is_dir=was_dir, db_path=db_path)
+    move_share_target_paths(canonical_rel, new_rel, is_dir=was_dir, db_path=db_path)
     invalidate_gallery_scan_cache()
     invalidate_disk_usage_cache()
     try:
@@ -5640,6 +5823,10 @@ def delete_file_or_folder(
         canonical_rel, target_path = _resolve_storage_or_400(storage_root, raw_p)
         if canonical_rel == ".trash":
             raise HTTPException(status_code=400, detail="Gunakan Empty Trash untuk mengosongkan Trash Bin.")
+        if _is_protected_trash_meta_rel(canonical_rel):
+            raise HTTPException(status_code=403, detail="Tidak diizinkan menghapus metadata Trash.")
+        if canonical_rel.startswith(".trash/") and not _can_access_trash_entry(storage_root, canonical_rel, eff_user, is_admin):
+            raise HTTPException(status_code=403, detail="Tidak diizinkan menghapus item Trash milik pengguna lain.")
         perm = resolve_effective_path_permission(canonical_rel, user_rec, allowed_list, is_admin, db_path=db_path)
         if (not is_admin and not canonical_rel) or perm["level"] in ("none", "viewer"):
             raise HTTPException(status_code=403, detail="Tidak diizinkan menghapus berkas atau direktori terlarang.")
@@ -5661,7 +5848,7 @@ def delete_file_or_folder(
     deleted_paths = []
     trashed_paths = []
     job_id = str(getattr(req, "job_id", None) or "").strip() or None
-    owner_key = str(current_user.get("username") or current_user.get("id") or "")
+    owner_key, owner_is_admin = _resolve_clipboard_owner(current_user)
     _should_cancel = (lambda: _clipboard_job_is_cancelled(job_id)) if job_id else None
     done_entries = 0
     cancelled = False
@@ -5669,7 +5856,7 @@ def delete_file_or_folder(
 
     if job_id:
         total_bytes, total_items = _count_delete_entries(resolved_targets, root_real, force_permanent)
-        _clipboard_job_init(job_id, owner_key, "delete", total_bytes, total_items)
+        _clipboard_job_init(job_id, owner_key, "delete", total_bytes, total_items, is_admin=owner_is_admin)
 
     def _on_del_step(delta_b: int, item_name: str) -> None:
         nonlocal done_entries
@@ -5819,13 +6006,18 @@ def restore_from_trash(
             canonical_rel, target_path = _resolve_storage_or_400(storage_root, raw_p)
             if not canonical_rel.startswith(".trash/"):
                 continue
+            tkey = _trash_top_entry_name(canonical_rel)
+            if not tkey or tkey == ".trash_meta.json":
+                raise HTTPException(status_code=403, detail="Tidak diizinkan memulihkan metadata Trash.")
+            rec = meta.get(tkey) or {}
+            deleted_by = str(rec.get("deleted_by") or "").strip().lower()
+            if not is_admin and (not deleted_by or deleted_by != str(eff_user or "").strip().lower()):
+                raise HTTPException(status_code=403, detail="Tidak diizinkan memulihkan item Trash milik pengguna lain.")
             perm = resolve_effective_path_permission(canonical_rel, user_rec, allowed_list, is_admin, db_path=db_path)
             if perm["level"] in ("none", "viewer"):
                 raise HTTPException(status_code=403, detail="Tidak diizinkan memulihkan item dari Trash.")
             if not os.path.exists(target_path):
                 continue
-            tkey = os.path.basename(target_path)
-            rec = meta.get(tkey) or {}
             orig_rel = str(rec.get("original_path") or "").strip().strip("/")
             orig_name = str(rec.get("original_name") or tkey.split("__", 1)[-1]).strip() or tkey
             if orig_rel:
@@ -5835,6 +6027,11 @@ def restore_from_trash(
                     dest_rel, dest_abs = resolve_safe_storage_target(storage_root, orig_name)
             else:
                 dest_rel, dest_abs = resolve_safe_storage_target(storage_root, orig_name)
+            if _is_trash_rel(dest_rel) or _is_protected_trash_meta_rel(dest_rel):
+                raise HTTPException(status_code=403, detail="Tidak diizinkan memulihkan item ke dalam Trash.")
+            dest_perm = resolve_effective_path_permission(dest_rel, user_rec, allowed_list, is_admin, db_path=db_path)
+            if (not is_admin and not dest_rel) or dest_perm["level"] not in ("system_admin", "owner", "administrator", "editor"):
+                raise HTTPException(status_code=403, detail="Tidak diizinkan memulihkan item ke direktori tujuan.")
             dest_parent = os.path.dirname(dest_abs)
             os.makedirs(dest_parent, exist_ok=True)
             final_dest = _unique_dest_path(dest_parent, os.path.basename(dest_abs))
@@ -5870,31 +6067,58 @@ def empty_trash_bin(
     storage_root = _storage_dir()
     trash_dir, _ = _trash_dir_and_meta(storage_root)
     removed = 0
+    clean_u = str(eff_user or "").strip().lower()
     with _TRASH_META_LOCK:
-        if os.path.isdir(trash_dir):
-            for entry in os.listdir(trash_dir):
-                if entry == ".trash_meta.json":
-                    continue
-                fp = os.path.join(trash_dir, entry)
-                try:
-                    if os.path.isdir(fp) and not os.path.islink(fp):
-                        shutil.rmtree(fp)
-                    else:
-                        os.remove(fp)
-                    removed += 1
-                except Exception as exc:
-                    logger.warning(f"Gagal menghapus item trash {entry}: {exc}")
-        _save_trash_meta(storage_root, {})
+        meta = _load_trash_meta(storage_root)
+        if is_admin:
+            if os.path.isdir(trash_dir):
+                for entry in os.listdir(trash_dir):
+                    if entry == ".trash_meta.json":
+                        continue
+                    fp = os.path.join(trash_dir, entry)
+                    try:
+                        if os.path.isdir(fp) and not os.path.islink(fp):
+                            shutil.rmtree(fp)
+                        else:
+                            os.remove(fp)
+                        removed += 1
+                    except Exception as exc:
+                        logger.warning(f"Gagal menghapus item trash {entry}: {exc}")
+            _save_trash_meta(storage_root, {})
+        else:
+            meta_dirty = False
+            if os.path.isdir(trash_dir) and clean_u:
+                for entry in os.listdir(trash_dir):
+                    if entry == ".trash_meta.json":
+                        continue
+                    owner = str((meta.get(entry) or {}).get("deleted_by") or "").strip().lower()
+                    if owner != clean_u:
+                        continue
+                    fp = os.path.join(trash_dir, entry)
+                    try:
+                        if os.path.isdir(fp) and not os.path.islink(fp):
+                            shutil.rmtree(fp)
+                        else:
+                            os.remove(fp)
+                        removed += 1
+                        if entry in meta:
+                            meta.pop(entry, None)
+                            meta_dirty = True
+                    except Exception as exc:
+                        logger.warning(f"Gagal menghapus item trash {entry}: {exc}")
+            if meta_dirty:
+                _save_trash_meta(storage_root, meta)
 
     invalidate_disk_usage_cache()
     return {"success": True, "removed_count": removed}
 
 
-def _launch_storage_job(op_name: str, worker_fn) -> Dict[str, Any]:
+def _launch_storage_job(op_name: str, worker_fn, owner_uid: Optional[int] = None) -> Dict[str, Any]:
     """Menjalankan operasi storage besar (copy/move/delete) sebagai background job terpantau."""
     job_id = uuid.uuid4().hex[:16]
     rec = {
         "job_id": job_id,
+        "owner_uid": int(owner_uid) if owner_uid is not None else None,
         "operation": op_name,
         "status": "running",
         "created_at": datetime.now(timezone.utc).isoformat(),
@@ -5926,11 +6150,18 @@ def _launch_storage_job(op_name: str, worker_fn) -> Dict[str, Any]:
 @router.get("/jobs/{job_id}")
 def get_storage_job_status(job_id: str, current_user: Dict[str, Any] = Depends(get_current_user)):
     """Memeriksa status dan progres background job copy/move/delete."""
-    verify_active_jwt_user(current_user, allow_stream_scope=False)
+    user_rec = verify_active_jwt_user(current_user, allow_stream_scope=False)
+    caller_uid = int(user_rec.get("id") or 0)
+    caller_uname = str(user_rec.get("username") or "").strip().lower()
+    caller_role = normalize_user_role(user_rec.get("role"))
+    caller_is_admin = bool(caller_role in ("admin", "root") or is_admin_username(caller_uname))
     with _STORAGE_JOBS_LOCK:
         job = _STORAGE_JOBS.get(job_id)
         if not job:
             raise HTTPException(status_code=404, detail="Job storage tidak ditemukan.")
+        owner_uid = job.get("owner_uid")
+        if owner_uid is not None and int(owner_uid) != caller_uid and not caller_is_admin:
+            raise HTTPException(status_code=403, detail="Tidak diizinkan mengakses status job milik pengguna lain.")
         return dict(job)
 
 
@@ -5941,9 +6172,11 @@ def enqueue_copy_job(
     allowed_disks: Optional[str] = Query(default=None),
     current_user: Dict[str, Any] = Depends(get_current_user),
 ):
+    user_rec = verify_active_jwt_user(current_user, allow_stream_scope=False)
     return _launch_storage_job(
         "copy",
         lambda: copy_files_or_folders(req, username=username, allowed_disks=allowed_disks, current_user=current_user),
+        owner_uid=int(user_rec.get("id") or 0),
     )
 
 
@@ -5954,9 +6187,11 @@ def enqueue_move_job(
     allowed_disks: Optional[str] = Query(default=None),
     current_user: Dict[str, Any] = Depends(get_current_user),
 ):
+    user_rec = verify_active_jwt_user(current_user, allow_stream_scope=False)
     return _launch_storage_job(
         "move",
         lambda: move_files_or_folders(req, username=username, allowed_disks=allowed_disks, current_user=current_user),
+        owner_uid=int(user_rec.get("id") or 0),
     )
 
 
@@ -5967,9 +6202,11 @@ def enqueue_delete_job(
     allowed_disks: Optional[str] = Query(default=None),
     current_user: Dict[str, Any] = Depends(get_current_user),
 ):
+    user_rec = verify_active_jwt_user(current_user, allow_stream_scope=False)
     return _launch_storage_job(
         "delete",
         lambda: delete_file_or_folder(req, username=username, allowed_disks=allowed_disks, current_user=current_user),
+        owner_uid=int(user_rec.get("id") or 0),
     )
 
 
@@ -6054,6 +6291,8 @@ def create_storage_public_share(
         raise HTTPException(status_code=400, detail="Path berkas atau folder tidak boleh kosong.")
 
     eff_user, allowed_list, is_admin = _resolve_authenticated_acl(current_user, None, None)
+    if _is_protected_trash_meta_rel(canonical_rel) or (not is_admin and _is_trash_rel(canonical_rel)):
+        raise HTTPException(status_code=403, detail="Tidak diizinkan membagikan item di dalam Trash.")
     user_rec = _resolve_caller_user_record(current_user, eff_user)
     db_path = _db_path()
     perm = resolve_effective_path_permission(canonical_rel, user_rec, allowed_list, is_admin, db_path=db_path)
@@ -6342,6 +6581,8 @@ def list_account_shares(
     if not canonical_rel:
         raise HTTPException(status_code=400, detail="target_path tidak boleh kosong.")
     eff_user, allowed_list, is_admin = _resolve_authenticated_acl(current_user, None, None)
+    if _is_protected_trash_meta_rel(canonical_rel) or (not is_admin and _is_trash_rel(canonical_rel)):
+        raise HTTPException(status_code=403, detail="Tidak diizinkan membagikan item di dalam Trash.")
     db_path = _db_path()
     user_rec = _resolve_caller_user_record(current_user, eff_user, db_path=db_path)
     perm = resolve_effective_path_permission(canonical_rel, user_rec, allowed_list, is_admin, db_path=db_path)
@@ -6367,6 +6608,8 @@ def create_or_update_account_share(
         raise HTTPException(status_code=400, detail="Peran berbagi internal harus viewer, editor, atau administrator.")
 
     eff_user, allowed_list, is_admin = _resolve_authenticated_acl(current_user, None, None)
+    if _is_protected_trash_meta_rel(canonical_rel) or (not is_admin and _is_trash_rel(canonical_rel)):
+        raise HTTPException(status_code=403, detail="Tidak diizinkan membagikan item di dalam Trash.")
     db_path = _db_path()
     user_rec = _resolve_caller_user_record(current_user, eff_user, db_path=db_path)
     perm = resolve_effective_path_permission(canonical_rel, user_rec, allowed_list, is_admin, db_path=db_path)
@@ -9573,6 +9816,8 @@ def _build_storage_info_payload(
     canonical_rel, target_abs = _resolve_storage_or_400(storage_root, raw_path)
     if not canonical_rel:
         raise HTTPException(status_code=400, detail="Path tidak boleh kosong.")
+    if canonical_rel.startswith(".trash/") and not _can_access_trash_entry(storage_root, canonical_rel, str((user_rec or {}).get("username") or ""), is_admin):
+        raise HTTPException(status_code=403, detail="Tidak diizinkan mengakses info item Trash milik pengguna lain.")
     perm = resolve_effective_path_permission(canonical_rel, user_rec, allowed_list, is_admin, db_path=db_path)
     if perm["level"] == "none":
         raise HTTPException(status_code=403, detail="Tidak diizinkan mengakses berkas atau folder ini.")
@@ -9681,6 +9926,8 @@ def _build_batch_zip_spooled(
         canonical_rel, target_abs = _resolve_storage_or_400(storage_root, raw_p)
         if not canonical_rel:
             raise HTTPException(status_code=400, detail="Path tidak boleh kosong.")
+        if canonical_rel.startswith(".trash/") and not _can_access_trash_entry(storage_root, canonical_rel, str((user_rec or {}).get("username") or ""), is_admin):
+            raise HTTPException(status_code=403, detail="Tidak diizinkan mengunduh item Trash milik pengguna lain.")
         perm = resolve_effective_path_permission(canonical_rel, user_rec, allowed_list, is_admin, db_path=db_path)
         if perm["level"] == "none":
             raise HTTPException(status_code=403, detail=f"Tidak diizinkan mengunduh '{canonical_rel}'.")
@@ -10080,6 +10327,8 @@ def extract_zip_archive_endpoint(
         src_rel, src_abs = resolve_safe_storage_target(storage_root, raw_path)
     except ValueError:
         raise HTTPException(status_code=400, detail="Path arsip tidak valid.")
+    if _is_protected_trash_meta_rel(src_rel) or (src_rel.startswith(".trash/") and not _can_access_trash_entry(storage_root, src_rel, eff_user, is_admin)):
+        raise HTTPException(status_code=403, detail="Tidak diizinkan mengekstrak item di dalam Trash.")
     if not os.path.isfile(src_abs):
         raise HTTPException(status_code=404, detail="Berkas arsip tidak ditemukan.")
     if not src_abs.lower().endswith(".zip"):
@@ -10090,6 +10339,8 @@ def extract_zip_archive_endpoint(
         raise HTTPException(status_code=403, detail="Akses baca ke arsip ditolak.")
 
     parent_rel = os.path.dirname(src_rel).replace("\\", "/")
+    if not is_admin and _is_trash_rel(parent_rel):
+        raise HTTPException(status_code=403, detail="Tidak diizinkan mengekstrak arsip ke dalam Trash.")
     write_perm = resolve_effective_path_permission(parent_rel, user_rec, allowed_list, is_admin, db_path=db_path)
     if not is_admin and write_perm["level"] not in ("owner", "administrator", "editor", "write", "admin"):
         raise HTTPException(status_code=403, detail="Anda tidak memiliki izin tulis di folder tujuan.")
@@ -10137,6 +10388,8 @@ def compress_to_zip_endpoint(
             rel_p, abs_p = resolve_safe_storage_target(storage_root, str(rp or "").strip())
         except ValueError:
             raise HTTPException(status_code=400, detail=f"Path tidak valid: {rp}")
+        if _is_protected_trash_meta_rel(rel_p) or (rel_p.startswith(".trash/") and not _can_access_trash_entry(storage_root, rel_p, eff_user, is_admin)):
+            raise HTTPException(status_code=403, detail="Tidak diizinkan mengompres item Trash milik pengguna lain.")
         if not os.path.exists(abs_p):
             raise HTTPException(status_code=404, detail=f"Berkas atau folder tidak ditemukan: {rel_p}")
         perm = resolve_effective_path_permission(rel_p, user_rec, allowed_list, is_admin, db_path=db_path)
@@ -10146,6 +10399,8 @@ def compress_to_zip_endpoint(
 
     first_rel, first_abs = src_pairs[0]
     parent_rel = os.path.dirname(first_rel).replace("\\", "/")
+    if not is_admin and _is_trash_rel(parent_rel):
+        raise HTTPException(status_code=403, detail="Tidak diizinkan membuat arsip ZIP di dalam Trash.")
     write_perm = resolve_effective_path_permission(parent_rel, user_rec, allowed_list, is_admin, db_path=db_path)
     if not is_admin and write_perm["level"] not in ("owner", "administrator", "editor", "write", "admin"):
         raise HTTPException(status_code=403, detail="Anda tidak memiliki izin tulis di folder tujuan.")
@@ -11406,6 +11661,7 @@ def lookup_audio_metadata_online(
     current_user: Dict[str, Any] = Depends(get_current_user),
 ):
     """Pencarian otomatis metadata lagu & album art dari iTunes Search + MusicBrainz/Cover Art Archive."""
+    verify_active_jwt_user(current_user, allow_stream_scope=False)
     term, candidates = _lookup_audio_candidates_core(
         title=payload.title,
         artist=payload.artist,
@@ -11435,11 +11691,18 @@ def update_audio_artwork(
     if not canonical_rel:
         raise HTTPException(status_code=400, detail="Path berkas audio wajib diisi.")
     eff_user, allowed_list, is_admin = _resolve_authenticated_acl(current_user, None, None)
+    if _is_protected_trash_meta_rel(canonical_rel) or (not is_admin and _is_trash_rel(canonical_rel)):
+        raise HTTPException(status_code=403, detail="Tidak diizinkan mengubah album art item di dalam Trash.")
     user_rec = _resolve_caller_user_record(current_user, eff_user)
     db_path = _db_path()
     perm = resolve_effective_path_permission(canonical_rel, user_rec, allowed_list, is_admin, db_path=db_path)
     if not is_admin and perm["level"] not in ("system_admin", "owner", "administrator", "editor", "write", "admin"):
         raise HTTPException(status_code=403, detail="Tidak diizinkan mengubah album art berkas ini.")
+    if perm["level"] == "editor":
+        caller_uid = user_rec.get("id") if user_rec else None
+        up_owner = get_internal_upload_owner(canonical_rel, db_path=db_path)
+        if caller_uid is None or not up_owner or int(up_owner["uploaded_by_user_id"]) != int(caller_uid):
+            raise HTTPException(status_code=403, detail="Editor hanya diizinkan mengubah album art berkas yang diunggah sendiri.")
     if not os.path.isfile(abs_path):
         raise HTTPException(status_code=404, detail="Berkas audio tidak ditemukan.")
 
@@ -11525,11 +11788,18 @@ def update_audio_metadata(
     if not canonical_rel:
         raise HTTPException(status_code=400, detail="Path berkas audio wajib diisi.")
     eff_user, allowed_list, is_admin = _resolve_authenticated_acl(current_user, None, None)
+    if _is_protected_trash_meta_rel(canonical_rel) or (not is_admin and _is_trash_rel(canonical_rel)):
+        raise HTTPException(status_code=403, detail="Tidak diizinkan mengubah metadata item di dalam Trash.")
     user_rec = _resolve_caller_user_record(current_user, eff_user)
     db_path = _db_path()
     perm = resolve_effective_path_permission(canonical_rel, user_rec, allowed_list, is_admin, db_path=db_path)
     if not is_admin and perm["level"] not in ("system_admin", "owner", "administrator", "editor", "write", "admin"):
         raise HTTPException(status_code=403, detail="Tidak diizinkan mengubah metadata berkas ini.")
+    if perm["level"] == "editor":
+        caller_uid = user_rec.get("id") if user_rec else None
+        up_owner = get_internal_upload_owner(canonical_rel, db_path=db_path)
+        if caller_uid is None or not up_owner or int(up_owner["uploaded_by_user_id"]) != int(caller_uid):
+            raise HTTPException(status_code=403, detail="Editor hanya diizinkan mengubah metadata berkas yang diunggah sendiri.")
     if not os.path.isfile(abs_path):
         raise HTTPException(status_code=404, detail="Berkas audio tidak ditemukan.")
     ext = os.path.splitext(abs_path)[1].lower()

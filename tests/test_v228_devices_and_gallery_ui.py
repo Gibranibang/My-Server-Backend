@@ -66,9 +66,12 @@ class TestV228DevicesAndGalleryUi(unittest.TestCase):
         devs_after = list_devices(caller=caller)
         self.assertEqual(len(devs_after), 2)
 
-        # Cross-user same IP (e.g. second user logged in earlier on IPv6 phone, then admin logs in on same phone)
-        # collapses strictly to 1 active canonical entry for that IP!
+        # Two distinct real users sharing the same IPv6 network stay strictly isolated per account!
         with app_db.get_db(self.db_path) as conn:
+            conn.execute(
+                "UPDATE users SET password_hash = 'configured-hash' WHERE id IN (?, ?)",
+                (uid_ilham, uid_admin),
+            )
             conn.execute(
                 """
                 INSERT INTO devices (device_id, user_id, device_name, device_type, app_version, ip_address, mac_address, last_seen, created_at)
@@ -80,8 +83,8 @@ class TestV228DevicesAndGalleryUi(unittest.TestCase):
             )
         devs_cross = list_devices(caller=caller)
         v6_rows = [d for d in devs_cross if "2402:8780" in d.ip_address]
-        self.assertEqual(len(v6_rows), 1)
-        self.assertEqual(v6_rows[0].username, "admin")
+        self.assertEqual(len(v6_rows), 2)
+        self.assertEqual({d.username for d in v6_rows}, {"ilham", "admin"})
 
     def test_explorer_html_fixes_mobile_gallery_picker_and_toolbar_layout(self):
         explorer_path = os.path.join(os.path.dirname(os.path.dirname(__file__)), "app", "templates", "explorer.html")

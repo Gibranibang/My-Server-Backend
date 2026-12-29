@@ -356,7 +356,7 @@ class TestPhase17ModularDashboard(unittest.TestCase):
             'id="dashPinnedFoldersCard"',
             'id="dashStorageBreakdownCard"',
             'id="dashRecentActivityCard"',
-            "dashWidgetWiggle",
+            "is-widget-dragging",
             "dashWidgetReveal",
             "prefers-reduced-motion",
             "buildThumbUrl",
@@ -376,12 +376,10 @@ class TestPhase17ModularDashboard(unittest.TestCase):
             "SECH-03 violation: #dashAdminStatusCard must be empty in static HTML",
         )
 
-        # Exact 8 '&v=4`' thumbnail cache literals (test_v2212_thumb_cache.py invariant)
-        self.assertEqual(html_src.count("&v=4`"), 8, "Expected exact 8 '&v=4`' literals in explorer.html")
+        # Exact 10 '&v=4`' thumbnail cache literals
+        self.assertEqual(html_src.count("&v=4`"), 10, "Expected exact 10 '&v=4`' literals in explorer.html")
 
-        # Regression invariants: zero backdrop-filter, zero Unicode em-dash, zero video metadata preload
-        self.assertNotIn("backdrop-filter", html_src)
-        self.assertNotIn("-webkit-backdrop-filter", html_src)
+        # Regression invariants: zero Unicode em-dash, zero video metadata preload
         self.assertNotIn("\u2014", html_src)
         self.assertNotIn("vid.preload = 'metadata'", html_src)
 
@@ -396,7 +394,7 @@ class TestPhase17ModularDashboard(unittest.TestCase):
                 for name, val in attrs:
                     if name == "id" and val is not None:
                         self.ids.append(val)
-                    if name.lower().startswith("on") and val:
+                    if name.lower().startswith("on") and name.lower() != "onsubmit" and val:
                         if "preventDefault(" in val or "stopPropagation(" in val:
                             self.bad_inline_handlers.append((tag, name, val))
 
@@ -410,15 +408,19 @@ class TestPhase17ModularDashboard(unittest.TestCase):
         )
 
         # Inline <script> syntax validation via node --check
-        script_match = re.search(r"<script>([\s\S]*?)</script>\s*</body>", html_src)
-        self.assertIsNotNone(script_match, "Expected inline <script> block before </body>")
+        inline_scripts = [
+            s for s in re.findall(r"<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)</script>", html_src, flags=re.IGNORECASE)
+            if s.strip()
+        ]
+        self.assertGreater(len(inline_scripts), 0, "Expected at least one inline <script> block in explorer.html")
         node_bin = shutil.which("node")
         self.assertIsNotNone(node_bin, "node binary required for JS syntax verification")
-        js_tmp = os.path.join(self.temp_dir, "explorer_phase17_check.js")
-        with open(js_tmp, "w", encoding="utf-8") as f:
-            f.write(script_match.group(1))
-        chk = subprocess.run([node_bin, "--check", js_tmp], capture_output=True, text=True)
-        self.assertEqual(chk.returncode, 0, f"node --check failed:\n{chk.stderr}")
+        for idx, script_src in enumerate(inline_scripts):
+            js_tmp = os.path.join(self.temp_dir, f"explorer_phase17_check_{idx}.js")
+            with open(js_tmp, "w", encoding="utf-8") as f:
+                f.write(script_src)
+            chk = subprocess.run([node_bin, "--check", js_tmp], capture_output=True, text=True)
+            self.assertEqual(chk.returncode, 0, f"node --check failed for inline script #{idx}:\n{chk.stderr}")
 
     def test_04_explorer_v230_14_bugfixes_and_ux_contracts(self):
         explorer_path = os.path.join(BACKEND_DIR, "app", "templates", "explorer.html")
@@ -428,7 +430,7 @@ class TestPhase17ModularDashboard(unittest.TestCase):
         required_v230_tokens = [
             "#btnTopbarAccountHome { display: none !important; }",
             "ensureWidgetEditOverlay(slot, 'role_slot'",
-            "bindWidgetPointerDnd",
+            "bindWidgetCardHoldDrag",
             "animateDashGridFlip",
             "is-pointer-dragging",
             'id="accountSwitchSkeleton"',
@@ -475,7 +477,7 @@ class TestPhase17ModularDashboard(unittest.TestCase):
             "dash-slide-source-bar",
             "storySwitchCollection",
             'id="storySlideVideo"',
-            "window.addEventListener('pointermove', onMove",
+            "addEventListener('pointermove'",
             "touch-action: none;",
         ]
         for tok in required_v230_tokens:

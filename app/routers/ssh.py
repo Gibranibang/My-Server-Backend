@@ -4,6 +4,7 @@ Provides Desktop-parity SSH connection testing, profile storage, and bounded
 command execution exclusively for authenticated administrators.
 """
 
+import asyncio
 import json
 import os
 import shutil
@@ -14,20 +15,22 @@ from typing import Any, Dict, Optional
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
-from app.auth import get_current_user, verify_active_jwt_user
+from app.auth import require_control_plane_admin, verify_active_jwt_user
 from app.config import DATA_DIR, is_admin_username
+from app.database import normalize_user_role
 
 router = APIRouter(prefix="/api/v1/admin/ssh", tags=["admin-ssh"])
 
 _SSH_PROFILE_PATH = os.path.join(DATA_DIR, "ssh_profile.json")
 
 
-def _require_admin(current_user: Dict[str, Any]) -> None:
-    verify_active_jwt_user(current_user, allow_stream_scope=False)
-    role = str(current_user.get("role") or "").strip().lower()
-    uname = str(current_user.get("username") or "").strip().lower()
-    if role != "admin" and not is_admin_username(uname):
+def _require_admin(current_user: Dict[str, Any]) -> Dict[str, Any]:
+    user_rec = verify_active_jwt_user(current_user, allow_stream_scope=False)
+    db_role = normalize_user_role(user_rec.get("role"))
+    uname = str(user_rec.get("username") or "").strip().lower()
+    if db_role not in ("admin", "root") and not is_admin_username(uname):
         raise HTTPException(status_code=403, detail="Administrator access required.")
+    return user_rec
 
 
 def _load_profile() -> Dict[str, Any]:
@@ -216,7 +219,7 @@ def _run_ssh_command(
 
 
 @router.get("/config")
-async def get_ssh_config(current_user: Dict[str, Any] = Depends(get_current_user)):
+async def get_ssh_config(current_user: Dict[str, Any] = Depends(require_control_plane_admin)):
     _require_admin(current_user)
     return {"status": "ok", "config": _load_profile()}
 
@@ -224,7 +227,7 @@ async def get_ssh_config(current_user: Dict[str, Any] = Depends(get_current_user
 @router.post("/config")
 async def save_ssh_config(
     payload: SshConfigRequest,
-    current_user: Dict[str, Any] = Depends(get_current_user),
+    current_user: Dict[str, Any] = Depends(require_control_plane_admin),
 ):
     _require_admin(current_user)
     prof = _save_profile(payload.host, payload.port, payload.username)
@@ -234,11 +237,12 @@ async def save_ssh_config(
 @router.post("/test")
 async def test_ssh_connection(
     payload: SshExecRequest,
-    current_user: Dict[str, Any] = Depends(get_current_user),
+    current_user: Dict[str, Any] = Depends(require_control_plane_admin),
 ):
     _require_admin(current_user)
     prof = _load_profile()
-    res = _run_ssh_command(
+    res = await asyncio.to_thread(
+        _run_ssh_command,
         host=payload.host or prof["host"],
         port=payload.port or prof["port"],
         username=payload.username or prof["username"],
@@ -252,11 +256,12 @@ async def test_ssh_connection(
 @router.post("/exec")
 async def exec_ssh_command(
     payload: SshExecRequest,
-    current_user: Dict[str, Any] = Depends(get_current_user),
+    current_user: Dict[str, Any] = Depends(require_control_plane_admin),
 ):
     _require_admin(current_user)
     prof = _load_profile()
-    return _run_ssh_command(
+    return await asyncio.to_thread(
+        _run_ssh_command,
         host=payload.host or prof["host"],
         port=payload.port or prof["port"],
         username=payload.username or prof["username"],

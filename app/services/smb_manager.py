@@ -903,7 +903,7 @@ def _compute_shares_inventory(
             allowed_disks = user.get("allowed_disks")
             if not isinstance(allowed_disks, list):
                 allowed_disks = []
-            if user_is_admin or not _is_disk_forbidden_for_user(
+            if not _is_disk_forbidden_for_user(
                 disk_name, clean_u, allowed_disks, is_admin=user_is_admin
             ):
                 seen_users.add(clean_u)
@@ -1707,7 +1707,7 @@ def get_smb_shares_for_user(
                 continue
         except OSError:
             continue
-        if user_is_admin or not _is_disk_forbidden_for_user(
+        if not _is_disk_forbidden_for_user(
             disk_name, clean_u, allowed_disks, is_admin=user_is_admin
         ):
             result.append(

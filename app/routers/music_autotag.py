@@ -13,7 +13,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
-from app.auth import get_current_user
+from app.auth import get_control_plane_user
 from app.database import get_db
 
 router = APIRouter(prefix="/api/v1/music-autotag", tags=["music-autotag"])
@@ -130,7 +130,12 @@ def _st():
 
 def _uid_from_user(current_user: Dict[str, Any]) -> int:
     try:
-        return int(current_user.get("id") or current_user.get("user_id") or 0)
+        return int(
+            current_user.get("user_id")
+            or current_user.get("uid")
+            or current_user.get("id")
+            or 0
+        )
     except Exception:
         return 0
 
@@ -814,7 +819,7 @@ class DismissAutoTagRequest(BaseModel):
 
 
 @router.get("/capabilities")
-def get_autotag_capabilities(current_user: Dict[str, Any] = Depends(get_current_user)):
+def get_autotag_capabilities(current_user: Dict[str, Any] = Depends(get_control_plane_user)):
     return {
         "status": "ok",
         "fpcalc_available": bool(shutil.which("fpcalc")),
@@ -826,7 +831,7 @@ def get_autotag_capabilities(current_user: Dict[str, Any] = Depends(get_current_
 @router.post("/jobs")
 def create_autotag_job(
     payload: CreateAutoTagJobRequest,
-    current_user: Dict[str, Any] = Depends(get_current_user),
+    current_user: Dict[str, Any] = Depends(get_control_plane_user),
 ):
     st_mod = _st()
     db_path = st_mod._db_path()
@@ -919,7 +924,7 @@ def create_autotag_job(
 
 
 @router.get("/jobs")
-def list_autotag_jobs(current_user: Dict[str, Any] = Depends(get_current_user)):
+def list_autotag_jobs(current_user: Dict[str, Any] = Depends(get_control_plane_user)):
     db_path = _st()._db_path()
     _ensure_autotag_tables(db_path)
     uid = _uid_from_user(current_user)
@@ -932,7 +937,7 @@ def list_autotag_jobs(current_user: Dict[str, Any] = Depends(get_current_user)):
 
 
 @router.get("/jobs/{job_id}")
-def get_autotag_job(job_id: str, current_user: Dict[str, Any] = Depends(get_current_user)):
+def get_autotag_job(job_id: str, current_user: Dict[str, Any] = Depends(get_control_plane_user)):
     db_path = _st()._db_path()
     _ensure_autotag_tables(db_path)
     uid = _uid_from_user(current_user)
@@ -953,7 +958,7 @@ def get_autotag_job_items(
     sort: str = Query(default="risk"),
     offset: int = Query(default=0, ge=0),
     limit: int = Query(default=50, ge=1, le=100),
-    current_user: Dict[str, Any] = Depends(get_current_user),
+    current_user: Dict[str, Any] = Depends(get_control_plane_user),
 ):
     db_path = _st()._db_path()
     _ensure_autotag_tables(db_path)
@@ -1010,7 +1015,7 @@ def get_autotag_job_items(
 
 
 @router.post("/jobs/{job_id}/pause")
-def pause_autotag_job(job_id: str, current_user: Dict[str, Any] = Depends(get_current_user)):
+def pause_autotag_job(job_id: str, current_user: Dict[str, Any] = Depends(get_control_plane_user)):
     db_path = _st()._db_path()
     _ensure_autotag_tables(db_path)
     uid = _uid_from_user(current_user)
@@ -1027,7 +1032,7 @@ def pause_autotag_job(job_id: str, current_user: Dict[str, Any] = Depends(get_cu
 
 
 @router.post("/jobs/{job_id}/resume")
-def resume_autotag_job(job_id: str, current_user: Dict[str, Any] = Depends(get_current_user)):
+def resume_autotag_job(job_id: str, current_user: Dict[str, Any] = Depends(get_control_plane_user)):
     db_path = _st()._db_path()
     _ensure_autotag_tables(db_path)
     uid = _uid_from_user(current_user)
@@ -1046,7 +1051,7 @@ def resume_autotag_job(job_id: str, current_user: Dict[str, Any] = Depends(get_c
 
 
 @router.post("/jobs/{job_id}/cancel")
-def cancel_autotag_job(job_id: str, current_user: Dict[str, Any] = Depends(get_current_user)):
+def cancel_autotag_job(job_id: str, current_user: Dict[str, Any] = Depends(get_control_plane_user)):
     db_path = _st()._db_path()
     _ensure_autotag_tables(db_path)
     uid = _uid_from_user(current_user)
@@ -1067,7 +1072,7 @@ def select_autotag_job_item(
     job_id: str,
     item_id: int,
     payload: SelectJobItemRequest,
-    current_user: Dict[str, Any] = Depends(get_current_user),
+    current_user: Dict[str, Any] = Depends(get_control_plane_user),
 ):
     db_path = _st()._db_path()
     _ensure_autotag_tables(db_path)
@@ -1103,7 +1108,7 @@ def select_autotag_job_item(
 def apply_autotag_job(
     job_id: str,
     payload: ApplyJobRequest,
-    current_user: Dict[str, Any] = Depends(get_current_user),
+    current_user: Dict[str, Any] = Depends(get_control_plane_user),
 ):
     st_mod = _st()
     db_path = st_mod._db_path()
@@ -1126,65 +1131,86 @@ def apply_autotag_job(
             "SELECT id, rel_path, best_candidate_json FROM music_autotag_job_items WHERE job_id = ? AND checked = 1 AND status IN ('high', 'review')",
             (job_id,),
         ).fetchall()
-        if not rows:
-            return {"status": "ok", "batch_id": "", "applied_count": 0, "updated_items": {}, "cover_version": now_ms}
+    if not rows:
+        return {"status": "ok", "batch_id": "", "applied_count": 0, "updated_items": {}, "cover_version": now_ms}
 
+    prepared_items: List[Tuple[int, str, str, Dict[str, Any], Dict[str, Any], str, int, int, int]] = []
+    # Phase 1: resolve paths, check ACL, and read current tags in a brief read-only DB session.
+    candidates: List[Tuple[int, str, str, Dict[str, Any]]] = []
+    for item_id, rel_path, best_raw in rows:
+        try:
+            cand = json.loads(best_raw or "{}")
+        except Exception:
+            cand = {}
+        if not cand:
+            continue
+        try:
+            canonical_rel, abs_path = st_mod._resolve_storage_or_400(storage_root, rel_path)
+        except HTTPException:
+            continue
+        if not _check_write_perm(canonical_rel, current_user) or not os.path.isfile(abs_path):
+            continue
+        candidates.append((item_id, canonical_rel, abs_path, cand))
+
+    if not candidates:
+        return {"status": "ok", "batch_id": "", "applied_count": 0, "updated_items": {}, "cover_version": now_ms}
+
+    before_map: Dict[str, Dict[str, Any]] = {}
+    with get_db(db_path) as conn:
+        for _item_id, canonical_rel, abs_path, _cand in candidates:
+            before_map[canonical_rel] = _read_current_tag_row(conn, canonical_rel, abs_path)
+
+    # Phase 2: perform cover HTTP download and ffmpeg writes outside any SQLite transaction.
+    for item_id, canonical_rel, abs_path, cand in candidates:
+        before_meta = before_map[canonical_rel]
+        after_meta = dict(before_meta)
+        fill_only = bool(payload.fill_empty_only)
+
+        for field in ("title", "artist", "album", "album_artist", "genre"):
+            val = str(cand.get(field) or "").strip()
+            if not val:
+                continue
+            cur_val = str(before_meta.get(field) or "").strip()
+            if fill_only and cur_val and cur_val.lower() not in _GENERIC_ARTISTS:
+                continue
+            after_meta[field] = val
+        for int_field in ("year", "track_no", "disc_no"):
+            val = int(cand.get(int_field) or 0)
+            if val <= 0:
+                continue
+            if fill_only and int(before_meta.get(int_field) or 0) > 0:
+                continue
+            after_meta[int_field] = val
+
+        snap_path, had_cov = _snapshot_existing_cover(db_path, batch_id, canonical_rel)
+        changed_cov = 0
+        art_url = str(cand.get("artwork_url") or "").strip()
+        if art_url and (not fill_only or not had_cov) and st_mod._is_allowed_artwork_url(art_url):
+            code, raw_img = st_mod._http_get_bytes_safe(
+                art_url, timeout=8.0, max_bytes=st_mod._MAX_ARTWORK_BYTES, restrict_artwork_hosts=True
+            )
+            if code == 200 and raw_img and _save_cover_bytes(canonical_rel, raw_img):
+                changed_cov = 1
+                if payload.embed_into_file:
+                    st_mod._embed_cover_via_ffmpeg(abs_path, st_mod._audio_cover_override_path(canonical_rel))
+
+        wrote_file = False
+        if payload.embed_into_file:
+            wrote_file, _ = st_mod._write_audio_tags_via_ffmpeg(abs_path, after_meta)
+        after_meta["is_override"] = not wrote_file
+        after_meta["is_auto_tagged"] = True
+        after_meta["cover_changed"] = bool(changed_cov)
+        updated_items[canonical_rel] = after_meta
+        prepared_items.append((
+            item_id, canonical_rel, abs_path, before_meta, after_meta,
+            snap_path, had_cov, changed_cov, 0 if wrote_file else 1,
+        ))
+
+    # Phase 3: commit all DB updates in a single short write transaction.
+    with get_db(db_path) as conn:
         batch_rows = []
-        for item_id, rel_path, best_raw in rows:
-            try:
-                cand = json.loads(best_raw or "{}")
-            except Exception:
-                cand = {}
-            if not cand:
-                continue
-            try:
-                canonical_rel, abs_path = st_mod._resolve_storage_or_400(storage_root, rel_path)
-            except HTTPException:
-                continue
-            if not _check_write_perm(canonical_rel, current_user) or not os.path.isfile(abs_path):
-                continue
-
-            before_meta = _read_current_tag_row(conn, canonical_rel, abs_path)
-            after_meta = dict(before_meta)
-            fill_only = bool(payload.fill_empty_only)
-
-            for field in ("title", "artist", "album", "album_artist", "genre"):
-                val = str(cand.get(field) or "").strip()
-                if not val:
-                    continue
-                cur_val = str(before_meta.get(field) or "").strip()
-                if fill_only and cur_val and cur_val.lower() not in _GENERIC_ARTISTS:
-                    continue
-                after_meta[field] = val
-            for int_field in ("year", "track_no", "disc_no"):
-                val = int(cand.get(int_field) or 0)
-                if val <= 0:
-                    continue
-                if fill_only and int(before_meta.get(int_field) or 0) > 0:
-                    continue
-                after_meta[int_field] = val
-
-            snap_path, had_cov = _snapshot_existing_cover(db_path, batch_id, canonical_rel)
-            changed_cov = 0
-            art_url = str(cand.get("artwork_url") or "").strip()
-            if art_url and (not fill_only or not had_cov) and st_mod._is_allowed_artwork_url(art_url):
-                code, raw_img = st_mod._http_get_bytes_safe(
-                    art_url, timeout=8.0, max_bytes=st_mod._MAX_ARTWORK_BYTES, restrict_artwork_hosts=True
-                )
-                if code == 200 and raw_img and _save_cover_bytes(canonical_rel, raw_img):
-                    changed_cov = 1
-                    if payload.embed_into_file:
-                        st_mod._embed_cover_via_ffmpeg(abs_path, st_mod._audio_cover_override_path(canonical_rel))
-
-            wrote_file = False
-            if payload.embed_into_file:
-                wrote_file, _ = st_mod._write_audio_tags_via_ffmpeg(abs_path, after_meta)
-            _upsert_tag_row(conn, canonical_rel, abs_path, after_meta, 0 if wrote_file else 1, 1, now_ms)
-            after_meta["is_override"] = not wrote_file
-            after_meta["is_auto_tagged"] = True
-            after_meta["cover_changed"] = bool(changed_cov)
-            updated_items[canonical_rel] = after_meta
-
+        for item_id, canonical_rel, abs_path, before_meta, after_meta, snap_path, had_cov, changed_cov, is_ovr in prepared_items:
+            _upsert_tag_row(conn, canonical_rel, abs_path, after_meta, is_ovr, 1, now_ms)
             batch_rows.append((
                 batch_id, canonical_rel, json.dumps(before_meta), json.dumps(after_meta),
                 snap_path, had_cov, changed_cov, 0,
@@ -1218,7 +1244,7 @@ def apply_autotag_job(
 @router.post("/batch-edit")
 def batch_edit_metadata(
     payload: BatchEditRequest,
-    current_user: Dict[str, Any] = Depends(get_current_user),
+    current_user: Dict[str, Any] = Depends(get_control_plane_user),
 ):
     st_mod = _st()
     db_path = st_mod._db_path()
@@ -1279,78 +1305,97 @@ def batch_edit_metadata(
     batch_rows = []
     seen: set = set()
 
-    with get_db(db_path) as conn:
-        for raw_p in (payload.paths or [])[:_MAX_BATCH_PATHS]:
-            try:
-                canonical_rel, abs_path = st_mod._resolve_storage_or_400(storage_root, raw_p)
-            except HTTPException:
-                skipped_count += 1
-                continue
-            if not canonical_rel or canonical_rel in seen or not os.path.isfile(abs_path):
-                continue
-            seen.add(canonical_rel)
-            if not _check_write_perm(canonical_rel, current_user):
-                skipped_count += 1
-                continue
-            before_meta = _read_current_tag_row(conn, canonical_rel, abs_path)
-            if payload.skip_manual_overrides and before_meta.get("is_override") and not before_meta.get("is_auto_tagged"):
-                skipped_count += 1
-                continue
+    # Phase 1: resolve paths and verify write ACL before touching SQLite.
+    candidates: List[Tuple[str, str]] = []
+    for raw_p in (payload.paths or [])[:_MAX_BATCH_PATHS]:
+        try:
+            canonical_rel, abs_path = st_mod._resolve_storage_or_400(storage_root, raw_p)
+        except HTTPException:
+            skipped_count += 1
+            continue
+        if not canonical_rel or canonical_rel in seen or not os.path.isfile(abs_path):
+            continue
+        seen.add(canonical_rel)
+        if not _check_write_perm(canonical_rel, current_user):
+            skipped_count += 1
+            continue
+        candidates.append((canonical_rel, abs_path))
 
-            after_meta = dict(before_meta)
-            changed_any = False
-            for k, v in clean_patch.items():
-                if k == "year":
-                    if payload.fill_empty_only and int(before_meta.get("year") or 0) > 0:
-                        continue
-                    if int(before_meta.get("year") or 0) != int(v):
-                        after_meta["year"] = int(v)
-                        changed_any = True
-                else:
-                    cur_v = str(before_meta.get(k) or "").strip()
-                    if payload.fill_empty_only and cur_v and cur_v.lower() not in _GENERIC_ARTISTS:
-                        continue
-                    if cur_v != str(v):
-                        after_meta[k] = str(v)
-                        changed_any = True
+    before_map: Dict[str, Dict[str, Any]] = {}
+    if candidates:
+        with get_db(db_path) as conn:
+            for canonical_rel, abs_path in candidates:
+                before_map[canonical_rel] = _read_current_tag_row(conn, canonical_rel, abs_path)
 
-            snap_path, had_cov = _snapshot_existing_cover(db_path, batch_id, canonical_rel)
-            changed_cov = 0
-            if art_mode == "remove":
-                ovr_path = st_mod._audio_cover_override_path(canonical_rel)
-                if os.path.isfile(ovr_path):
-                    try:
-                        os.unlink(ovr_path)
-                        changed_cov = 1
-                        changed_any = True
-                    except OSError:
-                        pass
-            elif art_mode == "set":
-                if not payload.fill_empty_only or not had_cov:
-                    if _save_cover_bytes(canonical_rel, art_bytes):
-                        changed_cov = 1
-                        changed_any = True
-                        if payload.embed_into_file:
-                            st_mod._embed_cover_via_ffmpeg(abs_path, st_mod._audio_cover_override_path(canonical_rel))
+    # Phase 2: perform cover file operations and ffmpeg writes outside any SQLite transaction.
+    prepared_items: List[Tuple[str, str, Dict[str, Any], Dict[str, Any], str, int, int, int]] = []
+    for canonical_rel, abs_path in candidates:
+        before_meta = before_map[canonical_rel]
+        if payload.skip_manual_overrides and before_meta.get("is_override") and not before_meta.get("is_auto_tagged"):
+            skipped_count += 1
+            continue
 
-            if not changed_any:
-                skipped_count += 1
-                continue
+        after_meta = dict(before_meta)
+        changed_any = False
+        for k, v in clean_patch.items():
+            if k == "year":
+                if payload.fill_empty_only and int(before_meta.get("year") or 0) > 0:
+                    continue
+                if int(before_meta.get("year") or 0) != int(v):
+                    after_meta["year"] = int(v)
+                    changed_any = True
+            else:
+                cur_v = str(before_meta.get(k) or "").strip()
+                if payload.fill_empty_only and cur_v and cur_v.lower() not in _GENERIC_ARTISTS:
+                    continue
+                if cur_v != str(v):
+                    after_meta[k] = str(v)
+                    changed_any = True
 
-            wrote_file = False
-            if payload.embed_into_file and any(k in clean_patch for k in clean_patch):
-                wrote_file, _ = st_mod._write_audio_tags_via_ffmpeg(abs_path, after_meta)
-            _upsert_tag_row(conn, canonical_rel, abs_path, after_meta, 0 if wrote_file else 1, 0, now_ms)
-            after_meta["is_override"] = not wrote_file
-            after_meta["is_auto_tagged"] = False
-            after_meta["cover_changed"] = bool(changed_cov)
-            updated_items[canonical_rel] = after_meta
-            batch_rows.append((
-                batch_id, canonical_rel, json.dumps(before_meta), json.dumps(after_meta),
-                snap_path, had_cov, changed_cov, 0,
-            ))
+        snap_path, had_cov = _snapshot_existing_cover(db_path, batch_id, canonical_rel)
+        changed_cov = 0
+        if art_mode == "remove":
+            ovr_path = st_mod._audio_cover_override_path(canonical_rel)
+            if os.path.isfile(ovr_path):
+                try:
+                    os.unlink(ovr_path)
+                    changed_cov = 1
+                    changed_any = True
+                except OSError:
+                    pass
+        elif art_mode == "set":
+            if not payload.fill_empty_only or not had_cov:
+                if _save_cover_bytes(canonical_rel, art_bytes):
+                    changed_cov = 1
+                    changed_any = True
+                    if payload.embed_into_file:
+                        st_mod._embed_cover_via_ffmpeg(abs_path, st_mod._audio_cover_override_path(canonical_rel))
 
-        if batch_rows:
+        if not changed_any:
+            skipped_count += 1
+            continue
+
+        wrote_file = False
+        if payload.embed_into_file and any(k in clean_patch for k in clean_patch):
+            wrote_file, _ = st_mod._write_audio_tags_via_ffmpeg(abs_path, after_meta)
+        after_meta["is_override"] = not wrote_file
+        after_meta["is_auto_tagged"] = False
+        after_meta["cover_changed"] = bool(changed_cov)
+        updated_items[canonical_rel] = after_meta
+        prepared_items.append((
+            canonical_rel, abs_path, before_meta, after_meta,
+            snap_path, had_cov, changed_cov, 0 if wrote_file else 1,
+        ))
+
+    # Phase 3: persist all DB rows in a single brief transaction.
+    if prepared_items:
+        with get_db(db_path) as conn:
+            for canonical_rel, abs_path, before_meta, after_meta, snap_path, had_cov, changed_cov, is_ovr in prepared_items:
+                _upsert_tag_row(conn, canonical_rel, abs_path, after_meta, is_ovr, 0, now_ms)
+                batch_rows.append((
+                    batch_id, canonical_rel, json.dumps(before_meta), json.dumps(after_meta),
+                    snap_path, had_cov, changed_cov, 0,
+                ))
             label = str(payload.label or "Shared Edit").strip()[:80]
             conn.execute(
                 "INSERT INTO music_meta_batches (id, user_id, batch_type, label, item_count, undone, created_at, undone_at) VALUES (?, ?, 'shared_edit', ?, ?, 0, ?, 0)",
@@ -1360,7 +1405,7 @@ def batch_edit_metadata(
                 "INSERT INTO music_meta_batch_items (batch_id, rel_path, before_meta_json, after_meta_json, before_cover_snapshot, had_cover_before, changed_cover, reverted) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                 batch_rows,
             )
-        conn.commit()
+            conn.commit()
 
     return {
         "status": "ok",
@@ -1373,7 +1418,7 @@ def batch_edit_metadata(
 
 
 @router.get("/batches")
-def list_meta_batches(current_user: Dict[str, Any] = Depends(get_current_user)):
+def list_meta_batches(current_user: Dict[str, Any] = Depends(get_control_plane_user)):
     db_path = _st()._db_path()
     _ensure_autotag_tables(db_path)
     uid = _uid_from_user(current_user)
@@ -1400,7 +1445,7 @@ def list_meta_batches(current_user: Dict[str, Any] = Depends(get_current_user)):
 
 
 @router.get("/batches/{batch_id}/items")
-def get_meta_batch_items(batch_id: str, current_user: Dict[str, Any] = Depends(get_current_user)):
+def get_meta_batch_items(batch_id: str, current_user: Dict[str, Any] = Depends(get_control_plane_user)):
     db_path = _st()._db_path()
     _ensure_autotag_tables(db_path)
     uid = _uid_from_user(current_user)
@@ -1434,7 +1479,7 @@ def get_meta_batch_items(batch_id: str, current_user: Dict[str, Any] = Depends(g
 
 
 @router.post("/batches/{batch_id}/undo")
-def undo_meta_batch(batch_id: str, current_user: Dict[str, Any] = Depends(get_current_user)):
+def undo_meta_batch(batch_id: str, current_user: Dict[str, Any] = Depends(get_control_plane_user)):
     st_mod = _st()
     db_path = st_mod._db_path()
     st_mod._ensure_audio_tags_table(db_path)
@@ -1456,6 +1501,7 @@ def undo_meta_batch(batch_id: str, current_user: Dict[str, Any] = Depends(get_cu
             "FROM music_meta_batch_items WHERE batch_id = ? AND reverted = 0",
             (batch_id,),
         ).fetchall()
+        denied_count = 0
         for item_id, rel_path, bef_raw, snap_path, had_cov, changed_cov, _ in rows:
             try:
                 bef_meta = json.loads(bef_raw or "{}")
@@ -1464,6 +1510,9 @@ def undo_meta_batch(batch_id: str, current_user: Dict[str, Any] = Depends(get_cu
             try:
                 canonical_rel, abs_path = st_mod._resolve_storage_or_400(storage_root, rel_path)
             except HTTPException:
+                continue
+            if not _check_write_perm(canonical_rel, current_user):
+                denied_count += 1
                 continue
             if changed_cov:
                 _restore_cover_snapshot(canonical_rel, snap_path or "", int(had_cov or 0))
@@ -1476,10 +1525,13 @@ def undo_meta_batch(batch_id: str, current_user: Dict[str, Any] = Depends(get_cu
             bef_meta["cover_changed"] = bool(changed_cov)
             restored_items[canonical_rel] = bef_meta
             conn.execute("UPDATE music_meta_batch_items SET reverted = 1 WHERE id = ?", (item_id,))
-        conn.execute(
-            "UPDATE music_meta_batches SET undone = 1, undone_at = ? WHERE id = ?",
-            (now_ms, batch_id),
-        )
+        if not restored_items and denied_count > 0:
+            raise HTTPException(status_code=403, detail="Write permission required to undo this batch.")
+        if denied_count == 0:
+            conn.execute(
+                "UPDATE music_meta_batches SET undone = 1, undone_at = ? WHERE id = ?",
+                (now_ms, batch_id),
+            )
         conn.commit()
 
     return {
@@ -1495,7 +1547,7 @@ def undo_meta_batch(batch_id: str, current_user: Dict[str, Any] = Depends(get_cu
 def revert_meta_batch_item(
     batch_id: str,
     item_id: int,
-    current_user: Dict[str, Any] = Depends(get_current_user),
+    current_user: Dict[str, Any] = Depends(get_control_plane_user),
 ):
     st_mod = _st()
     db_path = st_mod._db_path()
@@ -1522,6 +1574,8 @@ def revert_meta_batch_item(
         except Exception:
             bef_meta = {}
         canonical_rel, abs_path = st_mod._resolve_storage_or_400(storage_root, rel_path)
+        if not _check_write_perm(canonical_rel, current_user):
+            raise HTTPException(status_code=403, detail="Write permission required to revert this item.")
         if changed_cov:
             _restore_cover_snapshot(canonical_rel, snap_path or "", int(had_cov or 0))
         _upsert_tag_row(
@@ -1550,17 +1604,24 @@ def revert_meta_batch_item(
 @router.post("/dismiss-auto-tag")
 def dismiss_auto_tag_badge(
     payload: DismissAutoTagRequest,
-    current_user: Dict[str, Any] = Depends(get_current_user),
+    current_user: Dict[str, Any] = Depends(get_control_plane_user),
 ):
     st_mod = _st()
     db_path = st_mod._db_path()
     st_mod._ensure_audio_tags_table(db_path)
     now_ms = int(time.time() * 1000)
-    with get_db(db_path) as conn:
-        if payload.clear_all:
+    if payload.clear_all:
+        _eff_user, _allowed_list, is_admin = st_mod._resolve_authenticated_acl(current_user, None, None)
+        if not is_admin:
+            raise HTTPException(status_code=403, detail="Only admin can clear all auto-tag badges.")
+        with get_db(db_path) as conn:
             conn.execute("UPDATE audio_track_tags SET is_auto_tagged = 0, updated_at = ? WHERE is_auto_tagged = 1", (now_ms,))
-        elif payload.path:
-            canonical_rel, _ = st_mod._resolve_storage_or_400(st_mod._storage_dir(), payload.path)
+            conn.commit()
+    elif payload.path:
+        canonical_rel, _ = st_mod._resolve_storage_or_400(st_mod._storage_dir(), payload.path)
+        if not _check_write_perm(canonical_rel, current_user):
+            raise HTTPException(status_code=403, detail="Write permission required to dismiss badge for this file.")
+        with get_db(db_path) as conn:
             conn.execute("UPDATE audio_track_tags SET is_auto_tagged = 0, updated_at = ? WHERE rel_path = ?", (now_ms, canonical_rel))
-        conn.commit()
+            conn.commit()
     return {"status": "ok"}

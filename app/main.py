@@ -209,7 +209,7 @@ app.add_middleware(
     allow_origins=[o.strip() for o in os.getenv("MYSERVER_CORS_ORIGINS", "").split(",") if o.strip()],
     allow_origin_regex=os.getenv(
         "MYSERVER_CORS_ORIGIN_REGEX",
-        r"(https?://(localhost|127\.0\.0\.1|\[::1\]|192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+|172\.\d+\.\d+\.\d+|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.\d+\.\d+|[^/:\s]+\.(local|lan|localhost))(:\d+)?|tauri://localhost)",
+        r"(https?://(localhost|127\.0\.0\.1|\[::1\]|192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.\d+\.\d+|[^/:\s]+\.(local|lan|localhost))(:\d+)?|tauri://localhost)",
     ),
     allow_credentials=True,
     allow_methods=["*"],

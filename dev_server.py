@@ -776,22 +776,34 @@ class NativeBackupHandler(BaseHTTPRequestHandler):
             caller_rec = get_user_by_username(eff_user, db_path=db_path)
             caller_uid = int(caller_rec["id"]) if caller_rec else -1
             req_user = str(qs.get("username", [""])[0] or "").strip()
+            try:
+                from app.database import deduplicate_devices_by_ip
+                deduplicate_devices_by_ip(db_path)
+            except Exception:
+                pass
             with get_db(db_path) as conn:
                 if not is_admin:
                     rows = conn.execute(
-                        "SELECT d.*, u.username FROM devices d LEFT JOIN users u ON d.user_id = u.id WHERE d.user_id = ? ORDER BY d.last_seen DESC",
+                        "SELECT d.*, u.username, COALESCE(NULLIF(TRIM(u.display_name), ''), u.username) AS display_name FROM devices d INNER JOIN users u ON d.user_id = u.id WHERE d.user_id = ? ORDER BY d.last_seen DESC",
                         (caller_uid,),
                     ).fetchall()
                 elif req_user:
                     rows = conn.execute(
-                        "SELECT d.*, u.username FROM devices d LEFT JOIN users u ON d.user_id = u.id WHERE LOWER(u.username) = LOWER(?) ORDER BY d.last_seen DESC",
+                        "SELECT d.*, u.username, COALESCE(NULLIF(TRIM(u.display_name), ''), u.username) AS display_name FROM devices d INNER JOIN users u ON d.user_id = u.id WHERE LOWER(u.username) = LOWER(?) ORDER BY d.last_seen DESC",
                         (req_user,),
                     ).fetchall()
                 else:
                     rows = conn.execute(
-                        "SELECT d.*, u.username FROM devices d LEFT JOIN users u ON d.user_id = u.id ORDER BY d.last_seen DESC"
+                        "SELECT d.*, u.username, COALESCE(NULLIF(TRIM(u.display_name), ''), u.username) AS display_name FROM devices d INNER JOIN users u ON d.user_id = u.id ORDER BY d.last_seen DESC"
                     ).fetchall()
-                self._send_json(200, [dict(r) for r in rows])
+                from app.database import _parse_known_ips, _parse_channels
+                out_devs = []
+                for r in rows:
+                    item = dict(r)
+                    item["known_ips"] = _parse_known_ips(item.get("known_ips"))
+                    item["channels"] = _parse_channels(item.get("channels"))
+                    out_devs.append(item)
+                self._send_json(200, out_devs)
             return
 
         if path == "/api/v1/tasks":
@@ -2368,15 +2380,28 @@ class NativeBackupHandler(BaseHTTPRequestHandler):
                     return
                 uid = caller_uid
             else:
-                target_user = req_user_clean or eff_user
-                uid = caller_uid if target_user == eff_user else get_or_create_user(target_user, db_path=db_path)
+                if req_user_clean and req_user_clean != eff_user:
+                    target_rec = get_user_by_username(req_user_clean, db_path=db_path)
+                    uid = int(target_rec["id"]) if target_rec else caller_uid
+                else:
+                    uid = caller_uid
+            ch_name = payload.get("channel") or ("desktop_agent" if str(payload.get("device_id", "")).startswith("desktop-") else "web_session")
             dev = upsert_device(
                 device_id=payload["device_id"],
                 user_id=uid,
                 device_name=payload.get("device_name", "Device"),
                 device_type=payload.get("device_type", "windows"),
-                app_version=payload.get("app_version", "3.7.0"),
-                db_path=db_path
+                app_version=payload.get("app_version", "3.8.5"),
+                db_path=db_path,
+                ip_address=payload.get("ip_address") or "",
+                mac_address=payload.get("mac_address") or "",
+                device_fingerprint=payload.get("device_fingerprint") or "",
+                channel=ch_name,
+                channel_meta={
+                    "client": payload.get("device_name", ""),
+                    "browser": payload.get("browser_name", "") if ch_name == "web_session" else "",
+                    "ip": payload.get("ip_address") or "",
+                },
             )
             self._send_json(200, dev)
             return

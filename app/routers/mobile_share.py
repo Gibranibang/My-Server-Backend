@@ -5,6 +5,7 @@ with multi-GB chunked/resumable uploads, direct streaming upload, persistent ind
 48h TTL cleanup, orphan sweep, and strict per-user isolation.
 """
 
+import asyncio
 import hashlib
 import json
 import mimetypes
@@ -60,6 +61,37 @@ _SESSIONS: Dict[str, Dict[str, Any]] = {}
 
 def _user_key(current_user: Dict[str, Any]) -> str:
     return str(current_user.get("username") or current_user.get("sub") or "default").strip().lower()
+
+
+def migrate_mobile_share_username(old_username: str, new_username: str) -> None:
+    """Migrasikan antrean inbox dan sesi chunk mobile_share ketika username diubah."""
+    old_u = str(old_username or "").strip().lower()
+    new_u = str(new_username or "").strip().lower()
+    if not old_u or not new_u or old_u == new_u:
+        return
+    changed = False
+    with _LOCK:
+        old_items = _STORE.pop(old_u, None)
+        if old_items:
+            existing = _STORE.get(new_u)
+            if isinstance(existing, list) and existing:
+                seen_ids = {str(it.get("id")) for it in existing if isinstance(it, dict) and it.get("id")}
+                for it in old_items:
+                    if isinstance(it, dict):
+                        item_id = str(it.get("id") or "")
+                        if not item_id or item_id not in seen_ids:
+                            existing.append(it)
+                            if item_id:
+                                seen_ids.add(item_id)
+            else:
+                _STORE[new_u] = list(old_items)
+            changed = True
+        for sess in _SESSIONS.values():
+            if isinstance(sess, dict) and str(sess.get("user") or "").strip().lower() == old_u:
+                sess["user"] = new_u
+                changed = True
+        if changed:
+            _save_index_locked()
 
 
 def _safe_filename(raw: Optional[str], fallback: str) -> str:
@@ -341,26 +373,33 @@ async def upload_mobile_share_chunk(
         sess["updated_at"] = int(time.time())
 
     sess_dir = os.path.join(_CHUNKS_DIR, tid)
-    os.makedirs(sess_dir, exist_ok=True)
+    await asyncio.to_thread(os.makedirs, sess_dir, exist_ok=True)
     final_part = os.path.join(sess_dir, f"chunk_{chunk_index:06d}.part")
     tmp_part = f"{final_part}.tmp.{uuid.uuid4().hex[:6]}"
     written = 0
+    f_out = None
     try:
-        with open(tmp_part, "wb") as f_out:
-            while True:
-                data = await file.read(_STREAM_CHUNK_BYTES)
-                if not data:
-                    break
-                f_out.write(data)
-                written += len(data)
+        f_out = await asyncio.to_thread(open, tmp_part, "wb")
+        while True:
+            data = await file.read(_STREAM_CHUNK_BYTES)
+            if not data:
+                break
+            await asyncio.to_thread(f_out.write, data)
+            written += len(data)
+        await asyncio.to_thread(f_out.close)
+        f_out = None
         if written <= 0:
             _remove_file_safe(tmp_part)
             raise HTTPException(status_code=400, detail="Empty chunk.")
-        os.replace(tmp_part, final_part)
+        await asyncio.to_thread(os.replace, tmp_part, final_part)
     except HTTPException:
+        if f_out is not None:
+            await asyncio.to_thread(f_out.close)
         _remove_file_safe(tmp_part)
         raise
     except Exception as exc:
+        if f_out is not None:
+            await asyncio.to_thread(f_out.close)
         _remove_file_safe(tmp_part)
         raise HTTPException(status_code=500, detail=str(exc))
 
@@ -379,7 +418,7 @@ def complete_mobile_share(
     current_user: Dict[str, Any] = Depends(get_current_user),
 ):
     """Merge uploaded chunks sequentially into final staged file and notify mobile."""
-    verify_active_jwt_user(current_user, allow_stream_scope=False)
+    user_rec = verify_active_jwt_user(current_user, allow_stream_scope=False)
     user_k = _user_key(current_user)
     tid = _validate_transfer_id(transfer_id)
     try:
@@ -393,14 +432,12 @@ def complete_mobile_share(
         sess = _SESSIONS.get(tid)
         if not sess or sess.get("user") != user_k:
             raise HTTPException(status_code=404, detail="Transfer session not found.")
+        if sess.get("completing"):
+            raise HTTPException(status_code=409, detail="Transfer completion already in progress.")
+        sess["completing"] = True
         sess_copy = dict(sess)
 
     sess_dir = os.path.join(_CHUNKS_DIR, tid)
-    for idx in range(total_chunks):
-        part_p = os.path.join(sess_dir, f"chunk_{idx:06d}.part")
-        if not os.path.isfile(part_p):
-            raise HTTPException(status_code=400, detail=f"Missing chunk {idx}.")
-
     os.makedirs(_STAGE_DIR, exist_ok=True)
     safe_user_tag = re.sub(r"[^a-z0-9_-]", "_", user_k)[:24] or "user"
     final_path = os.path.join(_STAGE_DIR, f"{safe_user_tag}_{tid}.bin")
@@ -408,6 +445,10 @@ def complete_mobile_share(
     hasher = hashlib.sha256()
     total_written = 0
     try:
+        for idx in range(total_chunks):
+            part_p = os.path.join(sess_dir, f"chunk_{idx:06d}.part")
+            if not os.path.isfile(part_p):
+                raise HTTPException(status_code=400, detail=f"Missing chunk {idx}.")
         with open(tmp_final, "wb") as f_out:
             for idx in range(total_chunks):
                 part_p = os.path.join(sess_dir, f"chunk_{idx:06d}.part")
@@ -422,8 +463,17 @@ def complete_mobile_share(
             f_out.flush()
             os.fsync(f_out.fileno())
         os.replace(tmp_final, final_path)
+    except HTTPException:
+        _remove_file_safe(tmp_final)
+        with _LOCK:
+            if tid in _SESSIONS:
+                _SESSIONS[tid]["completing"] = False
+        raise
     except Exception as exc:
         _remove_file_safe(tmp_final)
+        with _LOCK:
+            if tid in _SESSIONS:
+                _SESSIONS[tid]["completing"] = False
         raise HTTPException(status_code=500, detail=str(exc))
 
     item = {
@@ -453,7 +503,7 @@ def complete_mobile_share(
         src = str(pub.get("device_name") or "Desktop")
         lbl = str(pub.get("original_name") or pub.get("filename") or "file")
         emit_notification(
-            int(current_user["user_id"]),
+            int(user_rec["id"]),
             title=f"Shared from {src}",
             message=lbl,
             variant="info",
@@ -473,7 +523,7 @@ async def direct_upload_mobile_share(
     current_user: Dict[str, Any] = Depends(get_current_user),
 ):
     """Direct streaming multipart upload (no 512 MB cap) for Share to Mobile."""
-    verify_active_jwt_user(current_user, allow_stream_scope=False)
+    user_rec = verify_active_jwt_user(current_user, allow_stream_scope=False)
     user_k = _user_key(current_user)
     form = await request.form()
     upload = form.get("file")
@@ -488,29 +538,36 @@ async def direct_upload_mobile_share(
     device_name = str(form.get("device_name") or "Desktop").strip()[:64]
     device_id = str(form.get("device_id") or "").strip()[:64]
 
-    os.makedirs(_STAGE_DIR, exist_ok=True)
+    await asyncio.to_thread(os.makedirs, _STAGE_DIR, exist_ok=True)
     safe_user_tag = re.sub(r"[^a-z0-9_-]", "_", user_k)[:24] or "user"
     final_path = os.path.join(_STAGE_DIR, f"{safe_user_tag}_{tid}.bin")
     tmp_final = f"{final_path}.tmp.{uuid.uuid4().hex[:6]}"
     hasher = hashlib.sha256()
     written = 0
+    f_out = None
     try:
-        with open(tmp_final, "wb") as f_out:
-            while True:
-                chunk = await upload.read(_STREAM_CHUNK_BYTES)
-                if not chunk:
-                    break
-                hasher.update(chunk)
-                f_out.write(chunk)
-                written += len(chunk)
+        f_out = await asyncio.to_thread(open, tmp_final, "wb")
+        while True:
+            chunk = await upload.read(_STREAM_CHUNK_BYTES)
+            if not chunk:
+                break
+            hasher.update(chunk)
+            await asyncio.to_thread(f_out.write, chunk)
+            written += len(chunk)
+        await asyncio.to_thread(f_out.close)
+        f_out = None
         if written <= 0:
             _remove_file_safe(tmp_final)
             raise HTTPException(status_code=400, detail="Shared file is empty.")
-        os.replace(tmp_final, final_path)
+        await asyncio.to_thread(os.replace, tmp_final, final_path)
     except HTTPException:
+        if f_out is not None:
+            await asyncio.to_thread(f_out.close)
         _remove_file_safe(tmp_final)
         raise
     except Exception as exc:
+        if f_out is not None:
+            await asyncio.to_thread(f_out.close)
         _remove_file_safe(tmp_final)
         raise HTTPException(status_code=500, detail=str(exc))
 
@@ -539,7 +596,7 @@ async def direct_upload_mobile_share(
         src = str(pub.get("device_name") or "Desktop")
         lbl = str(pub.get("original_name") or pub.get("filename") or "file")
         emit_notification(
-            int(current_user["user_id"]),
+            int(user_rec["id"]),
             title=f"Shared from {src}",
             message=lbl,
             variant="info",
@@ -573,7 +630,7 @@ def download_mobile_share_item(
     current_user: Dict[str, Any] = Depends(get_current_user),
 ):
     """Stream a staged Share to Mobile item with Content-Length and range support."""
-    verify_active_jwt_user(current_user, allow_stream_scope=True)
+    verify_active_jwt_user(current_user, allow_stream_scope=False)
     user_k = _user_key(current_user)
     tid = _validate_transfer_id(transfer_id)
     with _LOCK:

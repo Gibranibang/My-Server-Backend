@@ -23,6 +23,15 @@ _CLIP_LOCK = threading.Lock()
 _CLIP_STORE: Dict[str, List[Dict[str, Any]]] = {}
 _MAX_ITEMS_PER_USER = 20
 _MAX_IMAGE_BYTES = 25 * 1024 * 1024
+_UPLOAD_CHUNK_BYTES = 64 * 1024
+_ALLOWED_IMAGE_MIMES = {
+    "image/png",
+    "image/jpeg",
+    "image/jpg",
+    "image/webp",
+    "image/gif",
+    "image/bmp",
+}
 _CLIP_TTL_SECONDS = 86400  # 24 hours
 _ORPHAN_SWEEP_INTERVAL = 900  # 15 minutes
 _LAST_ORPHAN_SWEEP = 0.0
@@ -140,14 +149,27 @@ async def push_clipboard(
         if upload is None or not hasattr(upload, "read"):
             raise HTTPException(status_code=400, detail="Missing file.")
 
-        raw = await upload.read()
+        raw_mime = str(getattr(upload, "content_type", None) or "image/png").split(";", 1)[0].strip().lower()
+        if raw_mime not in _ALLOWED_IMAGE_MIMES:
+            raise HTTPException(status_code=415, detail="Unsupported image MIME type.")
+        mime = "image/jpeg" if raw_mime == "image/jpg" else raw_mime
+
+        chunks: List[bytes] = []
+        total_bytes = 0
+        while True:
+            read_lim = min(_UPLOAD_CHUNK_BYTES, (_MAX_IMAGE_BYTES + 1) - total_bytes)
+            chunk = await upload.read(read_lim)
+            if not chunk:
+                break
+            total_bytes += len(chunk)
+            if total_bytes > _MAX_IMAGE_BYTES:
+                raise HTTPException(status_code=413, detail="Image exceeds 25 MB limit.")
+            chunks.append(chunk)
+        raw = b"".join(chunks)
         if not raw:
             raise HTTPException(status_code=400, detail="Image file is empty.")
-        if len(raw) > _MAX_IMAGE_BYTES:
-            raise HTTPException(status_code=413, detail="Image exceeds 25 MB limit.")
 
         clip_id = uuid.uuid4().hex[:16]
-        mime = getattr(upload, "content_type", None) or "image/png"
         fname = os.path.basename(getattr(upload, "filename", None) or f"clip_{clip_id}.png")
         file_path = os.path.join(_CLIP_MEDIA_DIR, f"{user_k}_{clip_id}.bin")
         with open(file_path, "wb") as f:
@@ -235,7 +257,16 @@ async def get_clipboard_image(
         raise HTTPException(status_code=404, detail="Clipboard image not found.")
     with open(found["file_path"], "rb") as f:
         data = f.read()
-    return Response(content=data, media_type=found.get("mime_type", "image/png"))
+    resp_mime = str(found.get("mime_type") or "image/png").split(";", 1)[0].strip().lower()
+    if resp_mime == "image/jpg":
+        resp_mime = "image/jpeg"
+    if resp_mime not in _ALLOWED_IMAGE_MIMES:
+        resp_mime = "application/octet-stream"
+    return Response(
+        content=data,
+        media_type=resp_mime,
+        headers={"X-Content-Type-Options": "nosniff"},
+    )
 
 
 @router.delete("/history")
@@ -269,4 +300,9 @@ async def delete_clipboard_item(
     if not removed:
         raise HTTPException(status_code=404, detail="Clipboard item not found.")
     _remove_file_safe(removed.get("file_path"))
+    publish_realtime_event(
+        "clipboard_updated",
+        {"user": user_k, "deleted_id": clip_id},
+        target_username=user_k,
+    )
     return {"status": "ok", "deleted": clip_id}

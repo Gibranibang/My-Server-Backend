@@ -59,7 +59,7 @@ from app.models import (
     HealthResponse, SystemInfoResponse, StorageStats, SystemUpdateResponse,
     PowerControlRequest, PowerControlResponse
 )
-from app.auth import get_current_user, get_optional_current_user, verify_active_jwt_user
+from app.auth import get_control_plane_user, get_current_user, get_optional_current_user, verify_active_jwt_user
 from app.database import get_db, log_activity, normalize_user_role, set_system_setting
 from app.routers.auth import authorize_system_update_request
 from app.routers.storage import _get_cached_disk_usage
@@ -183,7 +183,7 @@ def _aggregate_storage_usage() -> Tuple[int, int, int]:
 
 
 @router.get("/api/v1/system/info", response_model=SystemInfoResponse)
-def get_system_info():
+def get_system_info(current_user: Dict[str, Any] = Depends(get_control_plane_user)):
     # Menghitung agregasi kapasitas dari seluruh disk yang terpasang di STORAGE_DIR
     total, used, free = _aggregate_storage_usage()
 
@@ -685,7 +685,7 @@ def _read_network_io() -> Dict[str, Any]:
 
 
 @router.get("/api/v1/system/vitals")
-def get_system_vitals():
+def get_system_vitals(current_user: Dict[str, Any] = Depends(get_control_plane_user)):
     """
     Mengambil telemetri vitalitas sistem host secara real-time (CPU, RAM, HDD, Jaringan, Suhu).
     Klien desktop dan mobile membaca endpoint ini melalui port 8080 (misal http://zimaos.local:8080).

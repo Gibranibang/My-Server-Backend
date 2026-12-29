@@ -5,6 +5,7 @@ SQLite Schema & Data Access Layer (WAL mode enabled)
 
 import sqlite3
 import os
+import re
 import json
 import logging
 import threading
@@ -503,6 +504,8 @@ def init_db(db_path: str = DB_PATH):
             conn.execute("ALTER TABLE devices ADD COLUMN known_ips TEXT DEFAULT '[]'")
         if "channels" not in dev_cols:
             conn.execute("ALTER TABLE devices ADD COLUMN channels TEXT DEFAULT '{}'")
+        if "device_fingerprint" not in dev_cols:
+            conn.execute("ALTER TABLE devices ADD COLUMN device_fingerprint TEXT DEFAULT ''")
         if "max_runtime_minutes" not in vm_cols:
             conn.execute("ALTER TABLE managed_vms ADD COLUMN max_runtime_minutes INTEGER")
 
@@ -1132,6 +1135,95 @@ def _parse_channels(raw: Any) -> Dict[str, Any]:
     return {}
 
 
+_DEVICE_FP_RE = re.compile(r"^[a-z0-9._-]{8,96}$")
+_GENERIC_WEB_NAME_RE = re.compile(
+    r"^(?:device|web(?:\s+device)?|windows\s+pc|mac|macos|linux(?:\s+pc)?|android(?:\s+device)?|iphone|ipad|iphone\s*/\s*ipad|"
+    r"(?:chrome|edge|firefox|safari|opera|brave|browser|client|web)\s*\([^)]+\))$",
+    re.IGNORECASE,
+)
+_KNOWN_BROWSER_PREFIX_RE = re.compile(
+    r"^(edge|chrome|firefox|safari|opera|brave|myserver\s+app)\b",
+    re.IGNORECASE,
+)
+
+
+def _normalize_device_fingerprint(raw: Optional[str]) -> str:
+    val = str(raw or "").strip().lower()
+    if val and _DEVICE_FP_RE.fullmatch(val):
+        return val
+    return ""
+
+
+def _is_generic_web_device_name(name: str) -> bool:
+    clean = str(name or "").strip()
+    if not clean:
+        return True
+    return bool(_GENERIC_WEB_NAME_RE.fullmatch(clean))
+
+
+def _generic_os_display_name(device_type: str, fallback: str = "") -> str:
+    dt = str(device_type or "").strip().lower()
+    if dt == "windows":
+        return "Windows PC"
+    if dt == "macos":
+        return "Mac"
+    if dt == "linux":
+        return "Linux PC"
+    if dt == "android":
+        return "Android Device"
+    if dt == "ios":
+        return "iPhone / iPad"
+    return str(fallback or "").strip() or "Web Device"
+
+
+def _is_phantom_admin_user(conn: sqlite3.Connection, user_id: int) -> bool:
+    try:
+        row = conn.execute(
+            "SELECT username, password_hash FROM users WHERE id = ? LIMIT 1",
+            (int(user_id),),
+        ).fetchone()
+        if not row:
+            return False
+        uname = str(row["username"] or "").strip().lower()
+        pw = str(row["password_hash"] or "").strip()
+        return uname == "admin" and pw == ""
+    except Exception:
+        return False
+
+
+def _extract_browser_label(meta: Optional[Dict[str, Any]]) -> str:
+    if not isinstance(meta, dict):
+        return ""
+    explicit = str(meta.get("browser") or "").strip()
+    if explicit:
+        return explicit[:24]
+    client = str(meta.get("client") or "").strip()
+    if client:
+        m = _KNOWN_BROWSER_PREFIX_RE.match(client)
+        if m:
+            raw = m.group(1)
+            return "MyServer App" if "myserver" in raw.lower() else raw.title()
+    return ""
+
+
+def _merge_browser_lists(*lists: Any) -> List[str]:
+    out: List[str] = []
+    seen = set()
+    for item in lists:
+        cands = item if isinstance(item, (list, tuple, set)) else ([item] if item else [])
+        for b in cands:
+            clean = str(b or "").strip()
+            if not clean:
+                continue
+            low = clean.lower()
+            if low not in seen:
+                seen.add(low)
+                out.append(clean[:24])
+                if len(out) >= 8:
+                    return out
+    return out
+
+
 def _merge_channels(existing_raw: Any, channel_name: Optional[str], meta: Optional[Dict[str, Any]] = None) -> str:
     ch_map = _parse_channels(existing_raw)
     if channel_name:
@@ -1141,8 +1233,18 @@ def _merge_channels(existing_raw: Any, channel_name: Optional[str], meta: Option
             merged_meta = dict(prev)
             if isinstance(meta, dict):
                 for k, v in meta.items():
+                    if k == "browsers":
+                        continue
                     if v is not None and v != "":
                         merged_meta[k] = v
+            if key == "web_session":
+                prev_browsers = prev.get("browsers") if isinstance(prev.get("browsers"), list) else []
+                in_browsers = meta.get("browsers") if isinstance(meta, dict) and isinstance(meta.get("browsers"), list) else []
+                prev_extracted = _extract_browser_label(prev)
+                in_extracted = _extract_browser_label(meta)
+                combined = _merge_browser_lists(prev_browsers, prev_extracted, in_browsers, in_extracted)
+                if combined:
+                    merged_meta["browsers"] = combined
             merged_meta["last_seen"] = datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S")
             ch_map[key] = merged_meta
     return json.dumps(ch_map)
@@ -1153,17 +1255,33 @@ def _merge_channels_dicts(base_raw: Any, other_raw: Any) -> str:
     other = _parse_channels(other_raw)
     for k, v in other.items():
         if k not in base:
-            base[k] = v
+            if k == "web_session" and isinstance(v, dict):
+                copy_v = dict(v)
+                combined = _merge_browser_lists(v.get("browsers"), _extract_browser_label(v))
+                if combined:
+                    copy_v["browsers"] = combined
+                base[k] = copy_v
+            else:
+                base[k] = v
         elif isinstance(base.get(k), dict) and isinstance(v, dict):
             b_seen = str(base[k].get("last_seen") or "")
             o_seen = str(v.get("last_seen") or "")
             merged = dict(base[k])
             if o_seen >= b_seen:
-                merged.update({mk: mv for mk, mv in v.items() if mv is not None and mv != ""})
+                merged.update({mk: mv for mk, mv in v.items() if mk != "browsers" and mv is not None and mv != ""})
             else:
                 for mk, mv in v.items():
-                    if mk not in merged and mv is not None and mv != "":
+                    if mk != "browsers" and mk not in merged and mv is not None and mv != "":
                         merged[mk] = mv
+            if k == "web_session":
+                combined = _merge_browser_lists(
+                    base[k].get("browsers"),
+                    _extract_browser_label(base[k]),
+                    v.get("browsers"),
+                    _extract_browser_label(v),
+                )
+                if combined:
+                    merged["browsers"] = combined
             base[k] = merged
     return json.dumps(base)
 
@@ -1184,12 +1302,14 @@ def _device_richness_rank(device_id: str, device_type: str, app_version: str) ->
     did = str(device_id or "")
     dt = str(device_type or "").lower()
     ver = str(app_version or "")
-    if did.startswith("desktop-") or (dt == "windows" and ver.startswith("4.")):
-        return 3
+    if did.startswith("desktop-") or (dt == "windows" and (ver.startswith("4.") or ver.startswith("5."))):
+        return 4
     if did.startswith("and_") or (dt == "android" and "backup" in did.lower()):
+        return 3
+    if did.startswith("web-"):
         return 2
     if did.startswith("sess-"):
-        return 2
+        return 1
     if did.startswith("smb-") or dt == "smb":
         return 0
     return 1
@@ -1197,23 +1317,37 @@ def _device_richness_rank(device_id: str, device_type: str, app_version: str) ->
 
 def deduplicate_devices_by_ip(db_path: str = DB_PATH) -> int:
     """
-    Membersihkan entri perangkat duplikat atau usang secara dua tahap:
-    1. Tahap Identitas Perangkat/IP: Union-Find berdasarkan MAC sama (non-kosong) atau
-       irisan IP non-loopback pada ip_address / known_ips (serta IP loopback untuk user sama).
-    2. Tahap Drift IP per-Pemilik: menggabungkan baris milik user_id yang sama dengan
-       (user_id, device_type, LOWER(TRIM(device_name))) identik lintas IP berbeda.
-    Mempertahankan entri terkaya/terbaru, menggabungkan known_ips, channels, dan MAC terbaik,
-    tanpa menghapus baris yang masih direferensikan `backup_tasks`.
+    Membersihkan entri perangkat duplikat atau usang secara tiga tahap (ketat per akun):
+    0. Pass 0 (Phantom-admin reclaim): memindahkan data perangkat milik user phantom `admin`
+       tanpa password ke perangkat milik user asli jika MAC, IP non-loopback, atau
+       (device_type, device_fingerprint) cocok.
+    1. Pass 1 (Per-user hardware/IP/fingerprint): Union-Find dikunci per `user_id` untuk
+       MAC sama, IP sama, atau (device_type, device_fingerprint) sama.
+    2. Pass 2 (Per-user non-generic name drift): menggabungkan baris milik user_id yang sama
+       dengan nama perangkat non-generik identik lintas IP berbeda, tanpa pernah menggabungkan
+       dua baris yang memiliki `device_fingerprint` non-kosong berbeda.
     """
     removed = 0
     with get_db(db_path) as conn:
+        dev_cols = {r["name"] for r in conn.execute("PRAGMA table_info(devices)").fetchall()}
+        has_fp_col = "device_fingerprint" in dev_cols
+        fp_select = "device_fingerprint" if has_fp_col else "'' AS device_fingerprint"
+
         linked_rows = conn.execute("SELECT DISTINCT device_id FROM backup_tasks").fetchall()
         protected_ids = {str(r["device_id"]) for r in linked_rows if r["device_id"]}
 
-        def _client_rank(r: sqlite3.Row) -> Tuple[int, int, str, str]:
+        def _row_fp(r: sqlite3.Row) -> str:
+            try:
+                return _normalize_device_fingerprint(r["device_fingerprint"])
+            except Exception:
+                return ""
+
+        def _client_rank(r: sqlite3.Row) -> Tuple[int, int, int, int, str, str]:
             richness = _device_richness_rank(r["device_id"], r["device_type"], r["app_version"])
             has_mac = 1 if str(r["mac_address"] or "").strip() else 0
-            return (richness, has_mac, str(r["last_seen"] or ""), str(r["created_at"] or ""))
+            has_fp = 1 if _row_fp(r) else 0
+            non_generic = 0 if _is_generic_web_device_name(str(r["device_name"] or "")) else 1
+            return (richness, non_generic, has_mac, has_fp, str(r["last_seen"] or ""), str(r["created_at"] or ""))
 
         def _merge_groups(groups: Dict[Any, List[sqlite3.Row]]) -> int:
             local_removed = 0
@@ -1224,30 +1358,50 @@ def deduplicate_devices_by_ip(db_path: str = DB_PATH) -> int:
                     grp,
                     key=lambda r: (
                         1 if r["device_id"] in protected_ids else 0,
-                        str(r["last_seen"] or "")[:16],
                         _client_rank(r),
                     ),
                 )
                 best_id = str(best["device_id"])
                 best_mac = str(best["mac_address"] or "").strip()
+                best_fp = _row_fp(best)
                 best_seen = str(best["last_seen"] or "")
+                best_name = str(best["device_name"] or "").strip()
+                best_type = str(best["device_type"] or "").strip()
                 merged_ips_json = _merge_known_ips(best["known_ips"], best["ip_address"])
                 merged_ch_json = best["channels"] or "{}"
 
+                all_generic = True
                 for cand in grp:
+                    cname = str(cand["device_name"] or "").strip()
+                    if cname and not _is_generic_web_device_name(cname):
+                        all_generic = False
+                        if _is_generic_web_device_name(best_name):
+                            best_name = cname
                     cand_mac = str(cand["mac_address"] or "").strip()
                     if not best_mac and cand_mac:
                         best_mac = cand_mac
+                    cand_fp = _row_fp(cand)
+                    if not best_fp and cand_fp:
+                        best_fp = cand_fp
                     cs = str(cand["last_seen"] or "")
                     if cs > best_seen:
                         best_seen = cs
                     merged_ips_json = _merge_known_ips(merged_ips_json, cand["ip_address"], _parse_known_ips(cand["known_ips"]))
                     merged_ch_json = _merge_channels_dicts(merged_ch_json, cand["channels"])
 
-                conn.execute(
-                    "UPDATE devices SET mac_address = ?, known_ips = ?, channels = ?, last_seen = ? WHERE device_id = ?",
-                    (best_mac, merged_ips_json, merged_ch_json, best_seen or best["last_seen"], best_id),
-                )
+                if all_generic and _is_generic_web_device_name(best_name):
+                    best_name = _generic_os_display_name(best_type, best_name)
+
+                if has_fp_col:
+                    conn.execute(
+                        "UPDATE devices SET device_name = ?, mac_address = ?, device_fingerprint = ?, known_ips = ?, channels = ?, last_seen = ? WHERE device_id = ?",
+                        (best_name or best["device_name"], best_mac, best_fp, merged_ips_json, merged_ch_json, best_seen or best["last_seen"], best_id),
+                    )
+                else:
+                    conn.execute(
+                        "UPDATE devices SET device_name = ?, mac_address = ?, known_ips = ?, channels = ?, last_seen = ? WHERE device_id = ?",
+                        (best_name or best["device_name"], best_mac, merged_ips_json, merged_ch_json, best_seen or best["last_seen"], best_id),
+                    )
 
                 for cand in grp:
                     cid = str(cand["device_id"])
@@ -1257,16 +1411,79 @@ def deduplicate_devices_by_ip(db_path: str = DB_PATH) -> int:
                     local_removed += int(cur.rowcount or 0)
             return local_removed
 
-        # Pass 1: Hardware/IP identity (prevents cross-user IP collision from chaining via name)
-        rows = conn.execute(
+        # Pass 0: safely fold orphaned devices owned by a phantom passwordless 'admin' account
+        # into matching real-user devices (never touches real password-configured admin accounts).
+        phantom_rows = conn.execute(
+            f"""
+            SELECT d.device_id, d.user_id, d.device_name, d.device_type, d.app_version, d.ip_address, d.mac_address, {fp_select}, d.known_ips, d.channels, d.last_seen, d.created_at
+            FROM devices d
+            JOIN users u ON d.user_id = u.id
+            WHERE LOWER(TRIM(u.username)) = 'admin' AND COALESCE(TRIM(u.password_hash), '') = ''
             """
-            SELECT device_id, user_id, device_name, device_type, app_version, ip_address, mac_address, known_ips, channels, last_seen, created_at
+        ).fetchall()
+        if phantom_rows:
+            real_rows = conn.execute(
+                f"""
+                SELECT d.device_id, d.user_id, d.device_name, d.device_type, d.app_version, d.ip_address, d.mac_address, {fp_select}, d.known_ips, d.channels, d.last_seen, d.created_at
+                FROM devices d
+                JOIN users u ON d.user_id = u.id
+                WHERE NOT (LOWER(TRIM(u.username)) = 'admin' AND COALESCE(TRIM(u.password_hash), '') = '')
+                ORDER BY d.last_seen DESC
+                """
+            ).fetchall()
+            for prow in phantom_rows:
+                pid = str(prow["device_id"])
+                if pid in protected_ids:
+                    continue
+                pmac = str(prow["mac_address"] or "").strip().upper()
+                if pmac == "00:00:00:00:00:00":
+                    pmac = ""
+                pips = {ip for ip in _parse_known_ips([prow["ip_address"], *_parse_known_ips(prow["known_ips"])]) if not _is_loopback_or_empty_ip(ip)}
+                pfp = _row_fp(prow)
+                ptype = str(prow["device_type"] or "").strip().lower()
+                matched_real = None
+                for rrow in real_rows:
+                    rmac = str(rrow["mac_address"] or "").strip().upper()
+                    if pmac and rmac and pmac == rmac:
+                        matched_real = rrow
+                        break
+                    rfp = _row_fp(rrow)
+                    if pfp and rfp and pfp == rfp and ptype == str(rrow["device_type"] or "").strip().lower():
+                        matched_real = rrow
+                        break
+                    rips = {ip for ip in _parse_known_ips([rrow["ip_address"], *_parse_known_ips(rrow["known_ips"])]) if not _is_loopback_or_empty_ip(ip)}
+                    if pips and pips.intersection(rips):
+                        matched_real = rrow
+                        break
+                if matched_real is not None:
+                    rid = str(matched_real["device_id"])
+                    merged_ips = _merge_known_ips(matched_real["known_ips"], matched_real["ip_address"], prow["ip_address"], _parse_known_ips(prow["known_ips"]))
+                    merged_ch = _merge_channels_dicts(matched_real["channels"], prow["channels"])
+                    new_mac = str(matched_real["mac_address"] or "").strip() or pmac
+                    new_fp = _row_fp(matched_real) or pfp
+                    if has_fp_col:
+                        conn.execute(
+                            "UPDATE devices SET mac_address = ?, device_fingerprint = ?, known_ips = ?, channels = ? WHERE device_id = ?",
+                            (new_mac, new_fp, merged_ips, merged_ch, rid),
+                        )
+                    else:
+                        conn.execute(
+                            "UPDATE devices SET mac_address = ?, known_ips = ?, channels = ? WHERE device_id = ?",
+                            (new_mac, merged_ips, merged_ch, rid),
+                        )
+                    cur = conn.execute("DELETE FROM devices WHERE device_id = ?", (pid,))
+                    removed += int(cur.rowcount or 0)
+
+        # Pass 1: Strict per-user hardware/IP/fingerprint Union-Find
+        rows = conn.execute(
+            f"""
+            SELECT device_id, user_id, device_name, device_type, app_version, ip_address, mac_address, {fp_select}, known_ips, channels, last_seen, created_at
             FROM devices
             ORDER BY last_seen DESC, created_at DESC
             """
         ).fetchall()
         if len(rows) <= 1:
-            return 0
+            return removed
 
         n = len(rows)
         parent = list(range(n))
@@ -1282,57 +1499,69 @@ def deduplicate_devices_by_ip(db_path: str = DB_PATH) -> int:
             if ra != rb:
                 parent[rb] = ra
 
-        mac_owner: Dict[str, int] = {}
-        ip_owner: Dict[str, int] = {}
-        loop_owner: Dict[Tuple[int, str], int] = {}
+        mac_owner: Dict[Tuple[int, str], int] = {}
+        ip_owner: Dict[Tuple[int, str], int] = {}
+        fp_owner: Dict[Tuple[int, str, str], int] = {}
 
         for i, r in enumerate(rows):
             uid = int(r["user_id"] or 0)
+            dtype_norm = str(r["device_type"] or "").strip().lower()
             mac_norm = str(r["mac_address"] or "").strip().upper()
             if mac_norm and mac_norm != "00:00:00:00:00:00":
-                if mac_norm in mac_owner:
-                    _union(mac_owner[mac_norm], i)
+                mk = (uid, mac_norm)
+                if mk in mac_owner:
+                    _union(mac_owner[mk], i)
                 else:
-                    mac_owner[mac_norm] = i
+                    mac_owner[mk] = i
+
+            fp_norm = _row_fp(r)
+            if fp_norm and dtype_norm:
+                fk = (uid, dtype_norm, fp_norm)
+                if fk in fp_owner:
+                    _union(fp_owner[fk], i)
+                else:
+                    fp_owner[fk] = i
 
             row_ips = _parse_known_ips([r["ip_address"], *_parse_known_ips(r["known_ips"])])
             for ip in row_ips:
                 ip_norm = _normalize_device_ip(ip)
                 if not ip_norm:
                     continue
-                if _is_loopback_or_empty_ip(ip_norm):
-                    lk = (uid, ip_norm)
-                    if lk in loop_owner:
-                        _union(loop_owner[lk], i)
-                    else:
-                        loop_owner[lk] = i
+                ik = (uid, ip_norm)
+                if ik in ip_owner:
+                    # Never merge two devices on the same IP if they have distinct non-empty fingerprints
+                    other_idx = ip_owner[ik]
+                    other_fp = _row_fp(rows[other_idx])
+                    if fp_norm and other_fp and fp_norm != other_fp:
+                        continue
+                    _union(other_idx, i)
                 else:
-                    if ip_norm in ip_owner:
-                        _union(ip_owner[ip_norm], i)
-                    else:
-                        ip_owner[ip_norm] = i
+                    ip_owner[ik] = i
 
         pass1_groups: Dict[int, List[sqlite3.Row]] = {}
         for i, r in enumerate(rows):
             pass1_groups.setdefault(_find(i), []).append(r)
         removed += _merge_groups(pass1_groups)
 
-        # Pass 2: Same-owner IP-drift cleanup grouped strictly by (user_id, device_type, device_name)
+        # Pass 2: Same-owner IP-drift cleanup (never merges distinct non-empty fingerprints)
         rows2 = conn.execute(
-            """
-            SELECT device_id, user_id, device_name, device_type, app_version, ip_address, mac_address, known_ips, channels, last_seen, created_at
+            f"""
+            SELECT device_id, user_id, device_name, device_type, app_version, ip_address, mac_address, {fp_select}, known_ips, channels, last_seen, created_at
             FROM devices
             ORDER BY last_seen DESC, created_at DESC
             """
         ).fetchall()
-        pass2_groups: Dict[Tuple[int, str, str], List[sqlite3.Row]] = {}
+        pass2_groups: Dict[Tuple[int, str, str, str], List[sqlite3.Row]] = {}
         for r in rows2:
             dname = str(r["device_name"] or "").strip().lower()
             dtype = str(r["device_type"] or "").strip().lower()
             if not dname or not dtype or dname == "device":
                 continue
+            fp_norm = _row_fp(r)
+            if _is_generic_web_device_name(dname) and not fp_norm:
+                continue
             uid = int(r["user_id"] or 0)
-            pass2_groups.setdefault((uid, dtype, dname), []).append(r)
+            pass2_groups.setdefault((uid, dtype, dname, fp_norm), []).append(r)
         removed += _merge_groups(pass2_groups)
 
     return removed
@@ -1350,46 +1579,78 @@ def upsert_device(
     channel: Optional[str] = None,
     channel_meta: Optional[Dict[str, Any]] = None,
     known_ips: Optional[List[str]] = None,
+    allow_cross_user_merge: bool = False,
+    device_fingerprint: Optional[str] = None,
 ) -> Dict[str, Any]:
-    """Registrasi atau perbarui status perangkat klien dengan penyatuan identitas multi-channel."""
+    """Registrasi atau perbarui status perangkat klien dengan penyatuan identitas multi-browser ketat per akun."""
     ip_clean = _normalize_device_ip(ip_address)
     mac_clean = str(mac_address or "").strip().upper()
     if mac_clean == "00:00:00:00:00:00":
         mac_clean = ""
+    fp_clean = _normalize_device_fingerprint(device_fingerprint)
     is_loopback = _is_loopback_or_empty_ip(ip_clean)
     all_ips = _parse_known_ips([ip_clean, *(known_ips or [])])
     non_loop_ips = [ip for ip in all_ips if not _is_loopback_or_empty_ip(ip)]
     eff_channel = _infer_channel(device_id, device_type, channel)
     incoming_rank = _device_richness_rank(device_id, device_type, app_version)
+    dtype_lc = str(device_type or "").strip().lower()
+    dname_lc = str(device_name or "").strip().lower()
 
     with get_db(db_path) as conn:
-        # 1. Cari perangkat kanonik yang sudah ada berdasarkan device_id, MAC, atau IP / known_ips
+        dev_cols = {r["name"] for r in conn.execute("PRAGMA table_info(devices)").fetchall()}
+        has_fp_col = "device_fingerprint" in dev_cols
+        caller_is_phantom = _is_phantom_admin_user(conn, int(user_id))
+
+        def _row_fp(r: sqlite3.Row) -> str:
+            if not has_fp_col:
+                return ""
+            try:
+                return _normalize_device_fingerprint(r["device_fingerprint"])
+            except Exception:
+                return ""
+
+        def _can_claim_row(r: sqlite3.Row) -> bool:
+            row_uid = int(r["user_id"] or 0)
+            if row_uid == int(user_id):
+                return True
+            if allow_cross_user_merge:
+                return True
+            if not caller_is_phantom and _is_phantom_admin_user(conn, row_uid):
+                return True
+            return False
+
+        # 1. Exact device_id lookup
         existing_row = conn.execute("SELECT * FROM devices WHERE device_id = ?", (device_id,)).fetchone()
+        if existing_row is not None and not _can_claim_row(existing_row):
+            raise PermissionError("Device ID belongs to another user.")
         matched_by_identity = existing_row is not None
 
-        if existing_row is None and mac_clean:
-            mac_cand = conn.execute(
-                "SELECT * FROM devices WHERE UPPER(TRIM(mac_address)) = ? ORDER BY last_seen DESC LIMIT 1",
-                (mac_clean,),
-            ).fetchone()
-            if mac_cand is not None:
-                mac_ch = _parse_channels(mac_cand["channels"])
-                if not (
-                    int(mac_cand["user_id"] or 0) != int(user_id)
-                    and ("desktop_agent" in mac_ch or str(mac_cand["device_id"]).startswith("desktop-"))
-                    and eff_channel != "desktop_agent"
-                ):
-                    existing_row = mac_cand
+        # Candidate pool strictly scoped to caller's user_id (plus phantom passwordless admin rows)
+        candidate_rows = conn.execute(
+            """
+            SELECT d.*
+            FROM devices d
+            LEFT JOIN users u ON d.user_id = u.id
+            WHERE d.user_id = ?
+               OR (? = 0 AND LOWER(TRIM(COALESCE(u.username, ''))) = 'admin' AND COALESCE(TRIM(u.password_hash), '') = '')
+            ORDER BY CASE WHEN d.user_id = ? THEN 0 ELSE 1 END, d.last_seen DESC
+            """,
+            (int(user_id), 1 if caller_is_phantom else 0, int(user_id)),
+        ).fetchall()
 
-        if existing_row is None and (non_loop_ips or ip_clean):
-            all_rows = conn.execute("SELECT * FROM devices ORDER BY last_seen DESC").fetchall()
-            for cand in all_rows:
-                cand_ch = _parse_channels(cand["channels"])
-                if (
-                    int(cand["user_id"] or 0) != int(user_id)
-                    and ("desktop_agent" in cand_ch or str(cand["device_id"]).startswith("desktop-"))
-                    and eff_channel != "desktop_agent"
-                ):
+        # 2. Exact MAC match (same user or phantom admin)
+        if existing_row is None and mac_clean:
+            for cand in candidate_rows:
+                cmac = str(cand["mac_address"] or "").strip().upper()
+                if cmac and cmac == mac_clean:
+                    existing_row = cand
+                    break
+
+        # 3. Overlapping IP match (same user or phantom admin; never merge distinct non-empty fingerprints)
+        if existing_row is None and (non_loop_ips or (is_loopback and ip_clean)):
+            for cand in candidate_rows:
+                cfp = _row_fp(cand)
+                if fp_clean and cfp and fp_clean != cfp:
                     continue
                 cand_ips = set(_parse_known_ips([cand["ip_address"], *_parse_known_ips(cand["known_ips"])]))
                 if non_loop_ips and any(ip in cand_ips for ip in non_loop_ips):
@@ -1399,25 +1660,34 @@ def upsert_device(
                     existing_row = cand
                     break
 
-        if existing_row is None and device_name and device_type:
-            dname_lc = str(device_name).strip().lower()
-            dtype_lc = str(device_type).strip().lower()
-            if dname_lc and dtype_lc and dname_lc != "device":
-                name_cand = conn.execute(
-                    """
-                    SELECT * FROM devices
-                    WHERE user_id = ?
-                      AND LOWER(TRIM(device_type)) = ?
-                      AND LOWER(TRIM(device_name)) = ?
-                    ORDER BY last_seen DESC
-                    LIMIT 1
-                    """,
-                    (int(user_id), dtype_lc, dname_lc),
-                ).fetchone()
-                if name_cand is not None:
-                    nc_ch = _parse_channels(name_cand["channels"])
-                    if str(device_id).startswith("sess-") or eff_channel in nc_ch or "web_session" in nc_ch or str(name_cand["device_id"]).startswith("sess-"):
-                        existing_row = name_cand
+        # 4. Exact cross-browser device_fingerprint + same device_type (unifies Chrome/Firefox/Edge across IPs!)
+        if existing_row is None and fp_clean and dtype_lc:
+            for cand in candidate_rows:
+                cfp = _row_fp(cand)
+                ctype = str(cand["device_type"] or "").strip().lower()
+                if cfp and cfp == fp_clean and ctype == dtype_lc:
+                    existing_row = cand
+                    break
+
+        # 5. Same-user non-generic name match (or identical generic name when neither has fingerprint)
+        if existing_row is None and dname_lc and dtype_lc and dname_lc != "device":
+            incoming_generic = _is_generic_web_device_name(device_name)
+            for cand in candidate_rows:
+                if int(cand["user_id"] or 0) != int(user_id):
+                    continue
+                cname = str(cand["device_name"] or "").strip().lower()
+                ctype = str(cand["device_type"] or "").strip().lower()
+                if ctype != dtype_lc or cname != dname_lc:
+                    continue
+                cfp = _row_fp(cand)
+                if fp_clean and cfp and fp_clean != cfp:
+                    continue
+                if incoming_generic and (fp_clean or cfp):
+                    continue
+                nc_ch = _parse_channels(cand["channels"])
+                if str(device_id).startswith("sess-") or eff_channel in nc_ch or "web_session" in nc_ch or str(cand["device_id"]).startswith("sess-"):
+                    existing_row = cand
+                    break
 
         target_id = device_id
         eff_name = device_name
@@ -1425,13 +1695,15 @@ def upsert_device(
         eff_ver = app_version
         eff_mac = mac_clean
         eff_ip = ip_clean
+        eff_fp = fp_clean
         merged_ips_json = _merge_known_ips("[]", all_ips)
         merged_ch_json = _merge_channels("{}", eff_channel, channel_meta)
 
         if existing_row is not None:
             ex_id = str(existing_row["device_id"])
             ex_rank = _device_richness_rank(ex_id, existing_row["device_type"], existing_row["app_version"])
-            # Never abandon a device_id referenced by backup_tasks unless existing_row itself owns backup_tasks
+            ex_name = str(existing_row["device_name"] or "").strip()
+            ex_fp = _row_fp(existing_row)
             incoming_has_tasks = False
             ex_has_tasks = False
             if ex_id != device_id:
@@ -1444,10 +1716,13 @@ def upsert_device(
                     )
                 except Exception:
                     pass
-            # Pertahankan canonical device_id jika existing lebih kaya (mis. desktop-* vs smb/web) atau match langsung
             ex_channels = _parse_channels(existing_row["channels"])
-            preserve_existing_meta = (ex_rank > incoming_rank) or (
-                "desktop_agent" in ex_channels and eff_channel != "desktop_agent"
+            ex_non_generic = bool(ex_name and not _is_generic_web_device_name(ex_name))
+            in_generic = _is_generic_web_device_name(device_name)
+            preserve_existing_meta = (
+                ex_rank > incoming_rank
+                or ("desktop_agent" in ex_channels and eff_channel != "desktop_agent")
+                or (ex_non_generic and in_generic)
             )
             keep_incoming_for_tasks = incoming_has_tasks and not ex_has_tasks
             if not keep_incoming_for_tasks and (
@@ -1460,71 +1735,106 @@ def upsert_device(
             ):
                 target_id = ex_id
             if preserve_existing_meta:
-                eff_name = existing_row["device_name"] or device_name
+                eff_name = ex_name or device_name
                 eff_type = existing_row["device_type"] or device_type
                 eff_ver = existing_row["app_version"] or app_version
+            elif in_generic and _is_generic_web_device_name(ex_name):
+                eff_name = _generic_os_display_name(eff_type, eff_name)
             if not eff_mac and existing_row["mac_address"]:
                 eff_mac = str(existing_row["mac_address"]).strip().upper()
             if not eff_ip and existing_row["ip_address"]:
                 eff_ip = _normalize_device_ip(existing_row["ip_address"])
+            if not eff_fp and ex_fp:
+                eff_fp = ex_fp
             merged_ips_json = _merge_known_ips(existing_row["known_ips"], existing_row["ip_address"], all_ips)
             merged_ch_json = _merge_channels(existing_row["channels"], eff_channel, channel_meta)
 
-        conn.execute("""
-            INSERT INTO devices (device_id, user_id, device_name, device_type, app_version, ip_address, mac_address, known_ips, channels, last_seen)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
-            ON CONFLICT(device_id) DO UPDATE SET
-                user_id = excluded.user_id,
-                device_name = excluded.device_name,
-                device_type = excluded.device_type,
-                app_version = excluded.app_version,
-                ip_address = CASE WHEN excluded.ip_address != '' THEN excluded.ip_address ELSE devices.ip_address END,
-                mac_address = CASE WHEN excluded.mac_address != '' THEN excluded.mac_address ELSE devices.mac_address END,
-                known_ips = excluded.known_ips,
-                channels = excluded.channels,
-                last_seen = CURRENT_TIMESTAMP;
-        """, (target_id, user_id, eff_name, eff_type, eff_ver, eff_ip, eff_mac, merged_ips_json, merged_ch_json))
+        if has_fp_col:
+            conn.execute("""
+                INSERT INTO devices (device_id, user_id, device_name, device_type, app_version, ip_address, mac_address, device_fingerprint, known_ips, channels, last_seen)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+                ON CONFLICT(device_id) DO UPDATE SET
+                    user_id = excluded.user_id,
+                    device_name = excluded.device_name,
+                    device_type = excluded.device_type,
+                    app_version = excluded.app_version,
+                    ip_address = CASE WHEN excluded.ip_address != '' THEN excluded.ip_address ELSE devices.ip_address END,
+                    mac_address = CASE WHEN excluded.mac_address != '' THEN excluded.mac_address ELSE devices.mac_address END,
+                    device_fingerprint = CASE WHEN excluded.device_fingerprint != '' THEN excluded.device_fingerprint ELSE devices.device_fingerprint END,
+                    known_ips = excluded.known_ips,
+                    channels = excluded.channels,
+                    last_seen = CURRENT_TIMESTAMP;
+            """, (target_id, user_id, eff_name, eff_type, eff_ver, eff_ip, eff_mac, eff_fp, merged_ips_json, merged_ch_json))
+        else:
+            conn.execute("""
+                INSERT INTO devices (device_id, user_id, device_name, device_type, app_version, ip_address, mac_address, known_ips, channels, last_seen)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+                ON CONFLICT(device_id) DO UPDATE SET
+                    user_id = excluded.user_id,
+                    device_name = excluded.device_name,
+                    device_type = excluded.device_type,
+                    app_version = excluded.app_version,
+                    ip_address = CASE WHEN excluded.ip_address != '' THEN excluded.ip_address ELSE devices.ip_address END,
+                    mac_address = CASE WHEN excluded.mac_address != '' THEN excluded.mac_address ELSE devices.mac_address END,
+                    known_ips = excluded.known_ips,
+                    channels = excluded.channels,
+                    last_seen = CURRENT_TIMESTAMP;
+            """, (target_id, user_id, eff_name, eff_type, eff_ver, eff_ip, eff_mac, merged_ips_json, merged_ch_json))
 
-        # Hapus duplikat usang pada IP yang sama jika target_id berbeda dari baris lama
+        # Remove stale duplicates strictly within caller's user_id (or phantom passwordless admin rows),
+        # never deleting another real user's device or a device with a distinct non-empty fingerprint.
+        if eff_fp and has_fp_col:
+            conn.execute(
+                """
+                DELETE FROM devices
+                WHERE device_id != ?
+                  AND LOWER(TRIM(device_type)) = ?
+                  AND LOWER(TRIM(device_fingerprint)) = ?
+                  AND (
+                    user_id = ?
+                    OR user_id IN (SELECT id FROM users WHERE LOWER(TRIM(username)) = 'admin' AND COALESCE(TRIM(password_hash), '') = '')
+                  )
+                  AND NOT EXISTS (SELECT 1 FROM backup_tasks bt WHERE bt.device_id = devices.device_id)
+                """,
+                (target_id, str(eff_type or "").strip().lower(), eff_fp, user_id),
+            )
         if ip_clean:
+            fp_clause = "AND (COALESCE(TRIM(device_fingerprint), '') = '' OR LOWER(TRIM(device_fingerprint)) = ?)" if (has_fp_col and eff_fp) else ""
+            params: List[Any] = [user_id, ip_clean, target_id]
+            if fp_clause:
+                params.append(eff_fp)
             if is_loopback:
                 conn.execute(
-                    """
+                    f"""
                     DELETE FROM devices
                     WHERE user_id = ?
                       AND LOWER(TRIM(REPLACE(ip_address, '::ffff:', ''))) = ?
                       AND device_id != ?
+                      {fp_clause}
                       AND NOT EXISTS (SELECT 1 FROM backup_tasks bt WHERE bt.device_id = devices.device_id)
                     """,
-                    (user_id, ip_clean, target_id),
+                    tuple(params),
                 )
             else:
-                if eff_channel == "desktop_agent":
-                    conn.execute(
-                        """
-                        DELETE FROM devices
-                        WHERE LOWER(TRIM(REPLACE(ip_address, '::ffff:', ''))) = ?
-                          AND device_id != ?
-                          AND NOT EXISTS (SELECT 1 FROM backup_tasks bt WHERE bt.device_id = devices.device_id)
-                        """,
-                        (ip_clean, target_id),
+                conn.execute(
+                    f"""
+                    DELETE FROM devices
+                    WHERE (
+                        user_id = ?
+                        OR user_id IN (SELECT id FROM users WHERE LOWER(TRIM(username)) = 'admin' AND COALESCE(TRIM(password_hash), '') = '')
                     )
-                else:
-                    conn.execute(
-                        """
-                        DELETE FROM devices
-                        WHERE LOWER(TRIM(REPLACE(ip_address, '::ffff:', ''))) = ?
-                          AND device_id != ?
-                          AND (user_id = ? OR (channels NOT LIKE '%desktop_agent%' AND device_id NOT LIKE 'desktop-%'))
-                          AND NOT EXISTS (SELECT 1 FROM backup_tasks bt WHERE bt.device_id = devices.device_id)
-                        """,
-                        (ip_clean, target_id, user_id),
-                    )
+                      AND LOWER(TRIM(REPLACE(ip_address, '::ffff:', ''))) = ?
+                      AND device_id != ?
+                      {fp_clause}
+                      AND NOT EXISTS (SELECT 1 FROM backup_tasks bt WHERE bt.device_id = devices.device_id)
+                    """,
+                    tuple(params),
+                )
 
         row = conn.execute("""
-            SELECT d.*, u.username 
-            FROM devices d 
-            LEFT JOIN users u ON d.user_id = u.id 
+            SELECT d.*, u.username, COALESCE(NULLIF(TRIM(u.display_name), ''), u.username) AS display_name
+            FROM devices d
+            LEFT JOIN users u ON d.user_id = u.id
             WHERE d.device_id = ?
         """, (target_id,)).fetchone()
         return dict(row) if row else {}
@@ -1538,13 +1848,17 @@ def update_device_heartbeat(
     known_ips: Optional[List[str]] = None,
     channel: Optional[str] = None,
     channel_meta: Optional[Dict[str, Any]] = None,
+    device_fingerprint: Optional[str] = None,
 ) -> bool:
-    """Perbarui waktu aktif, daftar IP dikenal, dan metadata channel perangkat terakhir."""
+    """Perbarui waktu aktif, daftar IP dikenal, fingerprint, dan metadata channel perangkat terakhir."""
     ip_clean = _normalize_device_ip(ip_address)
     mac_clean = str(mac_address or "").strip().upper()
     if mac_clean == "00:00:00:00:00:00":
         mac_clean = ""
+    fp_clean = _normalize_device_fingerprint(device_fingerprint)
     with get_db(db_path) as conn:
+        dev_cols = {r["name"] for r in conn.execute("PRAGMA table_info(devices)").fetchall()}
+        has_fp_col = "device_fingerprint" in dev_cols
         row = conn.execute(
             "SELECT device_type, ip_address, known_ips, channels FROM devices WHERE device_id = ?",
             (device_id,),
@@ -1554,18 +1868,33 @@ def update_device_heartbeat(
         merged_ips_json = _merge_known_ips(row["known_ips"], row["ip_address"], ip_clean, known_ips or [])
         eff_channel = _infer_channel(device_id, row["device_type"], channel)
         merged_ch_json = _merge_channels(row["channels"], eff_channel, channel_meta)
-        cursor = conn.execute(
-            """
-            UPDATE devices
-            SET last_seen = CURRENT_TIMESTAMP,
-                ip_address = CASE WHEN ? != '' THEN ? ELSE ip_address END,
-                mac_address = CASE WHEN ? != '' THEN ? ELSE mac_address END,
-                known_ips = ?,
-                channels = ?
-            WHERE device_id = ?
-            """,
-            (ip_clean, ip_clean, mac_clean, mac_clean, merged_ips_json, merged_ch_json, device_id),
-        )
+        if has_fp_col:
+            cursor = conn.execute(
+                """
+                UPDATE devices
+                SET last_seen = CURRENT_TIMESTAMP,
+                    ip_address = CASE WHEN ? != '' THEN ? ELSE ip_address END,
+                    mac_address = CASE WHEN ? != '' THEN ? ELSE mac_address END,
+                    device_fingerprint = CASE WHEN ? != '' THEN ? ELSE device_fingerprint END,
+                    known_ips = ?,
+                    channels = ?
+                WHERE device_id = ?
+                """,
+                (ip_clean, ip_clean, mac_clean, mac_clean, fp_clean, fp_clean, merged_ips_json, merged_ch_json, device_id),
+            )
+        else:
+            cursor = conn.execute(
+                """
+                UPDATE devices
+                SET last_seen = CURRENT_TIMESTAMP,
+                    ip_address = CASE WHEN ? != '' THEN ? ELSE ip_address END,
+                    mac_address = CASE WHEN ? != '' THEN ? ELSE mac_address END,
+                    known_ips = ?,
+                    channels = ?
+                WHERE device_id = ?
+                """,
+                (ip_clean, ip_clean, mac_clean, mac_clean, merged_ips_json, merged_ch_json, device_id),
+            )
         return cursor.rowcount > 0
 
 
@@ -3258,6 +3587,11 @@ def delete_internal_share(grant_id: int, db_path: str = DB_PATH) -> bool:
         return int(cur.rowcount or 0) > 0
 
 
+def _escape_like_prefix(value: str) -> str:
+    """Escape SQL LIKE wildcards (\\, %, _) for use with ESCAPE '\\'."""
+    return str(value or "").replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
 def delete_internal_shares_under_path(
     rel_path_prefix: str,
     is_dir: bool = False,
@@ -3269,9 +3603,10 @@ def delete_internal_shares_under_path(
         return 0
     with get_db(db_path) as conn:
         if is_dir:
+            esc_path = _escape_like_prefix(clean_path)
             cur = conn.execute(
-                "DELETE FROM internal_shares WHERE target_path = ? OR target_path LIKE ?",
-                (clean_path, f"{clean_path}/%"),
+                "DELETE FROM internal_shares WHERE target_path = ? OR target_path LIKE ? ESCAPE '\\'",
+                (clean_path, f"{esc_path}/%"),
             )
         else:
             cur = conn.execute(
@@ -3357,12 +3692,13 @@ def list_internal_owned_paths_in_dir(
     clean_dir = _normalize_internal_rel_path(dir_rel)
     with get_db(db_path) as conn:
         if clean_dir:
+            esc_dir = _escape_like_prefix(clean_dir)
             rows = conn.execute(
                 """
                 SELECT rel_path FROM internal_share_uploads
-                WHERE uploaded_by_user_id = ? AND rel_path LIKE ?
+                WHERE uploaded_by_user_id = ? AND rel_path LIKE ? ESCAPE '\\'
                 """,
-                (int(uploaded_by_user_id), f"{clean_dir}/%"),
+                (int(uploaded_by_user_id), f"{esc_dir}/%"),
             ).fetchall()
         else:
             rows = conn.execute(
@@ -3400,12 +3736,13 @@ def is_internal_dir_fully_owned_by_user(
         return False
 
     with get_db(db_path) as conn:
+        esc_dir = _escape_like_prefix(clean_dir)
         rows = conn.execute(
             """
             SELECT rel_path FROM internal_share_uploads
-            WHERE uploaded_by_user_id = ? AND (rel_path = ? OR rel_path LIKE ?)
+            WHERE uploaded_by_user_id = ? AND (rel_path = ? OR rel_path LIKE ? ESCAPE '\\')
             """,
-            (int(uploaded_by_user_id), clean_dir, f"{clean_dir}/%"),
+            (int(uploaded_by_user_id), clean_dir, f"{esc_dir}/%"),
         ).fetchall()
     owned_set = {str(r["rel_path"]) for r in rows}
 
@@ -3439,9 +3776,10 @@ def remove_internal_upload_records(
         return 0
     with get_db(db_path) as conn:
         if is_dir:
+            esc_path = _escape_like_prefix(clean_path)
             cur = conn.execute(
-                "DELETE FROM internal_share_uploads WHERE rel_path = ? OR rel_path LIKE ?",
-                (clean_path, f"{clean_path}/%"),
+                "DELETE FROM internal_share_uploads WHERE rel_path = ? OR rel_path LIKE ? ESCAPE '\\'",
+                (clean_path, f"{esc_path}/%"),
             )
         else:
             cur = conn.execute(
@@ -3465,9 +3803,10 @@ def move_internal_upload_records(
     moved = 0
     with get_db(db_path) as conn:
         if is_dir:
+            esc_old = _escape_like_prefix(clean_old)
             rows = conn.execute(
-                "SELECT id, rel_path FROM internal_share_uploads WHERE rel_path = ? OR rel_path LIKE ?",
-                (clean_old, f"{clean_old}/%"),
+                "SELECT id, rel_path FROM internal_share_uploads WHERE rel_path = ? OR rel_path LIKE ? ESCAPE '\\'",
+                (clean_old, f"{esc_old}/%"),
             ).fetchall()
             for r in rows:
                 rp = str(r["rel_path"])
@@ -3485,6 +3824,77 @@ def move_internal_upload_records(
             )
             moved = int(cur.rowcount or 0)
     return moved
+
+
+def move_share_target_paths(
+    old_rel: str,
+    new_rel: str,
+    is_dir: bool = False,
+    db_path: str = DB_PATH,
+) -> int:
+    """Memperbarui target_path di public_shares dan internal_shares saat berkas/folder dipindah atau di-rename."""
+    clean_old = _normalize_internal_rel_path(old_rel)
+    clean_new = _normalize_internal_rel_path(new_rel)
+    if not clean_old or not clean_new or clean_old == clean_new:
+        return 0
+    updated = 0
+    esc_old = _escape_like_prefix(clean_old)
+    with get_db(_resolve_db_path(db_path)) as conn:
+        try:
+            if is_dir:
+                pub_rows = conn.execute(
+                    "SELECT token, target_path FROM public_shares WHERE target_path = ? OR target_path LIKE ? ESCAPE '\\'",
+                    (clean_old, f"{esc_old}/%"),
+                ).fetchall()
+            else:
+                pub_rows = conn.execute(
+                    "SELECT token, target_path FROM public_shares WHERE target_path = ?",
+                    (clean_old,),
+                ).fetchall()
+            for r in pub_rows:
+                tp = str(r["target_path"] or "")
+                suffix = tp[len(clean_old):]
+                updated_tp = f"{clean_new}{suffix}"
+                conn.execute(
+                    "UPDATE public_shares SET target_path = ? WHERE token = ?",
+                    (updated_tp, str(r["token"])),
+                )
+                updated += 1
+        except sqlite3.OperationalError:
+            pass
+
+        try:
+            if is_dir:
+                int_rows = conn.execute(
+                    "SELECT id, target_path, grantee_user_id FROM internal_shares WHERE target_path = ? OR target_path LIKE ? ESCAPE '\\'",
+                    (clean_old, f"{esc_old}/%"),
+                ).fetchall()
+            else:
+                int_rows = conn.execute(
+                    "SELECT id, target_path, grantee_user_id FROM internal_shares WHERE target_path = ?",
+                    (clean_old,),
+                ).fetchall()
+            for r in int_rows:
+                row_id = int(r["id"])
+                tp = str(r["target_path"] or "")
+                grantee_uid = int(r["grantee_user_id"])
+                suffix = tp[len(clean_old):]
+                updated_tp = f"{clean_new}{suffix}"
+                conflict = conn.execute(
+                    "SELECT id FROM internal_shares WHERE target_path = ? AND grantee_user_id = ? AND id != ?",
+                    (updated_tp, grantee_uid, row_id),
+                ).fetchone()
+                if conflict is not None:
+                    conn.execute("DELETE FROM internal_shares WHERE id = ?", (row_id,))
+                else:
+                    conn.execute(
+                        "UPDATE internal_shares SET target_path = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
+                        (updated_tp, row_id),
+                    )
+                updated += 1
+        except sqlite3.OperationalError:
+            pass
+    return updated
 
 
 def update_user_self_profile(
@@ -3546,6 +3956,8 @@ def update_user_self_profile(
                 ("UPDATE internal_shares SET owner_username = ? WHERE owner_user_id = ? OR LOWER(owner_username) = ?", (eff_username, int(user_id), old_username)),
                 ("UPDATE internal_shares SET grantee_username = ? WHERE grantee_user_id = ? OR LOWER(grantee_username) = ?", (eff_username, int(user_id), old_username)),
                 ("UPDATE internal_share_uploads SET uploaded_by_username = ? WHERE uploaded_by_user_id = ?", (eff_username, int(user_id))),
+                ("UPDATE remote_presets SET owner_username = ? WHERE LOWER(owner_username) = ?", (eff_username, old_username)),
+                ("UPDATE music_saved_rooms SET username = ? WHERE user_id = ? OR LOWER(username) = ?", (eff_username, int(user_id), old_username)),
             ):
                 try:
                     conn.execute(sql, sql_params)
@@ -3852,9 +4264,9 @@ def move_media_metadata_and_favorites(
 
             if is_dir:
                 prefix = f"{old_norm}/"
-                like_pat = f"{prefix}%"
+                like_pat = f"{_escape_like_prefix(old_norm)}/%"
                 meta_desc = conn.execute(
-                    "SELECT rel_path FROM media_metadata WHERE rel_path LIKE ?",
+                    "SELECT rel_path FROM media_metadata WHERE rel_path LIKE ? ESCAPE '\\'",
                     (like_pat,),
                 ).fetchall()
                 for r in meta_desc:
@@ -3868,7 +4280,7 @@ def move_media_metadata_and_favorites(
                     )
 
                 fav_desc = conn.execute(
-                    "SELECT user_id, rel_path, created_at FROM media_favorites WHERE rel_path LIKE ?",
+                    "SELECT user_id, rel_path, created_at FROM media_favorites WHERE rel_path LIKE ? ESCAPE '\\'",
                     (like_pat,),
                 ).fetchall()
                 for r in fav_desc:
@@ -3879,7 +4291,7 @@ def move_media_metadata_and_favorites(
                         "INSERT OR IGNORE INTO media_favorites (user_id, rel_path, created_at) VALUES (?, ?, ?)",
                         (int(r["user_id"]), dst_p, r["created_at"]),
                     )
-                conn.execute("DELETE FROM media_favorites WHERE rel_path LIKE ?", (like_pat,))
+                conn.execute("DELETE FROM media_favorites WHERE rel_path LIKE ? ESCAPE '\\'", (like_pat,))
     except Exception:
         pass
 
@@ -3900,9 +4312,9 @@ def remove_media_metadata_and_favorites(
             conn.execute("DELETE FROM media_metadata WHERE rel_path = ?", (norm,))
             conn.execute("DELETE FROM media_favorites WHERE rel_path = ?", (norm,))
             if is_dir:
-                like_pat = f"{norm}/%"
-                conn.execute("DELETE FROM media_metadata WHERE rel_path LIKE ?", (like_pat,))
-                conn.execute("DELETE FROM media_favorites WHERE rel_path LIKE ?", (like_pat,))
+                like_pat = f"{_escape_like_prefix(norm)}/%"
+                conn.execute("DELETE FROM media_metadata WHERE rel_path LIKE ? ESCAPE '\\'", (like_pat,))
+                conn.execute("DELETE FROM media_favorites WHERE rel_path LIKE ? ESCAPE '\\'", (like_pat,))
     except Exception:
         pass
 
@@ -5108,10 +5520,11 @@ def move_music_library_paths(
     try:
         with get_db(resolved) as conn:
             # Favorites
+            like_old_prefix = f"{_escape_like_prefix(old_prefix)}%"
             fav_rows = conn.execute(
                 "SELECT user_id, track_key, created_at FROM music_favorites WHERE track_key = ?"
-                + (" OR track_key LIKE ?" if is_dir else ""),
-                (old_key, f"{old_prefix}%") if is_dir else (old_key,),
+                + (" OR track_key LIKE ? ESCAPE '\\'" if is_dir else ""),
+                (old_key, like_old_prefix) if is_dir else (old_key,),
             ).fetchall()
             for r in fav_rows:
                 dst = _remap_key(str(r["track_key"]))
@@ -5128,8 +5541,8 @@ def move_music_library_paths(
             # Track stats
             st_rows = conn.execute(
                 "SELECT user_id, track_key, play_count, last_played_at FROM music_track_stats WHERE track_key = ?"
-                + (" OR track_key LIKE ?" if is_dir else ""),
-                (old_key, f"{old_prefix}%") if is_dir else (old_key,),
+                + (" OR track_key LIKE ? ESCAPE '\\'" if is_dir else ""),
+                (old_key, like_old_prefix) if is_dir else (old_key,),
             ).fetchall()
             for r in st_rows:
                 src_k = str(r["track_key"])
@@ -5230,8 +5643,9 @@ def remove_music_library_paths(
     try:
         with get_db(resolved) as conn:
             if is_dir:
-                conn.execute("DELETE FROM music_favorites WHERE track_key = ? OR track_key LIKE ?", (exact_key, f"{prefix_key}%"))
-                conn.execute("DELETE FROM music_track_stats WHERE track_key = ? OR track_key LIKE ?", (exact_key, f"{prefix_key}%"))
+                like_prefix_key = f"{_escape_like_prefix(prefix_key)}%"
+                conn.execute("DELETE FROM music_favorites WHERE track_key = ? OR track_key LIKE ? ESCAPE '\\'", (exact_key, like_prefix_key))
+                conn.execute("DELETE FROM music_track_stats WHERE track_key = ? OR track_key LIKE ? ESCAPE '\\'", (exact_key, like_prefix_key))
             else:
                 conn.execute("DELETE FROM music_favorites WHERE track_key = ?", (exact_key,))
                 conn.execute("DELETE FROM music_track_stats WHERE track_key = ?", (exact_key,))

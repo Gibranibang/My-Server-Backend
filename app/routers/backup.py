@@ -4,6 +4,7 @@ Core Endpoints: Deduplication, Chunked Streaming Upload, File Merge & Commit
 """
 
 import asyncio
+import contextlib
 import json
 import os
 import re
@@ -38,7 +39,8 @@ router = APIRouter(prefix="/api/v1/backup", tags=["Backup Engine"])
 
 _UPLOAD_ID_RE = re.compile(r"^[A-Za-z0-9_-]{8,64}$")
 _UPLOAD_LOCKS_GUARD = threading.Lock()
-_UPLOAD_LOCKS: Dict[str, threading.Lock] = {}
+_UPLOAD_LOCKS: Dict[str, List[Any]] = {}
+_UPLOAD_LOCKS_MAX = 2048
 
 _LIVE_BACKUP_LOCK = threading.Lock()
 _LIVE_BACKUP_STATE: Dict[Tuple[str, str], Dict[str, Any]] = {}
@@ -64,7 +66,7 @@ def _gc_stale_temp_sessions(max_age_sec: float = 86400.0) -> None:
     cutoff = time.time() - max_age_sec
     try:
         with _UPLOAD_LOCKS_GUARD:
-            locked_ids = {k for k, lk in _UPLOAD_LOCKS.items() if lk.locked()}
+            locked_ids = {k for k, entry in _UPLOAD_LOCKS.items() if entry[1] > 0 or entry[0].locked()}
         with os.scandir(TEMP_DIR) as it:
             for entry in it:
                 if not entry.is_dir(follow_symlinks=False):
@@ -81,20 +83,48 @@ def _gc_stale_temp_sessions(max_age_sec: float = 86400.0) -> None:
         pass
 
 
+@contextlib.contextmanager
+def _acquire_upload_lock(upload_id: str):
+    """Refcounted, leak-free per-upload_id lock that prevents premature eviction under contention."""
+    with _UPLOAD_LOCKS_GUARD:
+        entry = _UPLOAD_LOCKS.get(upload_id)
+        if entry is None:
+            if len(_UPLOAD_LOCKS) >= _UPLOAD_LOCKS_MAX:
+                idle_keys = [k for k, v in _UPLOAD_LOCKS.items() if v[1] <= 0 and not v[0].locked()]
+                for k in idle_keys[: max(1, len(_UPLOAD_LOCKS) - _UPLOAD_LOCKS_MAX + 1)]:
+                    _UPLOAD_LOCKS.pop(k, None)
+            entry = [threading.Lock(), 0]
+            _UPLOAD_LOCKS[upload_id] = entry
+        entry[1] += 1
+        lock = entry[0]
+    try:
+        with lock:
+            yield lock
+    finally:
+        with _UPLOAD_LOCKS_GUARD:
+            entry[1] -= 1
+            if entry[1] <= 0 and not entry[0].locked() and _UPLOAD_LOCKS.get(upload_id) is entry:
+                _UPLOAD_LOCKS.pop(upload_id, None)
+
+
 def _get_upload_lock(upload_id: str) -> threading.Lock:
     with _UPLOAD_LOCKS_GUARD:
-        lock = _UPLOAD_LOCKS.get(upload_id)
-        if lock is None:
-            lock = threading.Lock()
-            _UPLOAD_LOCKS[upload_id] = lock
-        return lock
+        entry = _UPLOAD_LOCKS.get(upload_id)
+        if entry is None:
+            entry = [threading.Lock(), 0]
+            _UPLOAD_LOCKS[upload_id] = entry
+        entry[1] += 1
+        return entry[0]
 
 
 def _release_upload_lock(upload_id: str) -> None:
     with _UPLOAD_LOCKS_GUARD:
-        lock = _UPLOAD_LOCKS.get(upload_id)
-        if lock is not None and not lock.locked():
-            _UPLOAD_LOCKS.pop(upload_id, None)
+        entry = _UPLOAD_LOCKS.get(upload_id)
+        if entry is not None:
+            if entry[1] > 0:
+                entry[1] -= 1
+            if entry[1] <= 0 and not entry[0].locked():
+                _UPLOAD_LOCKS.pop(upload_id, None)
 
 
 def _validate_upload_id_or_400(upload_id: str) -> str:
@@ -214,62 +244,58 @@ def init_upload(req: InitUploadRequest, current_user: Dict[str, Any] = Depends(g
     upload_id = hashlib.sha256(f"{req.task_id}:{req.relative_path}:{req.file_hash}".encode("utf-8")).hexdigest()[:32]
     _gc_stale_temp_sessions()
 
-    lock = _get_upload_lock(upload_id)
-    try:
-        with lock:
-            session_temp_dir = os.path.join(TEMP_DIR, upload_id)
-            needs_reset = bool(getattr(req, "force_reset", False))
-            if not needs_reset:
-                with get_db(DB_PATH) as conn:
-                    existing = conn.execute(
-                        "SELECT total_chunks, file_size FROM upload_sessions WHERE upload_id = ?",
-                        (upload_id,),
-                    ).fetchone()
-                if existing and (
-                    int(existing["total_chunks"] or 0) != int(req.total_chunks)
-                    or int(existing["file_size"] or 0) != int(req.file_size)
-                ):
-                    needs_reset = True
+    with _acquire_upload_lock(upload_id):
+        session_temp_dir = os.path.join(TEMP_DIR, upload_id)
+        needs_reset = bool(getattr(req, "force_reset", False))
+        if not needs_reset:
+            with get_db(DB_PATH) as conn:
+                existing = conn.execute(
+                    "SELECT total_chunks, file_size FROM upload_sessions WHERE upload_id = ?",
+                    (upload_id,),
+                ).fetchone()
+            if existing and (
+                int(existing["total_chunks"] or 0) != int(req.total_chunks)
+                or int(existing["file_size"] or 0) != int(req.file_size)
+            ):
+                needs_reset = True
 
-            if needs_reset:
-                shutil.rmtree(session_temp_dir, ignore_errors=True)
-                reset_upload_session_chunks(upload_id, db_path=DB_PATH)
+        if needs_reset:
+            shutil.rmtree(session_temp_dir, ignore_errors=True)
+            reset_upload_session_chunks(upload_id, db_path=DB_PATH)
 
-            session_data = create_upload_session(
-                upload_id=upload_id,
-                task_id=req.task_id,
-                relative_path=req.relative_path,
-                file_size=req.file_size,
-                file_hash=req.file_hash,
-                total_chunks=req.total_chunks,
-                db_path=DB_PATH,
-            )
+        session_data = create_upload_session(
+            upload_id=upload_id,
+            task_id=req.task_id,
+            relative_path=req.relative_path,
+            file_size=req.file_size,
+            file_hash=req.file_hash,
+            total_chunks=req.total_chunks,
+            db_path=DB_PATH,
+        )
 
-            os.makedirs(session_temp_dir, exist_ok=True)
+        os.makedirs(session_temp_dir, exist_ok=True)
 
-            # Rekonsiliasi status DB vs disk agar resume tidak melaporkan chunk palsu jika file temp sudah terhapus
-            db_uploaded = list(session_data.get("uploaded_chunks") or [])
-            verified_uploaded: List[int] = []
-            stale_indices: List[int] = []
-            for idx in db_uploaded:
-                c_path = os.path.join(session_temp_dir, f"chunk_{idx:06d}.part")
-                try:
-                    if os.path.isfile(c_path) and os.path.getsize(c_path) > 0:
-                        verified_uploaded.append(idx)
-                    else:
-                        stale_indices.append(idx)
-                except OSError:
+        # Rekonsiliasi status DB vs disk agar resume tidak melaporkan chunk palsu jika file temp sudah terhapus
+        db_uploaded = list(session_data.get("uploaded_chunks") or [])
+        verified_uploaded: List[int] = []
+        stale_indices: List[int] = []
+        for idx in db_uploaded:
+            c_path = os.path.join(session_temp_dir, f"chunk_{idx:06d}.part")
+            try:
+                if os.path.isfile(c_path) and os.path.getsize(c_path) > 0:
+                    verified_uploaded.append(idx)
+                else:
                     stale_indices.append(idx)
+            except OSError:
+                stale_indices.append(idx)
 
-            if stale_indices:
-                prune_missing_chunk_records(upload_id, stale_indices, db_path=DB_PATH)
-                verified_set = set(verified_uploaded)
-                session_data["uploaded_chunks"] = verified_uploaded
-                session_data["missing_chunks"] = [i for i in range(req.total_chunks) if i not in verified_set]
+        if stale_indices:
+            prune_missing_chunk_records(upload_id, stale_indices, db_path=DB_PATH)
+            verified_set = set(verified_uploaded)
+            session_data["uploaded_chunks"] = verified_uploaded
+            session_data["missing_chunks"] = [i for i in range(req.total_chunks) if i not in verified_set]
 
-            return InitUploadResponse(**session_data)
-    finally:
-        _release_upload_lock(upload_id)
+        return InitUploadResponse(**session_data)
 
 
 @router.post("/upload-chunk", response_model=UploadChunkResponse)
@@ -347,8 +373,7 @@ async def upload_chunk(
             )
 
         def _persist_chunk_atomic():
-            lock = _get_upload_lock(clean_uid)
-            with lock:
+            with _acquire_upload_lock(clean_uid):
                 f_out.flush()
                 os.fsync(f_out.fileno())
                 f_out.close()
@@ -385,144 +410,140 @@ def commit_file(req: CommitFileRequest, current_user: Dict[str, Any] = Depends(g
     """
     user_rec = verify_active_jwt_user(current_user, allow_stream_scope=False)
     clean_uid = _validate_upload_id_or_400(req.upload_id)
-    lock = _get_upload_lock(clean_uid)
 
-    try:
-        with lock:
-            with get_db(DB_PATH) as conn:
-                session = conn.execute("SELECT * FROM upload_sessions WHERE upload_id = ?", (clean_uid,)).fetchone()
-                if not session:
-                    raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sesi unggah tidak ditemukan")
+    with _acquire_upload_lock(clean_uid):
+        with get_db(DB_PATH) as conn:
+            session = conn.execute("SELECT * FROM upload_sessions WHERE upload_id = ?", (clean_uid,)).fetchone()
+            if not session:
+                raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sesi unggah tidak ditemukan")
 
-            task = _assert_task_ownership_or_403(session["task_id"], user_rec)
-            total_chunks = int(session["total_chunks"])
-            session_temp_dir = os.path.join(TEMP_DIR, clean_uid)
+        task = _assert_task_ownership_or_403(session["task_id"], user_rec)
+        total_chunks = int(session["total_chunks"])
+        session_temp_dir = os.path.join(TEMP_DIR, clean_uid)
 
-            # Verifikasi seluruh chunk ada di disk
-            for i in range(total_chunks):
-                c_path = os.path.join(session_temp_dir, f"chunk_{i:06d}.part")
-                if not os.path.exists(c_path):
-                    raise HTTPException(
-                        status_code=status.HTTP_400_BAD_REQUEST,
-                        detail=f"Potongan chunk ke-{i} belum lengkap atau hilang!"
-                    )
-
-            # Tentukan jalur berkas final secara aman di dalam STORAGE_DIR
-            target_rel = os.path.normpath(session["relative_path"]).lstrip("/\\")
-            raw_storage_rel = os.path.join(task["target_folder"], target_rel)
-            try:
-                final_storage_rel, final_full_path = resolve_safe_storage_target(STORAGE_DIR, raw_storage_rel)
-            except ValueError as exc:
-                raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
-            _assert_backup_path_acl_or_403(final_storage_rel, user_rec)
-            try:
-                verify_backup_folder_marker(
-                    storage_dir=STORAGE_DIR,
-                    target_folder=task["target_folder"],
-                    task_id=task["task_id"],
-                    device_id=str(task.get("device_id") or ""),
-                    username=str(task.get("username") or ""),
-                    existing_total_files=int(task.get("total_files") or 0),
-                    resolve_fn=resolve_safe_storage_target,
+        # Verifikasi seluruh chunk ada di disk
+        for i in range(total_chunks):
+            c_path = os.path.join(session_temp_dir, f"chunk_{i:06d}.part")
+            if not os.path.exists(c_path):
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail=f"Potongan chunk ke-{i} belum lengkap atau hilang!"
                 )
-            except BackupMarkerMissingError as exc:
-                raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc))
 
-            os.makedirs(os.path.dirname(final_full_path), exist_ok=True)
+        # Tentukan jalur berkas final secara aman di dalam STORAGE_DIR
+        target_rel = os.path.normpath(session["relative_path"]).lstrip("/\\")
+        raw_storage_rel = os.path.join(task["target_folder"], target_rel)
+        try:
+            final_storage_rel, final_full_path = resolve_safe_storage_target(STORAGE_DIR, raw_storage_rel)
+        except ValueError as exc:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
+        _assert_backup_path_acl_or_403(final_storage_rel, user_rec)
+        try:
+            verify_backup_folder_marker(
+                storage_dir=STORAGE_DIR,
+                target_folder=task["target_folder"],
+                task_id=task["task_id"],
+                device_id=str(task.get("device_id") or ""),
+                username=str(task.get("username") or ""),
+                existing_total_files=int(task.get("total_files") or 0),
+                resolve_fn=resolve_safe_storage_target,
+            )
+        except BackupMarkerMissingError as exc:
+            raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc))
+
+        os.makedirs(os.path.dirname(final_full_path), exist_ok=True)
+        try:
+            disk_free = shutil.disk_usage(os.path.dirname(final_full_path)).free
+            needed_bytes = max(0, int(session["file_size"] or 0)) + (32 * 1024 * 1024)
+            if disk_free < needed_bytes:
+                raise HTTPException(
+                    status_code=507,
+                    detail="Penyimpanan server penuh. Kosongkan ruang disk terlebih dahulu.",
+                )
+        except HTTPException:
+            raise
+        except OSError:
+            pass
+
+        tmp_final_path = f"{final_full_path}.tmp.{uuid.uuid4().hex[:8]}"
+
+        sha_total = hashlib.sha256()
+        merged_bytes = 0
+        try:
+            with open(tmp_final_path, "wb") as f_out:
+                for i in range(total_chunks):
+                    c_path = os.path.join(session_temp_dir, f"chunk_{i:06d}.part")
+                    with open(c_path, "rb") as f_in:
+                        while True:
+                            b = f_in.read(65536)
+                            if not b:
+                                break
+                            merged_bytes += len(b)
+                            sha_total.update(b)
+                            f_out.write(b)
+                f_out.flush()
+                os.fsync(f_out.fileno())
+
+            expected_size = int(session["file_size"] or 0)
+            if merged_bytes != expected_size:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail=f"Ukuran berkas gabungan ({merged_bytes} B) tidak cocok dengan ekspektasi sesi ({expected_size} B)!"
+                )
+
+            final_hash = sha_total.hexdigest()
+            if final_hash.lower() != session["file_hash"].lower():
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Hash berkas gabungan tidak cocok dengan ekspektasi sesi!"
+                )
+            os.replace(tmp_final_path, final_full_path)
             try:
-                disk_free = shutil.disk_usage(os.path.dirname(final_full_path)).free
-                needed_bytes = max(0, int(session["file_size"] or 0)) + (32 * 1024 * 1024)
-                if disk_free < needed_bytes:
-                    raise HTTPException(
-                        status_code=507,
-                        detail="Penyimpanan server penuh. Kosongkan ruang disk terlebih dahulu.",
-                    )
-            except HTTPException:
-                raise
+                raw_mtime = float(req.modified_time or 0)
+                if raw_mtime > 10**11:
+                    raw_mtime = raw_mtime / 1000.0
+                if 946684800.0 <= raw_mtime <= 4102444800.0:
+                    os.utime(final_full_path, (raw_mtime, raw_mtime))
             except OSError:
                 pass
-
-            tmp_final_path = f"{final_full_path}.tmp.{uuid.uuid4().hex[:8]}"
-
-            sha_total = hashlib.sha256()
-            merged_bytes = 0
-            try:
-                with open(tmp_final_path, "wb") as f_out:
-                    for i in range(total_chunks):
-                        c_path = os.path.join(session_temp_dir, f"chunk_{i:06d}.part")
-                        with open(c_path, "rb") as f_in:
-                            while True:
-                                b = f_in.read(65536)
-                                if not b:
-                                    break
-                                merged_bytes += len(b)
-                                sha_total.update(b)
-                                f_out.write(b)
-                    f_out.flush()
-                    os.fsync(f_out.fileno())
-
-                expected_size = int(session["file_size"] or 0)
-                if merged_bytes != expected_size:
-                    raise HTTPException(
-                        status_code=status.HTTP_400_BAD_REQUEST,
-                        detail=f"Ukuran berkas gabungan ({merged_bytes} B) tidak cocok dengan ekspektasi sesi ({expected_size} B)!"
-                    )
-
-                final_hash = sha_total.hexdigest()
-                if final_hash.lower() != session["file_hash"].lower():
-                    raise HTTPException(
-                        status_code=status.HTTP_400_BAD_REQUEST,
-                        detail="Hash berkas gabungan tidak cocok dengan ekspektasi sesi!"
-                    )
-                os.replace(tmp_final_path, final_full_path)
+        except Exception:
+            if os.path.exists(tmp_final_path):
                 try:
-                    raw_mtime = float(req.modified_time or 0)
-                    if raw_mtime > 10**11:
-                        raw_mtime = raw_mtime / 1000.0
-                    if 946684800.0 <= raw_mtime <= 4102444800.0:
-                        os.utime(final_full_path, (raw_mtime, raw_mtime))
+                    os.remove(tmp_final_path)
                 except OSError:
                     pass
-            except Exception:
-                if os.path.exists(tmp_final_path):
-                    try:
-                        os.remove(tmp_final_path)
-                    except OSError:
-                        pass
-                raise
+            raise
 
-            # Catat ke database terlebih dahulu sebelum membersihkan folder chunks sementara
-            committed = commit_file_record(clean_uid, final_storage_rel, req.modified_time)
-            if not committed:
-                raise HTTPException(status_code=500, detail="Gagal mencatat berkas ke katalog database")
-            shutil.rmtree(session_temp_dir, ignore_errors=True)
+        # Catat ke database terlebih dahulu sebelum membersihkan folder chunks sementara
+        committed = commit_file_record(clean_uid, final_storage_rel, req.modified_time)
+        if not committed:
+            raise HTTPException(status_code=500, detail="Gagal mencatat berkas ke katalog database")
+        shutil.rmtree(session_temp_dir, ignore_errors=True)
 
-            try:
-                from app.routers.storage import _enqueue_file_prewarm_if_media
-                _enqueue_file_prewarm_if_media(final_storage_rel, final_full_path)
-            except Exception:
-                pass
+        try:
+            from app.routers.storage import _enqueue_file_prewarm_if_media
+            _enqueue_file_prewarm_if_media(final_storage_rel, final_full_path)
+        except Exception:
+            pass
 
-            log_activity(
-                device_id=task["device_id"],
-                task_id=task["task_id"],
-                action="FILE_COMMITTED",
-                message=f"Berkas '{session['relative_path']}' ({session['file_size']} bytes) berhasil dicadangkan.",
-                details={"storage_path": final_storage_rel}
-            )
+        log_activity(
+            device_id=task["device_id"],
+            task_id=task["task_id"],
+            action="FILE_COMMITTED",
+            message=f"Berkas '{session['relative_path']}' ({session['file_size']} bytes) berhasil dicadangkan.",
+            details={"storage_path": final_storage_rel}
+        )
 
-            return CommitFileResponse(
-                status="file_committed",
-                file_id=committed["file_id"],
-                task_id=committed["task_id"],
-                relative_path=committed["relative_path"],
-                file_size=committed["file_size"],
-                file_hash=committed["file_hash"],
-                storage_path=committed["storage_path"],
-                version=committed["version"]
-            )
-    finally:
-        _release_upload_lock(clean_uid)
+        return CommitFileResponse(
+            status="file_committed",
+            file_id=committed["file_id"],
+            task_id=committed["task_id"],
+            relative_path=committed["relative_path"],
+            file_size=committed["file_size"],
+            file_hash=committed["file_hash"],
+            storage_path=committed["storage_path"],
+            version=committed["version"]
+        )
 
 
 @router.get("/files", response_model=FileListResponse)

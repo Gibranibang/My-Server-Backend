@@ -977,7 +977,7 @@ def _fetch_lyrics_ovh(title: str, artist: str, album: str, duration: float, quer
     if not artist or not title:
         return _miss("lyrics_ovh")
     try:
-        url = f"https://api.lyrics.ovh/v1/{urllib.parse.quote(artist)}/{urllib.parse.quote(title)}"
+        url = f"https://api.lyrics.ovh/v1/{urllib.parse.quote(artist, safe='')}/{urllib.parse.quote(title, safe='')}"
         code, data = _http_get_json(url, timeout=4.5)
         raw = str((data or {}).get("lyrics") or "").strip() if isinstance(data, dict) else ""
         if code == 200 and raw:

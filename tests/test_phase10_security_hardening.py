@@ -54,12 +54,14 @@ def _install_fastapi_pydantic_stubs():
     )
     saved = {k: sys.modules.get(k) for k in keys}
     try:
-        import fastapi  # noqa: F401
-        has_fastapi = True
+        import fastapi as _fa  # noqa: F401
+        has_fastapi = getattr(_fa, "__file__", None) is not None
     except ImportError:
         has_fastapi = False
 
     if not has_fastapi:
+        for mod_name in ("app.routers.vms", "app.routers.tasks", "app.routers.devices", "app.routers.backup"):
+            sys.modules.pop(mod_name, None)
         f_mod = types.ModuleType("fastapi")
 
         class _APIRouter:

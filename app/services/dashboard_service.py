@@ -505,9 +505,32 @@ def build_dashboard_summary(
     net = _read_network_io()
 
     disks = _collect_permitted_disks(username, allowed_list, is_admin, target_storage)
-    total_b = sum(int(d["total_bytes"]) for d in disks)
-    used_b = sum(int(d["used_bytes"]) for d in disks)
-    free_b = sum(int(d["free_bytes"]) for d in disks)
+
+    def _sum_unique_devs(disk_items: List[Dict[str, Any]], skip_remote: bool) -> Tuple[int, int, int]:
+        seen_devs = set()
+        t_b = 0
+        u_b = 0
+        f_b = 0
+        for d in disk_items:
+            if skip_remote and d.get("is_remote"):
+                continue
+            mp = d.get("mount_point")
+            if mp:
+                try:
+                    dev_id = os.stat(mp).st_dev
+                    if dev_id in seen_devs:
+                        continue
+                    seen_devs.add(dev_id)
+                except OSError:
+                    pass
+            t_b += int(d["total_bytes"])
+            u_b += int(d["used_bytes"])
+            f_b += int(d["free_bytes"])
+        return t_b, u_b, f_b
+
+    total_b, used_b, free_b = _sum_unique_devs(disks, skip_remote=True)
+    if total_b == 0 and disks:
+        total_b, used_b, free_b = _sum_unique_devs(disks, skip_remote=False)
 
     payload: Dict[str, Any] = {
         "server_name": _resolve_server_name(target_db),

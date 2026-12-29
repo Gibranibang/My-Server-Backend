@@ -11062,6 +11062,10 @@
       grid-template-columns: minmax(0, 1fr);
       gap: 14px;
     }
+    .settings-grid > .v3-card {
+      display: flex;
+      flex-direction: column;
+    }
     @media (min-width: 880px) {
       .settings-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: stretch; }
       .settings-grid > .v3-card {
@@ -11069,6 +11073,9 @@
         display: flex;
         flex-direction: column;
         height: 100%;
+      }
+      .settings-grid > .v3-card.is-full-span {
+        grid-column: 1 / -1;
       }
     }
     @media (max-width: 639px) {
@@ -11187,10 +11194,24 @@
       justify-content: center;
       transition: background-color 220ms var(--ease-in-out), border-color 220ms var(--ease-in-out), color 220ms var(--ease-in-out), transform 180ms var(--ease-spring);
     }
-    .toggle-pill[aria-pressed="true"] {
+    .toggle-pill-wrap {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      cursor: pointer;
+      flex: 0 0 auto;
+    }
+    .toggle-pill[aria-pressed="true"],
+    .toggle-pill-input:checked + .toggle-pill {
       background: var(--primary);
       color: var(--on-primary);
       border-color: var(--primary);
+    }
+    .toggle-pill-input + .toggle-pill::after { content: 'OFF'; }
+    .toggle-pill-input:checked + .toggle-pill::after { content: 'ON'; }
+    .toggle-pill-input:focus-visible + .toggle-pill {
+      outline: 2px solid var(--brand-green);
+      outline-offset: 2px;
     }
     .toggle-pill:active { transform: scale(0.94); }
     .v3-switch-row {
@@ -13201,9 +13222,13 @@
     .notif-music-btn svg { display: block; flex-shrink: 0; }
     #notifCenterCountPill,
     #devicesCountPill,
+    #backupsCountPill,
+    #vmsCountPill,
     .sheet-count-pill,
     #notifCenterCountPill.is-accent,
     #devicesCountPill.is-accent,
+    #backupsCountPill.is-accent,
+    #vmsCountPill.is-accent,
     .sheet-count-pill.is-accent {
       font-family: var(--font-doto), ui-monospace, monospace !important;
       font-weight: 800 !important;
@@ -13249,6 +13274,8 @@
     #clipboardSyncModal,
     #quickShareHubModal,
     #devicesModal,
+    #backupsModal,
+    #vmsModal,
     #sshTerminalModal,
     #accountSettingsModal {
       touch-action: none;
@@ -13257,6 +13284,8 @@
     #clipboardSyncModal .modal-dialog,
     #quickShareHubModal .modal-dialog,
     #devicesModal .modal-dialog,
+    #backupsModal .modal-dialog,
+    #vmsModal .modal-dialog,
     #sshTerminalModal .modal-dialog,
     #accountSettingsModal .modal-dialog {
       background: var(--canvas) !important;
@@ -13272,6 +13301,8 @@
       #clipboardSyncModal .modal-dialog,
       #quickShareHubModal .modal-dialog,
       #devicesModal .modal-dialog,
+      #backupsModal .modal-dialog,
+      #vmsModal .modal-dialog,
       #sshTerminalModal .modal-dialog,
       #accountSettingsModal .modal-dialog {
         border-radius: 26px !important;
@@ -13280,6 +13311,8 @@
       #clipboardSyncModal .sheet-handle,
       #quickShareHubModal .sheet-handle,
       #devicesModal .sheet-handle,
+      #backupsModal .sheet-handle,
+      #vmsModal .sheet-handle,
       #sshTerminalModal .sheet-handle,
       #accountSettingsModal .sheet-handle {
         display: none !important;
@@ -13288,6 +13321,8 @@
     #clipboardSyncModal .sheet-handle,
     #quickShareHubModal .sheet-handle,
     #devicesModal .sheet-handle,
+    #backupsModal .sheet-handle,
+    #vmsModal .sheet-handle,
     #sshTerminalModal .sheet-handle,
     #accountSettingsModal .sheet-handle {
       width: 40px;
@@ -13300,6 +13335,8 @@
     html[data-theme="dark"] #clipboardSyncModal .sheet-handle,
     html[data-theme="dark"] #quickShareHubModal .sheet-handle,
     html[data-theme="dark"] #devicesModal .sheet-handle,
+    html[data-theme="dark"] #backupsModal .sheet-handle,
+    html[data-theme="dark"] #vmsModal .sheet-handle,
     html[data-theme="dark"] #sshTerminalModal .sheet-handle,
     html[data-theme="dark"] #accountSettingsModal .sheet-handle {
       background: rgba(255, 255, 255, 0.2);
@@ -13307,6 +13344,8 @@
     #clipboardSyncModal .modal-header,
     #quickShareHubModal .modal-header,
     #devicesModal .modal-header,
+    #backupsModal .modal-header,
+    #vmsModal .modal-header,
     #sshTerminalModal .modal-header,
     #accountSettingsModal .modal-header {
       background: var(--canvas) !important;
@@ -13320,6 +13359,8 @@
     #clipboardSyncModal .modal-header .t-heading,
     #quickShareHubModal .modal-header .t-heading,
     #devicesModal .modal-header .t-heading,
+    #backupsModal .modal-header .t-heading,
+    #vmsModal .modal-header .t-heading,
     #sshTerminalModal .modal-header .t-heading,
     #accountSettingsModal .modal-header .t-heading {
       font-family: var(--font-display) !important;
@@ -13330,6 +13371,8 @@
     #clipboardSyncModal .modal-body,
     #quickShareHubModal .modal-body,
     #devicesModal .modal-body,
+    #backupsModal .modal-body,
+    #vmsModal .modal-body,
     #sshTerminalModal .modal-body,
     #accountSettingsModal .modal-body {
       background: var(--canvas) !important;
@@ -13344,6 +13387,8 @@
     #clipboardSyncModal .modal-footer,
     #quickShareHubModal .modal-footer,
     #devicesModal .modal-footer,
+    #backupsModal .modal-footer,
+    #vmsModal .modal-footer,
     #sshTerminalModal .modal-footer,
     #accountSettingsModal .modal-footer {
       background: var(--canvas) !important;
@@ -13354,6 +13399,8 @@
     #clipboardSyncModal .modal-footer button,
     #quickShareHubModal .modal-footer button,
     #devicesModal .modal-footer button,
+    #backupsModal .modal-footer button,
+    #vmsModal .modal-footer button,
     #sshTerminalModal .modal-footer button,
     #accountSettingsModal .modal-footer button {
       border-radius: 999px !important;
@@ -13365,6 +13412,8 @@
     #clipboardSyncModal .modal-footer .btn-sec,
     #quickShareHubModal .modal-footer .btn-sec,
     #devicesModal .modal-footer .btn-sec,
+    #backupsModal .modal-footer .btn-sec,
+    #vmsModal .modal-footer .btn-sec,
     #sshTerminalModal .modal-footer .btn-sec,
     #accountSettingsModal .modal-footer .btn-sec {
       background: var(--card) !important;
@@ -13375,30 +13424,484 @@
     html[data-theme="dark"] #clipboardSyncModal .modal-footer .btn-sec,
     html[data-theme="dark"] #quickShareHubModal .modal-footer .btn-sec,
     html[data-theme="dark"] #devicesModal .modal-footer .btn-sec,
+    html[data-theme="dark"] #backupsModal .modal-footer .btn-sec,
+    html[data-theme="dark"] #vmsModal .modal-footer .btn-sec,
     html[data-theme="dark"] #sshTerminalModal .modal-footer .btn-sec,
     html[data-theme="dark"] #accountSettingsModal .modal-footer .btn-sec {
       background: var(--card-alt) !important;
       border: 1px solid var(--line) !important;
     }
     #devicesModal .modal-body .switch-row,
-    #devicesModal .modal-body .device-card {
+    #devicesModal .modal-body .device-card,
+    #backupsModal .modal-body .backup-task-card,
+    #vmsModal .modal-body .device-card {
       background: var(--card) !important;
       border: none !important;
       border-radius: 20px !important;
       padding: 14px 16px !important;
-      box-shadow: none !important;
+      box-shadow: var(--shadow-card) !important;
       margin-bottom: 10px !important;
     }
     html[data-theme="dark"] #devicesModal .modal-body .switch-row,
-    html[data-theme="dark"] #devicesModal .modal-body .device-card {
+    html[data-theme="dark"] #devicesModal .modal-body .device-card,
+    html[data-theme="dark"] #backupsModal .modal-body .backup-task-card,
+    html[data-theme="dark"] #vmsModal .modal-body .device-card {
+      border: 1px solid var(--line) !important;
+      box-shadow: none !important;
+    }
+    #vmsModal .device-card-head {
+      min-width: 0;
+      gap: 10px;
+    }
+    #vmsModal .device-card-head > div {
+      min-width: 0;
+    }
+    #vmsModal .device-card-head .status-pill {
+      flex-shrink: 0;
+    }
+    #vmsModal .device-card .settings-btn-flex-row .btn-sm {
+      border-radius: 999px !important;
+      min-height: 40px !important;
+      border: none !important;
+      box-shadow: none !important;
+      font-weight: 700 !important;
+    }
+    #vmsModal .device-card .settings-btn-flex-row .btn-sm:not(.primary):not(.danger) {
+      background: var(--card-alt) !important;
+      color: var(--ink) !important;
+    }
+    html[data-theme="dark"] #vmsModal .device-card .settings-btn-flex-row .btn-sm:not(.primary):not(.danger) {
       border: 1px solid var(--line) !important;
     }
+    #vmsModal .device-card .settings-btn-flex-row .btn-sm.primary {
+      background: var(--brand-green) !important;
+      color: var(--on-primary) !important;
+    }
+    #vmsModal .device-card .settings-btn-flex-row .btn-sm.danger {
+      background: var(--danger-bg) !important;
+      color: var(--danger-ink) !important;
+    }
+    #vmsModal .device-card .settings-btn-flex-row .btn-sm.danger[data-confirm-armed="1"] {
+      background: #DC2626 !important;
+      color: #FFFFFF !important;
+    }
+    #devicesModal .device-account-group {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    #devicesModal .device-account-group + .device-account-group {
+      margin-top: 14px;
+    }
+    #devicesModal .device-account-group-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 2px 4px;
+      min-width: 0;
+    }
+    #devicesModal .device-acct-id {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      min-width: 0;
+      flex: 1 1 0;
+    }
+    #devicesModal .device-acct-avatar {
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      background: var(--card-alt);
+      color: var(--ink);
+      font-family: var(--font-display);
+      font-size: 12px;
+      font-weight: 800;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex: 0 0 auto;
+    }
+    #devicesModal .device-acct-avatar.is-me {
+      background: var(--accent-card);
+      color: var(--accent-card-ink);
+    }
+    #devicesModal .device-acct-copy {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+      min-width: 0;
+    }
+    #devicesModal .device-acct-name {
+      font-size: 13.5px;
+      font-weight: 800;
+      color: var(--ink);
+      line-height: 1.25;
+      overflow-wrap: anywhere;
+    }
+    #devicesModal .device-acct-user {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--ink-muted);
+      line-height: 1.25;
+    }
+    #devicesModal .device-account-group-head .sheet-count-pill {
+      min-width: 24px;
+      height: 22px;
+      font-size: 11px;
+      padding: 0 7px;
+      flex-shrink: 0;
+    }
+    #devicesModal .device-card-item {
+      background: var(--card);
+      border-radius: 18px;
+      padding: 14px 16px;
+      box-shadow: var(--shadow-card);
+      border: none;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      min-width: 0;
+    }
+    html[data-theme="dark"] #devicesModal .device-card-item {
+      border: 1px solid var(--line);
+      box-shadow: none;
+    }
+    #devicesModal .device-card-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 10px;
+      min-width: 0;
+    }
+    #devicesModal .device-type-icon {
+      width: 38px;
+      height: 38px;
+      border-radius: 12px;
+      background: var(--card-alt);
+      color: var(--ink);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex: 0 0 auto;
+    }
+    html[data-theme="dark"] #devicesModal .device-type-icon {
+      border: 1px solid var(--line);
+    }
+    #devicesModal .device-card-title-wrap {
+      min-width: 0;
+      flex: 1 1 0;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+    #devicesModal .device-card-title-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+      min-width: 0;
+    }
+    #devicesModal .device-card-title {
+      font-size: 14.5px;
+      font-weight: 700;
+      color: var(--ink);
+      line-height: 1.3;
+      overflow-wrap: anywhere;
+    }
+    #devicesModal .device-card-sub {
+      font-size: 12px;
+      color: var(--ink-muted);
+      line-height: 1.35;
+      overflow-wrap: anywhere;
+    }
+    #devicesModal .device-card-status {
+      flex: 0 0 auto;
+    }
+    #devicesModal .device-card-status .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      white-space: nowrap;
+    }
+    #devicesModal .device-card-meta {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      font-size: 11.5px;
+      color: var(--ink-muted);
+      min-width: 0;
+    }
+    #devicesModal .device-card-footer {
+      border-top: 1px solid var(--line);
+      padding-top: 10px;
+      display: flex;
+      align-items: stretch;
+      gap: 8px;
+      width: 100%;
+    }
+    #devicesModal .device-card-footer .btn-sm,
+    #devicesModal .device-card-actions .btn-sm {
+      flex: 1 1 0 !important;
+      min-width: 0 !important;
+      width: 100% !important;
+      border-radius: 999px !important;
+      min-height: 38px !important;
+      padding: 0 14px !important;
+      border: none !important;
+      box-shadow: none !important;
+      font-weight: 700 !important;
+      justify-content: center !important;
+      text-align: center !important;
+    }
+    #devicesModal .device-card-footer .js-revoke-cancel,
+    #devicesModal .device-card-actions .js-revoke-cancel {
+      background: var(--card-alt) !important;
+      color: var(--ink) !important;
+    }
+    html[data-theme="dark"] #devicesModal .device-card-footer .js-revoke-cancel,
+    html[data-theme="dark"] #devicesModal .device-card-actions .js-revoke-cancel {
+      border: 1px solid var(--line) !important;
+    }
+    #devicesModal .device-card-footer .js-revoke-init,
+    #devicesModal .device-card-footer .btn-sm.danger,
     #devicesModal .device-card-actions .js-revoke-init,
     #devicesModal .device-card-actions .btn-sm.danger {
       background: var(--danger-bg) !important;
       color: var(--danger-ink) !important;
       border: none !important;
       box-shadow: none !important;
+    }
+    #devicesModal .device-card-footer .btn-sm.danger.js-revoke-confirm,
+    #devicesModal .device-card-footer .js-revoke-confirm,
+    #devicesModal .device-card-actions .btn-sm.danger.js-revoke-confirm,
+    #devicesModal .device-card-actions .js-revoke-confirm {
+      background: #DC2626 !important;
+      color: #FFFFFF !important;
+      border: none !important;
+      box-shadow: none !important;
+    }
+    #backupsModal .modal-body .backup-task-card {
+      padding: 12px 16px !important;
+    }
+    #backupsModal .backup-task-card .expand-card-head {
+      min-width: 0;
+      gap: 10px;
+      padding: 4px 0 !important;
+    }
+    #backupsModal .backup-task-card .expand-card-head .switch-info {
+      min-width: 0;
+      flex: 1 1 0;
+    }
+    #backupsModal .backup-task-card .expand-card-right {
+      flex-shrink: 0;
+    }
+    #backupsModal .backup-task-card .expand-card-content {
+      border-top: 1px solid var(--line);
+      margin-top: 8px;
+      padding-top: 10px;
+    }
+    #backupsModal .js-del-task-btn {
+      border-radius: 999px !important;
+      min-height: 40px !important;
+      border: none !important;
+      box-shadow: none !important;
+      font-weight: 700 !important;
+      background: var(--danger-bg) !important;
+      color: var(--danger-ink) !important;
+    }
+    #backupsModal .js-del-task-btn[data-confirm-armed="1"] {
+      background: #DC2626 !important;
+      color: #FFFFFF !important;
+    }
+    #actionSheetBackdrop {
+      touch-action: none;
+      overscroll-behavior: none;
+    }
+    #actionSheetBody.bottom-sheet {
+      background: var(--canvas) !important;
+      border: none !important;
+      border-radius: 28px 28px 0 0 !important;
+      padding: 12px 18px calc(22px + env(safe-area-inset-bottom)) !important;
+      box-shadow: 0 -10px 40px rgba(0, 0, 0, 0.22) !important;
+      max-height: min(86dvh, 720px) !important;
+      overflow-y: auto !important;
+      overscroll-behavior: contain !important;
+      touch-action: pan-y !important;
+      -webkit-overflow-scrolling: touch;
+      transition: transform 340ms cubic-bezier(0.32, 0.72, 0, 1) !important;
+    }
+    @media (min-width: 640px) {
+      #actionSheetBody.bottom-sheet {
+        border-radius: 26px !important;
+        max-width: 480px !important;
+        padding: 20px !important;
+        box-shadow: 0 24px 60px rgba(0, 0, 0, 0.28) !important;
+      }
+      #actionSheetBody .sheet-handle {
+        display: none !important;
+      }
+    }
+    #actionSheetBody .sheet-handle {
+      width: 40px;
+      height: 4px;
+      border-radius: 999px;
+      background: rgba(20, 22, 25, 0.16);
+      margin: 0 auto 10px;
+      flex-shrink: 0;
+    }
+    html[data-theme="dark"] #actionSheetBody .sheet-handle {
+      background: rgba(255, 255, 255, 0.2);
+    }
+    #actionSheetBody .sheet-head-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    #actionSheetBody .sheet-head-row h2 {
+      margin: 0;
+      font-family: var(--font-display) !important;
+      font-size: 21px !important;
+      font-weight: 800 !important;
+      color: var(--ink) !important;
+      min-width: 0;
+    }
+    #actionSheetBody .sheet-card {
+      background: var(--card) !important;
+      border: none !important;
+      border-radius: 20px !important;
+      padding: 4px 16px !important;
+      box-shadow: var(--shadow-card) !important;
+      margin-bottom: 10px !important;
+    }
+    html[data-theme="dark"] #actionSheetBody .sheet-card {
+      border: 1px solid var(--line) !important;
+      box-shadow: none !important;
+    }
+    #actionSheetBody .sheet-card:last-child {
+      margin-bottom: 0 !important;
+    }
+    #actionSheetBody .sheet-card .sheet-field-group,
+    #actionSheetBody .sheet-card .switch-row {
+      background: transparent !important;
+      box-shadow: none !important;
+      border-radius: 0 !important;
+      padding: 12px 0 !important;
+      margin-bottom: 0 !important;
+      border-bottom: 1px solid var(--line) !important;
+    }
+    #actionSheetBody .sheet-card .sheet-field-group:last-child,
+    #actionSheetBody .sheet-card .switch-row:last-child {
+      border-bottom: none !important;
+    }
+    #actionSheetBody .sheet-card .chip-strip {
+      display: grid !important;
+      grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+      gap: 8px !important;
+      width: 100% !important;
+    }
+    #actionSheetBody .sheet-card .btn-sm {
+      border-radius: 999px !important;
+      min-height: 40px !important;
+      padding: 0 14px !important;
+      border: none !important;
+      box-shadow: none !important;
+      font-weight: 700 !important;
+      background: var(--card-alt) !important;
+      color: var(--ink) !important;
+    }
+    html[data-theme="dark"] #actionSheetBody .sheet-card .btn-sm:not(.primary) {
+      border: 1px solid var(--line) !important;
+    }
+    #actionSheetBody .sheet-card .btn-sm.primary {
+      background: var(--brand-green) !important;
+      color: var(--on-primary) !important;
+      border: none !important;
+    }
+    #actionSheetBody .sheet-item-head {
+      background: var(--card) !important;
+      border: none !important;
+      border-radius: 20px !important;
+      padding: 14px !important;
+      margin-bottom: 10px !important;
+      box-shadow: var(--shadow-card) !important;
+    }
+    html[data-theme="dark"] #actionSheetBody .sheet-item-head {
+      border: 1px solid var(--line) !important;
+      box-shadow: none !important;
+    }
+    #actionSheetBody .sheet-quick-grid {
+      margin-bottom: 10px !important;
+      gap: 10px !important;
+    }
+    #actionSheetBody .sheet-quick-btn {
+      background: var(--card) !important;
+      color: var(--ink) !important;
+      border: none !important;
+      border-radius: 20px !important;
+      box-shadow: var(--shadow-card) !important;
+      min-height: 68px !important;
+    }
+    html[data-theme="dark"] #actionSheetBody .sheet-quick-btn:not(.primary) {
+      border: 1px solid var(--line) !important;
+      box-shadow: none !important;
+    }
+    #actionSheetBody .sheet-quick-btn.primary {
+      background: var(--accent-card) !important;
+      color: var(--accent-card-ink) !important;
+      border: none !important;
+      box-shadow: none !important;
+    }
+    #actionSheetBody .sheet-menu-list {
+      background: var(--card) !important;
+      border: none !important;
+      border-radius: 20px !important;
+      padding: 4px 14px !important;
+      box-shadow: var(--shadow-card) !important;
+    }
+    html[data-theme="dark"] #actionSheetBody .sheet-menu-list {
+      border: 1px solid var(--line) !important;
+      box-shadow: none !important;
+    }
+    #actionSheetBody .sheet-menu-row {
+      padding: 10px 2px !important;
+      min-height: 48px !important;
+      border-bottom: 1px solid var(--line) !important;
+    }
+    #actionSheetBody .sheet-menu-row:last-child {
+      border-bottom: none !important;
+    }
+    #actionSheetBody .tool-card {
+      background: var(--card) !important;
+      border: none !important;
+      border-radius: 20px !important;
+      box-shadow: var(--shadow-card) !important;
+    }
+    html[data-theme="dark"] #actionSheetBody .tool-card {
+      border: 1px solid var(--line) !important;
+      box-shadow: none !important;
+    }
+    #actionSheetBody .tool-icon.tone-neutral,
+    #actionSheetBody .tool-status {
+      background: var(--card-alt) !important;
+    }
+    #actionSheetBody > .sheet-field-group,
+    #actionSheetBody > .switch-row {
+      background: var(--card);
+      border-radius: 20px;
+      padding: 12px 16px;
+      margin-bottom: 10px;
+      border-bottom: none;
+      box-shadow: var(--shadow-card);
+    }
+    html[data-theme="dark"] #actionSheetBody > .sheet-field-group,
+    html[data-theme="dark"] #actionSheetBody > .switch-row {
+      border: 1px solid var(--line);
+      box-shadow: none;
     }
     #accountSettingsModal form {
       display: flex;
@@ -13971,7 +14474,8 @@
       border: none !important;
     }
     @media (max-width: 860px) {
-      body:has(.modal-backdrop.active) .hud-stack {
+      body:has(.modal-backdrop.active) .hud-stack,
+      body:has(#actionSheetBackdrop.active) .hud-stack {
         top: calc(14px + env(safe-area-inset-top, 0px)) !important;
         bottom: auto !important;
       }
@@ -15166,9 +15670,9 @@
       }
     }
   </style>
-  <link rel="stylesheet" href="/static/vendor/music-player.css?v=3.8.4">
-  <link rel="stylesheet" href="/static/vendor/doc-scanner.css?v=3.8.4">
-  <link rel="stylesheet" href="/static/vendor/video-player.css?v=3.8.4">
+  <link rel="stylesheet" href="/static/vendor/music-player.css?v=3.8.5">
+  <link rel="stylesheet" href="/static/vendor/doc-scanner.css?v=3.8.5">
+  <link rel="stylesheet" href="/static/vendor/video-player.css?v=3.8.5">
 </head>
 <body>
   <canvas id="myserverAmbientBgCanvas" aria-hidden="true"></canvas>
@@ -16692,43 +17196,6 @@
         </div>
 
         <div class="settings-grid">
-          <section class="v3-card" aria-labelledby="hdrSetUpdates">
-            <div class="settings-card-head">
-              <div class="settings-head-left">
-                <span class="settings-head-icon tone-green" aria-hidden="true">
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></svg>
-                </span>
-                <div>
-                  <h2 id="hdrSetUpdates" class="t-heading" style="margin:0; font-size:15px;">Updates &amp; Diagnostics</h2>
-                </div>
-              </div>
-              <span class="status-pill neutral mono" id="settingsBackendVersionChip">v3.8.4</span>
-            </div>
-            <div class="sheet-field-group">
-              <div class="sheet-field-head">
-                <div class="switch-info"><strong>My-Server Backend</strong><span id="v3SettingsVerText">v3.8.4 · Running live</span></div>
-              </div>
-              <div id="settingsBackendUpdateBtns" class="settings-btn-flex-row">
-                <button type="button" class="btn-sm primary" id="btnSettingsCheckBackendUpdate" onclick="settingsCheckBackendUpdate()">Check Update</button>
-                <button type="button" class="btn-sm primary" id="btnSettingsBackendUpdateNow" style="display:none;" onclick="settingsApplyBackendUpdate()">Update Now</button>
-              </div>
-            </div>
-            <div class="switch-row">
-              <div class="switch-info">
-                <strong id="lblAutoCheckUpdate">Auto-Check Updates</strong>
-                <span id="lblAutoCheckUpdateSub">Automatically notify when App or Backend updates are available</span>
-              </div>
-              <label class="toggle-pill-wrap">
-                <input type="checkbox" class="sr-only toggle-pill-input" id="chkAutoCheckUpdate" checked onchange="toggleAutoCheckUpdate(this.checked)">
-                <span class="toggle-pill" aria-hidden="true"></span>
-              </label>
-            </div>
-            <div class="switch-row">
-              <div class="switch-info"><strong>Session Control</strong><span>End active session on this browser</span></div>
-              <button type="button" class="btn-sm danger" onclick="signOutActiveAccount()">Sign Out</button>
-            </div>
-          </section>
-
           <section class="v3-card" aria-labelledby="hdrSetAppearance">
             <div class="settings-card-head">
               <div class="settings-head-left">
@@ -16736,7 +17203,7 @@
                   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 3v3m0 12v3M3 12h3m12 0h3"/></svg>
                 </span>
                 <div>
-                  <h2 id="hdrSetAppearance" class="t-heading" style="margin:0; font-size:15px;">Appearance &amp; Connection</h2>
+                  <h2 id="hdrSetAppearance" class="t-heading" style="margin:0; font-size:15px;">Appearance</h2>
                 </div>
               </div>
             </div>
@@ -16810,13 +17277,34 @@
                 </div>
               </div>
             </div>
+          </section>
+
+          <section class="v3-card" id="settingsConnectivityCard" aria-labelledby="hdrSetConnectivity">
+            <div class="settings-card-head">
+              <div class="settings-head-left">
+                <span class="settings-head-icon tone-blue" aria-hidden="true">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="14" height="10" rx="2"/><path d="M6 18h6"/><rect x="16" y="9" width="6" height="11" rx="1.5"/></svg>
+                </span>
+                <div>
+                  <h2 id="hdrSetConnectivity" class="t-heading" style="margin:0; font-size:15px;">Connectivity &amp; Devices</h2>
+                </div>
+              </div>
+            </div>
             <div class="switch-row">
-              <div class="switch-info"><strong>Connected Devices</strong><span>Same-account PCs &amp; phones</span></div>
+              <div class="switch-info"><strong>Connected Devices</strong><span>Manage signed-in PCs, browsers &amp; phones</span></div>
               <button type="button" class="btn-sm" onclick="openConnectedDevicesModal()">Open</button>
             </div>
             <div class="switch-row">
               <div class="switch-info"><strong>Remote Control</strong><span>Configure Touchpad, Xbox &amp; PC layouts</span></div>
               <button type="button" class="btn-sm" onclick="openRemoteTouchpadModal()">Open</button>
+            </div>
+            <div class="switch-row">
+              <div class="switch-info"><strong>Clipboard Sync</strong><span>Account-scoped text &amp; image sync</span></div>
+              <button type="button" class="btn-sm" onclick="openClipboardSyncModal()">Open</button>
+            </div>
+            <div class="switch-row">
+              <div class="switch-info"><strong>Shared Links</strong><span>Public links &amp; Shared With Me</span></div>
+              <button type="button" class="btn-sm" onclick="openSharedLinksView()">Open</button>
             </div>
           </section>
 
@@ -16876,36 +17364,47 @@
             </div>
           </section>
 
-          <section class="v3-card" aria-labelledby="hdrSetClipboard">
+          <section class="v3-card" aria-labelledby="hdrSetUpdates">
             <div class="settings-card-head">
               <div class="settings-head-left">
-                <span class="settings-head-icon tone-blue" aria-hidden="true">
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/></svg>
+                <span class="settings-head-icon tone-green" aria-hidden="true">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></svg>
                 </span>
                 <div>
-                  <h2 id="hdrSetClipboard" class="t-heading" style="margin:0; font-size:15px;">Clipboard Sync &amp; Privacy</h2>
+                  <h2 id="hdrSetUpdates" class="t-heading" style="margin:0; font-size:15px;">Updates</h2>
                 </div>
               </div>
-              <button type="button" class="btn-sm" onclick="openClipboardSyncModal()">History</button>
+              <span class="status-pill neutral mono" id="settingsBackendVersionChip">v3.8.5</span>
+            </div>
+            <div class="sheet-field-group">
+              <div class="sheet-field-head">
+                <div class="switch-info"><strong>My-Server Backend</strong><span id="v3SettingsVerText">v3.8.5 · Running live</span></div>
+              </div>
+              <div id="settingsBackendUpdateBtns" class="settings-btn-flex-row">
+                <button type="button" class="btn-sm primary" id="btnSettingsCheckBackendUpdate" onclick="settingsCheckBackendUpdate()">Check Update</button>
+                <button type="button" class="btn-sm primary" id="btnSettingsBackendUpdateNow" style="display:none;" onclick="settingsApplyBackendUpdate()">Update Now</button>
+              </div>
             </div>
             <div class="switch-row">
-              <div class="switch-info"><strong>Clipboard Sync</strong><span>Account-scoped text &amp; image sync</span></div>
-              <button type="button" class="btn-sm" onclick="openClipboardSyncModal()">Open</button>
-            </div>
-            <div class="switch-row">
-              <div class="switch-info"><strong>Shared Links</strong><span>Public links &amp; Shared With Me</span></div>
-              <button type="button" class="btn-sm" onclick="openSharedLinksView()">Open</button>
+              <div class="switch-info">
+                <strong id="lblAutoCheckUpdate">Auto-Check Updates</strong>
+                <span id="lblAutoCheckUpdateSub">Automatically notify when App or Backend updates are available</span>
+              </div>
+              <label class="toggle-pill-wrap">
+                <input type="checkbox" class="sr-only toggle-pill-input" id="chkAutoCheckUpdate" checked onchange="toggleAutoCheckUpdate(this.checked)">
+                <span class="toggle-pill" aria-hidden="true"></span>
+              </label>
             </div>
           </section>
 
-          <section class="v3-card" aria-labelledby="hdrSetSystem">
+          <section class="v3-card is-full-span" id="settingsServerAdminCard" aria-labelledby="hdrSetSystem" style="display: none;">
             <div class="settings-card-head">
               <div class="settings-head-left">
                 <span class="settings-head-icon tone-neutral" aria-hidden="true">
                   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/></svg>
                 </span>
                 <div>
-                  <h2 id="hdrSetSystem" class="t-heading" style="margin:0; font-size:15px;">System &amp; Server</h2>
+                  <h2 id="hdrSetSystem" class="t-heading" style="margin:0; font-size:15px;">Server &amp; Administration</h2>
                 </div>
               </div>
             </div>
@@ -16930,10 +17429,6 @@
                 <button type="button" class="btn-sm" id="btnServerReboot" onclick="triggerServerPowerAction('reboot', this)">Reboot Server</button>
                 <button type="button" class="btn-sm danger" id="btnServerShutdown" onclick="triggerServerPowerAction('shutdown', this)">Shut Down</button>
               </div>
-            </div>
-            <div class="switch-row">
-              <div class="switch-info"><strong>Account Security</strong><span>Password, avatar &amp; sessions</span></div>
-              <button type="button" class="btn-sm" onclick="openAccountSettingsModal()">Manage</button>
             </div>
           </section>
         </div>
@@ -17671,10 +18166,14 @@
   <!-- Backups Status Modal -->
   <div class="modal-backdrop" id="backupsModal" role="dialog" aria-modal="true">
     <div class="modal-dialog modal-lg" onclick="stopSheetProp(event)">
+      <div class="sheet-handle" aria-hidden="true"></div>
       <div class="modal-header">
-        <span class="t-heading" id="lblBackupsModalTitle">Backups</span>
-        <button type="button" class="icon-btn" aria-label="Close" onclick="closeBackupsModal()">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        <div style="display:flex;align-items:center;gap:8px;min-width:0;">
+          <span class="t-heading" id="lblBackupsModalTitle">Backups</span>
+          <span class="sheet-count-pill tabular-nums" id="backupsCountPill">0</span>
+        </div>
+        <button type="button" class="icon-sm-btn sheet-close-btn" aria-label="Close" onclick="closeBackupsModal()">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
         </button>
       </div>
       <div class="modal-body" id="backupsModalBody">
@@ -17690,10 +18189,14 @@
   <!-- Virtual Machines Modal -->
   <div class="modal-backdrop" id="vmsModal" role="dialog" aria-modal="true">
     <div class="modal-dialog modal-lg" onclick="stopSheetProp(event)">
+      <div class="sheet-handle" aria-hidden="true"></div>
       <div class="modal-header">
-        <span class="t-heading" id="lblVmsModalTitle">Virtual Machines</span>
-        <button type="button" class="icon-btn" aria-label="Close" onclick="closeVmsModal()">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        <div style="display:flex;align-items:center;gap:8px;min-width:0;">
+          <span class="t-heading" id="lblVmsModalTitle">Virtual Machines</span>
+          <span class="sheet-count-pill tabular-nums" id="vmsCountPill">0</span>
+        </div>
+        <button type="button" class="icon-sm-btn sheet-close-btn" aria-label="Close" onclick="closeVmsModal()">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
         </button>
       </div>
       <div class="modal-body" id="vmsModalBody">
@@ -18642,6 +19145,10 @@
     let prevNetSample = null;
     let netHistory = [];
     let sseAbortController = null;
+    let sseStreamActive = false;
+    let sseReconnectTimer = null;
+    let sseReconnectAttempt = 0;
+    const SSE_RECONNECT_DELAYS_MS = [2000, 5000, 10000, 20000];
     let deferredInstallPrompt = null;
     let pendingUploadFiles = [];
     let uploadPickerPath = '';
@@ -20044,12 +20551,26 @@
 
     function resetWorkspaceStateForSwitch() {
       workspaceSessionSeq += 1;
+      if (sseReconnectTimer) {
+        clearTimeout(sseReconnectTimer);
+        sseReconnectTimer = null;
+      }
+      sseReconnectAttempt = 0;
+      sseStreamActive = false;
       if (sseAbortController) {
         try { sseAbortController.abort(); } catch (e) {}
         sseAbortController = null;
       }
-      if (typeof disconnectRemoteWs === 'function') {
-        try { disconnectRemoteWs(); } catch (e) {}
+      if (typeof disconnectRemoteControlSession === 'function') {
+        try { disconnectRemoteControlSession(); } catch (e) {}
+      }
+      _streamTokenCache.clear();
+      try { cachedClipboardItems = []; } catch (e) {}
+      if (window.VideoPlayerUI && typeof window.VideoPlayerUI.isOpen === 'function' && window.VideoPlayerUI.isOpen()) {
+        try { window.VideoPlayerUI.close(); } catch (e) {}
+      }
+      if (window.DocScannerUI && typeof window.DocScannerUI.isOpen === 'function' && window.DocScannerUI.isOpen() && typeof window.DocScannerUI.close === 'function') {
+        try { window.DocScannerUI.close(); } catch (e) {}
       }
       if (window.MusicPlayerUI && typeof window.MusicPlayerUI.resetForAccountSwitch === 'function') {
         try { window.MusicPlayerUI.resetForAccountSwitch(); } catch (e) {}
@@ -20313,6 +20834,10 @@
           devId = localStorage.getItem(`myserver_web_device_id_${currentUser || 'anon'}`) || '';
         }
         if (devId) headers.set('X-MyServer-Device-Id', devId);
+        if (typeof computeCrossBrowserDeviceFingerprint === 'function') {
+          const fpVal = computeCrossBrowserDeviceFingerprint();
+          if (fpVal) headers.set('X-MyServer-Device-FP', fpVal);
+        }
       } catch (e) {}
       let res = await fetch(url, { ...opts, headers });
       if (res.status === 401 && !opts._retriedRefresh) {
@@ -20320,6 +20845,10 @@
         if (refreshed && refreshed.access_token) {
           const retryHeaders = new Headers(opts.headers || {});
           retryHeaders.set('Authorization', `Bearer ${authToken}`);
+          const devIdHdr = headers.get('X-MyServer-Device-Id');
+          if (devIdHdr) retryHeaders.set('X-MyServer-Device-Id', devIdHdr);
+          const fpHdr = headers.get('X-MyServer-Device-FP');
+          if (fpHdr) retryHeaders.set('X-MyServer-Device-FP', fpHdr);
           res = await fetch(url, { ...opts, headers: retryHeaders, _retriedRefresh: true });
         }
       }
@@ -21573,13 +22102,34 @@
     }
     window.syncDashboardPollingForOverlay = syncDashboardPollingForOverlay;
 
-    async function startRealtimeEventsStream() {
+    async function startRealtimeEventsStream(opts = {}) {
       if (!authToken) return;
+      if (sseReconnectTimer) {
+        clearTimeout(sseReconnectTimer);
+        sseReconnectTimer = null;
+      }
       if (sseAbortController) {
         try { sseAbortController.abort(); } catch (e) {}
       }
-      sseAbortController = new AbortController();
-      const signal = sseAbortController.signal;
+      const mySessionSeq = workspaceSessionSeq;
+      const controller = new AbortController();
+      sseAbortController = controller;
+      const signal = controller.signal;
+      sseStreamActive = true;
+      const scheduleReconnect = () => {
+        if (signal.aborted || !authToken || mySessionSeq !== workspaceSessionSeq || sseAbortController !== controller || document.hidden) {
+          return;
+        }
+        const delayMs = SSE_RECONNECT_DELAYS_MS[Math.min(sseReconnectAttempt++, SSE_RECONNECT_DELAYS_MS.length - 1)];
+        if (sseReconnectTimer) clearTimeout(sseReconnectTimer);
+        sseReconnectTimer = setTimeout(() => {
+          sseReconnectTimer = null;
+          if (authToken && mySessionSeq === workspaceSessionSeq && !document.hidden) {
+            startRealtimeEventsStream();
+          }
+        }, delayMs);
+      };
+      let shouldReconnect = false;
       try {
         const res = await fetch(`${backendOrigin}/api/v1/events/stream`, {
           headers: {
@@ -21588,13 +22138,37 @@
           },
           signal
         });
-        if (!res.ok || !res.body) return;
+        if (res.status === 401) {
+          if (!opts._retriedRefresh && mySessionSeq === workspaceSessionSeq && !signal.aborted) {
+            const refreshed = await refreshActiveAccountToken();
+            if (mySessionSeq === workspaceSessionSeq && !signal.aborted && sseAbortController === controller) {
+              if (refreshed && refreshed.access_token) {
+                sseReconnectAttempt = 0;
+                sseStreamActive = false;
+                startRealtimeEventsStream({ _retriedRefresh: true });
+                return;
+              }
+              if (typeof handleUnauthorizedSession === 'function') {
+                handleUnauthorizedSession(t('loginFailed'));
+              }
+            }
+          }
+          return;
+        }
+        if (!res.ok || !res.body) {
+          shouldReconnect = true;
+          return;
+        }
+        sseReconnectAttempt = 0;
         const reader = res.body.getReader();
         const decoder = new TextDecoder();
         let buffer = '';
         while (!signal.aborted) {
           const { value, done } = await reader.read();
-          if (done) break;
+          if (done) {
+            shouldReconnect = true;
+            break;
+          }
           buffer += decoder.decode(value, { stream: true });
           const frames = buffer.split('\n\n');
           buffer = frames.pop() || '';
@@ -21674,7 +22248,14 @@
             }
           }
         }
-      } catch (e) {}
+      } catch (e) {
+        if (!signal.aborted) shouldReconnect = true;
+      } finally {
+        if (sseAbortController === controller) {
+          sseStreamActive = false;
+          if (shouldReconnect) scheduleReconnect();
+        }
+      }
     }
 
     async function openHomeView(opts = {}) {
@@ -26045,11 +26626,11 @@
       const body = document.getElementById('actionSheetBody');
       if (!body) return;
       body.innerHTML = `
-        <div class="sheet-handle"></div>
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px;">
-          <h2 style="margin:0;font-size:18px;font-weight:800;color:var(--ink);">Create or Upload</h2>
-          <button type="button" class="icon-sm-btn" onclick="closeActionSheet()" aria-label="Close">
-            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        <div class="sheet-handle" aria-hidden="true"></div>
+        <div class="sheet-head-row">
+          <h2>Create or Upload</h2>
+          <button type="button" class="icon-sm-btn sheet-close-btn" onclick="closeActionSheet()" aria-label="Close">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
           </button>
         </div>
         <div class="tools-grid" style="grid-template-columns:repeat(2,minmax(0,1fr));">
@@ -26077,6 +26658,7 @@
       `;
       body.scrollTop = 0;
       document.getElementById('actionSheetBackdrop').classList.add('active');
+      if (typeof syncOverlayScrollLock === 'function') syncOverlayScrollLock();
     }
 
     function openExplorerOptionsSheet() {
@@ -26087,36 +26669,39 @@
       const curSortLabel = sortField === 'size' ? 'Size' : (sortField === 'mtime' ? 'Date' : 'Name');
       const dirArrow = sortAsc ? '↑' : '↓';
       body.innerHTML = `
-        <div class="sheet-handle"></div>
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:8px;">
-          <h2 style="margin:0;font-size:18px;font-weight:800;color:var(--ink);">File Manager Options</h2>
-          <button type="button" class="icon-sm-btn" onclick="closeActionSheet()" aria-label="Close">
-            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        <div class="sheet-handle" aria-hidden="true"></div>
+        <div class="sheet-head-row">
+          <h2>File Manager Options</h2>
+          <button type="button" class="icon-sm-btn sheet-close-btn" onclick="closeActionSheet()" aria-label="Close">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
           </button>
         </div>
-        <div class="sheet-field-group">
-          <div class="sheet-field-head">
-            <div class="switch-info"><strong>Sort Order</strong><span>Current: ${escapeHtml(curSortLabel)} ${dirArrow}</span></div>
+        <div class="sheet-card">
+          <div class="sheet-field-group">
+            <div class="sheet-field-head">
+              <div class="switch-info"><strong>Sort Order</strong><span>Current: ${escapeHtml(curSortLabel)} ${dirArrow}</span></div>
+            </div>
+            <div class="chip-strip">
+              <button type="button" class="btn-sm ${sortField === 'name' ? 'primary' : ''}" onclick="setSortBy('name'); openExplorerOptionsSheet();">Name${sortField === 'name' ? ' ' + dirArrow : ''}</button>
+              <button type="button" class="btn-sm ${sortField === 'mtime' ? 'primary' : ''}" onclick="setSortBy('mtime'); openExplorerOptionsSheet();">Date${sortField === 'mtime' ? ' ' + dirArrow : ''}</button>
+              <button type="button" class="btn-sm ${sortField === 'size' ? 'primary' : ''}" onclick="setSortBy('size'); openExplorerOptionsSheet();">Size${sortField === 'size' ? ' ' + dirArrow : ''}</button>
+            </div>
           </div>
-          <div class="chip-strip">
-            <button type="button" class="btn-sm ${sortField === 'name' ? 'primary' : ''}" onclick="setSortBy('name'); openExplorerOptionsSheet();">Name${sortField === 'name' ? ' ' + dirArrow : ''}</button>
-            <button type="button" class="btn-sm ${sortField === 'mtime' ? 'primary' : ''}" onclick="setSortBy('mtime'); openExplorerOptionsSheet();">Date${sortField === 'mtime' ? ' ' + dirArrow : ''}</button>
-            <button type="button" class="btn-sm ${sortField === 'size' ? 'primary' : ''}" onclick="setSortBy('size'); openExplorerOptionsSheet();">Size${sortField === 'size' ? ' ' + dirArrow : ''}</button>
-          </div>
-        </div>
-        <div class="switch-row">
-          <div class="switch-info"><strong>Trash Bin</strong><span>Deleted files recoverable</span></div>
-          <button type="button" class="btn-sm" onclick="closeActionSheet(); openTrashView();">Open Trash</button>
-        </div>
-        ${isCurrentViewWritable() ? `
           <div class="switch-row">
-            <div class="switch-info"><strong>Create or Upload</strong><span>Add folder or upload files</span></div>
-            <button type="button" class="btn-sm primary" onclick="openExplorerNewSheet();">+ New Item</button>
+            <div class="switch-info"><strong>Trash Bin</strong><span>Deleted files recoverable</span></div>
+            <button type="button" class="btn-sm" onclick="closeActionSheet(); openTrashView();">Open Trash</button>
           </div>
-        ` : ''}
+          ${isCurrentViewWritable() ? `
+            <div class="switch-row">
+              <div class="switch-info"><strong>Create or Upload</strong><span>Add folder or upload files</span></div>
+              <button type="button" class="btn-sm primary" onclick="openExplorerNewSheet();">+ New Item</button>
+            </div>
+          ` : ''}
+        </div>
       `;
       body.scrollTop = 0;
       document.getElementById('actionSheetBackdrop').classList.add('active');
+      if (typeof syncOverlayScrollLock === 'function') syncOverlayScrollLock();
     }
 
     function openItemActionsMenu(e, item) {
@@ -26137,11 +26722,11 @@
       const listActions = actions.filter((a) => !quickIds.has(a.id));
 
       body.innerHTML = `
-        <div class="sheet-handle"></div>
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px;">
-          <h2 style="margin:0;font-size:18px;font-weight:800;color:var(--ink);">File Actions</h2>
-          <button type="button" class="icon-sm-btn" onclick="closeActionSheet()" aria-label="Close">
-            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        <div class="sheet-handle" aria-hidden="true"></div>
+        <div class="sheet-head-row">
+          <h2>File Actions</h2>
+          <button type="button" class="icon-sm-btn sheet-close-btn" onclick="closeActionSheet()" aria-label="Close">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
           </button>
         </div>
         <div class="sheet-item-head">
@@ -26164,7 +26749,8 @@
         b.onclick = () => { closeActionSheet(); fn(); };
         qGrid.appendChild(b);
       };
-      addQuickBtn(t('open') || 'Open', v3GetActionSvg('open'), true, () => handleItemOpen(item));
+      const _openLbl = t('open');
+      addQuickBtn(_openLbl && _openLbl !== 'open' ? _openLbl : 'Open', v3GetActionSvg('open'), true, () => handleItemOpen(item));
       if (dlAct) addQuickBtn('Download', v3GetActionSvg('download'), false, dlAct.fn);
       if (shareAct) addQuickBtn('Share', v3GetActionSvg('share'), false, shareAct.fn);
       if (qGrid.children.length === 1) qGrid.style.gridTemplateColumns = '1fr';
@@ -26182,6 +26768,7 @@
 
       body.scrollTop = 0;
       document.getElementById('actionSheetBackdrop').classList.add('active');
+      if (typeof syncOverlayScrollLock === 'function') syncOverlayScrollLock();
     }
 
     function toggleNewPopover(e) {
@@ -26238,7 +26825,10 @@
     function selectShareUrlInput(el) { if (el && el.select) el.select(); }
     function openFabSheet() { document.getElementById('fabSheetBackdrop').classList.add('active'); }
     function closeFabSheet() { document.getElementById('fabSheetBackdrop').classList.remove('active'); }
-    function closeActionSheet() { document.getElementById('actionSheetBackdrop').classList.remove('active'); }
+    function closeActionSheet() {
+      document.getElementById('actionSheetBackdrop').classList.remove('active');
+      if (typeof syncOverlayScrollLock === 'function') syncOverlayScrollLock();
+    }
 
     function downloadItem(item) {
       if (!item || item.is_dir) return;
@@ -27207,6 +27797,7 @@
       }
       body.scrollTop = 0;
       document.getElementById('actionSheetBackdrop').classList.add('active');
+      if (typeof syncOverlayScrollLock === 'function') syncOverlayScrollLock();
     }
 
     function setGalleryMainTab(tab) {
@@ -29656,6 +30247,9 @@
         document.getElementById('clipboardSyncModal')?.classList.contains('active') ||
         document.getElementById('quickShareHubModal')?.classList.contains('active') ||
         document.getElementById('devicesModal')?.classList.contains('active') ||
+        document.getElementById('backupsModal')?.classList.contains('active') ||
+        document.getElementById('vmsModal')?.classList.contains('active') ||
+        document.getElementById('actionSheetBackdrop')?.classList.contains('active') ||
         document.getElementById('sshTerminalModal')?.classList.contains('active') ||
         document.getElementById('accountSettingsModal')?.classList.contains('active')
       );
@@ -33569,6 +34163,43 @@
     let inlineSpeedTestRunning = false;
     let activeSpeedTestPingMs = null;
 
+    function computeCrossBrowserDeviceFingerprint() {
+      try {
+        const ua = navigator.userAgent || '';
+        let devType = 'web';
+        let modelTok = '';
+        if (/iPhone/i.test(ua)) { devType = 'ios'; modelTok = 'iphone'; }
+        else if (/iPad/i.test(ua)) { devType = 'ios'; modelTok = 'ipad'; }
+        else if (/Android/i.test(ua)) {
+          devType = 'android';
+          const m = ua.match(/Android\s+[\d.]+;\s*([^;)]+?)(?:\s+Build\/|\))/i);
+          const cand = m ? String(m[1] || '').trim().toLowerCase() : '';
+          if (cand && !['k', 'wv', 'mobile', 'android', 'linux'].includes(cand)) modelTok = cand;
+        } else if (/Windows/i.test(ua)) devType = 'windows';
+        else if (/Macintosh|Mac OS/i.test(ua)) devType = 'macos';
+        else if (/Linux/i.test(ua)) devType = 'linux';
+        const dpr = Math.max(1, Math.min(4, Number(window.devicePixelRatio || 1)));
+        const sw = Math.round(Number((window.screen && window.screen.width) || 0) * dpr);
+        const sh = Math.round(Number((window.screen && window.screen.height) || 0) * dpr);
+        const dims = [Math.min(sw, sh), Math.max(sw, sh)].join('x');
+        const cores = Number(navigator.hardwareConcurrency || 0);
+        let tz = '';
+        try { tz = String(Intl.DateTimeFormat().resolvedOptions().timeZone || '').trim().toLowerCase(); } catch (e) {}
+        const touch = Number(navigator.maxTouchPoints || 0) > 0 ? 't' : 'p';
+        const sig = `${devType}|${dims}|${cores}|${tz}|${touch}|${modelTok}`;
+        let h1 = 0x811c9dc5;
+        let h2 = 0x01000193;
+        for (let i = 0; i < sig.length; i++) {
+          const c = sig.charCodeAt(i);
+          h1 ^= c; h1 = Math.imul(h1, 0x01000193) >>> 0;
+          h2 ^= (c + i * 17) & 0xff; h2 = Math.imul(h2, 0x85ebca6b) >>> 0;
+        }
+        return `fp1-${h1.toString(16).padStart(8, '0')}${h2.toString(16).padStart(8, '0')}`;
+      } catch (e) {
+        return '';
+      }
+    }
+
     function getOrCreateWebDeviceInfo() {
       let desktopDevId = '';
       if (isNativeDesktopApp() && typeof window.MyServerDesktopBridge.getStableDeviceId === 'function') {
@@ -33587,15 +34218,22 @@
         try { localStorage.setItem(storageKey, devId); } catch (e) {}
       }
       const ua = navigator.userAgent || '';
-      let osName = 'Web';
+      let osLabel = 'Web Device';
       let devType = 'web';
-      if (/iPhone|iPad|iPod/i.test(ua)) { osName = /iPad/i.test(ua) ? 'iPad' : 'iPhone'; devType = 'ios'; }
-      else if (/Android/i.test(ua)) { osName = 'Android'; devType = 'android'; }
-      else if (/Windows/i.test(ua)) { osName = 'Windows'; devType = 'windows'; }
-      else if (/Macintosh|Mac OS/i.test(ua)) { osName = 'macOS'; devType = 'macos'; }
-      else if (/Linux/i.test(ua)) { osName = 'Linux'; devType = 'linux'; }
-      let browser = 'Browser';
+      if (/iPhone/i.test(ua)) { osLabel = 'iPhone'; devType = 'ios'; }
+      else if (/iPad/i.test(ua)) { osLabel = 'iPad'; devType = 'ios'; }
+      else if (/Android/i.test(ua)) {
+        devType = 'android';
+        const m = ua.match(/Android\s+[\d.]+;\s*([^;)]+?)(?:\s+Build\/|\))/i);
+        const cand = m ? String(m[1] || '').trim() : '';
+        osLabel = (cand && !['k', 'wv', 'mobile', 'android', 'linux'].includes(cand.toLowerCase())) ? cand : 'Android Device';
+      }
+      else if (/Windows/i.test(ua)) { osLabel = 'Windows PC'; devType = 'windows'; }
+      else if (/Macintosh|Mac OS/i.test(ua)) { osLabel = 'Mac'; devType = 'macos'; }
+      else if (/Linux/i.test(ua)) { osLabel = 'Linux PC'; devType = 'linux'; }
+      let browser = 'Web';
       if (/Edg\//i.test(ua)) browser = 'Edge';
+      else if (/OPR\//i.test(ua) || /Opera/i.test(ua)) browser = 'Opera';
       else if (/Chrome\//i.test(ua) && !/Edg\//i.test(ua)) browser = 'Chrome';
       else if (/Firefox\//i.test(ua)) browser = 'Firefox';
       else if (/Safari\//i.test(ua) && !/Chrome\//i.test(ua)) browser = 'Safari';
@@ -33603,24 +34241,42 @@
       const desktopName = (isDesktopBridge && typeof window.MyServerDesktopBridge.getDeviceName === 'function')
         ? String(window.MyServerDesktopBridge.getDeviceName() || '').trim()
         : '';
+      const srvVer = (typeof dashboardSummary !== 'undefined' && dashboardSummary && dashboardSummary.version)
+        ? String(dashboardSummary.version)
+        : (document.getElementById('settingsBackendVersionChip')?.textContent || '3.8.5').replace(/^v/i, '');
       return {
         device_id: devId,
-        device_name: desktopName || `${browser} (${osName})`,
+        device_name: desktopName || osLabel,
         device_type: devType,
-        app_version: '2.5.1',
+        app_version: srvVer,
         channel: isDesktopBridge ? 'desktop_app' : 'web_session',
+        browser_name: isDesktopBridge ? 'MyServer App' : browser,
+        device_fingerprint: computeCrossBrowserDeviceFingerprint(),
       };
     }
 
     async function registerAndStartWebDeviceHeartbeat() {
       if (!authToken) return;
       const info = getOrCreateWebDeviceInfo();
+      const hasNativeStableId = isNativeDesktopApp() || Boolean((localStorage.getItem('myserver_desktop_device_id') || '').trim());
       try {
-        await authFetch(`${backendOrigin}/api/v1/devices/register`, {
+        const regRes = await authFetch(`${backendOrigin}/api/v1/devices/register`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(info),
         });
+        if (regRes && regRes.ok) {
+          const regData = await regRes.json().catch(() => null);
+          if (regData && regData.device_id) {
+            const canonId = String(regData.device_id).trim();
+            if (canonId) {
+              info.device_id = canonId;
+              if (!hasNativeStableId) {
+                try { localStorage.setItem(`myserver_web_device_id_${currentUser || 'anon'}`, canonId); } catch (e) {}
+              }
+            }
+          }
+        }
       } catch (e) {}
       if (webDeviceHeartbeatTimer) clearInterval(webDeviceHeartbeatTimer);
       webDeviceHeartbeatTimer = setInterval(async () => {
@@ -33629,7 +34285,11 @@
           await authFetch(`${backendOrigin}/api/v1/devices/heartbeat`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ device_id: info.device_id }),
+            body: JSON.stringify({
+              device_id: info.device_id,
+              device_fingerprint: info.device_fingerprint || '',
+              browser_name: info.browser_name || '',
+            }),
           });
         } catch (e) {}
       }, 60000);
@@ -33648,6 +34308,17 @@
       syncViewerBodyLock();
     }
 
+    function _deviceTypeSvg(devType) {
+      const dt = String(devType || '').toLowerCase();
+      if (dt === 'android' || dt === 'ios' || dt === 'mobile') {
+        return '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M12 18h.01"/></svg>';
+      }
+      if (dt === 'windows' || dt === 'macos' || dt === 'linux' || dt === 'desktop') {
+        return '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>';
+      }
+      return '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>';
+    }
+
     async function loadConnectedDevicesList() {
       const body = document.getElementById('devicesModalBody');
       if (!body) return;
@@ -33656,6 +34327,8 @@
         const res = await authFetch(`${backendOrigin}/api/v1/devices`);
         if (res.status === 401) return;
         if (!res.ok) {
+          const dPillErr = document.getElementById('devicesCountPill');
+          if (dPillErr) { dPillErr.textContent = '0'; dPillErr.classList.remove('is-accent'); }
           body.innerHTML = `<div class="t-meta">${escapeHtml(t('connFailed'))}</div>`;
           return;
         }
@@ -33670,97 +34343,169 @@
           body.innerHTML = `<div class="t-meta">${escapeHtml(t('noDevicesFound'))}</div>`;
           return;
         }
+        const myUser = String(typeof currentUser !== 'undefined' ? currentUser : '').trim().toLowerCase();
+        let myDevId = '';
+        try { myDevId = String(getOrCreateWebDeviceInfo().device_id || '').trim(); } catch (e) {}
+
+        const groupMap = new Map();
+        devices.forEach((d) => {
+          const rawUser = String(d.username || d.owner_username || '').trim();
+          const rawDisp = String(d.display_name || '').trim();
+          const key = rawUser ? rawUser.toLowerCase() : `uid_${d.user_id || 0}`;
+          if (!groupMap.has(key)) {
+            groupMap.set(key, {
+              key,
+              username: rawUser,
+              displayName: rawDisp || rawUser || (currentLang === 'id' ? 'Akun Tidak Dikenal' : 'Unknown Account'),
+              isMe: Boolean(myUser && rawUser.toLowerCase() === myUser),
+              items: [],
+            });
+          }
+          groupMap.get(key).items.push(d);
+        });
+
+        const groups = Array.from(groupMap.values()).sort((a, b) => {
+          if (a.isMe !== b.isMe) return a.isMe ? -1 : 1;
+          return a.displayName.localeCompare(b.displayName);
+        });
+
         const stack = document.createElement('div');
         stack.style.display = 'flex';
         stack.style.flexDirection = 'column';
-        devices.forEach((d) => {
-          const row = document.createElement('div');
-          row.className = 'switch-row';
-          row.style.flexDirection = 'column';
-          row.style.alignItems = 'stretch';
-          row.style.gap = '6px';
-          const seenMs = parseTimestampMs(d.last_seen);
-          const isOnline = typeof d.online === 'boolean'
-            ? d.online
-            : (Number.isFinite(seenMs) && (Date.now() - seenMs) <= 180000);
-          const onlineBadge = isOnline
-            ? `<span class="status-pill">${escapeHtml(t('onlineSuffix'))}</span>`
-            : `<span class="status-pill neutral">Offline</span>`;
-          const metaVer = [d.device_type || 'client', d.app_version ? `v${d.app_version}` : ''].filter(Boolean).join(' · ');
-          const ownerDisp = String(d.display_name || '').trim();
-          const ownerUser = String(d.username || d.owner_username || '').trim();
-          const ownerTxt = ownerDisp && ownerUser && ownerDisp.toLowerCase() !== ownerUser.toLowerCase()
-            ? `${ownerDisp} (@${ownerUser})`
-            : (ownerDisp || ownerUser || '-');
-          const chObj = (d.channels && typeof d.channels === 'object') ? d.channels : {};
-          const chBadges = [];
-          if (chObj.desktop_agent) {
-            const drv = chObj.desktop_agent.smb_drive ? ` · SMB ${escapeHtml(chObj.desktop_agent.smb_drive)}` : '';
-            const rt = chObj.desktop_agent.route ? ` · ${escapeHtml(chObj.desktop_agent.route)}` : '';
-            chBadges.push(`<span class="status-pill">Desktop Agent${drv}${rt}</span>`);
-          }
-          if (chObj.web_session) {
-            chBadges.push(`<span class="status-pill neutral">Web Explorer</span>`);
-          }
-          if (chObj.smb) {
-            chBadges.push(`<span class="status-pill neutral">SMB Share</span>`);
-          }
-          const knownIps = Array.isArray(d.known_ips) ? d.known_ips.filter(Boolean) : [];
-          const ipPrimary = d.ip_address || knownIps[0] || '--';
-          const ipExtra = knownIps.length > 1 ? ` (+${knownIps.length - 1})` : '';
-          const ipTitle = knownIps.length > 1 ? knownIps.join(', ') : ipPrimary;
-          const revokeLabel = currentLang === 'id' ? 'Cabut Akses' : 'Revoke';
-          const confirmRevokeLabel = currentLang === 'id' ? 'Konfirmasi Cabut' : 'Confirm Revoke';
-          const cancelLabel = currentLang === 'id' ? 'Batal' : 'Cancel';
 
-          row.innerHTML = `
-            <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px;flex-wrap:wrap;">
-              <div class="switch-info" style="min-width:140px;">
-                <strong>${escapeHtml(d.device_name || d.device_id || 'Device')}</strong>
-                <span>${escapeHtml(metaVer)} · ${escapeHtml(ownerTxt)} · ${escapeHtml(formatDeviceLastSeen(d.last_seen))}</span>
+        const revokeLabel = currentLang === 'id' ? 'Cabut Akses' : 'Revoke Access';
+        const confirmRevokeLabel = currentLang === 'id' ? 'Konfirmasi Cabut' : 'Confirm Revoke';
+        const cancelLabel = currentLang === 'id' ? 'Batal' : 'Cancel';
+        const thisDevLabel = currentLang === 'id' ? 'Perangkat Ini' : 'This Device';
+        const youLabel = currentLang === 'id' ? 'Anda' : 'You';
+
+        groups.forEach((grp) => {
+          grp.items.sort((a, b) => {
+            const oa = (typeof a.online === 'boolean') ? a.online : ((Date.now() - parseTimestampMs(a.last_seen)) <= 180000);
+            const ob = (typeof b.online === 'boolean') ? b.online : ((Date.now() - parseTimestampMs(b.last_seen)) <= 180000);
+            if (oa !== ob) return oa ? -1 : 1;
+            return (parseTimestampMs(b.last_seen) || 0) - (parseTimestampMs(a.last_seen) || 0);
+          });
+
+          const groupEl = document.createElement('section');
+          groupEl.className = 'device-account-group';
+          const initial = String(grp.displayName || grp.username || '?').trim().charAt(0).toUpperCase() || '?';
+          const handleHtml = grp.username && grp.displayName.toLowerCase() !== grp.username.toLowerCase()
+            ? `<span class="device-acct-user">@${escapeHtml(grp.username)}</span>`
+            : '';
+          const youBadge = grp.isMe ? `<span class="status-pill">${escapeHtml(youLabel)}</span>` : '';
+          groupEl.innerHTML = `
+            <div class="device-account-group-head">
+              <div class="device-acct-id">
+                <span class="device-acct-avatar${grp.isMe ? ' is-me' : ''}" aria-hidden="true">${escapeHtml(initial)}</span>
+                <div class="device-acct-copy">
+                  <span class="device-acct-name">${escapeHtml(grp.displayName)}</span>
+                  ${handleHtml}
+                  ${youBadge}
+                </div>
               </div>
-              <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;" class="device-card-actions">
-                ${onlineBadge}
-                <button type="button" class="btn-sm danger js-revoke-init">${escapeHtml(revokeLabel)}</button>
-              </div>
-            </div>
-            <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:11.5px;color:var(--ink-muted);" title="${escapeHtml(ipTitle)}">
-              <span class="mono">${escapeHtml(t('ipAddressLabel'))}: ${escapeHtml(ipPrimary)}${escapeHtml(ipExtra)}</span>
-              ${d.mac_address ? `<span class="mono">· ${escapeHtml(d.mac_address)}</span>` : ''}
-              ${chBadges.join('')}
+              <span class="sheet-count-pill tabular-nums">${grp.items.length}</span>
             </div>
           `;
-          const actionsEl = row.querySelector('.device-card-actions');
-          const initBtn = row.querySelector('.js-revoke-init');
-          if (initBtn && actionsEl) {
-            initBtn.addEventListener('click', () => {
-              actionsEl.classList.add('is-confirming');
-              actionsEl.innerHTML = `
-                <button type="button" class="btn-sm js-revoke-cancel">${escapeHtml(cancelLabel)}</button>
-                <button type="button" class="btn-sm danger shake-error js-revoke-confirm">${escapeHtml(confirmRevokeLabel)}</button>
-              `;
-              actionsEl.querySelector('.js-revoke-cancel').addEventListener('click', () => loadConnectedDevicesList());
-              actionsEl.querySelector('.js-revoke-confirm').addEventListener('click', async () => {
-                try {
-                  const delRes = await authFetch(`${backendOrigin}/api/v1/devices/${encodeURIComponent(d.device_id)}`, { method: 'DELETE' });
-                  if (delRes.ok) {
-                    showToast(currentLang === 'id' ? 'Perangkat berhasil dicabut.' : 'Device revoked.', '', 'ok', { center: true, category: 'security', action: { modal: 'devices' } });
-                    loadConnectedDevicesList();
-                  } else {
-                    const errJ = await delRes.json().catch(() => ({}));
-                    showToast(errJ.detail || (currentLang === 'id' ? 'Gagal mencabut perangkat.' : 'Failed to revoke device.'), 'err', { center: true, category: 'security', action: { modal: 'devices' } });
+
+          grp.items.forEach((d) => {
+            const card = document.createElement('div');
+            card.className = 'device-card-item';
+            const seenMs = parseTimestampMs(d.last_seen);
+            const isOnline = typeof d.online === 'boolean'
+              ? d.online
+              : (Number.isFinite(seenMs) && (Date.now() - seenMs) <= 180000);
+            const onlineText = isOnline
+              ? (currentLang === 'id' ? 'Online' : 'Online')
+              : 'Offline';
+            const onlineBadge = isOnline
+              ? `<span class="status-pill"><span class="live-dot" aria-hidden="true"></span>${escapeHtml(onlineText)}</span>`
+              : `<span class="status-pill neutral">Offline</span>`;
+            const dtRaw = String(d.device_type || '').toLowerCase();
+            const typeLabel = dtRaw === 'macos' ? 'macOS' : (dtRaw === 'ios' ? 'iOS' : (dtRaw ? dtRaw.charAt(0).toUpperCase() + dtRaw.slice(1) : 'Client'));
+            const metaParts = [typeLabel, d.app_version ? `v${d.app_version}` : '', formatDeviceLastSeen(d.last_seen)].filter(Boolean);
+            const chObj = (d.channels && typeof d.channels === 'object') ? d.channels : {};
+            const chBadges = [];
+            if (chObj.desktop_agent) {
+              const drv = chObj.desktop_agent.smb_drive ? ` · SMB ${escapeHtml(chObj.desktop_agent.smb_drive)}` : '';
+              const rt = chObj.desktop_agent.route ? ` · ${escapeHtml(chObj.desktop_agent.route)}` : '';
+              chBadges.push(`<span class="status-pill">Desktop Agent${drv}${rt}</span>`);
+            }
+            if (chObj.android_backup) {
+              chBadges.push(`<span class="status-pill">Android Backup</span>`);
+            }
+            if (chObj.web_session) {
+              const browsers = Array.isArray(chObj.web_session.browsers)
+                ? chObj.web_session.browsers.filter(Boolean).slice(0, 4)
+                : [];
+              const bLabel = browsers.length ? `Web · ${browsers.map((b) => escapeHtml(b)).join(', ')}` : 'Web Explorer';
+              chBadges.push(`<span class="status-pill neutral">${bLabel}</span>`);
+            }
+            if (chObj.smb) {
+              chBadges.push(`<span class="status-pill neutral">SMB Share</span>`);
+            }
+            const knownIps = Array.isArray(d.known_ips) ? d.known_ips.filter(Boolean) : [];
+            const ipPrimary = d.ip_address || knownIps[0] || '--';
+            const ipExtra = knownIps.length > 1 ? ` (+${knownIps.length - 1})` : '';
+            const ipTitle = knownIps.length > 1 ? knownIps.join(', ') : ipPrimary;
+            const isThisDevice = Boolean(myDevId && String(d.device_id || '').trim() === myDevId);
+
+            card.innerHTML = `
+              <div class="device-card-head">
+                <span class="device-type-icon">${_deviceTypeSvg(d.device_type)}</span>
+                <div class="device-card-title-wrap">
+                  <div class="device-card-title-row">
+                    <span class="device-card-title">${escapeHtml(d.device_name || d.device_id || 'Device')}</span>
+                    ${isThisDevice ? `<span class="status-pill neutral">${escapeHtml(thisDevLabel)}</span>` : ''}
+                  </div>
+                  <span class="device-card-sub">${escapeHtml(metaParts.join(' · '))}</span>
+                </div>
+                <div class="device-card-status">${onlineBadge}</div>
+              </div>
+              <div class="device-card-meta" title="${escapeHtml(ipTitle)}">
+                <span class="mono">IP ${escapeHtml(ipPrimary)}${escapeHtml(ipExtra)}</span>
+                ${d.mac_address ? `<span class="mono">· ${escapeHtml(d.mac_address)}</span>` : ''}
+                ${chBadges.join('')}
+              </div>
+              <div class="device-card-footer">
+                <button type="button" class="btn-sm danger js-revoke-init">${escapeHtml(revokeLabel)}</button>
+              </div>
+            `;
+
+            const footerEl = card.querySelector('.device-card-footer');
+            const initBtn = card.querySelector('.js-revoke-init');
+            if (initBtn && footerEl) {
+              initBtn.addEventListener('click', () => {
+                footerEl.innerHTML = `
+                  <button type="button" class="btn-sm js-revoke-cancel">${escapeHtml(cancelLabel)}</button>
+                  <button type="button" class="btn-sm danger shake-error js-revoke-confirm">${escapeHtml(confirmRevokeLabel)}</button>
+                `;
+                footerEl.querySelector('.js-revoke-cancel').addEventListener('click', () => loadConnectedDevicesList());
+                footerEl.querySelector('.js-revoke-confirm').addEventListener('click', async () => {
+                  try {
+                    const delRes = await authFetch(`${backendOrigin}/api/v1/devices/${encodeURIComponent(d.device_id)}`, { method: 'DELETE' });
+                    if (delRes.ok) {
+                      showToast(currentLang === 'id' ? 'Perangkat berhasil dicabut.' : 'Device revoked.', '', 'ok', { center: true, category: 'security', action: { modal: 'devices' } });
+                      loadConnectedDevicesList();
+                    } else {
+                      const errJ = await delRes.json().catch(() => ({}));
+                      showToast(errJ.detail || (currentLang === 'id' ? 'Gagal mencabut perangkat.' : 'Failed to revoke device.'), 'err', { center: true, category: 'security', action: { modal: 'devices' } });
+                    }
+                  } catch (err) {
+                    showToast(currentLang === 'id' ? 'Gagal mencabut perangkat.' : 'Failed to revoke device.', 'err', { center: true, category: 'security', action: { modal: 'devices' } });
                   }
-                } catch (err) {
-                  showToast(currentLang === 'id' ? 'Gagal mencabut perangkat.' : 'Failed to revoke device.', 'err', { center: true, category: 'security', action: { modal: 'devices' } });
-                }
+                });
               });
-            });
-          }
-          stack.appendChild(row);
+            }
+            groupEl.appendChild(card);
+          });
+          stack.appendChild(groupEl);
         });
         body.innerHTML = '';
         body.appendChild(stack);
       } catch (e) {
+        const dPillErr = document.getElementById('devicesCountPill');
+        if (dPillErr) { dPillErr.textContent = '0'; dPillErr.classList.remove('is-accent'); }
         body.innerHTML = `<div class="t-meta">${escapeHtml(t('connFailed'))}</div>`;
       }
     }
@@ -33780,17 +34525,23 @@
 
     async function loadBackupsList() {
       const body = document.getElementById('backupsModalBody');
+      const bPill = document.getElementById('backupsCountPill');
       if (!body) return;
       body.innerHTML = `<div class="t-meta">${escapeHtml(t('backupsLoading'))}</div>`;
       try {
         const res = await authFetch(`${backendOrigin}/api/v1/tasks`);
         if (res.status === 401) return;
         if (!res.ok) {
+          if (bPill) { bPill.textContent = '0'; bPill.classList.remove('is-accent'); }
           body.innerHTML = `<div class="t-meta">${escapeHtml(t('connFailed'))}</div>`;
           return;
         }
         const rows = await res.json();
         const tasks = Array.isArray(rows) ? rows : [];
+        if (bPill) {
+          bPill.textContent = String(tasks.length);
+          bPill.classList.toggle('is-accent', tasks.length > 0);
+        }
         if (!tasks.length) {
           body.innerHTML = `<div class="t-meta">${escapeHtml(t('noBackupsFound'))}</div>`;
           return;
@@ -33800,12 +34551,12 @@
         stack.style.flexDirection = 'column';
         tasks.forEach((tk) => {
           const row = document.createElement('div');
-          row.className = 'disk-row';
+          row.className = 'backup-task-card';
           const stLower = String(tk.status || 'idle').toLowerCase();
           const stOk = stLower === 'completed' || stLower === 'ok' || stLower === 'syncing';
           const stBadge = `<span class="status-pill ${stOk ? '' : 'neutral'}">${escapeHtml(stLower)}</span>`;
           row.innerHTML = `
-            <button type="button" class="expand-card-head" style="padding: 6px 0 !important;" aria-expanded="false" onclick="const b=this.nextElementSibling; const o=this.getAttribute('aria-expanded')==='true'; this.setAttribute('aria-expanded', String(!o)); if(b) b.classList.toggle('expanded', !o);">
+            <button type="button" class="expand-card-head" aria-expanded="false" onclick="const b=this.nextElementSibling; const o=this.getAttribute('aria-expanded')==='true'; this.setAttribute('aria-expanded', String(!o)); if(b) b.classList.toggle('expanded', !o);">
               <span class="switch-info">
                 <strong>${escapeHtml(tk.task_name || tk.task_id || 'Backup')}</strong>
                 <span>${Number(tk.total_files || 0)} files (${escapeHtml(formatBytes(tk.total_bytes || 0))})</span>
@@ -33817,11 +34568,11 @@
             </button>
             <div class="expand-card-body">
               <div class="expand-card-inner">
-                <div class="expand-card-content" style="margin-top:4px;padding-top:8px;">
+                <div class="expand-card-content">
                   <div class="t-meta mono" style="word-break:break-all;">${escapeHtml(t('targetLabel'))}: ${escapeHtml(tk.target_folder || '-')}</div>
                   <div class="t-meta" style="margin-top:2px;">${escapeHtml(t('ownerLabel'))}: ${escapeHtml(tk.username || '-')} · ${escapeHtml(formatDeviceLastSeen(tk.last_run))}</div>
-                  <div style="display:flex;align-items:center;gap:8px;margin-top:10px;">
-                    <button type="button" class="btn-sm js-del-task-btn">${escapeHtml(t('deleteTaskBtn'))}</button>
+                  <div class="settings-btn-flex-row" style="margin-top:12px;">
+                    <button type="button" class="btn-sm danger js-del-task-btn">${escapeHtml(t('deleteTaskBtn'))}</button>
                   </div>
                 </div>
               </div>
@@ -33834,6 +34585,7 @@
         body.innerHTML = '';
         body.appendChild(stack);
       } catch (e) {
+        if (bPill) { bPill.textContent = '0'; bPill.classList.remove('is-accent'); }
         body.innerHTML = `<div class="t-meta">${escapeHtml(t('connFailed'))}</div>`;
       }
     }
@@ -33848,7 +34600,7 @@
         if (btnEl._armTimer) clearTimeout(btnEl._armTimer);
         btnEl._armTimer = setTimeout(() => {
           btnEl.dataset.confirmArmed = '0';
-          btnEl.classList.remove('danger', 'shake-error');
+          btnEl.classList.remove('shake-error');
           btnEl.textContent = t('deleteTaskBtn');
         }, 5000);
         return;
@@ -33873,8 +34625,7 @@
           showToast(t('connFailed'), errMsg || `HTTP ${res.status}`, 'err');
           btnEl.disabled = false;
           btnEl.dataset.confirmArmed = '0';
-          btnEl.classList.remove('btn-danger');
-          btnEl.classList.add('btn-sec');
+          btnEl.classList.remove('shake-error');
           btnEl.textContent = t('deleteTaskBtn');
           return;
         }
@@ -33885,8 +34636,7 @@
         showToast(t('connFailed'), String((e && e.message) || ''), 'err');
         btnEl.disabled = false;
         btnEl.dataset.confirmArmed = '0';
-        btnEl.classList.remove('btn-danger');
-        btnEl.classList.add('btn-sec');
+        btnEl.classList.remove('shake-error');
         btnEl.textContent = t('deleteTaskBtn');
       }
     }
@@ -33945,17 +34695,23 @@
 
     async function loadVmsList() {
       const body = document.getElementById('vmsModalBody');
+      const vPill = document.getElementById('vmsCountPill');
       if (!body) return;
       body.innerHTML = `<div class="t-meta">${escapeHtml(t('vmsLoading'))}</div>`;
       try {
         const res = await authFetch(`${backendOrigin}/api/v1/vms`);
         if (res.status === 401) return;
         if (!res.ok) {
+          if (vPill) { vPill.textContent = '0'; vPill.classList.remove('is-accent'); }
           body.innerHTML = `<div class="t-meta">${escapeHtml(t('connFailed'))}</div>`;
           return;
         }
         const data = await res.json();
         const vms = Array.isArray(data && data.vms ? data.vms : data) ? (data && data.vms ? data.vms : data) : [];
+        if (vPill) {
+          vPill.textContent = String(vms.length);
+          vPill.classList.toggle('is-accent', vms.length > 0);
+        }
         if (!vms.length) {
           body.innerHTML = `<div class="t-meta">${escapeHtml(t('noVmsFound'))}</div>`;
           return;
@@ -33968,9 +34724,9 @@
           const stLower = String(vm.status || 'sleeping').toLowerCase();
           const isRunning = stLower === 'running' || stLower === 'online' || stLower === 'awake';
           const stBadge = isRunning
-            ? `<span class="chip chip-ok"><span class="live-dot" aria-hidden="true"></span>${escapeHtml(stLower)}</span>`
-            : `<span class="chip">${escapeHtml(stLower)}</span>`;
-          const hostTxt = vm.ssh_host || vm.web_url || vm.ip_address || '--';
+            ? `<span class="status-pill"><span class="live-dot" aria-hidden="true"></span>${escapeHtml(stLower)}</span>`
+            : `<span class="status-pill neutral">${escapeHtml(stLower)}</span>`;
+          const hostTxt = vm.ssh_host || vm.web_url || vm.ip_address || vm.host || vm.ip || '--';
           card.innerHTML = `
             <div class="device-card-head">
               <div style="min-width: 0;">
@@ -33999,6 +34755,7 @@
         body.innerHTML = '';
         body.appendChild(stack);
       } catch (e) {
+        if (vPill) { vPill.textContent = '0'; vPill.classList.remove('is-accent'); }
         body.innerHTML = `<div class="t-meta">${escapeHtml(t('connFailed'))}</div>`;
       }
     }
@@ -34323,10 +35080,16 @@
       if (document.hidden) {
         stopDashboardPolling();
         if (typeof stopDashGallerySlideshow === 'function') stopDashGallerySlideshow();
-      } else if (authToken && activeView === 'home') {
-        fetchDashboardSummary(false);
-        startDashboardPolling();
-        if (typeof syncDashGallerySlideshowLifecycle === 'function') syncDashGallerySlideshowLifecycle();
+      } else {
+        if (authToken && activeView === 'home') {
+          fetchDashboardSummary(false);
+          startDashboardPolling();
+          if (typeof syncDashGallerySlideshowLifecycle === 'function') syncDashGallerySlideshowLifecycle();
+        }
+        if (authToken && !sseStreamActive) {
+          sseReconnectAttempt = 0;
+          startRealtimeEventsStream();
+        }
       }
     });
 
@@ -37193,10 +37956,17 @@
       }
     }
 
+    let _remoteTouchpadWinAbort = null;
+
     function attachTouchpadSurfaceListeners() {
       const surf = document.getElementById('remoteTouchpadSurface');
       if (!surf || surf.dataset.bound === '1') return;
       surf.dataset.bound = '1';
+      if (_remoteTouchpadWinAbort) {
+        try { _remoteTouchpadWinAbort.abort(); } catch (_) {}
+      }
+      _remoteTouchpadWinAbort = new AbortController();
+      const winSig = _remoteTouchpadWinAbort.signal;
       let lastX = 0, lastY = 0, startTime = 0, movedDist = 0, maxFingers = 0;
       let twoMode = '', twoMidX = 0, twoMidY = 0, twoSpan = 0, twoInitMidX = 0, twoInitMidY = 0, twoInitSpan = 0;
 
@@ -37327,8 +38097,8 @@
           sendRemoteClickEvent('left', 'click');
         }
       };
-      window.addEventListener('mousemove', onWinMove);
-      window.addEventListener('mouseup', onWinUp);
+      window.addEventListener('mousemove', onWinMove, { signal: winSig });
+      window.addEventListener('mouseup', onWinUp, { signal: winSig });
     }
 
     const XB_LAYOUT_PREFIX = 'myserver_xbox_layout_v1_';
@@ -40405,24 +41175,34 @@
       }
     });
 
+    let remoteModalOpenSeq = 0;
+
     async function openRemoteTouchpadModal() {
+      const openSeq = ++remoteModalOpenSeq;
       if (typeof closeMobileDrawer === 'function') closeMobileDrawer();
       switchRemoteModalTab('control');
       renderRemoteLayoutChooser();
       renderRemoteStage();
-      document.getElementById('remoteTouchpadModal')?.classList.add('active');
+      const modal = document.getElementById('remoteTouchpadModal');
+      modal?.classList.add('active');
       try { pushSpaOverlayState('modal:remoteTouchpad'); } catch (_) {}
       const targets = await refreshRemoteTargets();
+      if (openSeq !== remoteModalOpenSeq || !modal?.classList.contains('active')) return;
       if (targets.length === 1 && (!remoteCtrlWs || remoteCtrlWs.readyState !== WebSocket.OPEN)) {
         toggleRemoteControlSession();
       }
     }
 
     function closeRemoteTouchpadModal() {
+      remoteModalOpenSeq += 1;
       xbEditMode = false;
       xbGyroPopoverOpen = false;
       stopXboxGyroLoop(true);
       setGamepadFullscreen(false);
+      if (_remoteTouchpadWinAbort) {
+        try { _remoteTouchpadWinAbort.abort(); } catch (_) {}
+        _remoteTouchpadWinAbort = null;
+      }
       disconnectRemoteControlSession();
       document.getElementById('remoteTouchpadModal')?.classList.remove('active');
     }
@@ -40580,7 +41360,24 @@
     function renderFilteredClipboardHistory() {
       const wrap = document.getElementById('clipHistoryList');
       if (!wrap) return;
+      if (!wrap.dataset.clipDelegated) {
+        wrap.dataset.clipDelegated = '1';
+        wrap.addEventListener('click', (e) => {
+          const btn = e.target && e.target.closest ? e.target.closest('[data-clip-action]') : null;
+          if (!btn || !wrap.contains(btn)) return;
+          const act = btn.dataset.clipAction;
+          if (act === 'delete') {
+            deleteClipboardItem(btn.dataset.clipId || '');
+          } else if (act === 'copy') {
+            const idx = Number(btn.dataset.clipIdx);
+            const list = Array.isArray(wrap._clipItems) ? wrap._clipItems : [];
+            const row = Number.isInteger(idx) && idx >= 0 && idx < list.length ? list[idx] : null;
+            if (row && typeof row.text === 'string') copyClipText(row.text);
+          }
+        });
+      }
       const items = (cachedClipboardItems || []).filter((it) => clipHistoryFilter === 'all' || (it.kind || 'text') === clipHistoryFilter);
+      wrap._clipItems = items;
       if (!items.length) {
         wrap.innerHTML = '<div class="t-meta" style="padding:14px;text-align:center;background:var(--card-alt);border-radius:16px;">No synced clipboard items matching this filter.</div>';
         return;
@@ -40589,10 +41386,10 @@
       const copyActIco = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>';
       const saveActIco = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>';
       const delActIco = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/></svg>';
-      wrap.innerHTML = `<div class="clip-history-card">${items.map((it) => {
-        const clipIdEnc = encodeURIComponent(String(it.id || ''));
+      wrap.innerHTML = `<div class="clip-history-card">${items.map((it, idx) => {
+        const clipIdEsc = escapeHtml(String(it.id || ''));
         if (it.kind === 'image') {
-          const imgSrc = withAuthToken(`${backendOrigin}${it.image_url}`);
+          const imgSrc = escapeHtml(withAuthToken(`${backendOrigin}${it.image_url}`));
           return `<div class="clip-row">
             <img src="${imgSrc}" alt="Synced screenshot" width="38" height="38" style="width:38px;height:38px;object-fit:cover;border-radius:11px;flex-shrink:0;">
             <div class="clip-body">
@@ -40600,21 +41397,20 @@
               <div class="clip-snippet">${escapeHtml(it.filename || 'Screenshot')}</div>
               <div class="clip-row-actions settings-btn-flex-row" style="flex-wrap:wrap;gap:8px;">
                 <a class="btn-sm" href="${imgSrc}" download="${escapeHtml(it.filename || 'screenshot.png')}">${saveActIco} Save</a>
-                ${it.id ? `<button type="button" class="btn-sm danger" onclick="deleteClipboardItem(decodeURIComponent('${clipIdEnc}'))">${delActIco} Delete</button>` : ''}
+                ${it.id ? `<button type="button" class="btn-sm danger" data-clip-action="delete" data-clip-id="${clipIdEsc}">${delActIco} Delete</button>` : ''}
               </div>
             </div>
           </div>`;
         }
         const safeTxt = escapeHtml(it.text || '');
-        const encTxt = encodeURIComponent(it.text || '');
         return `<div class="clip-row">
           <span class="settings-head-icon tone-green" style="width:36px;height:36px;">${textIco}</span>
           <div class="clip-body">
             <div class="clip-meta-row"><strong>${escapeHtml(it.device_name || 'Device')}</strong><span>Text</span></div>
             <div class="clip-snippet">${safeTxt}</div>
             <div class="clip-row-actions settings-btn-flex-row" style="flex-wrap:wrap;gap:8px;">
-              <button type="button" class="btn-sm" onclick="copyClipText(decodeURIComponent('${encTxt}'))">${copyActIco} Copy</button>
-              ${it.id ? `<button type="button" class="btn-sm danger" onclick="deleteClipboardItem(decodeURIComponent('${clipIdEnc}'))">${delActIco} Delete</button>` : ''}
+              <button type="button" class="btn-sm" data-clip-action="copy" data-clip-idx="${idx}">${copyActIco} Copy</button>
+              ${it.id ? `<button type="button" class="btn-sm danger" data-clip-action="delete" data-clip-id="${clipIdEsc}">${delActIco} Delete</button>` : ''}
             </div>
           </div>
         </div>`;
@@ -41795,6 +42591,8 @@
       const sshStatus = document.getElementById('v3ToolSshStatus');
       if (sshStatus) sshStatus.textContent = isAdmin ? 'Shell' : 'Admin';
 
+      const adminCard = document.getElementById('settingsServerAdminCard');
+      if (adminCard) adminCard.style.display = isAdmin ? '' : 'none';
       const adminRow = document.getElementById('v3SettingsAdminRow');
       if (adminRow) adminRow.style.display = isAdmin ? 'flex' : 'none';
       const powerGroup = document.getElementById('v3SettingsSystemPowerGroup');
@@ -41969,7 +42767,7 @@
           if (res.status === 401) return;
           if (!res.ok) throw new Error(`HTTP ${res.status}`);
           const data = await res.json();
-          const curVer = data.current_version || (dashboardSummary && dashboardSummary.version) || '3.8.4';
+          const curVer = data.current_version || (dashboardSummary && dashboardSummary.version) || '3.8.5';
           if (chip) chip.textContent = `v${curVer}`;
           if (data.status !== 'ok') {
             if (!silent && detail) detail.textContent = `v${curVer} · Offline / check failed`;
@@ -41997,7 +42795,7 @@
         } else if (!silent) {
           const res = await authFetch(`${backendOrigin}/api/v1/dashboard/summary`);
           const data = res.ok ? await res.json() : null;
-          const curVer = (data && data.version) || (dashboardSummary && dashboardSummary.version) || '3.8.4';
+          const curVer = (data && data.version) || (dashboardSummary && dashboardSummary.version) || '3.8.5';
           if (chip) chip.textContent = `v${curVer}`;
           if (detail) detail.textContent = `v${curVer} · Running live (admin required for OTA)`;
           if (updBtn) updBtn.style.display = 'none';
@@ -43031,6 +43829,20 @@
       const listEl = document.getElementById('mobileShareInboxList');
       const metaEl = document.getElementById('lblMobileShareInboxMeta');
       if (!listEl) return;
+      if (!listEl.dataset.shareInboxDelegated) {
+        listEl.dataset.shareInboxDelegated = '1';
+        listEl.addEventListener('click', (e) => {
+          const btn = e.target && e.target.closest ? e.target.closest('[data-share-action]') : null;
+          if (!btn || !listEl.contains(btn)) return;
+          const act = btn.dataset.shareAction;
+          const shareId = btn.dataset.shareId || '';
+          if (act === 'download') {
+            downloadMobileShareItem(shareId, btn.dataset.shareName || 'shared_file');
+          } else if (act === 'delete') {
+            deleteMobileShareItem(shareId);
+          }
+        });
+      }
       listEl.innerHTML = '<div class="t-meta" style="padding:12px 4px;">Loading inbox...</div>';
       try {
         const res = await authFetch(`${backendOrigin}/api/v1/mobile-share/inbox`);
@@ -43056,8 +43868,8 @@
               </div>
             </div>
             <div class="settings-btn-flex-row">
-              <button type="button" class="btn-sm primary" onclick="downloadMobileShareItem('${id}', '${name.replace(/'/g, '&#39;')}')">Download</button>
-              <button type="button" class="btn-sm danger" onclick="deleteMobileShareItem('${id}')">Delete</button>
+              <button type="button" class="btn-sm primary" data-share-action="download" data-share-id="${id}" data-share-name="${name}">Download</button>
+              <button type="button" class="btn-sm danger" data-share-action="delete" data-share-id="${id}">Delete</button>
             </div>
           </div>`;
         }).join('');
@@ -45237,8 +46049,8 @@
 
     <div class="ms-toast-box" id="msToastBox" aria-live="polite"></div>
   </div>
-  <script src="/static/vendor/music-player.js?v=3.8.4"></script>
-  <script src="/static/vendor/doc-scanner.js?v=3.8.4"></script>
-  <script src="/static/vendor/video-player.js?v=3.8.4"></script>
+  <script src="/static/vendor/music-player.js?v=3.8.5"></script>
+  <script src="/static/vendor/doc-scanner.js?v=3.8.5"></script>
+  <script src="/static/vendor/video-player.js?v=3.8.5"></script>
 </body>
 </html>

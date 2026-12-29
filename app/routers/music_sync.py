@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import math
 import os
 import secrets
 import time
@@ -20,7 +21,7 @@ from typing import Any, Dict, List, Optional, Set
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
 from app.auth import create_stream_token, verify_access_token, verify_active_jwt_user
-from app.config import STORAGE_DIR
+from app.config import STORAGE_DIR, is_admin_username
 from app.database import (
     delete_music_saved_room,
     list_music_saved_rooms,
@@ -47,6 +48,67 @@ _CAL_PREP_SEC = 1.8
 _CAL_TAIL_SEC = 0.65
 _CAL_TIMEOUT_SEC = 24.0
 _CAL_MAX_DEVICES = 6
+_MUSIC_SYNC_AUDIO_EXTS = {
+    ".mp3", ".flac", ".wav", ".ogg", ".oga", ".opus", ".m4a", ".m4b", ".m4p",
+    ".mp4a", ".aac", ".wma", ".alac", ".aif", ".aiff", ".ape", ".amr", ".ac3",
+    ".dts", ".wv", ".mka", ".mid", ".midi", ".caf", ".dsf",
+}
+
+
+def _is_admin_account(role: str, username: str) -> bool:
+    return bool(str(role or "").strip().lower() in ("admin", "root") or is_admin_username(username))
+
+
+def _is_trash_path(rel_path: str) -> bool:
+    norm = str(rel_path or "").replace("\\", "/").strip().strip("/").lower()
+    return norm == ".trash" or norm.startswith(".trash/")
+
+
+def _is_allowed_audio_path(rel_path: str) -> bool:
+    clean = str(rel_path or "").replace("\\", "/").strip().lstrip("/")
+    if not clean or _is_trash_path(clean):
+        return False
+    ext = os.path.splitext(clean)[1].lower()
+    return ext in _MUSIC_SYNC_AUDIO_EXTS
+
+
+def _safe_float(
+    raw: Any,
+    default: float = 0.0,
+    lo: Optional[float] = None,
+    hi: Optional[float] = None,
+) -> float:
+    try:
+        val = float(raw)
+    except (TypeError, ValueError, OverflowError):
+        return default
+    if not math.isfinite(val):
+        return default
+    if lo is not None and val < lo:
+        val = lo
+    if hi is not None and val > hi:
+        val = hi
+    return val
+
+
+def _safe_int(
+    raw: Any,
+    default: int = 0,
+    lo: Optional[int] = None,
+    hi: Optional[int] = None,
+) -> int:
+    try:
+        fval = float(raw)
+    except (TypeError, ValueError, OverflowError):
+        return default
+    if not math.isfinite(fval):
+        return default
+    ival = int(round(fval))
+    if lo is not None and ival < lo:
+        ival = lo
+    if hi is not None and ival > hi:
+        ival = hi
+    return ival
 
 
 @dataclass
@@ -112,6 +174,7 @@ class _RoomState:
     cal_was_playing: bool = False
     cal_resume_pos: float = 0.0
     cal_slots: List[Dict[str, Any]] = field(default_factory=list)
+    cal_timeout_task: Optional[asyncio.Task] = None
     master_volume: int = 100
     master_muted: bool = False
     device_volumes: Dict[str, int] = field(default_factory=dict)
@@ -120,8 +183,11 @@ class _RoomState:
 
 def _clamp_repeat_mode(raw: Any) -> int:
     try:
-        v = int(raw)
-    except (TypeError, ValueError):
+        fval = float(raw)
+        if not math.isfinite(fval):
+            return 0
+        v = int(fval)
+    except (TypeError, ValueError, OverflowError):
         return 0
     return v if v in (0, 1, 2) else 0
 
@@ -149,15 +215,16 @@ def _sanitize_room_queue(
         path = clean["path"]
         if path in seen_paths:
             continue
-        if check_cross_account and not same_owner:
-            guest_forbidden = is_storage_path_forbidden(
-                path, dev.username, dev.allowed_disks, is_admin=(dev.role in ("admin", "root"))
-            )
-            host_forbidden = is_storage_path_forbidden(
-                path, host_username, host_allowed_disks, is_admin=(host_role in ("admin", "root"))
-            )
-            if guest_forbidden or host_forbidden:
-                continue
+        if not _is_allowed_audio_path(path):
+            continue
+        dev_forbidden = is_storage_path_forbidden(
+            path, dev.username, dev.allowed_disks, is_admin=_is_admin_account(dev.role, dev.username)
+        )
+        host_forbidden = is_storage_path_forbidden(
+            path, host_username, host_allowed_disks, is_admin=_is_admin_account(host_role, host_username)
+        )
+        if dev_forbidden or host_forbidden:
+            continue
         if not _track_exists_in_storage(path):
             continue
         seen_paths.add(path)
@@ -166,10 +233,7 @@ def _sanitize_room_queue(
 
 
 def _clamp_vol(raw: Any, default: int = 100) -> int:
-    try:
-        return max(0, min(100, int(round(float(raw)))))
-    except (TypeError, ValueError):
-        return max(0, min(100, int(default)))
+    return _safe_int(raw, default=max(0, min(100, int(default))), lo=0, hi=100)
 
 
 def _snapshot_room_device_volumes(room: _RoomState) -> Dict[str, Dict[str, Any]]:
@@ -221,8 +285,8 @@ def _sanitize_server_track(raw: Any) -> Optional[Dict[str, Any]]:
         "folder": _clean_text(raw.get("folder") or "Server", 120),
         "path": rel_path,
         "mtime": int(raw.get("mtime") or 0) if str(raw.get("mtime") or "0").isdigit() else 0,
-        "duration": max(0.0, min(86400.0, float(raw.get("duration") or 0.0))),
-        "size": max(0, int(raw.get("size") or 0)),
+        "duration": _safe_float(raw.get("duration"), default=0.0, lo=0.0, hi=86400.0),
+        "size": _safe_int(raw.get("size"), default=0, lo=0),
         "source": "server",
     }
 
@@ -553,7 +617,36 @@ async def _ready_barrier_timeout(room_code: str, target_rev: int) -> None:
         await _release_room_start_locked(room)
 
 
+def _cancel_cal_timeout_task(room: _RoomState) -> None:
+    if room.cal_timeout_task and not room.cal_timeout_task.done():
+        room.cal_timeout_task.cancel()
+    room.cal_timeout_task = None
+
+
+async def _calibration_timeout(room_code: str, target_cal_id: str) -> None:
+    try:
+        await asyncio.sleep(_CAL_TIMEOUT_SEC)
+    except asyncio.CancelledError:
+        return
+    async with _LOCK:
+        room = _ROOMS.get(room_code)
+        if not room or room.cal_id != target_cal_id:
+            return
+        cancel_msg = {
+            "type": "room_calibrate_cancelled",
+            "code": room.code,
+            "cal_id": room.cal_id,
+            "reason": "Calibration timed out",
+        }
+        for mid in list(room.members):
+            md = _DEVICES.get(mid)
+            if md:
+                await _safe_send(md.ws, cancel_msg)
+        await _finish_calibration_resume_locked(room, time.time())
+
+
 async def _finish_calibration_resume_locked(room: _RoomState, now: float) -> None:
+    _cancel_cal_timeout_task(room)
     was_playing = bool(room.cal_was_playing)
     resume_pos = max(0.0, float(room.cal_resume_pos or 0.0))
     room.cal_id = ""
@@ -579,6 +672,7 @@ async def _end_room(room_code: str, reason: str = "Host ended the room", continu
     host_uid = room.host_user_id
     host_uname = room.host_username
     _cancel_ready_task(room)
+    _cancel_cal_timeout_task(room)
     if room.host_grace_task and not room.host_grace_task.done():
         room.host_grace_task.cancel()
     if room.cal_id:
@@ -736,19 +830,30 @@ async def music_sync_ws(ws: WebSocket) -> None:
         allowed_disks=user_allowed_disks,
     )
 
+    reject_hijack = False
     async with _LOCK:
         old = _DEVICES.get(device_id)
         if old and old.ws is not ws:
-            if old.room_code:
-                dev.room_code = old.room_code
-                room = _ROOMS.get(old.room_code)
-                if room and room.host_device_id == device_id and room.host_grace_task and not room.host_grace_task.done():
-                    room.host_grace_task.cancel()
-            try:
-                await old.ws.close(code=4000)
-            except Exception:
-                pass
-        _DEVICES[device_id] = dev
+            if old.user_id != dev.user_id:
+                reject_hijack = True
+            else:
+                if old.room_code:
+                    dev.room_code = old.room_code
+                    room = _ROOMS.get(old.room_code)
+                    if room and room.host_device_id == device_id and room.host_grace_task and not room.host_grace_task.done():
+                        room.host_grace_task.cancel()
+                try:
+                    await old.ws.close(code=4000)
+                except Exception:
+                    pass
+        if not reject_hijack:
+            _DEVICES[device_id] = dev
+    if reject_hijack:
+        try:
+            await ws.close(code=4003)
+        except Exception:
+            pass
+        return
 
     await _safe_send(
         ws,
@@ -860,13 +965,10 @@ async def music_sync_ws(ws: WebSocket) -> None:
                     st_track = _sanitize_server_track(msg.get("track"))
                     dev.track = st_track
                     dev.is_playing = bool(msg.get("is_playing"))
-                    dev.position_sec = max(0.0, float(msg.get("position_sec") or 0.0))
-                    dev.duration_sec = max(0.0, float(msg.get("duration") or 0.0))
+                    dev.position_sec = _safe_float(msg.get("position_sec"), default=0.0, lo=0.0)
+                    dev.duration_sec = _safe_float(msg.get("duration"), default=0.0, lo=0.0)
                     if "volume" in msg:
-                        try:
-                            dev.volume = max(0.0, min(1.0, float(msg.get("volume"))))
-                        except (TypeError, ValueError):
-                            pass
+                        dev.volume = _safe_float(msg.get("volume"), default=dev.volume, lo=0.0, hi=1.0)
                     dev.status_updated_at = time.time()
                     await _broadcast_own_devices(username)
                 continue
@@ -878,17 +980,29 @@ async def music_sync_ws(ws: WebSocket) -> None:
                 if raw_track is not None and clean_track is None:
                     await _safe_send(ws, {"type": "error", "code": "server_only", "message": "Server tracks only"})
                     continue
-                if clean_track and not _track_exists_in_storage(clean_track["path"]):
-                    await _safe_send(ws, {"type": "error", "code": "not_found", "message": "Track not found on server"})
-                    continue
+                if clean_track:
+                    if not _is_allowed_audio_path(clean_track["path"]):
+                        await _safe_send(ws, {"type": "error", "code": "unsupported_format", "message": "Only audio tracks are allowed"})
+                        continue
+                    if is_storage_path_forbidden(
+                        clean_track["path"],
+                        username,
+                        user_allowed_disks,
+                        is_admin=_is_admin_account(user_role, username),
+                    ):
+                        await _safe_send(ws, {"type": "error", "code": "forbidden", "message": "Track not allowed for this account"})
+                        continue
+                    if not _track_exists_in_storage(clean_track["path"]):
+                        await _safe_send(ws, {"type": "error", "code": "not_found", "message": "Track not found on server"})
+                        continue
                 async with _LOCK:
                     target = _DEVICES.get(target_id)
                     if not target or target.username.lower() != username:
                         await _safe_send(ws, {"type": "error", "code": "forbidden", "message": "Target device unavailable"})
                         continue
-                    pos = max(0.0, float(msg.get("position_sec") or 0.0))
+                    pos = _safe_float(msg.get("position_sec"), default=0.0, lo=0.0)
                     playing = bool(msg.get("is_playing", True))
-                    vol = max(0.0, min(1.0, float(msg.get("volume", 1.0))))
+                    vol = _safe_float(msg.get("volume", 1.0), default=1.0, lo=0.0, hi=1.0)
                     await _safe_send(
                         target.ws,
                         {
@@ -939,7 +1053,7 @@ async def music_sync_ws(ws: WebSocket) -> None:
                     }
                     if action == "play_track" and clean_track is not None:
                         payload["track"] = clean_track
-                        payload["position_sec"] = round(max(0.0, float(msg.get("position_sec") or 0.0)), 3)
+                        payload["position_sec"] = round(_safe_float(msg.get("position_sec"), default=0.0, lo=0.0), 3)
                         payload["is_playing"] = bool(msg.get("is_playing", True))
                     await _safe_send(target.ws, payload)
                 continue
@@ -952,9 +1066,21 @@ async def music_sync_ws(ws: WebSocket) -> None:
                 if raw_track is not None and clean_track is None:
                     await _safe_send(ws, {"type": "error", "code": "server_only", "message": "Server tracks only"})
                     continue
-                if clean_track and not _track_exists_in_storage(clean_track["path"]):
-                    await _safe_send(ws, {"type": "error", "code": "not_found", "message": "Track not found on server"})
-                    continue
+                if clean_track:
+                    if not _is_allowed_audio_path(clean_track["path"]):
+                        await _safe_send(ws, {"type": "error", "code": "unsupported_format", "message": "Only audio tracks are allowed"})
+                        continue
+                    if is_storage_path_forbidden(
+                        clean_track["path"],
+                        username,
+                        user_allowed_disks,
+                        is_admin=_is_admin_account(user_role, username),
+                    ):
+                        await _safe_send(ws, {"type": "error", "code": "forbidden", "message": "Track not allowed for this account"})
+                        continue
+                    if not _track_exists_in_storage(clean_track["path"]):
+                        await _safe_send(ws, {"type": "error", "code": "not_found", "message": "Track not found on server"})
+                        continue
                 async with _LOCK:
                     if len(preferred_code) == 6 and preferred_code in _ROOMS:
                         live_room = _ROOMS[preferred_code]
@@ -1026,7 +1152,7 @@ async def music_sync_ws(ws: WebSocket) -> None:
                         allow_guest_control=final_agc,
                         track=clean_track,
                         is_playing=playing,
-                        position_sec=max(0.0, float(msg.get("position_sec") or 0.0)),
+                        position_sec=_safe_float(msg.get("position_sec"), default=0.0, lo=0.0),
                         server_ts=now,
                         play_at_ts=0.0,
                         queue=init_queue,
@@ -1163,8 +1289,9 @@ async def music_sync_ws(ws: WebSocket) -> None:
                 offset_val: Optional[int] = None
                 if raw_offset is not None:
                     try:
-                        offset_val = max(-500, min(500, int(round(float(raw_offset)))))
-                    except (TypeError, ValueError):
+                        raw_off_f = float(raw_offset)
+                        offset_val = max(-500, min(500, int(round(raw_off_f)))) if math.isfinite(raw_off_f) else None
+                    except (TypeError, ValueError, OverflowError):
                         offset_val = None
                 agc_val: Optional[bool] = (
                     bool(msg.get("allow_guest_control")) if "allow_guest_control" in msg else None
@@ -1225,10 +1352,7 @@ async def music_sync_ws(ws: WebSocket) -> None:
             if mtype == "room_set_device_offset":
                 code = _clean_room_code(msg.get("code") or dev.room_code)
                 if len(code) == 6:
-                    try:
-                        off = max(-500, min(500, int(round(float(msg.get("offset_ms") or 0)))))
-                    except (TypeError, ValueError):
-                        off = 0
+                    off = _safe_int(msg.get("offset_ms"), default=0, lo=-500, hi=500)
                     async with _LOCK:
                         try:
                             update_music_saved_room_device_offset(user_id, code, dev.device_id, off)
@@ -1382,8 +1506,11 @@ async def music_sync_ws(ws: WebSocket) -> None:
                     if not room or not room.awaiting_ready:
                         continue
                     try:
-                        rrev = int(msg.get("ready_rev") or 0)
-                    except (TypeError, ValueError):
+                        rrev_f = float(msg.get("ready_rev") or 0)
+                        if not math.isfinite(rrev_f):
+                            continue
+                        rrev = int(rrev_f)
+                    except (TypeError, ValueError, OverflowError):
                         continue
                     if rrev != room.ready_rev:
                         continue
@@ -1416,24 +1543,24 @@ async def music_sync_ws(ws: WebSocket) -> None:
                             continue
                         is_same_path = bool(room.track and room.track.get("path") == clean_track["path"])
                         if not is_same_path:
-                            if not is_host:
-                                same_owner = dev.user_id == room.host_user_id
-                                if not same_owner:
-                                    guest_forbidden = is_storage_path_forbidden(
-                                        clean_track["path"],
-                                        dev.username,
-                                        dev.allowed_disks,
-                                        is_admin=(dev.role in ("admin", "root")),
-                                    )
-                                    host_forbidden = is_storage_path_forbidden(
-                                        clean_track["path"],
-                                        room.host_username,
-                                        room.host_allowed_disks,
-                                        is_admin=(room.host_role in ("admin", "root")),
-                                    )
-                                    if guest_forbidden or host_forbidden:
-                                        await _safe_send(ws, {"type": "error", "code": "forbidden", "message": "Track not allowed on this room"})
-                                        continue
+                            if not _is_allowed_audio_path(clean_track["path"]):
+                                await _safe_send(ws, {"type": "error", "code": "unsupported_format", "message": "Only audio tracks are allowed"})
+                                continue
+                            caller_forbidden = is_storage_path_forbidden(
+                                clean_track["path"],
+                                dev.username,
+                                dev.allowed_disks,
+                                is_admin=_is_admin_account(dev.role, dev.username),
+                            )
+                            host_forbidden = is_storage_path_forbidden(
+                                clean_track["path"],
+                                room.host_username,
+                                room.host_allowed_disks,
+                                is_admin=_is_admin_account(room.host_role, room.host_username),
+                            )
+                            if caller_forbidden or host_forbidden:
+                                await _safe_send(ws, {"type": "error", "code": "forbidden", "message": "Track not allowed on this room"})
+                                continue
                             if not _track_exists_in_storage(clean_track["path"]):
                                 await _safe_send(ws, {"type": "error", "code": "not_found", "message": "Track not found on server"})
                                 continue
@@ -1446,7 +1573,7 @@ async def music_sync_ws(ws: WebSocket) -> None:
                     if "is_playing" in msg:
                         room.is_playing = bool(msg.get("is_playing")) and room.track is not None
                     if "position_sec" in msg:
-                        room.position_sec = max(0.0, float(msg.get("position_sec") or 0.0))
+                        room.position_sec = _safe_float(msg.get("position_sec"), default=old_pos, lo=0.0)
                     else:
                         room.position_sec = old_pos
                     if "queue" in msg:
@@ -1519,13 +1646,13 @@ async def music_sync_ws(ws: WebSocket) -> None:
                     next_pos = room.position_sec
                     has_pos = "position_sec" in msg
                     if has_pos:
-                        raw_pos = max(0.0, float(msg.get("position_sec") or 0.0))
+                        raw_pos = _safe_float(msg.get("position_sec"), default=room.position_sec, lo=0.0)
                         transit = 0.0
                         if next_playing and msg.get("client_server_ts") is not None:
                             try:
                                 c_ts = float(msg.get("client_server_ts"))
-                                transit = max(-0.25, min(0.6, now - c_ts))
-                            except (TypeError, ValueError):
+                                transit = max(-0.25, min(0.6, now - c_ts)) if math.isfinite(c_ts) else 0.0
+                            except (TypeError, ValueError, OverflowError):
                                 transit = 0.0
                         next_pos = max(0.0, raw_pos + transit)
                     if (
@@ -1576,10 +1703,12 @@ async def music_sync_ws(ws: WebSocket) -> None:
                     room.cal_was_playing = bool(room.is_playing and room.track)
                     room.cal_resume_pos = _current_room_pos(room)
                     _cancel_ready_task(room)
+                    _cancel_cal_timeout_task(room)
                     room.awaiting_ready = False
                     room.cal_id = "cal_" + secrets.token_hex(4)
                     room.cal_listener_id = dev.device_id
                     room.cal_started_at = now
+                    room.cal_timeout_task = asyncio.create_task(_calibration_timeout(room.code, room.cal_id))
                     start_ts = round(now + _CAL_PREP_SEC, 4)
                     passes = 2 if len(ordered) <= 4 else 1
                     slots: List[Dict[str, Any]] = []
@@ -1632,8 +1761,11 @@ async def music_sync_ws(ws: WebSocket) -> None:
                             if tid not in room.members:
                                 continue
                             try:
-                                clamped = max(-500, min(500, int(round(float(raw_val)))))
-                            except (TypeError, ValueError):
+                                raw_val_f = float(raw_val)
+                                if not math.isfinite(raw_val_f):
+                                    continue
+                                clamped = max(-500, min(500, int(round(raw_val_f))))
+                            except (TypeError, ValueError, OverflowError):
                                 continue
                             clean_offsets[tid] = clamped
                     raw_missing = msg.get("missing")

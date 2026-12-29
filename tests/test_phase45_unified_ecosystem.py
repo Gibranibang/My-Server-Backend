@@ -209,6 +209,11 @@ class TestPhase45UnifiedEcosystem(unittest.TestCase):
             # Switching account on same hardware (no live SSE for alice, no linked backup_tasks) allows bob to reclaim desktop-hw1
             app_auth.disconnect_realtime_subscribers("bob", device_id="desktop-hw1")
             caller_bob = {"username": "bob", "user_id": uid_bob, "is_admin": False}
+            import types as _types
+            bob_reclaim_req = _types.SimpleNamespace(
+                headers={},
+                client=_types.SimpleNamespace(host="192.168.1.50"),
+            )
             res_bob = register_device(
                 DeviceRegisterRequest(
                     device_id="desktop-hw1",
@@ -221,7 +226,7 @@ class TestPhase45UnifiedEcosystem(unittest.TestCase):
                     known_ips=["192.168.1.50"],
                     channel="desktop_agent",
                 ),
-                request=None,
+                request=bob_reclaim_req,
                 caller=caller_bob,
             )
             self.assertEqual(res_bob.username, "bob")

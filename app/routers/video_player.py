@@ -23,6 +23,7 @@ import subprocess
 import threading
 import time
 from typing import Any, Dict, List, Optional, Tuple
+from urllib.parse import quote
 
 try:
     from fastapi import APIRouter, Depends, HTTPException, Query, Response
@@ -269,10 +270,25 @@ def _resolve_authorized_video_path(
     username = str(user_rec.get("username") or "").strip().lower()
     role = normalize_user_role(user_rec.get("role"))
     is_admin = bool(role in ("admin", "root") or is_admin_username(username))
-    allowed_disks = None if is_admin else _parse_allowed_disks(user_rec.get("allowed_disks", "[]"))
+    allowed_disks = None if (is_admin and not _parse_allowed_disks(user_rec.get("allowed_disks", "[]"))) else _parse_allowed_disks(user_rec.get("allowed_disks", "[]"))
 
-    if not is_admin and is_storage_path_forbidden(canonical_rel, username, allowed_disks, is_admin=is_admin):
-        raise HTTPException(status_code=403, detail="Akses ke berkas ini tidak diizinkan.")
+    low_rel = canonical_rel.lower()
+    if low_rel == ".trash" or low_rel.startswith(".trash/"):
+        if not is_admin:
+            from app.routers.storage import _can_access_trash_entry
+            if not _can_access_trash_entry(storage_root, canonical_rel, username, is_admin=False):
+                raise HTTPException(status_code=403, detail="Akses ke berkas ini tidak diizinkan.")
+    elif is_storage_path_forbidden(canonical_rel, username, allowed_disks, is_admin=is_admin):
+        from app.routers.storage import resolve_effective_path_permission
+        perm = resolve_effective_path_permission(
+            canonical_rel,
+            user_rec,
+            allowed_disks,
+            is_admin=is_admin,
+            db_path=str(getattr(_app_config, "DB_PATH", DB_PATH)),
+        )
+        if perm.get("level") == "none":
+            raise HTTPException(status_code=403, detail="Akses ke berkas ini tidak diizinkan.")
 
     if require_exists and not os.path.isfile(abs_path):
         raise HTTPException(status_code=404, detail="Berkas video atau subtitle tidak ditemukan.")
@@ -568,14 +584,28 @@ def _extract_to_vtt_ffmpeg(abs_path: str, out_vtt_path: str, sub_track_index: Op
     ffmpeg_bin = shutil.which("ffmpeg")
     if not ffmpeg_bin:
         return False
+    tmp_path = f"{out_vtt_path}.tmp.{os.getpid()}"
     cmd = [ffmpeg_bin, "-y", "-v", "error", "-i", abs_path]
     if sub_track_index is not None:
         cmd += ["-map", f"0:s:{int(sub_track_index)}"]
-    cmd += ["-f", "webvtt", out_vtt_path]
+    cmd += ["-f", "webvtt", tmp_path]
     try:
         proc = subprocess.run(cmd, capture_output=True, text=True, timeout=20, check=False)
-        return proc.returncode == 0 and os.path.isfile(out_vtt_path) and os.path.getsize(out_vtt_path) > 0
+        if proc.returncode == 0 and os.path.isfile(tmp_path) and os.path.getsize(tmp_path) > 0:
+            os.replace(tmp_path, out_vtt_path)
+            return True
+        if os.path.exists(tmp_path):
+            try:
+                os.unlink(tmp_path)
+            except OSError:
+                pass
+        return False
     except Exception as exc:
+        if os.path.exists(tmp_path):
+            try:
+                os.unlink(tmp_path)
+            except OSError:
+                pass
         logger.debug("ffmpeg subtitle extract failed for %s: %s", abs_path, exc)
         return False
 
@@ -811,6 +841,28 @@ def api_stream_hybrid(
         _TRANSCODE_SEMAPHORE.release()
         raise HTTPException(status_code=500, detail=f"Gagal memulai ffmpeg: {exc}")
 
+    sem_released = False
+
+    def _cleanup_proc_and_sem() -> None:
+        nonlocal sem_released
+        try:
+            if proc.stdout is not None:
+                proc.stdout.close()
+        except Exception:
+            pass
+        if proc.poll() is None:
+            try:
+                proc.terminate()
+                proc.wait(timeout=2)
+            except Exception:
+                try:
+                    proc.kill()
+                except Exception:
+                    pass
+        if not sem_released:
+            sem_released = True
+            _TRANSCODE_SEMAPHORE.release()
+
     def _iter_chunks():
         try:
             stdout = proc.stdout
@@ -822,28 +874,18 @@ def api_stream_hybrid(
                     break
                 yield chunk
         finally:
-            try:
-                if proc.stdout is not None:
-                    proc.stdout.close()
-            except Exception:
-                pass
-            if proc.poll() is None:
-                try:
-                    proc.terminate()
-                    proc.wait(timeout=2)
-                except Exception:
-                    try:
-                        proc.kill()
-                    except Exception:
-                        pass
-            _TRANSCODE_SEMAPHORE.release()
+            _cleanup_proc_and_sem()
 
-    return StreamingResponse(
-        _iter_chunks(),
-        media_type="video/mp4",
-        headers={
-            "Cache-Control": "no-store",
-            "X-MyServer-Stream-Mode": str(mode or "transcode_audio").strip().lower(),
-            "X-MyServer-Stream-Path": canonical_rel,
-        },
-    )
+    try:
+        return StreamingResponse(
+            _iter_chunks(),
+            media_type="video/mp4",
+            headers={
+                "Cache-Control": "no-store",
+                "X-MyServer-Stream-Mode": str(mode or "transcode_audio").strip().lower(),
+                "X-MyServer-Stream-Path": quote(canonical_rel, safe="/"),
+            },
+        )
+    except Exception:
+        _cleanup_proc_and_sem()
+        raise

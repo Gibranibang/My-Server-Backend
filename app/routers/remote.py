@@ -32,8 +32,8 @@ except ImportError:
 
         get = post = put = delete = patch = websocket = _reg
 
-from app.auth import HTTPException, get_current_user, verify_access_token, verify_active_jwt_user
-from app.database import get_db
+from app.auth import HTTPException, get_control_plane_user, verify_access_token, verify_active_jwt_user
+from app.database import _escape_like_prefix, get_db
 
 router = APIRouter(prefix="/api/v1/remote", tags=["remote"])
 
@@ -105,6 +105,8 @@ _MAX_PRESETS_PER_TYPE = 30
 _MAX_PRESET_PAYLOAD_BYTES = 32768
 _ALLOWED_LASER_ACTIONS = {"start", "move", "stop", "scope_active", "scope_all"}
 _IDLE_TIMEOUT_SEC = 900.0
+_AGENT_PING_INTERVAL_SEC = 30.0
+_AGENT_DEAD_TIMEOUT_SEC = 90.0
 _MAX_MSG_BYTES = 512
 _MAX_AGENT_MSG_BYTES = 1024
 
@@ -324,7 +326,7 @@ def disconnect_remote_agent(username: str, device_id: Optional[str] = None) -> i
 @router.get("/targets")
 def get_remote_targets(
     response: Response = None,
-    current_user: Dict[str, Any] = Depends(get_current_user),
+    current_user: Dict[str, Any] = Depends(get_control_plane_user),
 ):
     """Return active opt-in Remote Input Desktop agents owned by the current authenticated user."""
     if response is not None:
@@ -374,7 +376,7 @@ def _gen_share_code() -> str:
 @router.get("/presets")
 def list_remote_presets(
     controller_type: str = Query(default=""),
-    current_user: Dict[str, Any] = Depends(get_current_user),
+    current_user: Dict[str, Any] = Depends(get_control_plane_user),
 ):
     """List saved controller presets for the authenticated user."""
     owner = str(current_user.get("username") or current_user.get("sub") or "").strip().lower()
@@ -404,7 +406,7 @@ def list_remote_presets(
 @router.post("/presets")
 def upsert_remote_preset(
     body: Dict[str, Any] = Body(...),
-    current_user: Dict[str, Any] = Depends(get_current_user),
+    current_user: Dict[str, Any] = Depends(get_control_plane_user),
 ):
     """Save or update a controller preset in cloud sync for the authenticated user."""
     owner = str(current_user.get("username") or current_user.get("sub") or "").strip().lower()
@@ -476,7 +478,7 @@ def upsert_remote_preset(
 def delete_remote_preset(
     preset_id: str,
     controller_type: str = Query(default=""),
-    current_user: Dict[str, Any] = Depends(get_current_user),
+    current_user: Dict[str, Any] = Depends(get_control_plane_user),
 ):
     """Delete a synced controller preset owned by the caller."""
     owner = str(current_user.get("username") or current_user.get("sub") or "").strip().lower()
@@ -487,9 +489,10 @@ def delete_remote_preset(
         raise HTTPException(status_code=400, detail="Invalid preset id")
     with get_db() as conn:
         _ensure_presets_schema(conn)
+        like_pat = f"{_escape_like_prefix(owner)}:%:{_escape_like_prefix(pid)}"
         cur = conn.execute(
-            "DELETE FROM remote_presets WHERE owner_username = ? AND (id = ? OR id LIKE ?)",
-            (owner, pid, f"{owner}:%:{pid}"),
+            "DELETE FROM remote_presets WHERE owner_username = ? AND (id = ? OR id LIKE ? ESCAPE '\\')",
+            (owner, pid, like_pat),
         )
         if controller_type:
             ctype = str(controller_type).strip().lower()
@@ -506,7 +509,7 @@ def delete_remote_preset(
 def share_remote_preset(
     preset_id: str,
     body: Optional[Dict[str, Any]] = Body(default=None),
-    current_user: Dict[str, Any] = Depends(get_current_user),
+    current_user: Dict[str, Any] = Depends(get_control_plane_user),
 ):
     """Generate (or return existing) share code for a preset owned by the caller."""
     owner = str(current_user.get("username") or current_user.get("sub") or "").strip().lower()
@@ -522,10 +525,11 @@ def share_remote_preset(
             (owner, pid, f"{owner}:{ctype or 'xbox'}:{pid}"),
         ).fetchone()
         if row is None and not ctype:
+            like_pat = f"{_escape_like_prefix(owner)}:%:{_escape_like_prefix(pid)}"
             row = conn.execute(
                 "SELECT id, controller_type, name, share_code FROM remote_presets "
-                "WHERE owner_username = ? AND id LIKE ? ORDER BY updated_at DESC LIMIT 1",
-                (owner, f"{owner}:%:{pid}"),
+                "WHERE owner_username = ? AND id LIKE ? ESCAPE '\\' ORDER BY updated_at DESC LIMIT 1",
+                (owner, like_pat),
             ).fetchone()
         if row is None:
             raise HTTPException(status_code=404, detail="Preset not found")
@@ -555,7 +559,7 @@ def share_remote_preset(
 @router.post("/presets/import")
 def import_remote_preset(
     body: Dict[str, Any] = Body(...),
-    current_user: Dict[str, Any] = Depends(get_current_user),
+    current_user: Dict[str, Any] = Depends(get_control_plane_user),
 ):
     """Import a shared preset by share_code (works across devices and accounts on this server)."""
     owner = str(current_user.get("username") or current_user.get("sub") or "").strip().lower()
@@ -630,6 +634,12 @@ async def remote_agent_ws(
     key = (username, clean_dev_id)
     prev = _REMOTE_AGENTS.get(key)
     if prev and prev.get("ws") is not websocket:
+        prev_ctrl = prev.get("controller_ws")
+        if prev_ctrl is not None:
+            try:
+                await prev_ctrl.close(code=4001)
+            except Exception:
+                pass
         try:
             await prev["ws"].close(code=4000)
         except Exception:
@@ -641,9 +651,27 @@ async def remote_agent_ws(
         "connected_at": int(time.time()),
         "controller_ws": None,
     }
+    last_rx = time.monotonic()
     try:
         while True:
-            msg = await websocket.receive_text()
+            try:
+                msg = await asyncio.wait_for(
+                    websocket.receive_text(),
+                    timeout=_AGENT_PING_INTERVAL_SEC,
+                )
+            except asyncio.TimeoutError:
+                if (time.monotonic() - last_rx) >= _AGENT_DEAD_TIMEOUT_SEC:
+                    try:
+                        await websocket.close(code=4008)
+                    except Exception:
+                        pass
+                    break
+                try:
+                    await websocket.send_text('{"type":"ping"}')
+                except Exception:
+                    break
+                continue
+            last_rx = time.monotonic()
             if msg == "ping":
                 await websocket.send_text('{"type":"pong"}')
                 continue
@@ -706,14 +734,16 @@ async def remote_control_ws(
     agent_entry["controller_ws"] = websocket
 
     try:
-        await agent_entry["ws"].send_text(
-            json.dumps({"type": "session_start", "controller": username})
-        )
-    except Exception:
-        await websocket.close(code=4004)
-        return
-
-    try:
+        try:
+            await agent_entry["ws"].send_text(
+                json.dumps({"type": "session_start", "controller": username})
+            )
+        except Exception:
+            try:
+                await websocket.close(code=4004)
+            except Exception:
+                pass
+            return
         while True:
             raw_txt = await asyncio.wait_for(websocket.receive_text(), timeout=_IDLE_TIMEOUT_SEC)
             if len(raw_txt) > _MAX_MSG_BYTES:

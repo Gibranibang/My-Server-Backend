@@ -69,8 +69,9 @@ class DocScannerTests(unittest.TestCase):
         self.assertEqual(hist[0]["title"], "Doc_13")
 
     def test_acl_rejects_traversal_and_forbidden_disk(self) -> None:
-        with self.assertRaises(ValueError):
+        with self.assertRaises(doc_scanner.HTTPException) as ctx_trav:
             doc_scanner._validate_server_folder("../escape", "user1", ["disk1"], False)
+        self.assertEqual(ctx_trav.exception.status_code, 400)
         with self.assertRaises(doc_scanner.HTTPException) as ctx:
             doc_scanner._validate_server_folder("disk2/private", "user1", ["disk1"], False)
         self.assertEqual(ctx.exception.status_code, 403)

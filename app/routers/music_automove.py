@@ -132,7 +132,7 @@ def _is_admin_rec(user_rec: Optional[Dict[str, Any]]) -> bool:
     if role in ("admin", "root"):
         return True
     try:
-        from app.database import is_admin_username
+        from app.config import is_admin_username
         return bool(is_admin_username(str(user_rec.get("username") or "")))
     except Exception:
         return False
@@ -694,29 +694,30 @@ def _record_run_result(
                 skipped_count, bytes_moved, error, int(user_id),
             ),
         )
-        conn.execute(
-            """
-            INSERT INTO music_automove_logs (
-                user_id, started_at, finished_at, status,
-                moved_count, replaced_count, skipped_count, deferred_count,
-                bytes_moved, summary, error
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            """,
-            (
-                int(user_id), started_at, finished_at, status,
-                moved_count, replaced_count, skipped_count, deferred_count,
-                bytes_moved, summary, error,
-            ),
-        )
-        conn.execute(
-            """
-            DELETE FROM music_automove_logs
-            WHERE user_id = ? AND id NOT IN (
-                SELECT id FROM music_automove_logs WHERE user_id = ? ORDER BY id DESC LIMIT ?
+        if status != "idle":
+            conn.execute(
+                """
+                INSERT INTO music_automove_logs (
+                    user_id, started_at, finished_at, status,
+                    moved_count, replaced_count, skipped_count, deferred_count,
+                    bytes_moved, summary, error
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    int(user_id), started_at, finished_at, status,
+                    moved_count, replaced_count, skipped_count, deferred_count,
+                    bytes_moved, summary, error,
+                ),
             )
-            """,
-            (int(user_id), int(user_id), MAX_LOGS_PER_USER),
-        )
+            conn.execute(
+                """
+                DELETE FROM music_automove_logs
+                WHERE user_id = ? AND id NOT IN (
+                    SELECT id FROM music_automove_logs WHERE user_id = ? ORDER BY id DESC LIMIT ?
+                )
+                """,
+                (int(user_id), int(user_id), MAX_LOGS_PER_USER),
+            )
 
 
 def _emit_user_notif(user_id: int, title: str, message: str, variant: str, db_path: str) -> None:
@@ -776,7 +777,35 @@ def execute_automove_rule(
         src_rel = str(rule.get("source_path") or "").strip()
         dst_rel = str(rule.get("dest_path") or "").strip()
         if not src_rel or not dst_rel:
-            return {"status": "skipped", "moved_count": 0, "replaced_count": 0, "skipped_count": 0, "summary": "Rule paths not configured"}
+            status = "skipped"
+            summary = "Rule paths not configured"
+            return {"status": status, "moved_count": 0, "replaced_count": 0, "skipped_count": 0, "summary": summary}
+
+        user_rec = get_user_by_id(int(user_id), db_path=t_db)
+        if not user_rec:
+            status = "skipped"
+            summary = "Account no longer exists"
+            return {"status": status, "moved_count": 0, "replaced_count": 0, "skipped_count": 0, "summary": summary}
+        if not _is_admin_rec(user_rec):
+            try:
+                _assert_user_can_write_rel(user_rec, src_rel, s_root, t_db)
+                _assert_user_can_write_rel(user_rec, dst_rel, s_root, t_db)
+            except HTTPException as exc:
+                status = "error"
+                last_err = str(exc.detail)
+                summary = last_err
+                if notify:
+                    _emit_user_notif(user_id, "Auto-Move Paused (Access Denied)", last_err, "warn", t_db)
+                return {
+                    "status": status,
+                    "moved_count": 0,
+                    "replaced_count": 0,
+                    "skipped_count": 0,
+                    "deferred_count": 0,
+                    "bytes_moved": 0,
+                    "summary": summary,
+                    "error": last_err,
+                }
 
         _, src_abs = _resolve_safe_abs(s_root, src_rel)
         _, dst_abs = _resolve_safe_abs(s_root, dst_rel)

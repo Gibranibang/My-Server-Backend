@@ -1155,6 +1155,12 @@ html[data-theme="light"] #docScannerView .ds-pill-btn.is-danger {
   z-index: 3;
 }
 
+#dsLiveOverlayRoot .ds-live-top-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
 #dsLiveOverlayRoot .ds-live-circle-btn {
   width: 44px;
   height: 44px;
@@ -1168,6 +1174,63 @@ html[data-theme="light"] #docScannerView .ds-pill-btn.is-danger {
   align-items: center;
   justify-content: center;
   cursor: pointer;
+  transition: background 140ms ease, color 140ms ease, transform 120ms ease;
+}
+
+#dsLiveOverlayRoot .ds-live-circle-btn:active {
+  transform: scale(0.92);
+}
+
+#dsLiveOverlayRoot .ds-live-circle-btn.is-active {
+  background: #A6D957;
+  color: #111D04;
+  border-color: rgba(166, 217, 87, 0.9);
+}
+
+#dsLiveOverlayRoot .ds-live-circle-btn[hidden] {
+  display: none;
+}
+
+#dsLiveOverlayRoot .ds-live-focus-ring {
+  position: absolute;
+  width: 68px;
+  height: 68px;
+  margin-left: -34px;
+  margin-top: -34px;
+  border-radius: 14px;
+  border: 2px solid rgba(255, 255, 255, 0.94);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35), inset 0 0 12px rgba(255, 255, 255, 0.18);
+  pointer-events: none;
+  opacity: 0;
+  transform: scale(1.28);
+  transition: opacity 160ms ease, transform 220ms cubic-bezier(0.22, 1, 0.36, 1), border-color 160ms ease;
+  z-index: 2;
+}
+
+#dsLiveOverlayRoot .ds-live-focus-ring span {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 6px;
+  height: 6px;
+  margin-left: -3px;
+  margin-top: -3px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.9);
+}
+
+#dsLiveOverlayRoot .ds-live-focus-ring.is-show {
+  opacity: 1;
+  transform: scale(1);
+}
+
+#dsLiveOverlayRoot .ds-live-focus-ring.is-locked {
+  border-color: #A6D957;
+  box-shadow: 0 0 0 1px rgba(17, 29, 4, 0.45), 0 0 14px rgba(166, 217, 87, 0.45);
+}
+
+#dsLiveOverlayRoot .ds-live-focus-ring.is-locked span {
+  background: #A6D957;
 }
 
 #dsLiveOverlayRoot .ds-live-status {
@@ -1185,6 +1248,10 @@ html[data-theme="light"] #docScannerView .ds-pill-btn.is-danger {
 #dsLiveOverlayRoot .ds-live-status.is-locked {
   background: rgba(166, 217, 87, 0.92);
   color: #111D04;
+}
+
+#dsLiveOverlayRoot .ds-live-status.is-steady {
+  box-shadow: 0 0 0 2px rgba(166, 217, 87, 0.45);
 }
 
 #dsLiveOverlayRoot .ds-live-bottom {
