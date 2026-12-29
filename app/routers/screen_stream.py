@@ -3,7 +3,7 @@ Screen Stream Signaling & Security Router (MyServer Backend — Fase 0)
 
 Provides:
 - SQLite schema for trusted paired devices (`screen_trusted_peers`) and per-host settings (`screen_host_settings`).
-- Isolated WebSocket signaling (`/api/v1/screen-stream/ws`) for P2P WebRTC (`Remote PC` & `Mirror HP`).
+- Isolated WebSocket signaling (`/api/v1/screen-stream/ws`) for P2P WebRTC (`Remote PC` & `Remote Phone`).
 - Same-account target discovery (`GET /targets`), Trusted Device pairing (Ed25519/X25519 pubkey exchange),
   optional strict PIN per session, and 1-click revoke.
 - Cross-account zero-enumeration one-time PIN (6-8 chars, 3m TTL, SHA-256 hash-only, 5 fails / 300s rate limit)

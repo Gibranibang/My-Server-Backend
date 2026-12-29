@@ -353,12 +353,13 @@ async function runMatrix() {
         assert(cPill >= 4.5, `${vp.name}/${theme}: pill contrast too low (${cPill.toFixed(2)})`);
         assert(cPrimary >= 4.5, `${vp.name}/${theme}: primary button contrast too low (${cPrimary.toFixed(2)})`);
 
-        // 3. Switch to Mirror HP tab and verify copy + bottom Connect button
+        // 3. Switch to Remote Phone tab and verify copy + bottom Connect button
         await page.click('#btnSsTabPhone');
         await page.waitForTimeout(200);
         const phoneAudit = await page.evaluate(() => {
           const view = document.getElementById('screenStreamView');
           const heading = document.getElementById('lblSsTargetsHeading')?.textContent?.trim() || '';
+          const tabLabel = document.getElementById('lblSsTabPhone')?.textContent?.trim() || '';
           const card = view?.querySelector('.ss-device-card');
           const head = card?.querySelector('.ss-device-head');
           const btn = card?.querySelector('[data-ss-connect]');
@@ -367,13 +368,15 @@ async function runMatrix() {
           const cRect = card?.getBoundingClientRect();
           return {
             heading,
-            hasOldPhrase: Boolean(view && /your\s+android\s+phone/i.test(view.textContent)),
+            tabLabel,
+            hasOldPhrase: Boolean(view && /your\s+android\s+phone|mirror\s*hp/i.test(view.textContent)),
             btnBelowHead: Boolean(hRect && bRect && bRect.top >= hRect.bottom - 1),
             btnFullWidth: Boolean(cRect && bRect && bRect.width >= cRect.width - 36),
           };
         });
-        assert(phoneAudit.heading === 'Available Phones', `${vp.name}/${theme}: unexpected Mirror HP heading (${phoneAudit.heading})`);
-        assert(!phoneAudit.hasOldPhrase, `${vp.name}/${theme}: Mirror HP still mentions "Your Android Phone"`);
+        assert(phoneAudit.tabLabel === 'Remote Phone', `${vp.name}/${theme}: unexpected tab label (${phoneAudit.tabLabel})`);
+        assert(phoneAudit.heading === 'Available Phones', `${vp.name}/${theme}: unexpected Remote Phone heading (${phoneAudit.heading})`);
+        assert(!phoneAudit.hasOldPhrase, `${vp.name}/${theme}: Remote Phone still mentions forbidden phrase ("Your Android Phone" or "Mirror HP")`);
         assert(phoneAudit.btnBelowHead && phoneAudit.btnFullWidth, `${vp.name}/${theme}: Phone card Connect button must be full-width below card info`);
 
         await page.click('#btnSsGeneratePin');

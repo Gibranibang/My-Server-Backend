@@ -1,5 +1,5 @@
 /* =====================================================================
-   My-Server Screen Stream (Remote PC & Mirror HP)
+   My-Server Screen Stream (Remote PC & Remote Phone)
    Full-Page Workspace View Stylesheet + Dark Fullscreen WebRTC Viewer
    Matches My-Server Design System (#docScannerView / #backupView / Tools).
    Strictly scoped under #screenStreamView and #screenStreamViewer.
@@ -186,7 +186,7 @@ html[data-theme="dark"] #screenStreamView .hero-pill {
   100% { transform: scale(1); }
 }
 
-/* Segmented 2-Sub-Menu Switcher (Remote PC | Mirror HP) */
+/* Segmented 2-Sub-Menu Switcher (Remote PC | Remote Phone) */
 #screenStreamView .ss-seg-bar {
   position: relative;
   display: grid;
