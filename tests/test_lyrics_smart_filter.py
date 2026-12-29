@@ -63,12 +63,12 @@ class TestLyricsSmartFilter(unittest.TestCase):
         self.db_mod.DB_PATH = self.db_path
         self.db_mod.init_db(self.db_path)
         self.user = self.db_mod.create_or_update_user(
-            "gibran", "StrongPass1!", role="admin", allowed_disks=[], db_path=self.db_path
+            "lyricuser", "StrongPass1!", role="admin", allowed_disks=[], db_path=self.db_path
         )
 
         # Fake storage module helpers referenced inside lookup_lyrics / select_lyrics_provider
         fake_storage = types.ModuleType("app.routers.storage")
-        fake_storage._resolve_authenticated_acl = lambda u, a, b: ("gibran", [], True)
+        fake_storage._resolve_authenticated_acl = lambda u, a, b: ("lyricuser", [], True)
         fake_storage._resolve_storage_or_400 = lambda root, p: (p, os.path.join(root, p))
         fake_storage._resolve_thumb_permission_cached = lambda *a, **kw: True
         fake_storage._resolve_caller_user_record = lambda u, e: self.user
@@ -142,7 +142,7 @@ class TestLyricsSmartFilter(unittest.TestCase):
             return self.lyr._found("lrclib", FULL_SYNCED_LRC, PLAIN_UNSYNCED_LYRICS, True, "Test Song", "Test Artist", 180.0)
 
         with patch.object(self.lyr, "_dispatch_provider", side_effect=fake_dispatch):
-            res = self.lyr.lookup_lyrics(self._make_lookup_req(), current_user={"sub": "gibran"})
+            res = self.lyr.lookup_lyrics(self._make_lookup_req(), current_user={"sub": "lyricuser"})
 
         self.assertIn("lrclib", online_calls)
         self.assertEqual(res["active_provider"], "lrclib")
@@ -159,7 +159,7 @@ class TestLyricsSmartFilter(unittest.TestCase):
             return self.lyr._found("lrclib", FULL_SYNCED_LRC, PLAIN_UNSYNCED_LYRICS, True, "Test Song", "Test Artist", 180.0)
 
         with patch.object(self.lyr, "_dispatch_provider", side_effect=fake_dispatch):
-            res1 = self.lyr.lookup_lyrics(self._make_lookup_req(), current_user={"sub": "gibran"})
+            res1 = self.lyr.lookup_lyrics(self._make_lookup_req(), current_user={"sub": "lyricuser"})
         self.assertEqual(res1["active_provider"], "lrclib")
         emb_p = next(p for p in res1["providers"] if p["id"] == "embedded")
         self.assertEqual(emb_p["note"], "Incomplete")
@@ -167,20 +167,20 @@ class TestLyricsSmartFilter(unittest.TestCase):
         # User manually switches to embedded -> must persist as manual pin
         sel = self.lyr.select_lyrics_provider(
             _FakeReq(track_key="tk_song_1", path="song.mp3", provider="embedded", save_lrc=False),
-            current_user={"sub": "gibran"},
+            current_user={"sub": "lyricuser"},
         )
         self.assertEqual(sel["active_provider"], "embedded")
 
         online_calls.clear()
         with patch.object(self.lyr, "_dispatch_provider", side_effect=fake_dispatch):
-            res2 = self.lyr.lookup_lyrics(self._make_lookup_req(), current_user={"sub": "gibran"})
+            res2 = self.lyr.lookup_lyrics(self._make_lookup_req(), current_user={"sub": "lyricuser"})
         self.assertEqual(res2["active_provider"], "embedded")
         self.assertEqual(online_calls, [])
 
     def test_complete_synced_embedded_fast_paths_without_online_lookup(self):
         self._set_embedded(FULL_SYNCED_LRC)
         with patch.object(self.lyr, "_dispatch_provider") as mock_disp:
-            res = self.lyr.lookup_lyrics(self._make_lookup_req(), current_user={"sub": "gibran"})
+            res = self.lyr.lookup_lyrics(self._make_lookup_req(), current_user={"sub": "lyricuser"})
         self.assertEqual(res["active_provider"], "embedded")
         self.assertTrue(res["is_synced"])
         mock_disp.assert_not_called()
