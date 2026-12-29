@@ -1433,8 +1433,6 @@ def deduplicate_devices_by_ip(db_path: str = DB_PATH) -> int:
             ).fetchall()
             for prow in phantom_rows:
                 pid = str(prow["device_id"])
-                if pid in protected_ids:
-                    continue
                 pmac = str(prow["mac_address"] or "").strip().upper()
                 if pmac == "00:00:00:00:00:00":
                     pmac = ""
@@ -1457,6 +1455,17 @@ def deduplicate_devices_by_ip(db_path: str = DB_PATH) -> int:
                         break
                 if matched_real is not None:
                     rid = str(matched_real["device_id"])
+                    target_uid = int(matched_real["user_id"] or 0)
+                    target_uname_row = conn.execute("SELECT username FROM users WHERE id = ?", (target_uid,)).fetchone()
+                    target_uname = str(target_uname_row["username"] or "").strip().lower() if target_uname_row else ""
+                    if target_uname:
+                        conn.execute(
+                            "UPDATE backup_tasks SET device_id = ?, username = ? WHERE device_id = ? AND (LOWER(TRIM(COALESCE(username, ''))) = '' OR LOWER(TRIM(username)) = 'admin')",
+                            (rid, target_uname, pid),
+                        )
+                    else:
+                        conn.execute("UPDATE backup_tasks SET device_id = ? WHERE device_id = ?", (rid, pid))
+                    protected_ids.discard(pid)
                     merged_ips = _merge_known_ips(matched_real["known_ips"], matched_real["ip_address"], prow["ip_address"], _parse_known_ips(prow["known_ips"]))
                     merged_ch = _merge_channels_dicts(matched_real["channels"], prow["channels"])
                     new_mac = str(matched_real["mac_address"] or "").strip() or pmac

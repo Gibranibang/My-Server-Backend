@@ -101,6 +101,8 @@ class TestDeviceIdentityDedup(unittest.TestCase):
             "budi", "StrongPass2!", role="user", allowed_disks=[], db_path=self.db_path
         )
 
+        self._orig_devices_mod = sys.modules.get("app.routers.devices")
+        self._orig_tasks_mod = sys.modules.get("app.routers.tasks")
         fastapi_mod, pydantic_mod = _make_fastapi_pydantic_stubs()
         self._patches = patch.dict(sys.modules, {"fastapi": fastapi_mod, "pydantic": pydantic_mod})
         self._patches.start()
@@ -128,8 +130,17 @@ class TestDeviceIdentityDedup(unittest.TestCase):
         }
 
     def tearDown(self):
-        sys.modules.pop("app.routers.devices", None)
-        sys.modules.pop("app.routers.tasks", None)
+        routers_pkg = importlib.import_module("app.routers")
+        if self._orig_devices_mod is not None:
+            sys.modules["app.routers.devices"] = self._orig_devices_mod
+            setattr(routers_pkg, "devices", self._orig_devices_mod)
+        else:
+            sys.modules.pop("app.routers.devices", None)
+        if self._orig_tasks_mod is not None:
+            sys.modules["app.routers.tasks"] = self._orig_tasks_mod
+            setattr(routers_pkg, "tasks", self._orig_tasks_mod)
+        else:
+            sys.modules.pop("app.routers.tasks", None)
         self._patches.stop()
         self.db_mod.DB_PATH = self._orig_db
         self.cfg_mod.DB_PATH = self._orig_cfg_db
@@ -303,6 +314,102 @@ class TestDeviceIdentityDedup(unittest.TestCase):
         self.assertEqual(listed[0].username, "algitha")
         self.assertIn("Chrome", listed[0].channels["web_session"]["browsers"])
         self.assertIn("Firefox", listed[0].channels["web_session"]["browsers"])
+
+    def test_admin_caller_sending_legacy_admin_username_uses_own_account(self):
+        res = self.devices_mod.register_device(
+            _FakeReq(
+                device_id="desktop-alg-legacy-1",
+                device_name="Gibranibang",
+                device_type="windows",
+                app_version="5.6.5",
+                username="admin",
+                channel="desktop_agent",
+                device_fingerprint="fp1-dddd111122223333",
+            ),
+            request=_FakeHttpRequest(ip="192.168.1.19"),
+            caller=self.algitha_caller,
+        )
+        self.assertEqual(res.username, "algitha")
+        self.assertIsNone(self.db_mod.get_user_by_username("admin", db_path=self.db_path))
+
+    def test_heartbeat_reclaims_admin_owned_desktop_device(self):
+        adm_user = self.db_mod.create_or_update_user(
+            "admin", "AdminPass9!", role="admin", allowed_disks=[], db_path=self.db_path
+        )
+        self.db_mod.upsert_device(
+            device_id="desktop-alg-hb-1",
+            user_id=int(adm_user["id"]),
+            device_name="Gibranibang",
+            device_type="windows",
+            app_version="5.6.4",
+            db_path=self.db_path,
+            ip_address="192.168.1.19",
+            channel="desktop_agent",
+        )
+        self.db_mod.upsert_task(
+            task_id="task_hb_adm",
+            device_id="desktop-alg-hb-1",
+            task_name="Auto Backup",
+            target_folder="DiskA/Bak",
+            sync_mode="one_way",
+            username="admin",
+            db_path=self.db_path,
+        )
+        hb_res = self.devices_mod.heartbeat_device(
+            _FakeReq(device_id="desktop-alg-hb-1", ip_address="192.168.1.19", channel="desktop_agent"),
+            request=_FakeHttpRequest(ip="192.168.1.19", headers={"X-MyServer-Device-Id": "desktop-alg-hb-1"}),
+            caller=self.algitha_caller,
+        )
+        self.assertEqual(hb_res["status"], "ok")
+        listed = self.devices_mod.list_devices(username=None, caller=self.algitha_caller)
+        self.assertEqual(len(listed), 1)
+        self.assertEqual(listed[0].username, "algitha")
+        with self.db_mod.get_db(self.db_path) as conn:
+            t_row = conn.execute("SELECT username FROM backup_tasks WHERE task_id = 'task_hb_adm'").fetchone()
+        self.assertEqual(t_row["username"], "algitha")
+
+    def test_pass0_migrates_backup_task_linked_phantom_admin_device(self):
+        phantom_uid = self.db_mod.get_or_create_user("admin", db_path=self.db_path)
+        self.db_mod.upsert_device(
+            device_id="android-phantom-linked",
+            user_id=phantom_uid,
+            device_name="Phone A",
+            device_type="android",
+            app_version="1.8.3",
+            db_path=self.db_path,
+            ip_address="192.168.1.210",
+            mac_address="AA:BB:CC:DD:EE:11",
+            channel="android_backup",
+        )
+        self.db_mod.upsert_task(
+            task_id="task_ph_1",
+            device_id="android-phantom-linked",
+            task_name="Camera Backup",
+            target_folder="DiskA/Photos",
+            sync_mode="one_way",
+            username="admin",
+            db_path=self.db_path,
+        )
+        # Insert second row directly to exercise Pass 0 of deduplicate_devices_by_ip()
+        # (upsert_device would otherwise fold the phantom row inline).
+        with self.db_mod.get_db(self.db_path) as conn:
+            conn.execute(
+                """
+                INSERT INTO devices (device_id, user_id, device_name, device_type, app_version, ip_address, mac_address, known_ips, channels, last_seen)
+                VALUES (?, ?, ?, ?, ?, ?, ?, '[]', '{}', CURRENT_TIMESTAMP)
+                """,
+                ("android-algitha-real", int(self.algitha["id"]), "Phone A", "android", "1.8.4", "192.168.1.210", "AA:BB:CC:DD:EE:11"),
+            )
+        removed = self.db_mod.deduplicate_devices_by_ip(self.db_path)
+        self.assertGreaterEqual(removed, 1)
+        listed = self.devices_mod.list_devices(username=None, caller=self.algitha_caller)
+        self.assertEqual(len(listed), 1)
+        self.assertEqual(listed[0].device_id, "android-algitha-real")
+        self.assertEqual(listed[0].username, "algitha")
+        with self.db_mod.get_db(self.db_path) as conn:
+            t_row = conn.execute("SELECT device_id, username FROM backup_tasks WHERE task_id = 'task_ph_1'").fetchone()
+        self.assertEqual(t_row["device_id"], "android-algitha-real")
+        self.assertEqual(t_row["username"], "algitha")
 
 
 if __name__ == "__main__":

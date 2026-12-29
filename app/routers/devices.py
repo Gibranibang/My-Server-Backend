@@ -292,7 +292,7 @@ def record_authenticated_client_device(
             user_id=int(user_id),
             device_name=dev_name,
             device_type=dev_type,
-            app_version=str(SERVER_VERSION or "3.8.5"),
+            app_version=str(SERVER_VERSION or "3.8.6"),
             db_path=db_path or _current_db_path(),
             ip_address=client_ip,
             mac_address=mac_addr,
@@ -377,7 +377,8 @@ def register_device(
         eff_username = caller_name
         user_id = caller_uid
     else:
-        if username_supplied and req_user_clean and req_user_clean != caller_name:
+        # Ignore legacy client default username="admin" when an authenticated non-'admin' admin registers a device.
+        if username_supplied and req_user_clean and req_user_clean != caller_name and not (req_user_clean == "admin" and caller_name != "admin"):
             target_rec = get_user_by_username(req_user_clean, db_path=_current_db_path())
             if not target_rec:
                 raise HTTPException(
@@ -389,6 +390,22 @@ def register_device(
         else:
             eff_username = caller_name
             user_id = caller_uid
+            # Reclaim legacy 'admin'-owned device record when this admin registers their own device_id.
+            try:
+                with get_db(_current_db_path()) as conn:
+                    ex_adm = conn.execute(
+                        """
+                        SELECT d.user_id, u.username
+                        FROM devices d
+                        LEFT JOIN users u ON d.user_id = u.id
+                        WHERE d.device_id = ? LIMIT 1
+                        """,
+                        (req.device_id,),
+                    ).fetchone()
+                    if ex_adm is not None and int(ex_adm["user_id"] or -1) != caller_uid and str(ex_adm["username"] or "").strip().lower() == "admin":
+                        can_reclaim_desktop = True
+            except Exception:
+                pass
 
     all_ips = [ip for ip in [client_ip, req_ip, *(getattr(req, "known_ips", None) or [])] if ip]
     fp_val = _normalize_device_fingerprint(getattr(req, "device_fingerprint", "") or "") or _resolve_header_device_fingerprint(request)
@@ -481,11 +498,18 @@ def heartbeat_device(
     caller: Dict[str, Any] = Depends(get_control_plane_user),
 ):
     """Memperbarui tanda waktu aktif terakhir perangkat (hanya pemilik atau admin)."""
+    caller_name = str(caller["username"]).strip().lower()
     caller_uid = int(caller["user_id"])
     is_admin = bool(caller["is_admin"])
+    header_dev_id = _resolve_header_device_id(request)
     with get_db(_current_db_path()) as conn:
         dev_row = conn.execute(
-            "SELECT user_id FROM devices WHERE device_id = ?",
+            """
+            SELECT d.user_id, u.username, u.password_hash
+            FROM devices d
+            LEFT JOIN users u ON d.user_id = u.id
+            WHERE d.device_id = ?
+            """,
             (req.device_id,),
         ).fetchone()
     if not dev_row:
@@ -493,11 +517,34 @@ def heartbeat_device(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Perangkat tidak ditemukan",
         )
-    if not is_admin and int(dev_row["user_id"] or -1) != caller_uid:
+    owner_uid = int(dev_row["user_id"] or -1)
+    owner_uname = str(dev_row["username"] or "").strip().lower()
+    owner_pw = str(dev_row["password_hash"] or "").strip()
+    is_admin_owned_reclaim = (
+        caller_name != "admin"
+        and owner_uid != caller_uid
+        and owner_uname == "admin"
+        and (
+            owner_pw == ""
+            or (header_dev_id and header_dev_id == str(req.device_id).strip())
+            or str(req.device_id).startswith("desktop-")
+        )
+    )
+    if not is_admin and owner_uid != caller_uid and not is_admin_owned_reclaim:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Tidak diizinkan memperbarui perangkat milik pengguna lain.",
         )
+    if is_admin_owned_reclaim and (is_admin or owner_pw == "" or (header_dev_id and header_dev_id == str(req.device_id).strip())):
+        try:
+            with get_db(_current_db_path()) as conn:
+                conn.execute("UPDATE devices SET user_id = ? WHERE device_id = ?", (caller_uid, req.device_id))
+                conn.execute(
+                    "UPDATE backup_tasks SET username = ? WHERE device_id = ? AND LOWER(TRIM(COALESCE(username, ''))) = 'admin'",
+                    (caller_name, req.device_id),
+                )
+        except Exception:
+            pass
     req_ip = _resolve_client_ip(request, "")
     client_ip = _resolve_client_ip(request, getattr(req, "ip_address", ""))
     mac_addr = str(getattr(req, "mac_address", "") or "").strip() or _lookup_lan_mac_from_arp(client_ip)
@@ -571,15 +618,44 @@ def _sync_active_smb_clients(db_path: str) -> None:
             return
         with get_db(db_path) as conn:
             for item in parsed:
-                row = conn.execute(
-                    "SELECT id FROM users WHERE LOWER(username) = LOWER(?)",
-                    (item["username"],),
-                ).fetchone()
-                if not row:
-                    continue
-                uid = int(row["id"])
                 ip_addr = item["ip_address"]
                 mac_addr = _lookup_lan_mac_from_arp(ip_addr)
+                uid = None
+                if item["username"] == "admin":
+                    # If a real non-'admin' user already owns a device with matching MAC or IP, attach SMB there
+                    # instead of creating/reviving a stale 'admin' device entry.
+                    if mac_addr:
+                        rm = conn.execute(
+                            """
+                            SELECT d.user_id FROM devices d
+                            JOIN users u ON d.user_id = u.id
+                            WHERE UPPER(TRIM(d.mac_address)) = ? AND LOWER(TRIM(u.username)) != 'admin'
+                            ORDER BY d.last_seen DESC LIMIT 1
+                            """,
+                            (mac_addr.upper(),),
+                        ).fetchone()
+                        if rm:
+                            uid = int(rm["user_id"])
+                    if uid is None and ip_addr and ip_addr not in ("127.0.0.1", "::1", "localhost"):
+                        rip = conn.execute(
+                            """
+                            SELECT d.user_id FROM devices d
+                            JOIN users u ON d.user_id = u.id
+                            WHERE LOWER(TRIM(REPLACE(d.ip_address, '::ffff:', ''))) = ? AND LOWER(TRIM(u.username)) != 'admin'
+                            ORDER BY d.last_seen DESC LIMIT 1
+                            """,
+                            (ip_addr.lower(),),
+                        ).fetchone()
+                        if rip:
+                            uid = int(rip["user_id"])
+                if uid is None:
+                    row = conn.execute(
+                        "SELECT id FROM users WHERE LOWER(username) = LOWER(?)",
+                        (item["username"],),
+                    ).fetchone()
+                    if not row:
+                        continue
+                    uid = int(row["id"])
                 dev_key = hashlib.sha256(f"smb|{uid}|{ip_addr or item['machine']}".encode("utf-8", "ignore")).hexdigest()[:10]
                 upsert_device(
                     device_id=f"smb-{uid}-{dev_key}",

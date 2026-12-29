@@ -2380,7 +2380,7 @@ class NativeBackupHandler(BaseHTTPRequestHandler):
                     return
                 uid = caller_uid
             else:
-                if req_user_clean and req_user_clean != eff_user:
+                if req_user_clean and req_user_clean != eff_user and not (req_user_clean == "admin" and eff_user != "admin"):
                     target_rec = get_user_by_username(req_user_clean, db_path=db_path)
                     uid = int(target_rec["id"]) if target_rec else caller_uid
                 else:
@@ -2391,7 +2391,7 @@ class NativeBackupHandler(BaseHTTPRequestHandler):
                 user_id=uid,
                 device_name=payload.get("device_name", "Device"),
                 device_type=payload.get("device_type", "windows"),
-                app_version=payload.get("app_version", "3.8.5"),
+                app_version=payload.get("app_version", "3.8.6"),
                 db_path=db_path,
                 ip_address=payload.get("ip_address") or "",
                 mac_address=payload.get("mac_address") or "",
@@ -2418,13 +2418,37 @@ class NativeBackupHandler(BaseHTTPRequestHandler):
             caller_uid = int(caller_rec["id"]) if caller_rec else -1
             dev_id = str(payload.get("device_id", ""))
             with get_db(db_path) as conn:
-                dev_row = conn.execute("SELECT user_id FROM devices WHERE device_id = ?", (dev_id,)).fetchone()
+                dev_row = conn.execute(
+                    """
+                    SELECT d.user_id, u.username, u.password_hash
+                    FROM devices d
+                    LEFT JOIN users u ON d.user_id = u.id
+                    WHERE d.device_id = ?
+                    """,
+                    (dev_id,),
+                ).fetchone()
             if not dev_row:
                 self._send_json(404, {"detail": "Perangkat tidak ditemukan", "status": "error"})
                 return
-            if not is_admin and int(dev_row["user_id"] or -1) != caller_uid:
+            owner_uid = int(dev_row["user_id"] or -1)
+            owner_uname = str(dev_row["username"] or "").strip().lower()
+            owner_pw = str(dev_row["password_hash"] or "").strip()
+            can_reclaim_adm = (
+                eff_user != "admin"
+                and owner_uid != caller_uid
+                and owner_uname == "admin"
+                and (is_admin or owner_pw == "")
+            )
+            if not is_admin and owner_uid != caller_uid and not can_reclaim_adm:
                 self._send_json(403, {"detail": "Tidak diizinkan memperbarui perangkat milik pengguna lain."})
                 return
+            if can_reclaim_adm:
+                with get_db(db_path) as conn:
+                    conn.execute("UPDATE devices SET user_id = ? WHERE device_id = ?", (caller_uid, dev_id))
+                    conn.execute(
+                        "UPDATE backup_tasks SET username = ? WHERE device_id = ? AND LOWER(TRIM(COALESCE(username, ''))) = 'admin'",
+                        (eff_user, dev_id),
+                    )
             ok = update_device_heartbeat(dev_id, db_path=db_path)
             self._send_json(200 if ok else 404, {"status": "ok" if ok else "error"})
             return

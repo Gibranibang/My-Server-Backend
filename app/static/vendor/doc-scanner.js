@@ -824,6 +824,7 @@
       distArr: new Uint8Array(n),
       maskDist: new Uint8Array(n),
       maskBright: new Uint8Array(n),
+      maskGrow: new Uint8Array(n),
       dil: new Uint8Array(n),
       closed: new Uint8Array(n),
       visited: new Uint8Array(n),
@@ -832,6 +833,41 @@
       hist256: new Int32Array(256)
     };
     return dsBufPool;
+  }
+
+  function dsMorphOpen3x3(mask, w, h, buf) {
+    var n = w * h;
+    var ero = (buf && buf.dil && buf.dil.length === n) ? buf.dil : new Uint8Array(n);
+    var out = (buf && buf.closed && buf.closed.length === n) ? buf.closed : new Uint8Array(n);
+    for (var y = 0; y < h; y++) {
+      var y0 = y > 0 ? y - 1 : 0, y1 = y < h - 1 ? y + 1 : h - 1;
+      for (var x = 0; x < w; x++) {
+        var x0 = x > 0 ? x - 1 : 0, x1 = x < w - 1 ? x + 1 : w - 1;
+        var all = 1;
+        for (var yy = y0; yy <= y1 && all; yy++) {
+          var ro = yy * w;
+          for (var xx = x0; xx <= x1; xx++) {
+            if (!mask[ro + xx]) { all = 0; break; }
+          }
+        }
+        ero[y * w + x] = all;
+      }
+    }
+    for (var dy = 0; dy < h; dy++) {
+      var dy0 = dy > 0 ? dy - 1 : 0, dy1 = dy < h - 1 ? dy + 1 : h - 1;
+      for (var dx = 0; dx < w; dx++) {
+        var dx0 = dx > 0 ? dx - 1 : 0, dx1 = dx < w - 1 ? dx + 1 : w - 1;
+        var hit = 0;
+        for (var dyy = dy0; dyy <= dy1 && !hit; dyy++) {
+          var dro = dyy * w;
+          for (var dxx = dx0; dxx <= dx1; dxx++) {
+            if (ero[dro + dxx]) { hit = 1; break; }
+          }
+        }
+        out[dy * w + dx] = hit;
+      }
+    }
+    return out;
   }
 
   function dsMorphClose3x3(mask, w, h, buf) {
@@ -1005,6 +1041,9 @@
     var posStepCount = 0;
     var negStepCount = 0;
     var stepBonus = 0;
+    var deepSameEdges = 0;
+    var contPenalty = 0;
+    var deepSpan = Math.max(5, Math.min(11, Math.round(Math.min(sw, sh) * 0.055)));
     for (var e = 0; e < 4; e++) {
       var p1 = quad[e], p2 = quad[(e + 1) % 4];
       var ex = (p2.x - p1.x) * sw, ey = (p2.y - p1.y) * sh;
@@ -1020,6 +1059,7 @@
       var lumaStepSum = 0;
       var chromaStepSum = 0;
       var stepSamples = 0;
+      var deepDiffs = [];
       for (var s = 0; s < samplesPerEdge; s++) {
         var t = 0.07 + (s / (samplesPerEdge - 1)) * 0.86;
         var sx = p1.x * (sw - 1) + (p2.x - p1.x) * (sw - 1) * t;
@@ -1054,6 +1094,19 @@
             chromaStepSum += Math.sqrt(dr * dr + dg * dg + db * db);
             stepSamples++;
           }
+          // Cue 1: Deep interior vs deep exterior RGB contrast (kills ceramic tiles surrounded by identical tiles)
+          if ((s & 1) === 0) {
+            var dix = Math.round(sx + inx * deepSpan);
+            var diy = Math.round(sy + iny * deepSpan);
+            var dox = Math.round(sx - inx * (deepSpan + 1));
+            var doy = Math.round(sy - iny * (deepSpan + 1));
+            if (dix >= 0 && dix < sw && diy >= 0 && diy < sh && dox >= 0 && dox < sw && doy >= 0 && doy < sh) {
+              var dio = (diy * sw + dix) * 4;
+              var doo = (doy * sw + dox) * 4;
+              var ddr = data[dio] - data[doo], ddg = data[dio + 1] - data[doo + 1], ddb = data[dio + 2] - data[doo + 2];
+              deepDiffs.push(Math.sqrt(ddr * ddr + ddg * ddg + ddb * ddb));
+            }
+          }
         }
       }
       edgeVals.sort(function (a, b) { return a - b; });
@@ -1075,10 +1128,75 @@
         else if (avgLS < -8) negStepCount++;
         stepBonus += Math.min(3.5, avgCS / 24);
       }
+      if (deepDiffs.length >= 5) {
+        deepDiffs.sort(function (a, b) { return a - b; });
+        if (deepDiffs[Math.floor(deepDiffs.length * 0.5)] < 16) {
+          deepSameEdges++;
+        }
+      }
+      // Cue 2: Corner edge-continuation penalty (grout/grid/plank lines run straight past corners!)
+      var extAcc = 0, extCnt = 0;
+      var extTs = [-0.18, -0.14, -0.10, -0.06, 1.06, 1.10, 1.14, 1.18];
+      for (var xi = 0; xi < extTs.length; xi++) {
+        var xt = extTs[xi];
+        var exx = p1.x * (sw - 1) + (p2.x - p1.x) * (sw - 1) * xt;
+        var exy = p1.y * (sh - 1) + (p2.y - p1.y) * (sh - 1) * xt;
+        if (exx < 2 || exx >= sw - 2 || exy < 2 || exy >= sh - 2) continue;
+        var eBest = 0;
+        for (var ed = -1; ed <= 1; ed++) {
+          var epx = Math.round(exx + nx * ed);
+          var epy = Math.round(exy + ny * ed);
+          if (epx < 1 || epx >= sw - 1 || epy < 1 || epy >= sh - 1) continue;
+          var eidx = epy * sw + epx;
+          var eal = Math.abs(gx[eidx] * nx + gy[eidx] * ny) * 0.25;
+          if (eal > eBest) eBest = eal;
+        }
+        extAcc += eBest;
+        extCnt++;
+      }
+      if (extCnt >= 3 && eSupp > 2.5) {
+        var extRatio = (extAcc / extCnt) / eSupp;
+        if (extRatio > 0.55) {
+          contPenalty += Math.min(9, (extRatio - 0.55) * 18);
+        }
+      }
     }
     var avgSupp = totalSupport * 0.25;
     var avgCov = totalCov * 0.25;
     if (minEdgeCov < 0.25 || minEdgeSupport < 2.8) return -1;
+    // Reject obvious interior tile / repeating-grid squares where inside matches outside on >= 3 edges
+    if (deepSameEdges >= 3) return -1;
+    var tilePenalty = (deepSameEdges === 2) ? 14 : 0;
+    // Cue 3: Interior margin uniformity vs exterior texture contrast
+    var textureBonus = 0;
+    if (mag) {
+      var inMag = 0, inN = 0, outMag = 0, outN = 0;
+      for (var te = 0; te < 4; te++) {
+        var tp1 = quad[te], tp2 = quad[(te + 1) % 4];
+        var tdx = tp2.x - tp1.x, tdy = tp2.y - tp1.y;
+        var tMidX = (tp1.x + tp2.x) * 0.5, tMidY = (tp1.y + tp2.y) * 0.5;
+        var vInX = qcx - tMidX, vInY = qcy - tMidY;
+        var vLen = Math.hypot(vInX, vInY) || 1;
+        var ux = vInX / vLen, uy = vInY / vLen;
+        for (var ts = 0; ts < 6; ts++) {
+          var tt = 0.20 + ts * 0.12;
+          var bx = (tp1.x + tdx * tt) * (sw - 1);
+          var by = (tp1.y + tdy * tt) * (sh - 1);
+          var inOff = Math.max(6, Math.min(18, Math.round(Math.min(sw, sh) * 0.08)));
+          var outOff = Math.max(7, Math.min(20, Math.round(Math.min(sw, sh) * 0.09)));
+          var ix2 = Math.round(bx + ux * inOff), iy2 = Math.round(by + uy * inOff);
+          var ox2 = Math.round(bx - ux * outOff), oy2 = Math.round(by - uy * outOff);
+          if (ix2 >= 1 && ix2 < sw - 1 && iy2 >= 1 && iy2 < sh - 1) { inMag += mag[iy2 * sw + ix2]; inN++; }
+          if (ox2 >= 1 && ox2 < sw - 1 && oy2 >= 1 && oy2 < sh - 1) { outMag += mag[oy2 * sw + ox2]; outN++; }
+        }
+      }
+      if (inN >= 8 && outN >= 8) {
+        var avgIn = inMag / inN;
+        var avgOut = outMag / outN;
+        if (avgOut > avgIn + 2.5) textureBonus = Math.min(6, (avgOut - avgIn) * 0.45);
+        else if (avgIn > avgOut + 5.0) textureBonus = -Math.min(6, (avgIn - avgOut) * 0.35);
+      }
+    }
     // Reward consistent inside-vs-outside polarity across all 4 edges (rejects interior banners/text blocks)
     var polarityBonus = 0;
     if (posStepCount === 4 || negStepCount === 4) polarityBonus = 9;
@@ -1089,14 +1207,18 @@
       var bp = quad[bi];
       if (bp.x < 0.015 || bp.x > 0.985 || bp.y < 0.015 || bp.y > 0.985) borderHug++;
     }
+    if (borderHug >= 4 && area < 0.92 && (posStepCount < 2 && negStepCount < 2)) return -1;
     return Math.min(18, avgSupp) * 1.2
       + avgCov * 32
       + Math.min(1, area / 0.58) * 6.5
       + polarityBonus
       + stepBonus
+      + textureBonus
       + (areaBonus || 0)
       + (extentBonus || 0)
-      - borderHug * 1.2;
+      - borderHug * 2.2
+      - tilePenalty
+      - contPenalty;
   }
 
   function dsFitLineTLS(pts) {
@@ -1380,6 +1502,103 @@
     }
   }
 
+  function dsGrowPaperMask(data, blurL, mag, sw, sh, bgR, bgG, bgB, buf) {
+    var n = sw * sh;
+    var out = (buf && buf.maskGrow && buf.maskGrow.length === n) ? buf.maskGrow : new Uint8Array(n);
+    out.fill(0);
+    // Sample 5x5 patch grid inside the central 50% of the frame to find clean paper seeds
+    var seeds = [];
+    for (var gy = 0; gy < 5; gy++) {
+      for (var gx = 0; gx < 5; gx++) {
+        var cx = Math.round(sw * (0.28 + gx * 0.11));
+        var cy = Math.round(sh * (0.28 + gy * 0.11));
+        var sr = 0, sg = 0, sb = 0, sl = 0, sm = 0, cnt = 0;
+        for (var dy = -2; dy <= 2; dy++) {
+          var py = cy + dy;
+          if (py < 2 || py >= sh - 2) continue;
+          for (var dx = -2; dx <= 2; dx++) {
+            var px = cx + dx;
+            if (px < 2 || px >= sw - 2) continue;
+            var pi = py * sw + px;
+            var po = pi * 4;
+            sr += data[po]; sg += data[po + 1]; sb += data[po + 2];
+            sl += blurL[pi]; sm += mag[pi]; cnt++;
+          }
+        }
+        if (cnt < 9) continue;
+        sr /= cnt; sg /= cnt; sb /= cnt; sl /= cnt; sm /= cnt;
+        var bgDiff = Math.sqrt((sr - bgR) * (sr - bgR) + (sg - bgG) * (sg - bgG) + (sb - bgB) * (sb - bgB));
+        // Favor smooth (low-edge) bright/distinct patches over textured/grout background
+        var score = bgDiff + (sl > 165 ? 18 : 0) - sm * 2.2;
+        seeds.push({ x: cx, y: cy, r: sr, g: sg, b: sb, l: sl, m: sm, bgDiff: bgDiff, score: score });
+      }
+    }
+    if (!seeds.length) return null;
+    seeds.sort(function (a, b) { return b.score - a.score; });
+    var chosen = [];
+    for (var si = 0; si < seeds.length && chosen.length < 2; si++) {
+      var sd = seeds[si];
+      if (sd.bgDiff < 14 && sd.m > 10) continue;
+      if (chosen.length === 1) {
+        var c0 = chosen[0];
+        var sameCol = Math.abs(sd.r - c0.r) + Math.abs(sd.g - c0.g) + Math.abs(sd.b - c0.b);
+        if (sameCol < 28) continue;
+      }
+      chosen.push(sd);
+    }
+    if (!chosen.length) chosen.push(seeds[0]);
+    var visited = (buf && buf.visited && buf.visited.length === n) ? buf.visited : new Uint8Array(n);
+    var queue = (buf && buf.queue && buf.queue.length === n) ? buf.queue : new Int32Array(n);
+    var bestMask = null;
+    var bestValidArea = 0;
+    for (var ci = 0; ci < chosen.length; ci++) {
+      var seed = chosen[ci];
+      visited.fill(0);
+      var tmp = new Uint8Array(n);
+      var head = 0, tail = 0;
+      var sIdx = seed.y * sw + seed.x;
+      visited[sIdx] = 1;
+      tmp[sIdx] = 1;
+      queue[tail++] = sIdx;
+      var tolCol = Math.max(28, Math.min(54, seed.m * 2.0 + 26));
+      var tolLum = Math.max(22, Math.min(44, seed.m * 1.6 + 20));
+      while (head < tail) {
+        var cur = queue[head++];
+        var x = cur % sw, y = (cur - x) / sw;
+        var nbs = [
+          x > 0 ? cur - 1 : -1,
+          x < sw - 1 ? cur + 1 : -1,
+          y > 0 ? cur - sw : -1,
+          y < sh - 1 ? cur + sw : -1
+        ];
+        for (var ni = 0; ni < 4; ni++) {
+          var nb = nbs[ni];
+          if (nb < 0 || visited[nb]) continue;
+          visited[nb] = 1;
+          // Stop region growing across strong grout/grid/paper-edge barriers
+          if (mag[nb] > 24 && Math.abs(blurL[nb] - seed.l) > tolLum * 0.72) continue;
+          var no = nb * 4;
+          var dr = data[no] - seed.r, dg = data[no + 1] - seed.g, db = data[no + 2] - seed.b;
+          var dcol = Math.sqrt(dr * dr + dg * dg + db * db);
+          if (dcol <= tolCol && Math.abs(blurL[nb] - seed.l) <= tolLum) {
+            tmp[nb] = 1;
+            queue[tail++] = nb;
+          }
+        }
+      }
+      var frac = tail / n;
+      if (frac >= 0.12 && frac <= 0.88 && tail > bestValidArea) {
+        bestValidArea = tail;
+        bestMask = tmp;
+      }
+    }
+    if (!bestMask) return null;
+    // Open then close to erase stray grout lines & fill text holes inside the grown paper region
+    var opened = dsMorphOpen3x3(bestMask, sw, sh, buf);
+    out.set(opened);
+    return out;
+  }
+
   function detectQuadFromImageData(data, sw, sh, threshold) {
     if (!data || sw < 24 || sh < 24) return null;
     var n = sw * sh;
@@ -1503,6 +1722,27 @@
         var maskBright = buf.maskBright;
         for (var mb = 0; mb < n; mb++) maskBright[mb] = blurL[mb] >= otsuL ? 1 : 0;
         dsBlobCandidates(maskBright, sw, sh, gx, gy, mag, data, candidates, buf);
+      }
+    }
+
+    // 3b. Strategy C: Seeded paper region-growing (handles grid carpets, ceramic tiles & wood planks!)
+    var bestAfterAB = 0;
+    var bestHugsBorder = false;
+    for (var ab = 0; ab < candidates.length; ab++) {
+      if (candidates[ab].score > bestAfterAB) {
+        bestAfterAB = candidates[ab].score;
+        var bq = candidates[ab].quad;
+        var hc = 0;
+        for (var bh = 0; bh < 4; bh++) {
+          if (bq[bh].x < 0.015 || bq[bh].x > 0.985 || bq[bh].y < 0.015 || bq[bh].y > 0.985) hc++;
+        }
+        bestHugsBorder = hc >= 2;
+      }
+    }
+    if (bestAfterAB < 72 || bestHugsBorder) {
+      var growMask = dsGrowPaperMask(data, blurL, mag, sw, sh, bgR, bgG, bgB, buf);
+      if (growMask) {
+        dsBlobCandidates(growMask, sw, sh, gx, gy, mag, data, candidates, buf);
       }
     }
 

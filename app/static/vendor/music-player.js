@@ -309,7 +309,7 @@
   var editMetaTargetIdx = -1;
   var editMetaSaving = false;
   var LOCAL_META_OVERRIDES_KEY = 'myserver_music_meta_overrides_v1';
-  var LOCAL_LYRICS_CACHE_KEY = 'myserver_lyrics_cache_v1';
+  var LOCAL_LYRICS_CACHE_KEY = 'myserver_lyrics_cache_v2';
   var LOCAL_LYRICS_ROMAN_KEY = 'myserver_lyrics_romanize_v1';
   var LOCAL_LYRICS_ROMAN_BOTH_KEY = 'myserver_lyrics_roman_both_v1';
   var LOCAL_LYRICS_INLINE_KEY = 'myserver_lyrics_inline_v1';
@@ -5976,9 +5976,10 @@
             renderP2Lyrics(t, curDuration || t.duration);
             if ($('msLyricsSheet') && !$('msLyricsSheet').hidden) renderFullLyrics();
           }
+          var _needsUpgradeSync = Boolean(lyricsConfig.auto_fetch) && hit.sourceType === 'embedded' && !hit.isSynced;
           var _needsRomanRefresh = lyricsRomanizeEnabled && !hit.romanText &&
             /[\u0370-\u03FF\u0400-\u052F\u0590-\u06FF\u0900-\u0E7F\u3040-\u30FF\u3400-\u4DBF\u4E00-\u9FFF\uAC00-\uD7A3]/.test(hit.lyricsText || '');
-          if (!opts.refreshBackground && !_needsRomanRefresh) return lyricsStateByKey[t.key];
+          if (!opts.refreshBackground && !_needsRomanRefresh && !_needsUpgradeSync) return lyricsStateByKey[t.key];
         }
       } catch (_) {}
     }
@@ -6511,7 +6512,7 @@
     if (p2ArtUnderCard) p2ArtUnderCard.classList.toggle('is-paused', !isPlaying);
     if (t.key !== lastRenderedP2Key) {
       p2StageLastActiveIdx = -1;
-      if (isOverlayOpen && (lyricsConfig.auto_fetch || p2LyricsMode)) {
+      if (lyricsConfig.auto_fetch || p2LyricsMode || isOverlayOpen) {
         fetchLyricsForTrack(t, {});
       }
       if (p2LyricsMode) {

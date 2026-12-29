@@ -433,6 +433,7 @@ def _ensure_lyrics_tables(db_path: str) -> None:
                     matched_duration REAL NOT NULL DEFAULT 0,
                     roman_text TEXT NOT NULL DEFAULT '',
                     is_selected INTEGER NOT NULL DEFAULT 0,
+                    is_manual INTEGER NOT NULL DEFAULT 0,
                     fetched_at INTEGER NOT NULL,
                     expires_at INTEGER NOT NULL,
                     PRIMARY KEY (track_key, provider)
@@ -442,6 +443,8 @@ def _ensure_lyrics_tables(db_path: str) -> None:
             cols = {str(r[1]).lower() for r in conn.execute("PRAGMA table_info(music_lyrics_cache)").fetchall()}
             if "roman_text" not in cols:
                 conn.execute("ALTER TABLE music_lyrics_cache ADD COLUMN roman_text TEXT NOT NULL DEFAULT ''")
+            if "is_manual" not in cols:
+                conn.execute("ALTER TABLE music_lyrics_cache ADD COLUMN is_manual INTEGER NOT NULL DEFAULT 0")
             conn.execute(
                 """
                 CREATE TABLE IF NOT EXISTS music_lyrics_timing (
@@ -1141,7 +1144,101 @@ def _write_sidecar_lrc_safe(abs_audio_path: str, content: str) -> bool:
         return False
 
 
-def _save_cache_entries(db_path: str, track_key: str, query_text: str, results: List[Dict[str, Any]], selected_provider: str) -> None:
+_LYRICS_META_TAG_RE = re.compile(r"^\s*\[(?:ar|ti|al|by|offset|re|ve|length|id|hash|sign|qq|total):.*\]\s*$", re.IGNORECASE)
+_LYRICS_CREDIT_RE = re.compile(r"^\s*(?:作词|作曲|编曲|制作人|混音|词|曲|lyricist|lyrics\s+by|composer|music\s+by|arranged\s+by|produced\s+by|written\s+by)\s*[:：]", re.IGNORECASE)
+_LYRICS_TRUNC_RE = re.compile(
+    r"(?:\[\s*\.\.\.\s*\]|not\s+licensed|lyrics\s+licensed|preview\s+only|commercial\s+use|this\s+lyrics\s+is\s+not\s+available|for\s+more\s+lyrics|\*{3,}\s*$|\.\.\.\s*$)",
+    re.IGNORECASE,
+)
+
+
+def _evaluate_lyrics_quality(lrc_text: str, plain_text: str, is_synced: bool, duration: float = 0.0) -> Dict[str, Any]:
+    """
+    Heuristic quality scorer for embedded, sidecar, and online lyrics candidates.
+    Distinguishes complete synced lyrics from truncated/incomplete snippets and plain text.
+    """
+    raw = str(lrc_text if (is_synced and lrc_text) else (plain_text or lrc_text or "")).strip()
+    if not raw:
+        return {
+            "is_complete_synced": False,
+            "quality_tier": 0,
+            "quality_score": 0.0,
+            "meaningful_lines": 0,
+            "distinct_ts": 0,
+            "end_ratio": 0.0,
+            "truncated": True,
+            "reason": "Empty",
+        }
+    lines = [ln.strip() for ln in raw.splitlines() if ln.strip()]
+    meaningful = 0
+    ts_values: List[float] = []
+    content_lines: List[str] = []
+    for ln in lines:
+        if _LYRICS_META_TAG_RE.match(ln):
+            continue
+        if is_synced:
+            for mm, ss, frac in re.findall(r"\[(\d{1,3}):(\d{2})(?:\.(\d{1,3}))?\]", ln):
+                try:
+                    f_val = float(f"0.{frac}") if frac else 0.0
+                    ts_values.append(int(mm) * 60.0 + int(ss) + f_val)
+                except Exception:
+                    pass
+        stripped = _LRC_LINE_RE.sub("", ln).strip()
+        if not stripped:
+            continue
+        if _LYRICS_CREDIT_RE.match(stripped):
+            continue
+        meaningful += 1
+        content_lines.append(stripped)
+
+    tail_sample = "\n".join(content_lines[-2:]) if content_lines else ""
+    truncated = bool(_LYRICS_TRUNC_RE.search(tail_sample)) or bool(re.search(r"(?:not\s+licensed|lyrics\s+licensed|preview\s+only|commercial\s+use)", raw[:1200], re.IGNORECASE))
+    dur = float(duration or 0.0)
+    if is_synced and ts_values:
+        distinct_ts = len({round(t, 1) for t in ts_values})
+        span_sec = max(ts_values) - min(ts_values)
+        end_ratio = (max(ts_values) / dur) if dur >= 45.0 else 1.0
+        min_lines = 5 if (0.0 < dur < 75.0) else 8
+        coverage_ok = (dur < 45.0) or (end_ratio >= 0.48 and span_sec >= dur * 0.35)
+        is_complete_synced = bool((not truncated) and meaningful >= min_lines and distinct_ts >= 6 and coverage_ok)
+        if is_complete_synced:
+            tier = 3
+            reason = ""
+        elif distinct_ts >= 3 and meaningful >= 3:
+            tier = 2
+            reason = "Incomplete"
+        else:
+            tier = 0
+            reason = "Incomplete"
+        score = tier * 10.0 + min(1.0, end_ratio) * 3.0 + min(4.0, meaningful / 10.0) - (3.5 if truncated else 0.0)
+        return {
+            "is_complete_synced": is_complete_synced,
+            "quality_tier": tier,
+            "quality_score": round(score, 3),
+            "meaningful_lines": meaningful,
+            "distinct_ts": distinct_ts,
+            "end_ratio": round(end_ratio, 3),
+            "truncated": truncated,
+            "reason": reason,
+        }
+
+    # Unsynced plain lyrics
+    is_complete_plain = bool((not truncated) and meaningful >= 8)
+    tier = 1 if is_complete_plain else 0
+    score = tier * 10.0 + min(3.0, meaningful / 12.0) - (3.5 if truncated else 0.0)
+    return {
+        "is_complete_synced": False,
+        "quality_tier": tier,
+        "quality_score": round(score, 3),
+        "meaningful_lines": meaningful,
+        "distinct_ts": 0,
+        "end_ratio": 0.0,
+        "truncated": truncated,
+        "reason": "Unsynced" if is_complete_plain else "Incomplete",
+    }
+
+
+def _save_cache_entries(db_path: str, track_key: str, query_text: str, results: List[Dict[str, Any]], selected_provider: str, is_manual: bool = False) -> None:
     if not track_key or not results:
         return
     now_ms = int(time.time() * 1000)
@@ -1162,6 +1259,7 @@ def _save_cache_entries(db_path: str, track_key: str, query_text: str, results: 
             float(r.get("matched_duration") or 0.0),
             str(r.get("roman_text") or ""),
             1 if pid == selected_provider else 0,
+            1 if (is_manual and pid == selected_provider) else 0,
             now_ms, now_ms + ttl,
         ))
     if not rows:
@@ -1171,8 +1269,8 @@ def _save_cache_entries(db_path: str, track_key: str, query_text: str, results: 
             """
             INSERT INTO music_lyrics_cache
                 (track_key, provider, query_text, status, is_synced, lrc_text, plain_text,
-                 matched_title, matched_artist, matched_duration, roman_text, is_selected, fetched_at, expires_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                 matched_title, matched_artist, matched_duration, roman_text, is_selected, is_manual, fetched_at, expires_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(track_key, provider) DO UPDATE SET
                 query_text=excluded.query_text,
                 status=excluded.status,
@@ -1184,10 +1282,30 @@ def _save_cache_entries(db_path: str, track_key: str, query_text: str, results: 
                 matched_duration=excluded.matched_duration,
                 roman_text=excluded.roman_text,
                 is_selected=excluded.is_selected,
+                is_manual=excluded.is_manual,
                 fetched_at=excluded.fetched_at,
                 expires_at=excluded.expires_at
             """,
             rows,
+        )
+        conn.commit()
+
+
+def _save_local_manual_pin(db_path: str, track_key: str, query_text: str, provider_id: str) -> None:
+    """Persist user manual selection of 'embedded' or 'sidecar_lrc' so auto-fetch respects it."""
+    now_ms = int(time.time() * 1000)
+    with get_db(db_path) as conn:
+        conn.execute("UPDATE music_lyrics_cache SET is_selected = 0, is_manual = 0 WHERE track_key = ?", (track_key,))
+        conn.execute(
+            """
+            INSERT INTO music_lyrics_cache
+                (track_key, provider, query_text, status, is_synced, lrc_text, plain_text,
+                 matched_title, matched_artist, matched_duration, roman_text, is_selected, is_manual, fetched_at, expires_at)
+            VALUES (?, ?, ?, 'pinned', 0, '', '', '', '', 0, '', 1, 1, ?, ?)
+            ON CONFLICT(track_key, provider) DO UPDATE SET
+                status='pinned', is_selected=1, is_manual=1, fetched_at=excluded.fetched_at, expires_at=excluded.expires_at
+            """,
+            (track_key, provider_id, query_text, now_ms, now_ms + _CACHE_TTL_FOUND_MS),
         )
         conn.commit()
 
@@ -1200,12 +1318,12 @@ def _load_cache_map(db_path: str, track_key: str) -> Dict[str, Dict[str, Any]]:
     with get_db(db_path) as conn:
         rows = conn.execute(
             "SELECT provider, query_text, status, is_synced, lrc_text, plain_text, "
-            "matched_title, matched_artist, matched_duration, roman_text, is_selected, expires_at "
+            "matched_title, matched_artist, matched_duration, roman_text, is_selected, is_manual, expires_at "
             "FROM music_lyrics_cache WHERE track_key = ?",
             (track_key,),
         ).fetchall()
     for r in rows:
-        if int(r[11] or 0) < now_ms:
+        if int(r[12] or 0) < now_ms:
             continue
         out[r[0]] = {
             "provider": r[0],
@@ -1219,6 +1337,7 @@ def _load_cache_map(db_path: str, track_key: str) -> Dict[str, Dict[str, Any]]:
             "matched_duration": float(r[8] or 0.0),
             "roman_text": r[9] or "",
             "is_selected": bool(r[10]),
+            "is_manual": bool(r[11]),
         }
     return out
 
@@ -1233,22 +1352,26 @@ def _build_providers_response(
 ) -> List[Dict[str, Any]]:
     out: List[Dict[str, Any]] = []
     if embedded_entry:
+        emb_q = embedded_entry.get("quality") or {}
+        emb_note = str(emb_q.get("reason") or "") if active_provider != "embedded" else ""
         out.append({
             "id": "embedded",
             "name": "Embedded / Manual",
             "status": "found",
             "is_synced": bool(embedded_entry["is_synced"]),
             "is_current": active_provider == "embedded",
-            "note": "",
+            "note": emb_note,
         })
     if sidecar_entry:
+        sc_q = sidecar_entry.get("quality") or {}
+        sc_note = str(sc_q.get("reason") or "") if active_provider != "sidecar_lrc" else ""
         out.append({
             "id": "sidecar_lrc",
             "name": "Local .lrc File",
             "status": "found",
             "is_synced": bool(sidecar_entry["is_synced"]),
             "is_current": active_provider == "sidecar_lrc",
-            "note": "",
+            "note": sc_note,
         })
     for spec in PROVIDER_SPECS:
         pid = spec["id"]
@@ -1436,7 +1559,12 @@ def lookup_lyrics(
         if emb_raw:
             lrc, plain, synced = _normalize_lyrics_payload(emb_raw)
             if lrc or plain:
-                embedded_entry = {"lrc_text": lrc, "plain_text": plain, "is_synced": synced}
+                embedded_entry = {
+                    "lrc_text": lrc,
+                    "plain_text": plain,
+                    "is_synced": synced,
+                    "quality": _evaluate_lyrics_quality(lrc, plain, synced, duration),
+                }
 
     sidecar_entry = None
     if abs_path:
@@ -1444,79 +1572,149 @@ def lookup_lyrics(
         if sc_raw:
             lrc, plain, synced = _normalize_lyrics_payload(sc_raw)
             if lrc or plain:
-                sidecar_entry = {"lrc_text": lrc, "plain_text": plain, "is_synced": synced}
+                sidecar_entry = {
+                    "lrc_text": lrc,
+                    "plain_text": plain,
+                    "is_synced": synced,
+                    "quality": _evaluate_lyrics_quality(lrc, plain, synced, duration),
+                }
 
     cache_map = _load_cache_map(db_path, track_key)
+    manual_pinned = next((v for v in cache_map.values() if v.get("is_manual") and v.get("is_selected")), None)
     selected_cached = next((v for v in cache_map.values() if v.get("is_selected") and v.get("status") == "found"), None)
 
     if not req.force and not custom_query:
-        if selected_cached:
-            sel_text = selected_cached["lrc_text"] if selected_cached["is_synced"] else selected_cached["plain_text"]
-            sel_roman_orig = selected_cached.get("roman_text") or ""
-            sel_roman = _ensure_roman_text(sel_text, sel_roman_orig)
-            if sel_roman and sel_roman != sel_roman_orig:
-                _backfill_cached_roman(db_path, track_key, selected_cached["provider"], sel_roman)
-            return {
-                "status": "ok",
-                "track_key": track_key,
-                "query_used": selected_cached.get("query_text") or query_used,
-                "source_type": "provider",
-                "active_provider": selected_cached["provider"],
-                "is_synced": selected_cached["is_synced"],
-                "lyrics_text": sel_text,
-                "roman_text": sel_roman,
-                "timing_offset_ms": timing_offset_ms,
-                "providers": _build_providers_response(enabled, cache_map, selected_cached["provider"], embedded_entry, sidecar_entry, bool(prefs["genius_token"])),
-            }
-        if embedded_entry:
-            emb_text = embedded_entry["lrc_text"] if embedded_entry["is_synced"] else embedded_entry["plain_text"]
-            return {
-                "status": "ok",
-                "track_key": track_key,
-                "query_used": query_used,
-                "source_type": "embedded",
-                "active_provider": "embedded",
-                "is_synced": embedded_entry["is_synced"],
-                "lyrics_text": emb_text,
-                "roman_text": _ensure_roman_text(emb_text),
-                "timing_offset_ms": timing_offset_ms,
-                "providers": _build_providers_response(enabled, cache_map, "embedded", embedded_entry, sidecar_entry, bool(prefs["genius_token"])),
-            }
-        if sidecar_entry:
-            sc_text = sidecar_entry["lrc_text"] if sidecar_entry["is_synced"] else sidecar_entry["plain_text"]
+        # 1. Respect explicit user manual pick first (including pinned embedded/sidecar_lrc)
+        if manual_pinned:
+            mp_id = manual_pinned["provider"]
+            if mp_id == "embedded" and embedded_entry:
+                emb_text = embedded_entry["lrc_text"] if embedded_entry["is_synced"] else embedded_entry["plain_text"]
+                return {
+                    "status": "ok",
+                    "track_key": track_key,
+                    "query_used": query_used,
+                    "source_type": "embedded",
+                    "active_provider": "embedded",
+                    "is_synced": embedded_entry["is_synced"],
+                    "lyrics_text": emb_text,
+                    "roman_text": _ensure_roman_text(emb_text),
+                    "timing_offset_ms": timing_offset_ms,
+                    "providers": _build_providers_response(enabled, cache_map, "embedded", embedded_entry, sidecar_entry, bool(prefs["genius_token"])),
+                }
+            if mp_id == "sidecar_lrc" and sidecar_entry:
+                sc_text = sidecar_entry["lrc_text"] if sidecar_entry["is_synced"] else sidecar_entry["plain_text"]
+                return {
+                    "status": "ok",
+                    "track_key": track_key,
+                    "query_used": query_used,
+                    "source_type": "sidecar",
+                    "active_provider": "sidecar_lrc",
+                    "is_synced": sidecar_entry["is_synced"],
+                    "lyrics_text": sc_text,
+                    "roman_text": _ensure_roman_text(sc_text),
+                    "timing_offset_ms": timing_offset_ms,
+                    "providers": _build_providers_response(enabled, cache_map, "sidecar_lrc", embedded_entry, sidecar_entry, bool(prefs["genius_token"])),
+                }
+            if manual_pinned.get("status") == "found":
+                sel_text = manual_pinned["lrc_text"] if manual_pinned["is_synced"] else manual_pinned["plain_text"]
+                sel_roman_orig = manual_pinned.get("roman_text") or ""
+                sel_roman = _ensure_roman_text(sel_text, sel_roman_orig)
+                if sel_roman and sel_roman != sel_roman_orig:
+                    _backfill_cached_roman(db_path, track_key, mp_id, sel_roman)
+                return {
+                    "status": "ok",
+                    "track_key": track_key,
+                    "query_used": manual_pinned.get("query_text") or query_used,
+                    "source_type": "provider",
+                    "active_provider": mp_id,
+                    "is_synced": manual_pinned["is_synced"],
+                    "lyrics_text": sel_text,
+                    "roman_text": sel_roman,
+                    "timing_offset_ms": timing_offset_ms,
+                    "providers": _build_providers_response(enabled, cache_map, mp_id, embedded_entry, sidecar_entry, bool(prefs["genius_token"])),
+                }
+
+        # 2. Fast-path local synced lyrics ONLY when they pass completeness checks
+        if sidecar_entry and (sidecar_entry.get("quality") or {}).get("is_complete_synced"):
+            sc_text = sidecar_entry["lrc_text"]
             return {
                 "status": "ok",
                 "track_key": track_key,
                 "query_used": query_used,
                 "source_type": "sidecar",
                 "active_provider": "sidecar_lrc",
-                "is_synced": sidecar_entry["is_synced"],
+                "is_synced": True,
                 "lyrics_text": sc_text,
                 "roman_text": _ensure_roman_text(sc_text),
                 "timing_offset_ms": timing_offset_ms,
                 "providers": _build_providers_response(enabled, cache_map, "sidecar_lrc", embedded_entry, sidecar_entry, bool(prefs["genius_token"])),
             }
-        if cache_map and all(pid in cache_map for pid in enabled):
-            found_cached = [cache_map[pid] for pid in enabled if cache_map[pid]["status"] == "found"]
-            if found_cached:
-                found_cached.sort(key=lambda c: (1 if c["is_synced"] else 0, -enabled.index(c["provider"])), reverse=True)
-                pick = found_cached[0]
-                pick_text = pick["lrc_text"] if pick["is_synced"] else pick["plain_text"]
-                pick_roman_orig = pick.get("roman_text") or ""
-                pick_roman = _ensure_roman_text(pick_text, pick_roman_orig)
-                if pick_roman and pick_roman != pick_roman_orig:
-                    _backfill_cached_roman(db_path, track_key, pick["provider"], pick_roman)
+        if embedded_entry and (embedded_entry.get("quality") or {}).get("is_complete_synced"):
+            emb_text = embedded_entry["lrc_text"]
+            return {
+                "status": "ok",
+                "track_key": track_key,
+                "query_used": query_used,
+                "source_type": "embedded",
+                "active_provider": "embedded",
+                "is_synced": True,
+                "lyrics_text": emb_text,
+                "roman_text": _ensure_roman_text(emb_text),
+                "timing_offset_ms": timing_offset_ms,
+                "providers": _build_providers_response(enabled, cache_map, "embedded", embedded_entry, sidecar_entry, bool(prefs["genius_token"])),
+            }
+
+        # 3. Fast-path previously auto-selected provider ONLY if complete synced (or auto_fetch is off)
+        if selected_cached:
+            sel_q = _evaluate_lyrics_quality(selected_cached["lrc_text"], selected_cached["plain_text"], selected_cached["is_synced"], duration)
+            if sel_q["is_complete_synced"] or not prefs["auto_fetch"]:
+                sel_text = selected_cached["lrc_text"] if selected_cached["is_synced"] else selected_cached["plain_text"]
+                sel_roman_orig = selected_cached.get("roman_text") or ""
+                sel_roman = _ensure_roman_text(sel_text, sel_roman_orig)
+                if sel_roman and sel_roman != sel_roman_orig:
+                    _backfill_cached_roman(db_path, track_key, selected_cached["provider"], sel_roman)
                 return {
                     "status": "ok",
                     "track_key": track_key,
-                    "query_used": pick.get("query_text") or query_used,
-                    "source_type": "cache",
-                    "active_provider": pick["provider"],
-                    "is_synced": pick["is_synced"],
-                    "lyrics_text": pick_text,
-                    "roman_text": pick_roman,
+                    "query_used": selected_cached.get("query_text") or query_used,
+                    "source_type": "provider",
+                    "active_provider": selected_cached["provider"],
+                    "is_synced": selected_cached["is_synced"],
+                    "lyrics_text": sel_text,
+                    "roman_text": sel_roman,
                     "timing_offset_ms": timing_offset_ms,
-                    "providers": _build_providers_response(enabled, cache_map, pick["provider"], embedded_entry, sidecar_entry, bool(prefs["genius_token"])),
+                    "providers": _build_providers_response(enabled, cache_map, selected_cached["provider"], embedded_entry, sidecar_entry, bool(prefs["genius_token"])),
+                }
+
+        # 4. If auto_fetch is OFF, fall back locally without hitting online providers
+        if not prefs["auto_fetch"]:
+            if embedded_entry:
+                emb_text = embedded_entry["lrc_text"] if embedded_entry["is_synced"] else embedded_entry["plain_text"]
+                return {
+                    "status": "ok",
+                    "track_key": track_key,
+                    "query_used": query_used,
+                    "source_type": "embedded",
+                    "active_provider": "embedded",
+                    "is_synced": embedded_entry["is_synced"],
+                    "lyrics_text": emb_text,
+                    "roman_text": _ensure_roman_text(emb_text),
+                    "timing_offset_ms": timing_offset_ms,
+                    "providers": _build_providers_response(enabled, cache_map, "embedded", embedded_entry, sidecar_entry, bool(prefs["genius_token"])),
+                }
+            if sidecar_entry:
+                sc_text = sidecar_entry["lrc_text"] if sidecar_entry["is_synced"] else sidecar_entry["plain_text"]
+                return {
+                    "status": "ok",
+                    "track_key": track_key,
+                    "query_used": query_used,
+                    "source_type": "sidecar",
+                    "active_provider": "sidecar_lrc",
+                    "is_synced": sidecar_entry["is_synced"],
+                    "lyrics_text": sc_text,
+                    "roman_text": _ensure_roman_text(sc_text),
+                    "timing_offset_ms": timing_offset_ms,
+                    "providers": _build_providers_response(enabled, cache_map, "sidecar_lrc", embedded_entry, sidecar_entry, bool(prefs["genius_token"])),
                 }
             return {
                 "status": "ok",
@@ -1529,20 +1727,8 @@ def lookup_lyrics(
                 "timing_offset_ms": timing_offset_ms,
                 "providers": _build_providers_response(enabled, cache_map, "", embedded_entry, sidecar_entry, bool(prefs["genius_token"])),
             }
-        if not prefs["auto_fetch"]:
-            return {
-                "status": "ok",
-                "track_key": track_key,
-                "query_used": query_used,
-                "source_type": "none",
-                "active_provider": "",
-                "is_synced": False,
-                "lyrics_text": "",
-                "timing_offset_ms": timing_offset_ms,
-                "providers": _build_providers_response(enabled, cache_map, "", embedded_entry, sidecar_entry, bool(prefs["genius_token"])),
-            }
 
-    # Fetch online providers in parallel
+    # Fetch missing online providers in parallel (or all when force/custom_query)
     to_query = enabled if (req.force or custom_query) else [p for p in enabled if p not in cache_map]
     results: List[Dict[str, Any]] = []
     if to_query:
@@ -1573,29 +1759,42 @@ def lookup_lyrics(
             "matched_duration": r["matched_duration"],
             "roman_text": r.get("roman_text") or "",
             "is_selected": False,
+            "is_manual": False,
         }
 
-    found_all = [cache_map[pid] for pid in enabled if pid in cache_map and cache_map[pid]["status"] == "found"]
+    # Rank ALL candidates (online providers + sidecar_lrc + embedded) by smart quality score
+    ranked: List[Tuple[Tuple[int, float, int], str, str, Dict[str, Any]]] = []
+    for pid in enabled:
+        c = cache_map.get(pid)
+        if not c or c.get("status") != "found":
+            continue
+        q = _evaluate_lyrics_quality(c["lrc_text"], c["plain_text"], c["is_synced"], duration)
+        m_sc = _score_candidate(title_clean or query_used, artist_clean, duration, c["matched_title"], c["matched_artist"], c["matched_duration"], c["is_synced"])
+        rank_key = (int(q["quality_tier"]), float(q["quality_score"]) + m_sc * 4.0, -enabled.index(pid))
+        ranked.append((rank_key, "provider", pid, c))
+    if not custom_query:
+        if sidecar_entry:
+            sq = sidecar_entry.get("quality") or {}
+            # Small tie-break bonus for local synced file if equal tier/score
+            ranked.append(((int(sq.get("quality_tier", 0)), float(sq.get("quality_score", 0.0)) + 0.15, 1), "sidecar", "sidecar_lrc", sidecar_entry))
+        if embedded_entry:
+            eq = embedded_entry.get("quality") or {}
+            ranked.append(((int(eq.get("quality_tier", 0)), float(eq.get("quality_score", 0.0)) + 0.10, 0), "embedded", "embedded", embedded_entry))
+
     best_provider = ""
+    best_source = "none"
     best_entry = None
-    if found_all:
-        found_all.sort(
-            key=lambda c: (
-                1 if c["is_synced"] else 0,
-                _score_candidate(title_clean or query_used, artist_clean, duration, c["matched_title"], c["matched_artist"], c["matched_duration"], c["is_synced"]),
-                -enabled.index(c["provider"]),
-            ),
-            reverse=True,
-        )
-        best_entry = found_all[0]
-        best_provider = best_entry["provider"]
+    if ranked:
+        ranked.sort(key=lambda item: item[0], reverse=True)
+        _, best_source, best_provider, best_entry = ranked[0]
         for c in cache_map.values():
-            c["is_selected"] = (c["provider"] == best_provider)
+            c["is_selected"] = (best_source == "provider" and c["provider"] == best_provider)
+            c["is_manual"] = False
 
     if results:
-        _save_cache_entries(db_path, track_key, query_used, results, best_provider)
+        _save_cache_entries(db_path, track_key, query_used, results, best_provider if best_source == "provider" else "", is_manual=False)
 
-    if best_entry and save_sidecar and can_write_sidecar and abs_path:
+    if best_source == "provider" and best_entry and save_sidecar and can_write_sidecar and abs_path:
         body = best_entry["lrc_text"] if best_entry["is_synced"] else best_entry["plain_text"]
         _write_sidecar_lrc_safe(abs_path, body)
 
@@ -1613,17 +1812,18 @@ def lookup_lyrics(
         }
 
     best_body = best_entry["lrc_text"] if best_entry["is_synced"] else best_entry["plain_text"]
-    best_roman = _ensure_roman_text(best_body, best_entry.get("roman_text") or "")
-    if best_roman and best_roman != (best_entry.get("roman_text") or ""):
+    best_roman_orig = best_entry.get("roman_text") or "" if best_source == "provider" else ""
+    best_roman = _ensure_roman_text(best_body, best_roman_orig)
+    if best_source == "provider" and best_roman and best_roman != best_roman_orig:
         best_entry["roman_text"] = best_roman
         _backfill_cached_roman(db_path, track_key, best_provider, best_roman)
     return {
         "status": "ok",
         "track_key": track_key,
         "query_used": query_used,
-        "source_type": "provider",
+        "source_type": best_source,
         "active_provider": best_provider,
-        "is_synced": best_entry["is_synced"],
+        "is_synced": bool(best_entry["is_synced"]),
         "lyrics_text": best_body,
         "roman_text": best_roman,
         "timing_offset_ms": timing_offset_ms,
@@ -1691,16 +1891,12 @@ def select_lyrics_provider(
         lyrics_text = embedded_entry["lrc_text"] if embedded_entry["is_synced"] else embedded_entry["plain_text"]
         is_synced = embedded_entry["is_synced"]
         source_type = "embedded"
-        with get_db(db_path) as conn:
-            conn.execute("UPDATE music_lyrics_cache SET is_selected = 0 WHERE track_key = ?", (track_key,))
-            conn.commit()
+        _save_local_manual_pin(db_path, track_key, "", "embedded")
     elif pid == "sidecar_lrc" and sidecar_entry:
         lyrics_text = sidecar_entry["lrc_text"] if sidecar_entry["is_synced"] else sidecar_entry["plain_text"]
         is_synced = sidecar_entry["is_synced"]
         source_type = "sidecar"
-        with get_db(db_path) as conn:
-            conn.execute("UPDATE music_lyrics_cache SET is_selected = 0 WHERE track_key = ?", (track_key,))
-            conn.commit()
+        _save_local_manual_pin(db_path, track_key, "", "sidecar_lrc")
     else:
         entry = cache_map.get(pid)
         if not entry or entry.get("status") != "found":
@@ -1708,10 +1904,15 @@ def select_lyrics_provider(
         lyrics_text = entry["lrc_text"] if entry["is_synced"] else entry["plain_text"]
         is_synced = entry["is_synced"]
         with get_db(db_path) as conn:
-            conn.execute("UPDATE music_lyrics_cache SET is_selected = CASE WHEN provider = ? THEN 1 ELSE 0 END WHERE track_key = ?", (pid, track_key))
+            conn.execute(
+                "UPDATE music_lyrics_cache SET is_selected = CASE WHEN provider = ? THEN 1 ELSE 0 END, "
+                "is_manual = CASE WHEN provider = ? THEN 1 ELSE 0 END WHERE track_key = ?",
+                (pid, pid, track_key),
+            )
             conn.commit()
         for k, v in cache_map.items():
             v["is_selected"] = (k == pid)
+            v["is_manual"] = (k == pid)
         save_sidecar = prefs["save_lrc_sidecar"] if req.save_lrc is None else bool(req.save_lrc)
         if save_sidecar and can_write_sidecar and abs_path and lyrics_text:
             _write_sidecar_lrc_safe(abs_path, lyrics_text)
