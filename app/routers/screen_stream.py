@@ -810,18 +810,28 @@ def complete_pair_pin(
     client_pubkey = str(body.get("client_pubkey_b64") or "").strip()[:512]
     raw_pin = body.get("pin_code")
 
-    if not host_dev_id or not client_dev_id or not client_pubkey:
-        raise HTTPException(status_code=400, detail="host_device_id, client_device_id, dan client_pubkey_b64 wajib diisi.")
-    if host_dev_id == client_dev_id:
-        raise HTTPException(status_code=409, detail="Perangkat tidak dapat dipasangkan ke dirinya sendiri.")
+    if not client_dev_id or not client_pubkey:
+        raise HTTPException(status_code=400, detail="client_device_id dan client_pubkey_b64 wajib diisi.")
 
-    entry = _verify_and_consume_pin(
-        _PAIR_PINS,
-        raw_pin,
-        lambda e: int(e["owner_user_id"]) == uid and str(e["host_device_id"]) == host_dev_id,
-    )
+    if host_dev_id:
+        entry = _verify_and_consume_pin(
+            _PAIR_PINS,
+            raw_pin,
+            lambda e: int(e["owner_user_id"]) == uid and str(e["host_device_id"]) == host_dev_id,
+        )
+    else:
+        entry = _verify_and_consume_pin(
+            _PAIR_PINS,
+            raw_pin,
+            lambda e: int(e["owner_user_id"]) == uid,
+        )
+        if entry:
+            host_dev_id = str(entry["host_device_id"])
+
     if not entry:
         raise HTTPException(status_code=403, detail="PIN pairing tidak valid atau sudah kedaluwarsa.")
+    if host_dev_id == client_dev_id:
+        raise HTTPException(status_code=409, detail="Perangkat tidak dapat dipasangkan ke dirinya sendiri.")
 
     now_int = int(_now_ts())
     host_pubkey = str(entry.get("host_pubkey_b64") or "")
@@ -1113,6 +1123,8 @@ def resolve_guest_pin(
         "session_id": session_id,
         "guest_ticket": guest_ticket,
         "state": "host_confirm",
+        "host_device_id": host_dev_id,
+        "host_online": host_peer is not None,
         "host": {
             "device_id": host_dev_id,
             "device_name": sess["host_device_name"],
@@ -1424,6 +1436,9 @@ async def _handle_relay_message(
         out["monitors"] = monitors[:16] if isinstance(monitors, list) else []
     elif msg_type == "monitor_select":
         out["monitor_id"] = str(msg.get("monitor_id") or "")[:64]
+    elif msg_type == "quality_select":
+        preset = str(msg.get("preset") or "auto").strip().lower()
+        out["preset"] = preset if preset in ("auto", "720p60", "1080p60", "1440p60") else "auto"
     elif msg_type == "privacy_pause":
         out["paused"] = bool(msg.get("paused", False))
 
@@ -1544,6 +1559,29 @@ async def screen_stream_ws(
             "ping_interval_sec": WS_PING_INTERVAL_SEC,
         },
     )
+    # Replay any pending cross-account host_confirm_request waiting for this Host
+    _prune_expired_sessions()
+    for pending_sid, pending_sess in list(_SESSIONS.items()):
+        if (
+            pending_sess.get("state") == "host_confirm"
+            and int(pending_sess.get("host_user_id", 0)) == uid
+            and str(pending_sess.get("host_device_id", "")) == dev_id
+        ):
+            rem = max(1, int(float(pending_sess.get("confirm_deadline", 0.0)) - _now_ts()))
+            await _send_ws_json(
+                ws,
+                {
+                    "type": "host_confirm_request",
+                    "session_id": pending_sid,
+                    "client_device_id": pending_sess.get("client_device_id", ""),
+                    "client_name": pending_sess.get("client_device_name", "Guest"),
+                    "client_username": pending_sess.get("client_username", ""),
+                    "mode": pending_sess.get("mode", "view_only"),
+                    "cross_account": True,
+                    "timeout_sec": rem,
+                    "expires_at": int(pending_sess.get("confirm_deadline", 0.0)),
+                },
+            )
 
     try:
         while True:
@@ -1603,6 +1641,7 @@ async def screen_stream_ws(
                 "ice_restart",
                 "monitor_list",
                 "monitor_select",
+                "quality_select",
                 "privacy_pause",
             ):
                 await _handle_relay_message(ws, peer, msg_type, msg)

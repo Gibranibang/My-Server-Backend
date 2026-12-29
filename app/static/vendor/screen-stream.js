@@ -35,6 +35,7 @@
   // Viewer WebRTC state
   var _viewerPc = null;
   var _viewerWs = null;
+  var _hubWs = null;
   var _viewerInputDc = null;
   var _viewerSessionId = '';
   var _viewerOfferSent = false;
@@ -120,6 +121,26 @@
     if (window.__MYSERVER_DESKTOP_SHELL__) return 'My-Server Desktop';
     if (window.MyServerNativeAndroid) return 'My-Server Android';
     return 'Web Browser';
+  }
+
+  function getClientPubkeyB64() {
+    try {
+      var existing = localStorage.getItem('myserver_screen_client_pubkey');
+      if (existing && existing.length >= 16) return existing;
+      var bytes = new Uint8Array(32);
+      if (window.crypto && typeof window.crypto.getRandomValues === 'function') {
+        window.crypto.getRandomValues(bytes);
+      } else {
+        for (var i = 0; i < bytes.length; i++) bytes[i] = Math.floor(Math.random() * 256);
+      }
+      var bin = '';
+      for (var j = 0; j < bytes.length; j++) bin += String.fromCharCode(bytes[j]);
+      var b64 = btoa(bin);
+      localStorage.setItem('myserver_screen_client_pubkey', b64);
+      return b64;
+    } catch (_) {
+      return 'd2ViLWNsaWVudC1wdWJrZXktMDAwMDAwMDAwMDAw';
+    }
   }
 
   function isDesktopTauri() {
@@ -340,8 +361,15 @@
                 '<span class="ss-sec-meta" id="lblSsGuestMeta">Zero Enumeration</span>' +
               '</div>' +
               '<div class="ss-card" id="ssGuestCard">' +
-                '<div class="ss-row-sub" id="lblSsGuestDesc">Enter the 6 to 8 character one-time PIN generated on the host device to request access.</div>' +
-                '<input type="text" class="ss-input ss-pin-input" id="ssGuestPinInput" maxlength="10" autocomplete="off" spellcheck="false" placeholder="ABCD1234" aria-label="Cross-account PIN">' +
+                '<div class="ss-row-sub" id="lblSsGuestDesc">Enter the 6 to 8 character one-time PIN generated on the host device (characters 0, 1, I, O are excluded).</div>' +
+                '<div class="select-pill-wrap settings-select-full">' +
+                  '<select id="selSsRedeemKind" aria-label="PIN Purpose">' +
+                    '<option value="guest">Guest Access (Cross-Account)</option>' +
+                    '<option value="pair">Pair Trusted Device (Same Account)</option>' +
+                  '</select>' +
+                  '<span class="ss-select-chevron" aria-hidden="true">' + iconSvg('chevron') + '</span>' +
+                '</div>' +
+                '<input type="text" class="ss-input ss-pin-input" id="ssGuestPinInput" maxlength="10" autocomplete="off" spellcheck="false" placeholder="K7M4P9X2" aria-label="One-time PIN">' +
                 '<div class="settings-btn-flex-row">' +
                   '<button type="button" class="ss-btn-primary" id="btnSsResolvePin">Connect with PIN</button>' +
                 '</div>' +
@@ -443,9 +471,9 @@
     setText('lblSsTabPhone', t('Remote Phone', 'Remote Phone'));
     setText('lblSsTargetsHeading', _activeSubTab === 'remote_pc' ? t('Available PCs', 'Perangkat PC') : t('Available Phones', 'Perangkat Ponsel'));
     setText('btnSsRefresh', t('Refresh', 'Segarkan'));
-    setText('lblSsGuestHeading', t('Cross-Account PIN', 'PIN Lintas Akun'));
+    setText('lblSsGuestHeading', t('Redeem One-Time PIN', 'Masukkan PIN Sekali Pakai'));
     setText('lblSsGuestMeta', t('Zero Enumeration', 'Tanpa Enumerasi'));
-    setText('lblSsGuestDesc', t('Enter the 6 to 8 character one-time PIN generated on the host device to request access.', 'Masukkan PIN sekali pakai 6 sampai 8 karakter dari perangkat Host untuk meminta akses.'));
+    setText('lblSsGuestDesc', t('Enter the 6 to 8 character one-time PIN generated on the host device (characters 0, 1, I, O are excluded).', 'Masukkan PIN sekali pakai 6 sampai 8 karakter dari perangkat Host (tanpa huruf/angka 0, 1, I, O).'));
     setText('btnSsResolvePin', t('Connect with PIN', 'Sambungkan dengan PIN'));
     setText('lblSsPinGenHeading', t('Host PIN Generator', 'Generator PIN Host'));
     setText('lblSsPinKind', t('PIN Type', 'Jenis PIN'));
@@ -789,7 +817,10 @@
       );
       tasks.push(
         apiFetch('/api/v1/screen-stream/trusted-peers').then(function (data) {
-          _trustedPeers = Array.isArray(data.peers) ? data.peers : (Array.isArray(data) ? data : []);
+          if (Array.isArray(data.trusted_peers)) _trustedPeers = data.trusted_peers;
+          else if (Array.isArray(data.peers)) _trustedPeers = data.peers;
+          else if (Array.isArray(data)) _trustedPeers = data;
+          else _trustedPeers = [];
         }).catch(function () {})
       );
     }
@@ -849,8 +880,13 @@
       return;
     }
 
+    var hostDevId = getDeviceId();
+    if (!isAndroidNative()) {
+      var tabTargets = filteredTargets().filter(function (item) { return item && item.online !== false && item.device_id; });
+      if (tabTargets.length > 0) hostDevId = tabTargets[0].device_id;
+    }
     var endpoint = _pinKind === 'pair' ? '/api/v1/screen-stream/pair-pin' : '/api/v1/screen-stream/guest-pin';
-    var body = { host_device_id: getDeviceId(), ttl_sec: PIN_TTL_DEFAULT };
+    var body = { host_device_id: hostDevId, ttl_sec: PIN_TTL_DEFAULT };
     if (_pinKind === 'guest') body.mode = _pinMode;
     apiFetch(endpoint, { method: 'POST', body: body }).then(function (res) {
       startPinCountdown(res.pin || res.pin_code || '------', res.ttl_sec || PIN_TTL_DEFAULT);
@@ -862,6 +898,8 @@
   function handleResolveGuestPin() {
     var input = document.getElementById('ssGuestPinInput');
     var card = document.getElementById('ssGuestCard');
+    var kindSel = document.getElementById('selSsRedeemKind');
+    var redeemKind = kindSel ? kindSel.value : 'guest';
     var raw = input ? input.value.replace(/[\s-]/g, '').toUpperCase() : '';
     if (raw.length < 6 || raw.length > 8) {
       _feedback = { text: t('PIN must be 6 to 8 characters.', 'PIN harus 6 sampai 8 karakter.'), tone: 'error' };
@@ -873,25 +911,72 @@
       }
       return;
     }
+
+    if (redeemKind === 'pair') {
+      _feedback = { text: t('Pairing trusted device...', 'Memasangkan perangkat tepercaya...'), tone: 'info' };
+      renderFeedback();
+      apiFetch('/api/v1/screen-stream/pair-complete', {
+        method: 'POST',
+        body: {
+          pin_code: raw,
+          client_device_id: getDeviceId(),
+          client_name: getDeviceName(),
+          client_pubkey_b64: getClientPubkeyB64()
+        }
+      }).then(function (res) {
+        if (input) input.value = '';
+        var pairedHost = (res && res.host_device_id) ? res.host_device_id : 'Host';
+        _feedback = {
+          text: t('Paired with ' + pairedHost + '!', 'Berhasil dipasangkan dengan ' + pairedHost + '!'),
+          tone: 'ok'
+        };
+        renderFeedback();
+        notifyToast(t('Device Paired', 'Perangkat Dipasangkan'), pairedHost, 'ok');
+        fetchData();
+      }).catch(function (err) {
+        _feedback = { text: err.message || t('Invalid or expired pairing PIN.', 'PIN pairing tidak valid atau kedaluwarsa.'), tone: 'error' };
+        renderFeedback();
+        if (card && !prefersReducedMotion()) {
+          card.classList.remove('shake-error');
+          void card.offsetWidth;
+          card.classList.add('shake-error');
+        }
+      });
+      return;
+    }
+
     _feedback = { text: t('Checking PIN...', 'Memeriksa PIN...'), tone: 'info' };
     renderFeedback();
     apiFetch('/api/v1/screen-stream/guest-pin/resolve', {
       method: 'POST',
       body: { pin_code: raw, client_device_id: getDeviceId(), client_name: getDeviceName() }
     }).then(function (res) {
+      var hostObj = (res && res.host && typeof res.host === 'object') ? res.host : {};
+      var hostDevId = hostObj.device_id || (res && res.host_device_id) || '';
+      var hostDevName = hostObj.device_name || (res && res.host_device_name) || t('Guest Host', 'Host Tamu');
+      var targetKind = hostObj.target_kind || (res && res.target_kind) || (_activeSubTab === 'remote_pc' ? 'pc_host' : 'android_host');
+      var platform = hostObj.platform || (targetKind === 'android_host' ? 'android' : 'windows');
       _guestWaiting = true;
-      _feedback = {
-        text: t('Waiting for host confirmation...', 'Menunggu konfirmasi dari Host...'),
-        tone: 'ok'
-      };
+      if (res && res.host_online === false) {
+        _feedback = {
+          text: t('Host is currently offline. Waiting up to 45s for host to appear...', 'Host sedang offline. Menunggu hingga 45 detik sampai Host aktif...'),
+          tone: 'info'
+        };
+      } else {
+        _feedback = {
+          text: t('Waiting for host confirmation...', 'Menunggu konfirmasi dari Host...'),
+          tone: 'ok'
+        };
+      }
       renderFeedback();
-      if (res && res.host_device_id) {
+      if (hostDevId) {
         openViewer({
-          host_device_id: res.host_device_id,
-          device_name: res.host_device_name || t('Guest Host', 'Host Tamu'),
-          target_kind: res.target_kind || (_activeSubTab === 'remote_pc' ? 'pc_host' : 'android_host'),
-          guest_ticket: res.guest_ticket || null,
-          mode: res.mode || 'view_only'
+          host_device_id: hostDevId,
+          device_name: hostDevName,
+          platform: platform,
+          target_kind: targetKind,
+          guest_ticket: (res && res.guest_ticket) || null,
+          mode: (res && res.mode) || 'view_only'
         });
       }
     }).catch(function (err) {
@@ -965,9 +1050,10 @@
         );
       } catch (_) {}
     }
-    if (_viewerWs && _viewerWs.readyState === 1 && req.session_id) {
+    var activeDecisionWs = (_viewerWs && _viewerWs.readyState === 1) ? _viewerWs : ((_hubWs && _hubWs.readyState === 1) ? _hubWs : null);
+    if (activeDecisionWs && req.session_id) {
       try {
-        _viewerWs.send(JSON.stringify({
+        activeDecisionWs.send(JSON.stringify({
           type: 'host_decision',
           session_id: req.session_id,
           accepted: Boolean(accepted),
@@ -1113,7 +1199,16 @@
     var pinInput = document.getElementById('ssGuestPinInput');
     if (pinInput) {
       pinInput.addEventListener('input', function () {
-        this.value = this.value.toUpperCase().replace(/[^2-9A-HJ-NP-Z]/g, '').slice(0, 8);
+        var upper = this.value.toUpperCase();
+        var filtered = upper.replace(/[^2-9A-HJ-NP-Z]/g, '').slice(0, 8);
+        if (upper.replace(/[\s-]/g, '').length !== filtered.length && /[01IO]/.test(upper)) {
+          _feedback = {
+            text: t('Characters 0, 1, I, and O are not used in PIN codes.', 'Karakter 0, 1, I, dan O tidak dipakai pada kode PIN.'),
+            tone: 'info'
+          };
+          renderFeedback();
+        }
+        this.value = filtered;
       });
     }
   }
@@ -1280,7 +1375,65 @@
     }
   }
 
+  function buildSignalingWsUrl(tok, role) {
+    var base = getApiBase();
+    var wsBase = base.replace(/^https:/i, 'wss:').replace(/^http:/i, 'ws:');
+    return wsBase + '/api/v1/screen-stream/ws?token=' + encodeURIComponent(tok) +
+      '&device_id=' + encodeURIComponent(getDeviceId()) +
+      '&device_name=' + encodeURIComponent(getDeviceName()) +
+      '&platform=' + encodeURIComponent(isDesktopTauri() ? 'windows' : (isAndroidNative() ? 'android' : 'web')) +
+      '&role=' + encodeURIComponent(role || 'both');
+  }
+
+  function disconnectHubWs() {
+    if (_hubWs) {
+      try { _hubWs.close(); } catch (_) {}
+      _hubWs = null;
+    }
+  }
+
+  function connectHubWs() {
+    if (isViewerOpen() || !getAuthToken() || typeof WebSocket === 'undefined') return;
+    if (_hubWs && (_hubWs.readyState === 0 || _hubWs.readyState === 1)) return;
+    // Desktop Tauri uses myserver-screen.exe for Host signaling, so keep passive Hub WS in client role.
+    var role = isDesktopTauri() ? 'client' : 'both';
+    try {
+      var ws = new WebSocket(buildSignalingWsUrl(getAuthToken(), role));
+      _hubWs = ws;
+      ws.onopen = function () {
+        ws.send(JSON.stringify({
+          type: 'hello',
+          device_id: getDeviceId(),
+          device_name: getDeviceName(),
+          platform: isDesktopTauri() ? 'windows' : (isAndroidNative() ? 'android' : 'web'),
+          protocol_version: 1,
+          host_ready: isAndroidNative()
+        }));
+      };
+      ws.onmessage = function (ev) {
+        try {
+          var msg = JSON.parse(ev.data);
+          if (msg.type === 'ping') {
+            ws.send(JSON.stringify({ type: 'pong', ts: Math.floor(Date.now() / 1000) }));
+          } else if (msg.type === 'host_confirm_request') {
+            showHostConfirm(msg);
+          } else if (msg.type === 'devices_update' && Array.isArray(msg.targets)) {
+            _targets = msg.targets;
+            renderTargets();
+          } else if (msg.type === 'session_kick' || msg.type === 'session_revoked') {
+            _activeSession = null;
+            renderActiveSession();
+          }
+        } catch (_) {}
+      };
+      ws.onclose = function () {
+        if (_hubWs === ws) _hubWs = null;
+      };
+    } catch (_) {}
+  }
+
   function startViewerWebRtc(target) {
+    disconnectHubWs();
     teardownViewerWebRtc();
     var stateText = document.getElementById('ssViewerStateText');
     var placeholder = document.getElementById('ssViewerPlaceholder');
@@ -1388,9 +1541,13 @@
                 renderActiveSession();
               }
               sendViewerSdpOffer();
-            } else if (msg.type === 'host_confirm_pending') {
+            } else if (msg.type === 'host_confirm_pending' || msg.type === 'session_pending') {
               if (msg.session_id) _viewerSessionId = String(msg.session_id);
-              if (stateText) stateText.textContent = t('Waiting for host approval...', 'Menunggu persetujuan Host...');
+              if (stateText) {
+                stateText.textContent = msg.host_online === false
+                  ? t('Waiting for host to come online...', 'Menunggu Host aktif kembali...')
+                  : t('Waiting for host approval...', 'Menunggu persetujuan Host...');
+              }
             } else if (msg.type === 'host_decision') {
               if (msg.accepted) {
                 if (msg.session_id) {
@@ -1527,6 +1684,7 @@
     if (viewer) viewer.classList.remove('active');
     _viewerTarget = null;
     safeScrollLock();
+    if (isOpen()) connectHubWs();
   }
 
   function open(initialTab) {
@@ -1542,11 +1700,13 @@
     }
     renderAll();
     fetchData();
+    connectHubWs();
   }
 
   function close() {
     clearArmed();
     if (isViewerOpen()) closeViewer();
+    disconnectHubWs();
     if (typeof openToolsView === 'function') {
       openToolsView(true);
     } else {
