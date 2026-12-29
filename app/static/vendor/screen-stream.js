@@ -1384,13 +1384,7 @@
           _inlinePinError = '';
           var withPin = Object.assign({}, pinTarget, { pin_code: rawPin });
           renderTargets();
-          if (isDesktopTauri() && window.location.search.indexOf('window=screen-viewer') === -1) {
-            tauriInvoke('open_screen_viewer_window', { params: withPin }).catch(function () {
-              openViewer(withPin);
-            });
-          } else {
-            openViewer(withPin);
-          }
+          openViewer(withPin);
         }
         return;
       }
@@ -1409,13 +1403,7 @@
             }, 30);
             return;
           }
-          if (isDesktopTauri() && window.location.search.indexOf('window=screen-viewer') === -1) {
-            tauriInvoke('open_screen_viewer_window', { params: found }).catch(function () {
-              openViewer(found);
-            });
-          } else {
-            openViewer(found);
-          }
+          openViewer(found);
         }
         return;
       }
