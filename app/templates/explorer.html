@@ -16094,9 +16094,10 @@
       color: var(--ink-muted) !important;
     }
   </style>
-  <link rel="stylesheet" href="/static/vendor/music-player.css?v=3.8.7">
-  <link rel="stylesheet" href="/static/vendor/doc-scanner.css?v=3.8.7">
-  <link rel="stylesheet" href="/static/vendor/video-player.css?v=3.8.7">
+  <link rel="stylesheet" href="/static/vendor/music-player.css?v=3.8.8">
+  <link rel="stylesheet" href="/static/vendor/doc-scanner.css?v=3.8.8">
+  <link rel="stylesheet" href="/static/vendor/video-player.css?v=3.8.8">
+  <link rel="stylesheet" href="/static/vendor/screen-stream.css?v=3.8.8">
 </head>
 <body>
   <canvas id="myserverAmbientBgCanvas" aria-hidden="true"></canvas>
@@ -17462,6 +17463,17 @@
             </div>
           </button>
 
+          <button type="button" class="tool-card" id="v3ToolScreenStreamCard" onclick="openScreenStreamModal()">
+            <div class="tool-card-top">
+              <span class="tool-icon tone-blue"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="14" height="11" rx="2"/><path d="M6 18h6"/><path d="M9 14v4"/><rect x="16" y="10" width="6" height="11" rx="1.5"/><circle cx="19" cy="18.2" r="0.8" fill="currentColor" stroke="none"/></svg></span>
+              <span class="tool-status info" id="v3ToolScreenStreamStatus">Beta</span>
+            </div>
+            <div class="tool-card-body">
+              <span class="tool-title">Screen Stream</span>
+              <span class="tool-desc">Remote PC &amp; Mirror HP</span>
+            </div>
+          </button>
+
           <button type="button" class="tool-card" onclick="openBackupsModal()">
             <div class="tool-card-top">
               <span class="tool-icon tone-green"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V7"/><path d="m8 11 4-4 4 4"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg></span>
@@ -17593,6 +17605,7 @@
 
       <!-- Document Scanner Full-Page View -->
       <div id="docScannerView" class="workspace-view" style="display: none;"></div>
+      <div id="screenStreamView" class="workspace-view" style="display: none;"></div>
 
       <!-- Backend Options & Settings View -->
       <div id="settingsView" class="workspace-view" style="display: none;">
@@ -17798,11 +17811,11 @@
                   <h2 id="hdrSetUpdates" class="t-heading" style="margin:0; font-size:15px;">Updates</h2>
                 </div>
               </div>
-              <span class="status-pill neutral mono" id="settingsBackendVersionChip">v3.8.7</span>
+              <span class="status-pill neutral mono" id="settingsBackendVersionChip">v3.8.8</span>
             </div>
             <div class="sheet-field-group">
               <div class="sheet-field-head">
-                <div class="switch-info"><strong>My-Server Backend</strong><span id="v3SettingsVerText">v3.8.7 · Running live</span></div>
+                <div class="switch-info"><strong>My-Server Backend</strong><span id="v3SettingsVerText">v3.8.8 · Running live</span></div>
               </div>
               <div id="settingsBackendUpdateBtns" class="settings-btn-flex-row">
                 <button type="button" class="btn-sm primary" id="btnSettingsCheckBackendUpdate" onclick="settingsCheckBackendUpdate()">Check Update</button>
@@ -22406,6 +22419,7 @@
         'shared-links': document.getElementById('sharedLinksView'),
         tools: document.getElementById('toolsView'),
         'doc-scanner': document.getElementById('docScannerView'),
+        'screen-stream': document.getElementById('screenStreamView'),
         settings: document.getElementById('settingsView'),
         admin: document.getElementById('adminView'),
       };
@@ -22417,6 +22431,8 @@
       if (toolsEl) toolsEl.style.display = viewName === 'tools' ? 'flex' : 'none';
       const docScannerEl = document.getElementById('docScannerView');
       if (docScannerEl) docScannerEl.style.display = viewName === 'doc-scanner' ? 'flex' : 'none';
+      const screenStreamEl = document.getElementById('screenStreamView');
+      if (screenStreamEl) screenStreamEl.style.display = viewName === 'screen-stream' ? 'flex' : 'none';
       const settingsEl = document.getElementById('settingsView');
       if (settingsEl) settingsEl.style.display = viewName === 'settings' ? 'flex' : 'none';
       document.getElementById('adminView').style.display = (viewName === 'admin' && currentUserIsAdmin) ? 'flex' : 'none';
@@ -30715,7 +30731,8 @@
         document.getElementById('desktopTargetPickerModal')?.classList.contains('active') ||
         document.getElementById('actionSheetBackdrop')?.classList.contains('active') ||
         document.getElementById('sshTerminalModal')?.classList.contains('active') ||
-        document.getElementById('accountSettingsModal')?.classList.contains('active')
+        document.getElementById('accountSettingsModal')?.classList.contains('active') ||
+        document.getElementById('screenStreamViewer')?.classList.contains('active')
       );
       const nonInlineSearchOpen = Boolean(typeof dockSearchOpen !== 'undefined' && dockSearchOpen && !(typeof isInlineDockSearchView === 'function' && isInlineDockSearchView(activeView)));
       const shouldLock = viewerOpen || switcherOpen || notifOpen || musicOpen || sheetOpen || nonInlineSearchOpen;
@@ -34711,7 +34728,7 @@
         : '';
       const srvVer = (typeof dashboardSummary !== 'undefined' && dashboardSummary && dashboardSummary.version)
         ? String(dashboardSummary.version)
-        : (document.getElementById('settingsBackendVersionChip')?.textContent || '3.8.7').replace(/^v/i, '');
+        : (document.getElementById('settingsBackendVersionChip')?.textContent || '3.8.8').replace(/^v/i, '');
       return {
         device_id: devId,
         device_name: desktopName || osLabel,
@@ -42015,6 +42032,7 @@
         'shared-links': 'sharedLinksView',
         tools: 'toolsView',
         'doc-scanner': 'docScannerView',
+        'screen-stream': 'screenStreamView',
         settings: 'settingsView',
         admin: 'adminView',
       };
@@ -42104,6 +42122,7 @@
         gallery: 2,
         tools: 3,
         'doc-scanner': 3,
+        'screen-stream': 3,
         'shared-links': 3,
         admin: 3,
       };
@@ -43018,6 +43037,9 @@
       if (window.DocScannerUI && typeof window.DocScannerUI.handleBack === 'function' && window.DocScannerUI.handleBack()) {
         return true;
       }
+      if (window.ScreenStreamUI && typeof window.ScreenStreamUI.handleBack === 'function' && window.ScreenStreamUI.handleBack()) {
+        return true;
+      }
       if (document.getElementById('explorerConflictModal')?.classList.contains('active')) { resolveExplorerConflict(null); return true; }
       if (document.getElementById('notifCenterPanel')?.classList.contains('active')) { v3CloseNotifCenter(); return true; }
       if (document.getElementById('mediaViewerModal')?.classList.contains('active')) { closeMediaViewer(); return true; }
@@ -43044,7 +43066,7 @@
       if (cur === 'explorer' && currentPath) { goParentFolder(); return true; }
       if (cur === 'shared-with-me') { openToolsView(true); return true; }
       if (cur === 'gallery' && typeof galleryActiveAlbum !== 'undefined' && galleryActiveAlbum) { closeGalleryAlbumDetail(true); return true; }
-      if (cur === 'shared-links' || cur === 'admin' || cur === 'doc-scanner') { openToolsView(true); return true; }
+      if (cur === 'shared-links' || cur === 'admin' || cur === 'doc-scanner' || cur === 'screen-stream') { openToolsView(true); return true; }
       if (cur === 'settings') { openToolsView(true); return true; }
       if (cur !== 'home') { openHomeView(); return true; }
       return false;
@@ -43247,7 +43269,7 @@
           if (res.status === 401) return;
           if (!res.ok) throw new Error(`HTTP ${res.status}`);
           const data = await res.json();
-          const curVer = data.current_version || (dashboardSummary && dashboardSummary.version) || '3.8.7';
+          const curVer = data.current_version || (dashboardSummary && dashboardSummary.version) || '3.8.8';
           if (chip) chip.textContent = `v${curVer}`;
           if (data.status !== 'ok') {
             if (!silent && detail) detail.textContent = `v${curVer} · Offline / check failed`;
@@ -43275,7 +43297,7 @@
         } else if (!silent) {
           const res = await authFetch(`${backendOrigin}/api/v1/dashboard/summary`);
           const data = res.ok ? await res.json() : null;
-          const curVer = (data && data.version) || (dashboardSummary && dashboardSummary.version) || '3.8.7';
+          const curVer = (data && data.version) || (dashboardSummary && dashboardSummary.version) || '3.8.8';
           if (chip) chip.textContent = `v${curVer}`;
           if (detail) detail.textContent = `v${curVer} · Running live (admin required for OTA)`;
           if (updBtn) updBtn.style.display = 'none';
@@ -44496,6 +44518,7 @@
         if (document.body.classList.contains('has-viewer-open')) return true;
         if (document.getElementById('notifCenterPanel')?.classList.contains('active')) return true;
         if (document.getElementById('musicPlayerOverlay')?.classList.contains('is-open') || document.getElementById('dsLiveOverlayRoot')?.classList.contains('is-open')) return true;
+        if (document.getElementById('screenStreamViewer')?.classList.contains('active')) return true;
         if (document.querySelector('.modal-backdrop.active, #dash-wrap.is-edit-mode')) return true;
         return false;
       };
@@ -44506,7 +44529,7 @@
         const diskList = target.closest('#dashDisksList, #dashPinnedFoldersBody');
         if (diskList && diskList.scrollHeight > diskList.clientHeight + 2) return true;
         return Boolean(target.closest(
-          'input, textarea, select, [contenteditable="true"], .m3-carousel-scroller, #galleryMemoriesStrip, .xb-canvas, .touchpad-surface, .dock-cluster, .dock-search-results, .account-switcher-popover, .modal-backdrop, #notifCenterPanel, #notifCenterBackdrop'
+          'input, textarea, select, [contenteditable="true"], .m3-carousel-scroller, #galleryMemoriesStrip, .xb-canvas, .touchpad-surface, .dock-cluster, .dock-search-results, .account-switcher-popover, .modal-backdrop, #notifCenterPanel, #notifCenterBackdrop, #screenStreamViewer'
         ));
       };
 
@@ -46529,8 +46552,9 @@
 
     <div class="ms-toast-box" id="msToastBox" aria-live="polite"></div>
   </div>
-  <script src="/static/vendor/music-player.js?v=3.8.7"></script>
-  <script src="/static/vendor/doc-scanner.js?v=3.8.7"></script>
-  <script src="/static/vendor/video-player.js?v=3.8.7"></script>
+  <script src="/static/vendor/music-player.js?v=3.8.8"></script>
+  <script src="/static/vendor/doc-scanner.js?v=3.8.8"></script>
+  <script src="/static/vendor/video-player.js?v=3.8.8"></script>
+  <script src="/static/vendor/screen-stream.js?v=3.8.8"></script>
 </body>
 </html>

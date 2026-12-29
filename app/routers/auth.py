@@ -488,6 +488,11 @@ def revoke_all_my_sessions(current_user: Dict[str, Any] = Depends(get_current_us
             disconnect_remote_agent(uname)
         except Exception:
             pass
+        try:
+            from app.routers.screen_stream import disconnect_screen_stream_user
+            disconnect_screen_stream_user(uname, reason="logout_all")
+        except Exception:
+            pass
     return {"status": "ok", "token_version": new_ver, "message": "Seluruh sesi aktif telah dicabut."}
 
 
@@ -638,10 +643,21 @@ def update_my_profile(
         except Exception as exc:
             logger.warning(f"Gagal memutus remote agent username lama '{old_username}': {exc}")
         try:
+            from app.routers.screen_stream import disconnect_screen_stream_user
+            disconnect_screen_stream_user(old_username, reason="username_changed")
+        except Exception as exc:
+            logger.warning(f"Gagal memutus screen stream username lama '{old_username}': {exc}")
+        try:
             from app.routers.mobile_share import migrate_mobile_share_username
             migrate_mobile_share_username(old_username, eff_username)
         except Exception as exc:
             logger.warning(f"Gagal memigrasikan antrean mobile_share '{old_username}' -> '{eff_username}': {exc}")
+    if new_password:
+        try:
+            from app.routers.screen_stream import disconnect_screen_stream_user
+            disconnect_screen_stream_user(eff_username, reason="password_changed")
+        except Exception as exc:
+            logger.warning(f"Gagal memutus screen stream setelah ubah kata sandi '{eff_username}': {exc}")
     if new_username or new_password:
         try:
             if new_username and new_username != old_username:
@@ -1127,6 +1143,11 @@ def delete_user_account(user_id: int, current_user: Dict[str, Any] = Depends(get
             try:
                 from app.routers.remote import disconnect_remote_agent
                 disconnect_remote_agent(uname_del)
+            except Exception:
+                pass
+            try:
+                from app.routers.screen_stream import disconnect_screen_stream_user
+                disconnect_screen_stream_user(uname_del, reason="user_deleted")
             except Exception:
                 pass
         try:

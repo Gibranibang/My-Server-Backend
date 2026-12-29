@@ -1,0 +1,1014 @@
+/* =====================================================================
+   My-Server Screen Stream (Remote PC & Mirror HP)
+   Full-Page Workspace View Stylesheet + Dark Fullscreen WebRTC Viewer
+   Matches My-Server Design System (#docScannerView / #backupView / Tools).
+   Strictly scoped under #screenStreamView and #screenStreamViewer.
+   ZERO bottom sheets. Borderless flat elevation & hairline dividers.
+   ===================================================================== */
+
+#screenStreamView {
+  --ss-font: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', system-ui, sans-serif;
+  --ss-doto: var(--font-doto, 'Doto', 'Plus Jakarta Sans', sans-serif);
+  --ss-canvas: var(--canvas, #F3F4F6);
+  --ss-card: var(--card, #FFFFFF);
+  --ss-card-alt: var(--card-alt, #F6F7F8);
+  --ss-ink: var(--ink, #141619);
+  --ss-muted: var(--ink-muted, #5C635E);
+  --ss-green: var(--brand-green, #4E7A12);
+  --ss-on-green: var(--on-primary, #FFFFFF);
+  --ss-blue: var(--brand-blue, #2F6F95);
+  --ss-blue-soft: rgba(47, 111, 149, 0.12);
+  --ss-accent-bg: var(--accent-card, #E2F1C5);
+  --ss-accent-ink: var(--accent-card-ink, #162109);
+  --ss-line: rgba(20, 22, 25, 0.06);
+  --ss-danger-bg: var(--danger-bg, #FDECEC);
+  --ss-danger-ink: var(--danger-ink, #B42318);
+  --ss-shadow-card: var(--shadow-card, 0 2px 10px rgba(15, 23, 42, 0.025));
+  --ss-radius: var(--radius-card, 24px);
+  --ss-ease-std: cubic-bezier(0.22, 1, 0.36, 1);
+  --ss-ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+
+  width: 100%;
+  min-width: 0;
+  background: transparent;
+  color: var(--ss-ink);
+  font-family: var(--ss-font);
+  flex-direction: column;
+}
+
+html[data-theme="dark"] #screenStreamView {
+  --ss-canvas: var(--canvas, #0D0F10);
+  --ss-card: var(--card, #16191B);
+  --ss-card-alt: var(--card-alt, #1F2326);
+  --ss-ink: var(--ink, #F4F6F8);
+  --ss-muted: var(--ink-muted, #9BA3AB);
+  --ss-green: var(--brand-green, #A6D957);
+  --ss-on-green: var(--on-primary, #111D04);
+  --ss-blue: var(--brand-blue, #58A6D8);
+  --ss-blue-soft: rgba(88, 166, 216, 0.16);
+  --ss-accent-bg: var(--accent-card, #243310);
+  --ss-accent-ink: var(--accent-card-ink, #EEF8D8);
+  --ss-line: rgba(255, 255, 255, 0.07);
+  --ss-danger-bg: rgba(248, 113, 113, 0.16);
+  --ss-danger-ink: #FCA5A5;
+  --ss-shadow-card: none;
+}
+
+#screenStreamView *,
+#screenStreamView *::before,
+#screenStreamView *::after,
+#screenStreamViewer *,
+#screenStreamViewer *::before,
+#screenStreamViewer *::after {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+#screenStreamView [hidden],
+#screenStreamViewer [hidden] {
+  display: none !important;
+}
+
+#screenStreamView .ss-page-wrap {
+  width: 100%;
+  max-width: 1040px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding-bottom: calc(114px + env(safe-area-inset-bottom, 0px));
+}
+
+@media (min-width: 880px) {
+  #screenStreamView .ss-page-wrap {
+    padding-bottom: 42px;
+  }
+}
+
+/* Hero header matching #docScannerView / #toolsView */
+#screenStreamView .hero-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: nowrap;
+  margin-bottom: 2px;
+}
+
+#screenStreamView .hero-title-wrap {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+#screenStreamView .ss-hero-title-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+#screenStreamView .hero-title {
+  margin: 0;
+  font-family: var(--ss-doto);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--ss-ink);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#screenStreamView .hero-sub {
+  margin: 3px 0 0;
+  font-size: 13px;
+  color: var(--ss-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#screenStreamView .hero-pill {
+  flex-shrink: 0;
+  min-height: 38px;
+  padding: 0 15px;
+  border-radius: 999px;
+  border: none;
+  background: var(--ss-card);
+  color: var(--ss-ink);
+  box-shadow: var(--ss-shadow-card);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: transform 140ms var(--ss-ease-std), background-color 180ms ease;
+}
+
+html[data-theme="dark"] #screenStreamView .hero-pill {
+  border: 1px solid var(--ss-line);
+}
+
+#screenStreamView .hero-pill:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+#screenStreamView .ss-count-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 28px;
+  height: 26px;
+  padding: 0 9px;
+  border-radius: 999px;
+  background: var(--ss-accent-bg);
+  color: var(--ss-accent-ink);
+  font-family: var(--ss-doto);
+  font-weight: 700;
+  font-size: 13px;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  border: none;
+  flex-shrink: 0;
+}
+
+#screenStreamView .ss-count-pill.is-popping {
+  animation: ssCountPop 280ms var(--ss-ease-spring);
+}
+
+@keyframes ssCountPop {
+  0% { transform: scale(0.84); }
+  55% { transform: scale(1.08); }
+  100% { transform: scale(1); }
+}
+
+/* Segmented 2-Sub-Menu Switcher (Remote PC | Mirror HP) */
+#screenStreamView .ss-seg-bar {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0;
+  padding: 4px;
+  border-radius: 999px;
+  background: var(--ss-card);
+  border: none;
+  box-shadow: var(--ss-shadow-card);
+  flex-shrink: 0;
+}
+
+html[data-theme="dark"] #screenStreamView .ss-seg-bar {
+  border: 1px solid var(--ss-line);
+  box-shadow: none;
+}
+
+#screenStreamView .ss-seg-pill {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: 4px;
+  width: calc(50% - 4px);
+  border-radius: 999px;
+  background: var(--ss-accent-bg);
+  transition: transform 240ms var(--ss-ease-std);
+  pointer-events: none;
+}
+
+#screenStreamView .ss-seg-bar.pos-1 .ss-seg-pill {
+  transform: translate3d(100%, 0, 0);
+}
+
+#screenStreamView .ss-seg-btn {
+  position: relative;
+  z-index: 1;
+  min-height: 40px;
+  padding: 0 12px;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ss-muted);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  cursor: pointer;
+  transition: color 180ms ease;
+}
+
+#screenStreamView .ss-seg-btn.is-active {
+  color: var(--ss-accent-ink);
+}
+
+/* Responsive Workspace Grid: 1 col (<880px), 2 cols (>=880px) */
+#screenStreamView .ss-main-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  min-width: 0;
+}
+
+@media (min-width: 880px) {
+  #screenStreamView .ss-main-grid {
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+    gap: 16px;
+    align-items: start;
+  }
+}
+
+#screenStreamView .ss-col {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+/* Section header */
+#screenStreamView .ss-sec-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+  padding: 2px 2px 0;
+}
+
+#screenStreamView .ss-sec-label {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--ss-muted);
+}
+
+#screenStreamView .ss-sec-meta {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--ss-muted);
+  white-space: nowrap;
+}
+
+/* Flat borderless cards */
+#screenStreamView .ss-card {
+  background: var(--ss-card);
+  border-radius: var(--ss-radius);
+  padding: 16px;
+  border: none;
+  box-shadow: var(--ss-shadow-card);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+html[data-theme="dark"] #screenStreamView .ss-card {
+  border: 1px solid var(--ss-line);
+  box-shadow: none;
+}
+
+#screenStreamView .ss-list-card {
+  padding: 4px 16px;
+  gap: 0;
+}
+
+/* Standalone Device Cards with Connect button positioned UNDER card info */
+#screenStreamView .ss-device-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+#screenStreamView .ss-device-card {
+  background: var(--ss-card);
+  border-radius: var(--ss-radius);
+  padding: 16px;
+  border: none;
+  box-shadow: var(--ss-shadow-card);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+html[data-theme="dark"] #screenStreamView .ss-device-card {
+  border: 1px solid var(--ss-line);
+  box-shadow: none;
+}
+
+#screenStreamView .ss-device-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  min-width: 0;
+}
+
+#screenStreamView .ss-card-banner {
+  background: var(--ss-accent-bg);
+  color: var(--ss-accent-ink);
+  box-shadow: none;
+}
+
+html[data-theme="dark"] #screenStreamView .ss-card-banner {
+  border: 1px solid rgba(166, 217, 87, 0.25);
+}
+
+#screenStreamView .ss-confirm-card {
+  border: 1.5px solid var(--ss-green);
+}
+
+/* Hairline list rows (used for Trusted Devices) */
+#screenStreamView .ss-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--ss-line);
+  min-width: 0;
+  background: transparent;
+}
+
+#screenStreamView .ss-row:last-child {
+  border-bottom: none;
+}
+
+#screenStreamView .ss-row-main {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+#screenStreamView .ss-row-icon {
+  width: 38px;
+  height: 38px;
+  border-radius: 13px;
+  background: var(--ss-accent-bg);
+  color: var(--ss-accent-ink);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+#screenStreamView .ss-row-icon.is-blue {
+  background: var(--ss-blue-soft);
+  color: var(--ss-blue);
+}
+
+#screenStreamView .ss-row-icon.is-offline {
+  background: var(--ss-card-alt);
+  color: var(--ss-muted);
+}
+
+#screenStreamView .ss-row-text {
+  min-width: 0;
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+#screenStreamView .ss-row-title {
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.28;
+  color: var(--ss-ink);
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+#screenStreamView .ss-row-sub {
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.32;
+  color: var(--ss-muted);
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+#screenStreamView .ss-card-banner .ss-row-title,
+#screenStreamView .ss-card-banner .ss-row-sub {
+  color: var(--ss-accent-ink);
+}
+
+#screenStreamView .ss-banner-main,
+#screenStreamView .ss-confirm-main {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+}
+
+#screenStreamView .ss-row-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+#screenStreamView .ss-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  background: var(--ss-card-alt);
+  color: var(--ss-muted);
+  white-space: nowrap;
+}
+
+#screenStreamView .ss-badge.is-online {
+  background: var(--ss-accent-bg);
+  color: var(--ss-accent-ink);
+}
+
+#screenStreamView .ss-badge.is-blue {
+  background: var(--ss-blue-soft);
+  color: var(--ss-blue);
+}
+
+#screenStreamView .ss-row-action {
+  flex-shrink: 0;
+  min-height: 36px;
+  padding: 0 13px;
+  border-radius: 999px;
+  border: none;
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: transform 140ms var(--ss-ease-std), background-color 160ms ease, color 160ms ease;
+}
+
+#screenStreamView .ss-row-action:active {
+  transform: scale(0.95);
+}
+
+#screenStreamView .ss-btn-primary {
+  background: var(--ss-green);
+  color: var(--ss-on-green);
+}
+
+#screenStreamView .ss-btn-secondary {
+  background: var(--ss-card-alt);
+  color: var(--ss-ink);
+}
+
+html[data-theme="dark"] #screenStreamView .ss-btn-secondary {
+  border: 1px solid var(--ss-line);
+}
+
+#screenStreamView .ss-btn-danger {
+  background: var(--ss-danger-bg);
+  color: var(--ss-danger-ink);
+}
+
+/* 2-Tap Armed Danger: strict #DC2626 / #FFFFFF (4.83:1 WCAG AA) */
+#screenStreamView .ss-btn-danger.is-armed {
+  background: #DC2626 !important;
+  color: #FFFFFF !important;
+  border-color: transparent !important;
+}
+
+#screenStreamView .settings-btn-flex-row {
+  display: flex;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+}
+
+#screenStreamView .settings-btn-flex-row > button {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 40px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: none;
+  box-shadow: none;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  transition: transform 140ms var(--ss-ease-std), background-color 160ms ease, color 160ms ease;
+}
+
+#screenStreamView .settings-btn-flex-row > button:active {
+  transform: scale(0.96);
+}
+
+#screenStreamView .settings-btn-flex-row > button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* Inputs & Custom Pill Select */
+#screenStreamView .ss-field-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+#screenStreamView .ss-field-label {
+  display: block;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--ss-muted);
+  margin-bottom: 5px;
+}
+
+#screenStreamView .ss-input {
+  width: 100%;
+  height: 42px;
+  padding: 0 14px;
+  border: none;
+  border-radius: 14px;
+  background: var(--ss-card-alt);
+  color: var(--ss-ink);
+  font-family: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  outline: none;
+}
+
+#screenStreamView .ss-input:focus {
+  box-shadow: inset 0 0 0 1.5px var(--ss-green);
+}
+
+#screenStreamView .ss-pin-input {
+  font-family: var(--ss-doto);
+  font-weight: 700;
+  font-size: 16px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  font-variant-numeric: tabular-nums;
+}
+
+#screenStreamView .select-pill-wrap.settings-select-full {
+  position: relative;
+  width: 100%;
+  height: 40px;
+}
+
+#screenStreamView .select-pill-wrap.settings-select-full select {
+  width: 100%;
+  height: 40px;
+  padding: 0 34px 0 14px;
+  border: none;
+  border-radius: 999px;
+  background: var(--ss-card-alt);
+  color: var(--ss-ink);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 700;
+  appearance: none;
+  -webkit-appearance: none;
+  background-image: none;
+  outline: none;
+  cursor: pointer;
+}
+
+#screenStreamView .select-pill-wrap.settings-select-full select:focus {
+  box-shadow: inset 0 0 0 1.5px var(--ss-green);
+}
+
+#screenStreamView .select-pill-wrap.settings-select-full .ss-select-chevron {
+  position: absolute;
+  right: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  pointer-events: none;
+  color: var(--ss-muted);
+  display: inline-flex;
+}
+
+/* Generated PIN Box */
+#screenStreamView .ss-pin-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: var(--ss-accent-bg);
+  color: var(--ss-accent-ink);
+}
+
+#screenStreamView .ss-pin-code {
+  font-family: var(--ss-doto);
+  font-weight: 800;
+  font-size: 24px;
+  letter-spacing: 0.18em;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+  user-select: all;
+}
+
+#screenStreamView .ss-pin-ttl {
+  font-family: var(--ss-doto);
+  font-weight: 700;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.08);
+  flex-shrink: 0;
+}
+
+html[data-theme="dark"] #screenStreamView .ss-pin-ttl {
+  background: rgba(255, 255, 255, 0.10);
+}
+
+#screenStreamView .ss-empty {
+  padding: 18px 10px;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ss-muted);
+}
+
+#screenStreamView .ss-feedback {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ss-muted);
+  margin: 0;
+}
+
+#screenStreamView .ss-feedback.is-error {
+  color: var(--ss-danger-ink);
+}
+
+#screenStreamView .ss-feedback.is-ok {
+  color: var(--ss-green);
+}
+
+#screenStreamView .ss-feedback.is-info {
+  color: var(--ss-blue);
+}
+
+#screenStreamView .ss-confirm-timer {
+  font-family: var(--ss-doto);
+  font-weight: 700;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--ss-accent-bg);
+  color: var(--ss-accent-ink);
+  flex-shrink: 0;
+}
+
+#screenStreamView button:focus-visible,
+#screenStreamView input:focus-visible,
+#screenStreamView select:focus-visible,
+#screenStreamViewer button:focus-visible,
+#screenStreamViewer select:focus-visible {
+  outline: 2px solid var(--ss-green, #A6D957);
+  outline-offset: 2px;
+}
+
+#screenStreamView .shake-error {
+  animation: ssShakeError 320ms var(--ss-ease-std);
+}
+
+@keyframes ssShakeError {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  22% { transform: translate3d(-6px, 0, 0); }
+  46% { transform: translate3d(6px, 0, 0); }
+  70% { transform: translate3d(-4px, 0, 0); }
+  88% { transform: translate3d(3px, 0, 0); }
+}
+
+#screenStreamView .text-reveal {
+  animation: ssTextReveal 260ms var(--ss-ease-std);
+}
+
+@keyframes ssTextReveal {
+  from { opacity: 0; transform: translate3d(0, 5px, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+
+/* =====================================================================
+   Fullscreen WebRTC Viewer (Web Browser & Desktop WebView2)
+   Locked Dark Stage: #0D0F10 / #16191B / #A6D957 / #F4F6F8
+   ===================================================================== */
+#screenStreamViewer {
+  position: fixed;
+  inset: 0;
+  z-index: 1700;
+  background: #0D0F10;
+  color: #F4F6F8;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  touch-action: none;
+  transition: opacity 220ms ease, visibility 0s linear 240ms;
+  font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', system-ui, sans-serif;
+}
+
+#screenStreamViewer.active {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transition: opacity 220ms ease, visibility 0s linear 0s;
+}
+
+#screenStreamViewer .ss-viewer-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: calc(10px + env(safe-area-inset-top, 0px)) 12px 10px;
+  background: rgba(22, 25, 27, 0.88);
+  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(18px);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  flex-shrink: 0;
+  min-width: 0;
+  z-index: 2;
+}
+
+#screenStreamViewer .ss-viewer-top-left,
+#screenStreamViewer .ss-viewer-top-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+#screenStreamViewer .ss-viewer-title {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #F4F6F8;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 180px;
+}
+
+#screenStreamViewer .ss-viewer-route-badge {
+  font-family: var(--font-doto, 'Doto', ui-monospace, monospace);
+  font-weight: 700;
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: #243310;
+  color: #EEF8D8;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+#screenStreamViewer .ss-viewer-route-badge.is-p2p {
+  background: rgba(88, 166, 216, 0.22);
+  color: #C7E6FA;
+}
+
+#screenStreamViewer .ss-viewer-route-badge.is-relay {
+  background: rgba(245, 158, 11, 0.22);
+  color: #FDE68A;
+}
+
+#screenStreamViewer .ss-viewer-btn {
+  height: 36px;
+  min-width: 36px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: #1F2326;
+  color: #F4F6F8;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+#screenStreamViewer .ss-viewer-btn.is-active {
+  background: #A6D957;
+  color: #111D04;
+  border-color: transparent;
+}
+
+#screenStreamViewer .ss-viewer-btn.is-danger {
+  background: #DC2626;
+  color: #FFFFFF;
+  border-color: transparent;
+}
+
+#screenStreamViewer .ss-viewer-stage {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  background: #0D0F10;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+#screenStreamViewer #ssViewerVideo {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: #0D0F10;
+  touch-action: none;
+  display: block;
+}
+
+#screenStreamViewer .ss-viewer-placeholder {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 24px;
+  text-align: center;
+  pointer-events: none;
+  color: #9BA3AB;
+}
+
+#screenStreamViewer .ss-viewer-placeholder strong {
+  color: #F4F6F8;
+  font-size: 15px;
+}
+
+#screenStreamViewer .ss-viewer-hud {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 3;
+  background: rgba(22, 25, 27, 0.82);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  border: 1px solid rgba(255, 255, 255, 0.10);
+  border-radius: 16px;
+  padding: 10px 12px;
+  font-family: var(--font-doto, 'Doto', ui-monospace, monospace);
+  font-weight: 700;
+  font-size: 11.5px;
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+  color: #F4F6F8;
+  min-width: 170px;
+  pointer-events: none;
+}
+
+#screenStreamViewer .ss-viewer-hud-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+#screenStreamViewer .ss-viewer-hud-label {
+  color: #9BA3AB;
+}
+
+#screenStreamViewer .ss-viewer-bottombar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 8px 12px calc(10px + env(safe-area-inset-bottom, 0px));
+  background: rgba(22, 25, 27, 0.90);
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  flex-shrink: 0;
+  scrollbar-width: none;
+}
+
+#screenStreamViewer .ss-viewer-bottombar::-webkit-scrollbar {
+  display: none;
+}
+
+#screenStreamViewer .ss-viewer-select {
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: #1F2326;
+  color: #F4F6F8;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  appearance: none;
+  -webkit-appearance: none;
+  background-image: none;
+  flex-shrink: 0;
+}
+
+@media (max-width: 520px) {
+  #screenStreamViewer .ss-viewer-topbar {
+    gap: 5px;
+    padding: calc(8px + env(safe-area-inset-top, 0px)) 8px 8px;
+  }
+
+  #screenStreamViewer .ss-viewer-top-left,
+  #screenStreamViewer .ss-viewer-top-right {
+    gap: 5px;
+  }
+
+  #screenStreamViewer .ss-viewer-title {
+    display: none;
+  }
+
+  #screenStreamViewer .ss-viewer-btn {
+    height: 32px;
+    min-width: 32px;
+    padding: 0 9px;
+    font-size: 11px;
+  }
+
+  #screenStreamViewer .ss-viewer-route-badge {
+    padding: 3px 7px;
+    font-size: 10px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #screenStreamView .ss-seg-pill,
+  #screenStreamView .ss-count-pill.is-popping,
+  #screenStreamView .shake-error,
+  #screenStreamView .text-reveal,
+  #screenStreamViewer {
+    transition-duration: 0.01ms !important;
+    animation: none !important;
+  }
+}

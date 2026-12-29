@@ -53,6 +53,9 @@ REQUIRED_PHASE14_FILES = (
     "app/static/icons/logo-dark-mark.svg",
     "app/static/icons/logo-light-mark.svg",
     "app/static/vendor/myserver-ambient-bg.js",
+    "app/routers/screen_stream.py",
+    "app/static/vendor/screen-stream.js",
+    "app/static/vendor/screen-stream.css",
 )
 
 
@@ -116,7 +119,7 @@ def _sha256_file(path: Path) -> str:
 def build_archives(
     backend_dir: Path,
     desktop_resources_dir: Path | None = None,
-    expected_count: int = 58,
+    expected_count: int = 61,
 ) -> Dict[str, object]:
     entries = collect_runtime_files(backend_dir)
     if expected_count > 0 and len(entries) != expected_count:
@@ -244,7 +247,7 @@ def main() -> int:
     parser.add_argument("--backend-dir", type=Path, default=default_backend)
     parser.add_argument("--resources-dir", type=Path, default=default_desktop_res)
     parser.add_argument("--no-sync", action="store_true", help="Skip syncing to Desktop resources/")
-    parser.add_argument("--expected-count", type=int, default=58)
+    parser.add_argument("--expected-count", type=int, default=61)
     args = parser.parse_args()
 
     res_dir = None if args.no_sync else args.resources_dir

@@ -25,7 +25,7 @@ from app.auth import (
 )
 from app.config import SERVER_VERSION, DB_PATH
 from app.database import init_db, cleanup_database_retention, backup_sqlite_database, get_db
-from app.routers import system, auth, devices, tasks, backup, storage, vms, smb, share, clipboard, mobile_share, ssh, remote, notifications, music_sync, music_library, lyrics, music_autotag, music_automove, doc_scanner, video_player
+from app.routers import system, auth, devices, tasks, backup, storage, vms, smb, share, clipboard, mobile_share, ssh, remote, notifications, music_sync, music_library, lyrics, music_autotag, music_automove, doc_scanner, video_player, screen_stream
 from app.services.dashboard_service import (
     build_pwa_manifest,
     build_service_worker_js,
@@ -177,6 +177,10 @@ async def lifespan(app: FastAPI):
         video_player.init_video_player_tables(DB_PATH)
     except Exception as exc:
         logger.warning(f"Inisialisasi Video Player tables dilewati: {exc}")
+    try:
+        screen_stream.init_screen_stream_tables(DB_PATH)
+    except Exception as exc:
+        logger.warning(f"Inisialisasi Screen Stream tables dilewati: {exc}")
     yield
     _STOP_MAINTENANCE.set()
     music_automove.stop_automove_scheduler()
@@ -376,6 +380,11 @@ def disconnect_realtime_event_session(
     ch = "desktop_agent" if dev_id.startswith("desktop-") else None
     n_sse = disconnect_realtime_subscribers(caller_user, device_id=(dev_id or None), channel=ch)
     n_ws = remote.disconnect_remote_agent(caller_user, device_id=(dev_id or None))
+    n_screen = 0
+    try:
+        n_screen = screen_stream.disconnect_screen_stream_user(caller_user, device_id=(dev_id or None))
+    except Exception:
+        n_screen = 0
     if dev_id and dev_id.startswith("desktop-") and caller_uid > 0:
         try:
             with get_db(DB_PATH) as conn:
@@ -390,7 +399,7 @@ def disconnect_realtime_event_session(
                 )
         except Exception:
             pass
-    return {"status": "ok", "disconnected_sse": n_sse, "disconnected_remote": n_ws}
+    return {"status": "ok", "disconnected_sse": n_sse, "disconnected_remote": n_ws, "disconnected_screen_stream": n_screen}
 
 # Registrasi Router Endpoints
 app.include_router(system.router)
@@ -414,6 +423,7 @@ app.include_router(music_autotag.router)
 app.include_router(music_automove.router)
 app.include_router(doc_scanner.router)
 app.include_router(video_player.router)
+app.include_router(screen_stream.router)
 
 
 def serve_static_bundle(subdir: str, asset_path: str) -> FileResponse:
