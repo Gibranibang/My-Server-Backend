@@ -64,7 +64,7 @@
   var _viewerAutoMuted = false;
   var _viewerAudioEnabled = true;
   var _viewerErrorBanner = '';
-  var _viewerResizeMode = 'flex'; // 'flex' (send display_resize) | 'fit' (window follows app aspect)
+  var _viewerResizeMode = 'fit'; // 'fit' (default, matches main phone window) | 'flex' (send display_resize)
   var _viewerResizeObserver = null;
   var _viewerResizeWindowListener = null;
   var _viewerResizeDebounceTimer = null;
@@ -78,6 +78,7 @@
   var _viewerHudVisible = true;
   var _viewerInputMode = 'abs'; // 'abs' | 'rel'
   var _viewerPrivacyPaused = false;
+  var _viewerPhoneScreenOff = false;
   var _viewerMonitors = [];
   var _viewerHeldCount = 0;
   var _viewerPrevBytes = 0;
@@ -112,6 +113,45 @@
       codec: 'H.264',
       gpu: ''
     };
+  }
+
+  function applyViewerDisplayPowerUi() {
+    var btn = document.getElementById('btnSsDisplayPower');
+    if (!btn) return;
+    btn.classList.toggle('is-active', _viewerPhoneScreenOff);
+    btn.setAttribute('aria-pressed', _viewerPhoneScreenOff ? 'true' : 'false');
+    btn.textContent = _viewerPhoneScreenOff ? t('Screen On', 'Nyalakan Layar') : t('Screen Off', 'Matikan Layar');
+  }
+
+  function setViewerPhoneScreenOff(off) {
+    _viewerPhoneScreenOff = Boolean(off);
+    applyViewerDisplayPowerUi();
+    var sid = _viewerSessionId || (_activeSession && _activeSession.session_id) || '';
+    if (_viewerWs && _viewerWs.readyState === 1 && sid) {
+      try {
+        _viewerWs.send(JSON.stringify({
+          type: 'display_power',
+          session_id: sid,
+          on: !_viewerPhoneScreenOff
+        }));
+      } catch (_) {}
+    }
+  }
+
+  function restorePhoneScreenIfOff() {
+    if (!_viewerPhoneScreenOff) return;
+    var sid = _viewerSessionId || (_activeSession && _activeSession.session_id) || '';
+    _viewerPhoneScreenOff = false;
+    applyViewerDisplayPowerUi();
+    if (_viewerWs && _viewerWs.readyState === 1 && sid) {
+      try {
+        _viewerWs.send(JSON.stringify({
+          type: 'display_power',
+          session_id: sid,
+          on: true
+        }));
+      } catch (_) {}
+    }
   }
 
   function applyViewerPrivacyCurtain() {
@@ -1953,6 +1993,8 @@
       var volBtns = isVirtual
         ? ''
         : '<button type="button" class="ss-viewer-btn" data-ss-nav="4">Vol-</button><button type="button" class="ss-viewer-btn" data-ss-nav="3">Vol+</button>';
+      var screenOffBtn =
+        '<button type="button" class="ss-viewer-btn' + (_viewerPhoneScreenOff ? ' is-active' : '') + '" id="btnSsDisplayPower" aria-pressed="' + (_viewerPhoneScreenOff ? 'true' : 'false') + '" title="' + esc(t('Turn physical phone screen off/on while keeping remote control active (Alt+O)', 'Matikan/nyalakan layar fisik ponsel sambil kontrol jarak jauh tetap aktif (Alt+O)')) + '">' + esc(_viewerPhoneScreenOff ? t('Screen On', 'Nyalakan Layar') : t('Screen Off', 'Matikan Layar')) + '</button>';
       html =
         '<button type="button" class="ss-viewer-btn" data-ss-nav="0">Back</button>' +
         '<button type="button" class="ss-viewer-btn" data-ss-nav="1">Home</button>' +
@@ -1960,6 +2002,7 @@
         audioBtn +
         resizeBtn +
         volBtns +
+        screenOffBtn +
         '<button type="button" class="ss-viewer-btn' + (_viewerPrivacyPaused ? ' is-active' : '') + '" id="btnSsPrivacyPause" title="' + esc(t('Toggle Host Privacy Pause (blackout phone screen, mute audio, and pause control on both devices)', 'Aktifkan/matikan Jeda Privasi Host (gelapkan layar HP, bisukan audio, dan jeda kontrol di kedua perangkat)')) + '" aria-label="' + esc(t('Toggle Host Privacy Pause', 'Aktifkan atau matikan Jeda Privasi Host')) + '">' + esc(_viewerPrivacyPaused ? t('Resume Screen', 'Lanjutkan Layar') : t('Privacy Pause', 'Jeda Privasi')) + '</button>';
     } else {
       var monOpts = _viewerMonitors.length
@@ -2064,6 +2107,10 @@
         _viewerInputMode = _viewerInputMode === 'abs' ? 'rel' : 'abs';
         btn.textContent = _viewerInputMode === 'abs' ? 'Direct' : 'Trackpad';
         btn.classList.toggle('is-active', _viewerInputMode === 'rel');
+        return;
+      }
+      if (btn.id === 'btnSsDisplayPower') {
+        setViewerPhoneScreenOff(!_viewerPhoneScreenOff);
         return;
       }
       if (btn.id === 'btnSsPrivacyPause') {
@@ -2193,8 +2240,16 @@
       return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || el.isContentEditable;
     };
     window.addEventListener('keydown', function (ev) {
-      if (!isViewerOpen() || !_viewerInputDc || _viewerInputDc.readyState !== 'open') return;
+      if (!isViewerOpen()) return;
       if (isTypingTarget(document.activeElement)) return;
+      var isAndroidViewer = Boolean(_viewerTarget && (_viewerTarget.target_kind === 'android_host' || _viewerTarget.platform === 'android'));
+      if (isAndroidViewer && ev.altKey && !ev.ctrlKey && !ev.metaKey && !ev.shiftKey && !ev.repeat &&
+          (ev.code === 'KeyO' || (ev.key && ev.key.toLowerCase() === 'o'))) {
+        ev.preventDefault();
+        setViewerPhoneScreenOff(!_viewerPhoneScreenOff);
+        return;
+      }
+      if (!_viewerInputDc || _viewerInputDc.readyState !== 'open') return;
       var mapped = mapKeyboardCodeToScancode(ev.code);
       if (mapped) {
         ev.preventDefault();
@@ -2613,6 +2668,9 @@
             } else if (msg.type === 'privacy_pause') {
               _viewerPrivacyPaused = Boolean(msg.paused);
               applyViewerPrivacyCurtain();
+            } else if (msg.type === 'display_power') {
+              _viewerPhoneScreenOff = !Boolean(msg.on);
+              applyViewerDisplayPowerUi();
             } else if (msg.type === 'monitor_list' && Array.isArray(msg.monitors)) {
               _viewerMonitors = msg.monitors;
               renderViewerBottomBar();
@@ -2744,11 +2802,20 @@
     var dpr = Math.min(2, Math.max(1, window.devicePixelRatio || 1));
     var w = cssW * dpr;
     var h = cssH * dpr;
+    // Virtual display DPI is fixed at 320 (2px = 1dp). Keep shorter side >= 720px
+    // so logical width stays >= 360dp and mobile apps never zoom or clip in Flex mode.
+    var minShort = 720;
+    var shortSide = Math.min(w, h);
+    if (shortSide < minShort) {
+      var upScale = minShort / Math.max(1, shortSide);
+      w *= upScale;
+      h *= upScale;
+    }
     var maxSide = Math.max(w, h);
-    if (maxSide > 1280) {
-      var scale = 1280 / maxSide;
-      w *= scale;
-      h *= scale;
+    if (maxSide > 1920) {
+      var downScale = 1920 / maxSide;
+      w *= downScale;
+      h *= downScale;
     }
     var safeW = Math.max(320, Math.min(1920, Math.round(w))) & ~1;
     var safeH = Math.max(320, Math.min(1920, Math.round(h))) & ~1;
@@ -2807,6 +2874,7 @@
 
   function teardownViewerWebRtc() {
     detachVirtualResizeObserver();
+    restorePhoneScreenIfOff();
     sendReleaseAll();
     if (_viewerStatsTimer) { clearInterval(_viewerStatsTimer); _viewerStatsTimer = null; }
     if (_viewerHeartbeatTimer) { clearInterval(_viewerHeartbeatTimer); _viewerHeartbeatTimer = null; }
@@ -2837,6 +2905,7 @@
     _viewerStream = null;
     _viewerAutoMuted = false;
     _viewerPrivacyPaused = false;
+    _viewerPhoneScreenOff = false;
     _viewerErrorBanner = '';
     _viewerInitialAutoFitDone = false;
     _viewerSuppressResizeUntil = 0;
@@ -2908,8 +2977,9 @@
     if (titleEl) titleEl.textContent = _viewerTarget.device_name || _viewerTarget.host_device_id || 'Remote Screen';
     _viewerHudVisible = true;
     _viewerPrivacyPaused = false;
+    _viewerPhoneScreenOff = false;
     _viewerErrorBanner = '';
-    _viewerResizeMode = 'flex';
+    _viewerResizeMode = 'fit';
     _viewerInitialAutoFitDone = false;
     _viewerSuppressResizeUntil = 0;
     _viewerLastSentResizeKey = '';
@@ -2986,6 +3056,7 @@
   }
 
   function closeViewer() {
+    restorePhoneScreenIfOff();
     if (_viewerTarget && _viewerTarget.display_mode === 'virtual' && _viewerWs && _viewerWs.readyState === 1) {
       var parentId = _viewerTarget.parent_host_device_id || '';
       if (parentId) {
@@ -3159,6 +3230,7 @@
   try {
     window.addEventListener('pagehide', function () {
       if (!isDedicatedViewerWindow()) return;
+      restorePhoneScreenIfOff();
       if (_viewerHeldCount > 0) sendReleaseAll();
       if (_viewerTarget && _viewerTarget.display_mode === 'virtual' && _viewerWs && _viewerWs.readyState === 1 && _viewerTarget.parent_host_device_id) {
         try {

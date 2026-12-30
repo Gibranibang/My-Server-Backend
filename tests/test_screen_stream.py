@@ -863,6 +863,49 @@ class TestScreenStreamFase0(unittest.TestCase):
 
         asyncio.run(_run())
 
+    def test_display_power_relay(self):
+        import json
+
+        class _FakeWs:
+            def __init__(self):
+                self.sent = []
+
+            async def send_text(self, text):
+                self.sent.append(json.loads(text))
+
+        async def _run():
+            viewer_ws = _FakeWs()
+            phone_ws = _FakeWs()
+            screen_stream._PEERS[(1, "pc_p")] = {
+                "user_id": 1, "username": "alice", "device_id": "pc_p",
+                "platform": "windows", "role": "client", "ws": viewer_ws,
+            }
+            screen_stream._PEERS[(1, "and_p")] = {
+                "user_id": 1, "username": "alice", "device_id": "and_p",
+                "platform": "android", "role": "both", "display_mode": "main", "ws": phone_ws,
+            }
+            screen_stream._SESSIONS["s_pwr"] = screen_stream._build_session_dict(
+                session_id="s_pwr", host_user_id=1, host_username="alice",
+                host_device_id="and_p", host_device_name="Phone",
+                client_user_id=1, client_username="alice",
+                client_device_id="pc_p", client_device_name="PC",
+                mode="control", cross_account=False, state="streaming",
+            )
+
+            await screen_stream._handle_relay_message(
+                viewer_ws, screen_stream._PEERS[(1, "pc_p")], "display_power",
+                {"session_id": "s_pwr", "on": False},
+            )
+            self.assertEqual(phone_ws.sent[-1], {"type": "display_power", "session_id": "s_pwr", "on": False})
+
+            await screen_stream._handle_relay_message(
+                viewer_ws, screen_stream._PEERS[(1, "pc_p")], "display_power",
+                {"session_id": "s_pwr", "on": True},
+            )
+            self.assertEqual(phone_ws.sent[-1], {"type": "display_power", "session_id": "s_pwr", "on": True})
+
+        asyncio.run(_run())
+
 
 if __name__ == "__main__":
     unittest.main()

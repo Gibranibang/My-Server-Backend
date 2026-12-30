@@ -1438,6 +1438,8 @@ async def _handle_relay_message(
         out["preset"] = preset if preset in ("auto", "720p60", "1080p60", "1440p60") else "auto"
     elif msg_type == "privacy_pause":
         out["paused"] = bool(msg.get("paused", False))
+    elif msg_type == "display_power":
+        out["on"] = bool(msg.get("on", True))
     elif msg_type == "display_resize":
         host_peer = _PEERS.get(host_key)
         if str((host_peer or {}).get("display_mode") or "main").lower() != "virtual":
@@ -1852,6 +1854,7 @@ async def screen_stream_ws(
                 "monitor_select",
                 "quality_select",
                 "privacy_pause",
+                "display_power",
                 "display_resize",
             ):
                 await _handle_relay_message(ws, peer, msg_type, msg)
