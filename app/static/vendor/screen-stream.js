@@ -60,6 +60,7 @@
   var _viewerPrevStatsTs = 0;
   var _viewerPrevFrames = 0;
   var _viewerConnectedAt = 0;
+  var _viewerLastVideoAspectKey = '';
   var _viewerLastStats = {
     route_tier: 'lan',
     fps: 0,
@@ -76,6 +77,7 @@
     _viewerPrevStatsTs = 0;
     _viewerPrevFrames = 0;
     _viewerConnectedAt = 0;
+    _viewerLastVideoAspectKey = '';
     _viewerLastStats = {
       route_tier: 'lan',
       fps: 0,
@@ -146,6 +148,9 @@
 
   function getApiBase() {
     try {
+      if (window.__MYSERVER_SCREEN_VIEWER_BOOTSTRAP__ && window.__MYSERVER_SCREEN_VIEWER_BOOTSTRAP__.apiBase) {
+        return String(window.__MYSERVER_SCREEN_VIEWER_BOOTSTRAP__.apiBase).replace(/\/+$/, '');
+      }
       if (typeof window.backendOrigin === 'string' && window.backendOrigin.trim()) {
         return window.backendOrigin.replace(/\/+$/, '');
       }
@@ -158,6 +163,10 @@
 
   function getSignalingWsBase() {
     try {
+      if (window.__MYSERVER_SCREEN_VIEWER_BOOTSTRAP__ && window.__MYSERVER_SCREEN_VIEWER_BOOTSTRAP__.wsBase) {
+        var bWs = String(window.__MYSERVER_SCREEN_VIEWER_BOOTSTRAP__.wsBase).trim().replace(/\/+$/, '');
+        if (bWs && !isLoopbackUrl(bWs)) return bWs;
+      }
       var direct = (typeof window.__MYSERVER_ACTIVE_SERVER_URL__ === 'string')
         ? window.__MYSERVER_ACTIVE_SERVER_URL__.trim().replace(/\/+$/, '')
         : '';
@@ -170,6 +179,9 @@
 
   function getAuthToken() {
     try {
+      if (window.__MYSERVER_SCREEN_VIEWER_BOOTSTRAP__ && window.__MYSERVER_SCREEN_VIEWER_BOOTSTRAP__.token) {
+        return String(window.__MYSERVER_SCREEN_VIEWER_BOOTSTRAP__.token);
+      }
       if (typeof window.authToken === 'string' && window.authToken) return window.authToken;
       if (typeof authToken === 'string' && authToken) return authToken;
       return localStorage.getItem('myserver_auth_token') ||
@@ -182,6 +194,9 @@
 
   function getDeviceId() {
     try {
+      if (window.__MYSERVER_SCREEN_VIEWER_BOOTSTRAP__ && window.__MYSERVER_SCREEN_VIEWER_BOOTSTRAP__.deviceId) {
+        return String(window.__MYSERVER_SCREEN_VIEWER_BOOTSTRAP__.deviceId);
+      }
       var id = localStorage.getItem('myserver_screen_device_id');
       if (!id) {
         id = 'web_' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
@@ -194,6 +209,9 @@
   }
 
   function getDeviceName() {
+    if (window.__MYSERVER_SCREEN_VIEWER_BOOTSTRAP__ && window.__MYSERVER_SCREEN_VIEWER_BOOTSTRAP__.deviceName) {
+      return String(window.__MYSERVER_SCREEN_VIEWER_BOOTSTRAP__.deviceName);
+    }
     if (window.__MYSERVER_DESKTOP_SHELL__) return 'My-Server Desktop';
     if (window.MyServerNativeAndroid) return 'My-Server Android';
     return 'Web Browser';
@@ -1528,7 +1546,7 @@
         '<button type="button" class="ss-viewer-btn" data-ss-nav="2">Recents</button>' +
         '<button type="button" class="ss-viewer-btn" data-ss-nav="4">Vol-</button>' +
         '<button type="button" class="ss-viewer-btn" data-ss-nav="3">Vol+</button>' +
-        '<button type="button" class="ss-viewer-btn' + (_viewerPrivacyPaused ? ' is-active' : '') + '" id="btnSsPrivacyPause" title="' + esc(t('Pause phone screen, audio, and remote control', 'Jeda layar, audio, dan kontrol ponsel')) + '">' + esc(_viewerPrivacyPaused ? t('Resume Screen', 'Lanjutkan Layar') : t('Privacy Pause', 'Jeda Privasi')) + '</button>';
+        '<button type="button" class="ss-viewer-btn' + (_viewerPrivacyPaused ? ' is-active' : '') + '" id="btnSsPrivacyPause" title="' + esc(t('Toggle Host Privacy Pause (blackout phone screen, mute audio, and pause control on both devices)', 'Aktifkan/matikan Jeda Privasi Host (gelapkan layar HP, bisukan audio, dan jeda kontrol di kedua perangkat)')) + '" aria-label="' + esc(t('Toggle Host Privacy Pause', 'Aktifkan atau matikan Jeda Privasi Host')) + '">' + esc(_viewerPrivacyPaused ? t('Resume Screen', 'Lanjutkan Layar') : t('Privacy Pause', 'Jeda Privasi')) + '</button>';
     } else {
       var monOpts = _viewerMonitors.length
         ? _viewerMonitors.map(function (m) {
@@ -1685,6 +1703,9 @@
       };
       video.addEventListener('pointermove', function (ev) {
         if (!_viewerInputDc || _viewerInputDc.readyState !== 'open') return;
+        if (_viewerHeldCount > 0 && ev.pointerType === 'mouse' && ev.buttons === 0) {
+          sendReleaseAll();
+        }
         if (_viewerInputMode === 'rel') {
           sendMoveRel(ev.movementX || 0, ev.movementY || 0);
         } else {
@@ -1705,6 +1726,9 @@
         sendMouseBtn(b, false);
       });
       video.addEventListener('pointercancel', function () {
+        if (_viewerHeldCount > 0) sendReleaseAll();
+      });
+      video.addEventListener('pointerleave', function () {
         if (_viewerHeldCount > 0) sendReleaseAll();
       });
       video.addEventListener('wheel', function (ev) {
@@ -1740,6 +1764,12 @@
         ev.preventDefault();
         sendKeyScancode(mapped[0], false, mapped[1]);
       }
+    });
+    window.addEventListener('blur', function () {
+      if (isViewerOpen() && _viewerHeldCount > 0) sendReleaseAll();
+    });
+    document.addEventListener('visibilitychange', function () {
+      if (document.hidden && isViewerOpen() && _viewerHeldCount > 0) sendReleaseAll();
     });
   }
 
@@ -1859,6 +1889,9 @@
 
       var hidePlaceholderWhenReady = function () {
         var vid = document.getElementById('ssViewerVideo');
+        if (vid && vid.videoWidth > 0 && vid.videoHeight > 0) {
+          fitDedicatedViewerWindowToVideo(vid);
+        }
         if (_viewerPrivacyPaused) return;
         if (vid && vid.videoWidth > 0 && vid.videoHeight > 0) {
           if (placeholder) placeholder.hidden = true;
@@ -2106,6 +2139,9 @@
               _viewerLastStats.codec = String(codecMap[videoIn.codecId].mimeType).replace(/^video\//i, '').toUpperCase();
             }
             var vid = document.getElementById('ssViewerVideo');
+            if (vid && vid.videoWidth > 0 && vid.videoHeight > 0) {
+              fitDedicatedViewerWindowToVideo(vid);
+            }
             if (!_viewerPrivacyPaused) {
               if (decoded > 0 && vid && vid.videoWidth > 0 && vid.videoHeight > 0) {
                 if (placeholder) placeholder.hidden = true;
@@ -2178,34 +2214,59 @@
     if (vid) vid.srcObject = null;
   }
 
-  function openViewer(target) {
+  function fitDedicatedViewerWindowToVideo(vid) {
+    if (!isDedicatedViewerWindow() || !isDesktopTauri()) return;
+    if (!vid || !vid.videoWidth || !vid.videoHeight) return;
+    var key = vid.videoWidth + 'x' + vid.videoHeight;
+    if (key === _viewerLastVideoAspectKey) return;
+    _viewerLastVideoAspectKey = key;
+    try {
+      var tw = window.__TAURI__ && window.__TAURI__.window;
+      if (!tw || typeof tw.getCurrentWindow !== 'function' || typeof tw.LogicalSize !== 'function') return;
+      var win = tw.getCurrentWindow();
+      var vw = vid.videoWidth;
+      var vh = vid.videoHeight;
+      var isPortrait = vh > vw;
+      var topBar = document.querySelector('#screenStreamViewer .ss-viewer-topbar');
+      var botBar = document.querySelector('#screenStreamViewer .ss-viewer-bottombar');
+      var chromeH = Math.max(88, ((topBar && topBar.offsetHeight) || 56) + ((botBar && botBar.offsetHeight) || 52));
+      var availW = Math.max(360, ((window.screen && window.screen.availWidth) || 1280) * 0.88);
+      var availH = Math.max(480, ((window.screen && window.screen.availHeight) || 800) * 0.88);
+      var maxStageH = Math.max(240, availH - chromeH);
+      var stageW, stageH;
+      if (isPortrait) {
+        stageH = Math.min(760, maxStageH);
+        stageW = stageH * (vw / vh);
+        if (stageW > availW) {
+          stageW = availW;
+          stageH = stageW * (vh / vw);
+        }
+        stageW = Math.max(360, stageW);
+      } else {
+        var isAndroidHost = _viewerTarget && (_viewerTarget.target_kind === 'android_host' || _viewerTarget.platform === 'android');
+        stageW = Math.min(isAndroidHost ? 960 : 1120, availW);
+        stageH = stageW * (vh / vw);
+        if (stageH > maxStageH) {
+          stageH = maxStageH;
+          stageW = stageH * (vw / vh);
+        }
+      }
+      var minW = isPortrait ? 280 : 480;
+      var minH = isPortrait ? 480 : 300;
+      var targetW = Math.max(minW, Math.round(stageW));
+      var targetH = Math.max(minH, Math.round(stageH + chromeH));
+      Promise.resolve(win.setMinSize(new tw.LogicalSize(minW, minH)))
+        .catch(function () {})
+        .then(function () {
+          return win.setSize(new tw.LogicalSize(targetW, targetH));
+        })
+        .catch(function () {});
+    } catch (_) {}
+  }
+
+  function openInlineViewer(target) {
     mountDom();
     _viewerTarget = target || { device_name: 'Remote Screen', target_kind: 'pc_host' };
-    var isAndroidHost = _viewerTarget.target_kind === 'android_host' || _viewerTarget.platform === 'android';
-    if (!isAndroidHost && window.MyServerNativeAndroid && typeof window.MyServerNativeAndroid.openNativeRemoteScreen === 'function') {
-      try {
-        var launched = window.MyServerNativeAndroid.openNativeRemoteScreen(JSON.stringify({
-          backendOrigin: getApiBase(),
-          authToken: getAuthToken(),
-          deviceId: getDeviceId(),
-          deviceName: getDeviceName(),
-          hostDeviceId: _viewerTarget.host_device_id || _viewerTarget.device_id || '',
-          hostDeviceName: _viewerTarget.device_name || 'Remote PC',
-          mode: _viewerTarget.mode || 'control',
-          guestTicket: _viewerTarget.guest_ticket || null,
-          pinCode: _viewerTarget.pin_code || null
-        }));
-        if (launched) {
-          _activeSession = {
-            session_id: 'native_' + Date.now(),
-            peer_name: _viewerTarget.device_name || _viewerTarget.host_device_id || 'Remote PC',
-            route_tier: 'lan'
-          };
-          renderActiveSession();
-          return;
-        }
-      } catch (_) {}
-    }
     var viewer = document.getElementById(VIEWER_ID);
     var titleEl = document.getElementById('ssViewerTitle');
     if (titleEl) titleEl.textContent = _viewerTarget.device_name || _viewerTarget.host_device_id || 'Remote Screen';
@@ -2217,8 +2278,58 @@
     renderViewerBottomBar();
     updateViewerHud();
     if (viewer) viewer.classList.add('active');
+    var bootEl = document.getElementById('ssViewerBoot');
+    if (bootEl && bootEl.parentNode) bootEl.parentNode.removeChild(bootEl);
     safeScrollLock();
     startViewerWebRtc(_viewerTarget);
+  }
+
+  function openViewer(target) {
+    var tgt = target || { device_name: 'Remote Screen', target_kind: 'pc_host' };
+    var isAndroidHost = tgt.target_kind === 'android_host' || tgt.platform === 'android';
+    if (!isAndroidHost && window.MyServerNativeAndroid && typeof window.MyServerNativeAndroid.openNativeRemoteScreen === 'function') {
+      try {
+        var launched = window.MyServerNativeAndroid.openNativeRemoteScreen(JSON.stringify({
+          backendOrigin: getApiBase(),
+          authToken: getAuthToken(),
+          deviceId: getDeviceId(),
+          deviceName: getDeviceName(),
+          hostDeviceId: tgt.host_device_id || tgt.device_id || '',
+          hostDeviceName: tgt.device_name || 'Remote PC',
+          mode: tgt.mode || 'control',
+          guestTicket: tgt.guest_ticket || null,
+          pinCode: tgt.pin_code || null
+        }));
+        if (launched) {
+          _activeSession = {
+            session_id: 'native_' + Date.now(),
+            peer_name: tgt.device_name || tgt.host_device_id || 'Remote PC',
+            route_tier: 'lan'
+          };
+          renderActiveSession();
+          return;
+        }
+      } catch (_) {}
+    }
+    if (isDesktopTauri() && !isDedicatedViewerWindow()) {
+      tauriInvoke('open_screen_viewer_window', { params: tgt }).then(function () {
+        _activeSession = {
+          session_id: 'win_' + Date.now(),
+          peer_name: tgt.device_name || tgt.host_device_id || 'Remote Screen',
+          route_tier: 'lan'
+        };
+        renderActiveSession();
+      }).catch(function (err) {
+        notifyToast(
+          t('Opening Inline Viewer', 'Membuka Viewer Langsung'),
+          (err && err.message) ? err.message : t('Dedicated window unavailable.', 'Jendela terpisah tidak tersedia.'),
+          'info'
+        );
+        openInlineViewer(tgt);
+      });
+      return;
+    }
+    openInlineViewer(tgt);
   }
 
   function isDedicatedViewerWindow() {
@@ -2383,11 +2494,17 @@
   try {
     if (isDedicatedViewerWindow()) {
       var bootDedicatedViewer = function () {
+        try {
+          document.documentElement.style.background = '#0D0F10';
+          if (document.body) document.body.style.background = '#0D0F10';
+        } catch (_) {}
         mountDom();
         var viewer = document.getElementById(VIEWER_ID);
         if (viewer) viewer.classList.add('active');
         var stateText = document.getElementById('ssViewerStateText');
         if (stateText) stateText.textContent = t('Preparing secure connection...', 'Menyiapkan koneksi aman...');
+        var bootEl = document.getElementById('ssViewerBoot');
+        if (bootEl && bootEl.parentNode) bootEl.parentNode.removeChild(bootEl);
         var deadline = Date.now() + 5000;
         var waitForBootstrap = function () {
           var params = (window.__MYSERVER_SCREEN_VIEWER_PARAMS__ && typeof window.__MYSERVER_SCREEN_VIEWER_PARAMS__ === 'object')
@@ -2400,7 +2517,7 @@
             openViewer(params);
             return;
           }
-          setTimeout(waitForBootstrap, 120);
+          setTimeout(waitForBootstrap, 80);
         };
         waitForBootstrap();
       };
