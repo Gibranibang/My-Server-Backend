@@ -56,6 +56,10 @@
   var _viewerPrivacyPaused = false;
   var _viewerMonitors = [];
   var _viewerHeldCount = 0;
+  var _viewerPrevBytes = 0;
+  var _viewerPrevStatsTs = 0;
+  var _viewerPrevFrames = 0;
+  var _viewerConnectedAt = 0;
   var _viewerLastStats = {
     route_tier: 'lan',
     fps: 0,
@@ -66,6 +70,47 @@
     codec: 'H.264',
     gpu: ''
   };
+
+  function resetViewerStats() {
+    _viewerPrevBytes = 0;
+    _viewerPrevStatsTs = 0;
+    _viewerPrevFrames = 0;
+    _viewerConnectedAt = 0;
+    _viewerLastStats = {
+      route_tier: 'lan',
+      fps: 0,
+      net_rtt_ms: 0,
+      jitter_ms: 0,
+      packet_loss_pct: 0,
+      bitrate_kbps: 0,
+      codec: 'H.264',
+      gpu: ''
+    };
+  }
+
+  function applyViewerPrivacyCurtain() {
+    var placeholder = document.getElementById('ssViewerPlaceholder');
+    var stateText = document.getElementById('ssViewerStateText');
+    var stateSub = document.getElementById('ssViewerStateSub');
+    var vid = document.getElementById('ssViewerVideo');
+    var pBtn = document.getElementById('btnSsPrivacyPause');
+    if (pBtn) {
+      pBtn.classList.toggle('is-active', _viewerPrivacyPaused);
+      pBtn.textContent = _viewerPrivacyPaused ? t('Resume Screen', 'Lanjutkan Layar') : t('Privacy Pause', 'Jeda Privasi');
+    }
+    if (_viewerPrivacyPaused) {
+      if (placeholder) placeholder.hidden = false;
+      if (stateText) stateText.textContent = t('Privacy Pause Active', 'Jeda Privasi Aktif');
+      if (stateSub) stateSub.textContent = t('Phone screen, audio, and remote control are paused.', 'Layar, audio, dan kontrol jarak jauh ponsel dijeda.');
+      return;
+    }
+    if (vid && vid.videoWidth > 0 && vid.videoHeight > 0) {
+      if (placeholder) placeholder.hidden = true;
+    } else if (stateText) {
+      stateText.textContent = t('Waiting for video frame...', 'Menunggu frame video...');
+      if (stateSub) stateSub.textContent = t('Waiting for H.264 keyframe over DTLS-SRTP', 'Menunggu keyframe H.264 lewat DTLS-SRTP');
+    }
+  }
 
   function isIdLang() {
     try {
@@ -1483,7 +1528,7 @@
         '<button type="button" class="ss-viewer-btn" data-ss-nav="2">Recents</button>' +
         '<button type="button" class="ss-viewer-btn" data-ss-nav="4">Vol-</button>' +
         '<button type="button" class="ss-viewer-btn" data-ss-nav="3">Vol+</button>' +
-        '<button type="button" class="ss-viewer-btn' + (_viewerPrivacyPaused ? ' is-active' : '') + '" id="btnSsPrivacyPause">Privacy</button>';
+        '<button type="button" class="ss-viewer-btn' + (_viewerPrivacyPaused ? ' is-active' : '') + '" id="btnSsPrivacyPause" title="' + esc(t('Pause phone screen, audio, and remote control', 'Jeda layar, audio, dan kontrol ponsel')) + '">' + esc(_viewerPrivacyPaused ? t('Resume Screen', 'Lanjutkan Layar') : t('Privacy Pause', 'Jeda Privasi')) + '</button>';
     } else {
       var monOpts = _viewerMonitors.length
         ? _viewerMonitors.map(function (m) {
@@ -1557,7 +1602,7 @@
       }
       if (btn.id === 'btnSsPrivacyPause') {
         _viewerPrivacyPaused = !_viewerPrivacyPaused;
-        btn.classList.toggle('is-active', _viewerPrivacyPaused);
+        applyViewerPrivacyCurtain();
         var sid = _viewerSessionId || (_activeSession && _activeSession.session_id) || '';
         if (_viewerWs && _viewerWs.readyState === 1 && sid) {
           _viewerWs.send(JSON.stringify({ type: 'privacy_pause', session_id: sid, paused: _viewerPrivacyPaused }));
@@ -1658,6 +1703,9 @@
       video.addEventListener('pointerup', function (ev) {
         var b = ev.button === 2 ? 1 : (ev.button === 1 ? 2 : 0);
         sendMouseBtn(b, false);
+      });
+      video.addEventListener('pointercancel', function () {
+        if (_viewerHeldCount > 0) sendReleaseAll();
       });
       video.addEventListener('wheel', function (ev) {
         if (!_viewerInputDc || _viewerInputDc.readyState !== 'open') return;
@@ -1775,11 +1823,13 @@
     disconnectHubWs();
     teardownViewerWebRtc();
     var stateText = document.getElementById('ssViewerStateText');
+    var stateSub = document.getElementById('ssViewerStateSub');
     var placeholder = document.getElementById('ssViewerPlaceholder');
     var unmuteBtn = document.getElementById('btnSsViewerUnmute');
     if (unmuteBtn) unmuteBtn.hidden = true;
     if (placeholder) placeholder.hidden = false;
     if (stateText) stateText.textContent = t('Negotiating ICE & DTLS-SRTP...', 'Menegosiasikan ICE & DTLS-SRTP...');
+    if (stateSub) stateSub.textContent = t('Waiting for video frames over DTLS-SRTP', 'Menunggu frame video lewat DTLS-SRTP');
 
     var tok = getAuthToken();
     if (!tok || typeof RTCPeerConnection === 'undefined') {
@@ -1808,7 +1858,11 @@
       _viewerInputDc = inputDc;
 
       var hidePlaceholderWhenReady = function () {
-        if (placeholder) placeholder.hidden = true;
+        var vid = document.getElementById('ssViewerVideo');
+        if (_viewerPrivacyPaused) return;
+        if (vid && vid.videoWidth > 0 && vid.videoHeight > 0) {
+          if (placeholder) placeholder.hidden = true;
+        }
       };
 
       pc.ontrack = function (ev) {
@@ -1830,9 +1884,7 @@
         }
         vid.onloadeddata = hidePlaceholderWhenReady;
         vid.onplaying = hidePlaceholderWhenReady;
-        if (ev.track && ev.track.kind === 'video') {
-          ev.track.onunmute = hidePlaceholderWhenReady;
-        }
+        vid.onresize = hidePlaceholderWhenReady;
         var playPromise = vid.play();
         if (playPromise && typeof playPromise.catch === 'function') {
           playPromise.catch(function () {
@@ -1849,7 +1901,10 @@
         if (iceState === 'checking') {
           if (stateText) stateText.textContent = t('Checking peer connection (ICE)...', 'Memeriksa jalur P2P (ICE)...');
         } else if (iceState === 'connected' || iceState === 'completed') {
-          if (stateText) stateText.textContent = t('Connected — waiting for first frame...', 'Terhubung — menunggu frame pertama...');
+          if (!_viewerConnectedAt) _viewerConnectedAt = Date.now();
+          if (!_viewerPrivacyPaused && stateText) {
+            stateText.textContent = t('Connected — waiting for first frame...', 'Terhubung — menunggu frame pertama...');
+          }
         } else if (iceState === 'disconnected') {
           if (placeholder) placeholder.hidden = false;
           if (stateText) stateText.textContent = t('Connection interrupted — recovering...', 'Koneksi terganggu — memulihkan...');
@@ -1905,8 +1960,9 @@
               flushPendingIceCandidates();
             }
           });
-        }).catch(function () {
+        }).catch(function (err) {
           _viewerOfferSent = false;
+          if (stateText) stateText.textContent = t('Failed to create WebRTC offer: ', 'Gagal membuat WebRTC offer: ') + (err && err.message ? err.message : '');
         });
       };
 
@@ -1982,9 +2038,14 @@
                 closeViewer();
               }
             } else if (msg.type === 'sdp_answer' && pc) {
-              pc.setRemoteDescription({ type: 'answer', sdp: msg.sdp }).catch(function () {});
+              pc.setRemoteDescription({ type: 'answer', sdp: msg.sdp }).catch(function (err) {
+                if (stateText) stateText.textContent = t('SDP answer rejected: ', 'SDP answer ditolak: ') + (err && err.message ? err.message : '');
+              });
             } else if (msg.type === 'ice_candidate' && pc && msg.candidate) {
               pc.addIceCandidate({ candidate: msg.candidate, sdpMid: msg.sdp_mid, sdpMLineIndex: msg.sdp_mline_index }).catch(function () {});
+            } else if (msg.type === 'privacy_pause') {
+              _viewerPrivacyPaused = Boolean(msg.paused);
+              applyViewerPrivacyCurtain();
             } else if (msg.type === 'monitor_list' && Array.isArray(msg.monitors)) {
               _viewerMonitors = msg.monitors;
               renderViewerBottomBar();
@@ -2008,14 +2069,73 @@
       _viewerStatsTimer = setInterval(function () {
         if (!_viewerPc || typeof _viewerPc.getStats !== 'function') return;
         _viewerPc.getStats().then(function (reports) {
+          var codecMap = {};
+          var candMap = {};
+          var activePair = null;
+          var videoIn = null;
           reports.forEach(function (r) {
-            if (r.type === 'inbound-rtp' && r.kind === 'video') {
-              _viewerLastStats.fps = r.framesPerSecond || _viewerLastStats.fps;
-              _viewerLastStats.jitter_ms = (r.jitter || 0) * 1000;
-            } else if (r.type === 'candidate-pair' && r.state === 'succeeded') {
-              _viewerLastStats.net_rtt_ms = (r.currentRoundTripTime || 0) * 1000;
+            if (r.type === 'codec') codecMap[r.id] = r;
+            else if (r.type === 'local-candidate' || r.type === 'remote-candidate') candMap[r.id] = r;
+            else if (r.type === 'candidate-pair' && (r.nominated || r.state === 'succeeded')) {
+              if (!activePair || r.nominated) activePair = r;
+            } else if (r.type === 'inbound-rtp' && r.kind === 'video') {
+              videoIn = r;
             }
           });
+          var nowTs = Date.now();
+          if (videoIn) {
+            var bytes = Number(videoIn.bytesReceived || 0);
+            var decoded = Number(videoIn.framesDecoded || 0);
+            var lost = Number(videoIn.packetsLost || 0);
+            var recvd = Number(videoIn.packetsReceived || 0);
+            var dtSec = _viewerPrevStatsTs > 0 ? Math.max(0.25, (nowTs - _viewerPrevStatsTs) / 1000) : 0;
+            if (dtSec > 0 && bytes >= _viewerPrevBytes) {
+              _viewerLastStats.bitrate_kbps = ((bytes - _viewerPrevBytes) * 8) / dtSec / 1000;
+            }
+            if (typeof videoIn.framesPerSecond === 'number' && videoIn.framesPerSecond >= 0) {
+              _viewerLastStats.fps = videoIn.framesPerSecond;
+            } else if (dtSec > 0 && decoded >= _viewerPrevFrames) {
+              _viewerLastStats.fps = (decoded - _viewerPrevFrames) / dtSec;
+            }
+            _viewerPrevBytes = bytes;
+            _viewerPrevFrames = decoded;
+            _viewerPrevStatsTs = nowTs;
+            _viewerLastStats.jitter_ms = Number(videoIn.jitter || 0) * 1000;
+            _viewerLastStats.packet_loss_pct = (recvd + lost) > 0 ? (lost / (recvd + lost)) * 100 : 0;
+            if (videoIn.codecId && codecMap[videoIn.codecId] && codecMap[videoIn.codecId].mimeType) {
+              _viewerLastStats.codec = String(codecMap[videoIn.codecId].mimeType).replace(/^video\//i, '').toUpperCase();
+            }
+            var vid = document.getElementById('ssViewerVideo');
+            if (!_viewerPrivacyPaused) {
+              if (decoded > 0 && vid && vid.videoWidth > 0 && vid.videoHeight > 0) {
+                if (placeholder) placeholder.hidden = true;
+              } else if (_viewerConnectedAt > 0 && (nowTs - _viewerConnectedAt) >= 2000 && stateSub) {
+                stateSub.textContent =
+                  'RX ' + Math.round(_viewerLastStats.bitrate_kbps) + ' kbps · ' +
+                  'decoded ' + decoded + ' · ' +
+                  (bytes === 0
+                    ? t('waiting for host video stream...', 'menunggu aliran video dari host...')
+                    : t('waiting for decodable H.264 keyframe...', 'menunggu keyframe H.264 yang valid...'));
+              }
+            }
+          }
+          if (activePair) {
+            if (typeof activePair.currentRoundTripTime === 'number') {
+              _viewerLastStats.net_rtt_ms = activePair.currentRoundTripTime * 1000;
+            }
+            var lc = candMap[activePair.localCandidateId];
+            var rc = candMap[activePair.remoteCandidateId];
+            var lType = lc ? String(lc.candidateType || '') : '';
+            var rType = rc ? String(rc.candidateType || '') : '';
+            var rAddr = rc ? String(rc.address || rc.ip || '') : '';
+            if (lType === 'relay' || rType === 'relay') {
+              _viewerLastStats.route_tier = 'relay';
+            } else if (lType === 'srflx' || rType === 'srflx' || /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(rAddr)) {
+              _viewerLastStats.route_tier = 'p2p';
+            } else {
+              _viewerLastStats.route_tier = 'lan';
+            }
+          }
           updateViewerHud();
         }).catch(function () {});
       }, 1000);
@@ -2052,6 +2172,8 @@
     _viewerPendingIce = [];
     _viewerStream = null;
     _viewerAutoMuted = false;
+    _viewerPrivacyPaused = false;
+    resetViewerStats();
     var vid = document.getElementById('ssViewerVideo');
     if (vid) vid.srcObject = null;
   }
@@ -2088,6 +2210,8 @@
     var titleEl = document.getElementById('ssViewerTitle');
     if (titleEl) titleEl.textContent = _viewerTarget.device_name || _viewerTarget.host_device_id || 'Remote Screen';
     _viewerHudVisible = true;
+    _viewerPrivacyPaused = false;
+    resetViewerStats();
     var hud = document.getElementById('ssViewerHud');
     if (hud) hud.hidden = false;
     renderViewerBottomBar();
@@ -2200,8 +2324,10 @@
       if (detail.event === 'host_confirm_request') {
         showHostConfirm(detail);
       } else if (detail.event === 'stats' && detail.snapshot) {
-        _viewerLastStats = Object.assign({}, _viewerLastStats, detail.snapshot);
-        updateViewerHud();
+        if (!isViewerOpen()) {
+          _viewerLastStats = Object.assign({}, _viewerLastStats, detail.snapshot);
+          updateViewerHud();
+        }
       } else if (detail.event === 'signaling_state') {
         if (_hostStatus) _hostStatus.signaling_connected = Boolean(detail.connected);
         renderDesktopHostCard();
