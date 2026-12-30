@@ -419,7 +419,7 @@ def disconnect_screen_stream_user(
     for key, peer in list(_PEERS.items()):
         if str(peer.get("username") or "").strip().lower() != want_user:
             continue
-        if want_dev and key[1] != want_dev:
+        if want_dev and key[1] != want_dev and str(peer.get("parent_host_device_id") or "") != want_dev:
             continue
         affected_keys.append(key)
         affected_ws[key] = peer.get("ws")
@@ -511,6 +511,9 @@ def _list_targets_for_user(
         if role not in ("host", "both"):
             continue
         if not peer.get("host_ready", True):
+            continue
+        # Secondary virtual app streams belong to a parent host and must not appear as duplicate phones.
+        if str(peer.get("display_mode") or "main").lower() == "virtual" or str(peer.get("parent_host_device_id") or "").strip():
             continue
         settings = _get_host_settings_row(uid, dev_id, db_path=db_path)
         if not settings["enabled"]:
@@ -1435,6 +1438,46 @@ async def _handle_relay_message(
         out["preset"] = preset if preset in ("auto", "720p60", "1080p60", "1440p60") else "auto"
     elif msg_type == "privacy_pause":
         out["paused"] = bool(msg.get("paused", False))
+    elif msg_type == "display_resize":
+        host_peer = _PEERS.get(host_key)
+        if str((host_peer or {}).get("display_mode") or "main").lower() != "virtual":
+            await _send_ws_json(
+                ws,
+                {
+                    "type": "error",
+                    "code": "display_resize_virtual_only",
+                    "message": "Dynamic resize hanya tersedia untuk sesi virtual display.",
+                    "session_id": sid,
+                },
+            )
+            return
+        try:
+            raw_w = int(msg.get("width"))
+            raw_h = int(msg.get("height"))
+        except (TypeError, ValueError):
+            await _send_ws_json(
+                ws,
+                {
+                    "type": "error",
+                    "code": "invalid_dimensions",
+                    "message": "Ukuran width/height display_resize tidak valid.",
+                    "session_id": sid,
+                },
+            )
+            return
+        if raw_w <= 0 or raw_h <= 0:
+            await _send_ws_json(
+                ws,
+                {
+                    "type": "error",
+                    "code": "invalid_dimensions",
+                    "message": "Ukuran width/height display_resize harus positif.",
+                    "session_id": sid,
+                },
+            )
+            return
+        out["width"] = max(320, min(1920, raw_w)) & ~1
+        out["height"] = max(320, min(1920, raw_h)) & ~1
 
     await _send_ws_json(target_peer.get("ws"), out)
 
@@ -1482,12 +1525,153 @@ async def _broadcast_devices_update(owner_user_id: int) -> None:
         )
 
 
+async def _handle_virtual_display_signal(
+    ws: Any,
+    peer: Dict[str, Any],
+    msg_type: str,
+    msg: Dict[str, Any],
+) -> None:
+    uid = int(peer["user_id"])
+    caller_dev_id = str(peer["device_id"])
+    to_host = msg_type in (
+        "virtual_display_request",
+        "virtual_display_close",
+        "app_catalog_request",
+    )
+    target_dev_id = _clean_device_id(
+        msg.get("target_device_id")
+        or (msg.get("host_device_id") if to_host else msg.get("client_device_id"))
+    )
+    if not target_dev_id:
+        await _send_ws_json(ws, {"type": "error", "code": "invalid_request", "message": "target_device_id wajib diisi."})
+        return
+    target_peer = _PEERS.get((uid, target_dev_id))
+    if not target_peer:
+        await _send_ws_json(ws, {"type": "error", "code": "peer_offline", "message": "Perangkat tujuan sedang offline."})
+        return
+
+    if msg_type == "virtual_display_request":
+        if str(target_peer.get("platform") or "").lower() == "android" and not bool(target_peer.get("turbo_mode", False)):
+            await _send_ws_json(
+                ws,
+                {
+                    "type": "virtual_display_error",
+                    "from_device_id": target_dev_id,
+                    "stream_id": str(msg.get("stream_id") or "")[:64],
+                    "app_package": str(msg.get("app_package") or "")[:160],
+                    "error": "turbo_required",
+                    "reason": "Multi-window virtual display requires Mode Turbo (Shizuku or Root).",
+                },
+            )
+            return
+
+    out: Dict[str, Any] = {
+        "type": msg_type,
+        "from_device_id": caller_dev_id,
+    }
+    for key in (
+        "stream_id",
+        "app_package",
+        "app_label",
+        "host_device_id",
+        "parent_host_device_id",
+        "client_device_id",
+        "request_id",
+        "ime_policy",
+        "reason",
+        "error",
+    ):
+        if key in msg and msg.get(key) is not None:
+            out[key] = str(msg.get(key))[:160]
+    for bool_key in (
+        "force_stop",
+        "audio_enabled",
+        "system_decorations",
+        "desktop_mode",
+        "include_icons",
+        "force_refresh",
+        "icons_only",
+        "done",
+    ):
+        if bool_key in msg:
+            out[bool_key] = bool(msg.get(bool_key))
+    for num_key, lo, hi in (
+        ("width", 320, 1920),
+        ("height", 320, 1920),
+        ("dpi", 120, 640),
+        ("offset", 0, 2000),
+        ("limit", 1, 200),
+        ("total", 0, 2000),
+    ):
+        if num_key in msg and msg.get(num_key) is not None:
+            try:
+                out[num_key] = max(lo, min(hi, int(msg.get(num_key))))
+            except (TypeError, ValueError):
+                pass
+    if msg_type == "app_catalog_request" and isinstance(msg.get("packages"), list):
+        safe_pkgs = [
+            str(p).strip()[:160]
+            for p in msg.get("packages", [])[:36]
+            if str(p).strip()
+        ]
+        if safe_pkgs:
+            out["packages"] = safe_pkgs
+    if msg_type == "app_catalog_response" and isinstance(msg.get("apps"), list):
+        safe_apps: List[Dict[str, Any]] = []
+        for raw_app in msg.get("apps", [])[:250]:
+            if not isinstance(raw_app, dict):
+                continue
+            pkg = str(raw_app.get("packageName") or "").strip()[:160]
+            lbl = str(raw_app.get("label") or "").strip()[:80]
+            if not pkg:
+                continue
+            entry: Dict[str, Any] = {"packageName": pkg, "label": lbl or pkg}
+            icon = raw_app.get("iconBase64")
+            if isinstance(icon, str) and 1 <= len(icon) <= 8000:
+                entry["iconBase64"] = icon
+            safe_apps.append(entry)
+        out["apps"] = safe_apps
+
+    if len(json.dumps(out).encode("utf-8")) > MAX_SIGNALING_MSG_BYTES:
+        await _send_ws_json(ws, {"type": "error", "code": "payload_too_large", "message": "Payload virtual display terlalu besar."})
+        return
+    await _send_ws_json(target_peer.get("ws"), out)
+
+
 async def _cleanup_disconnected_peer(peer_key: Tuple[int, str], ws: Any) -> None:
     cur = _PEERS.get(peer_key)
     removed_host = False
+    removed_parent_dev = ""
     if cur is not None and cur.get("ws") is ws:
         removed_host = bool(cur.get("host_ready"))
+        removed_parent_dev = str(peer_key[1])
         _PEERS.pop(peer_key, None)
+    # Cascade-cleanup virtual display streams belonging to a disconnected main host
+    if removed_parent_dev:
+        child_keys = [
+            k for k, p in list(_PEERS.items())
+            if k[0] == peer_key[0] and str(p.get("parent_host_device_id") or "") == removed_parent_dev
+        ]
+        for ck in child_keys:
+            child_peer = _PEERS.pop(ck, None)
+            if child_peer:
+                _schedule_ws_send_and_close(
+                    child_peer.get("ws"),
+                    payload={"type": "session_revoked", "reason": "parent_host_disconnected", "session_id": None},
+                    code=4001,
+                )
+            for sid, sess in list(_SESSIONS.items()):
+                h_key = (int(sess["host_user_id"]), str(sess["host_device_id"]))
+                c_key = (int(sess["client_user_id"]), str(sess["client_device_id"]))
+                if ck in (h_key, c_key):
+                    _SESSIONS.pop(sid, None)
+                    other_key = c_key if ck == h_key else h_key
+                    other_peer = _PEERS.get(other_key)
+                    if other_peer:
+                        await _send_ws_json(
+                            other_peer.get("ws"),
+                            {"type": "session_kick", "session_id": sid, "reason": "parent_host_disconnected"},
+                        )
     for sid, sess in list(_SESSIONS.items()):
         host_key = (int(sess["host_user_id"]), str(sess["host_device_id"]))
         client_key = (int(sess["client_user_id"]), str(sess["client_device_id"]))
@@ -1514,6 +1698,9 @@ async def screen_stream_ws(
     platform: str = Query(default="web"),
     role: str = Query(default="both"),
     target_kind: str = Query(default=""),
+    display_mode: str = Query(default="main"),
+    parent_host_device_id: str = Query(default=""),
+    app_package: str = Query(default=""),
 ):
     """Unified Screen Stream WebSocket signaling endpoint (JWT protected)."""
     user_rec = _authenticate_ws(ws, token_query=token)
@@ -1550,6 +1737,10 @@ async def screen_stream_ws(
 
     await ws.accept()
     now = _now_ts()
+    eff_display_mode = "virtual" if str(display_mode or "").strip().lower() == "virtual" else "main"
+    eff_parent_host = _clean_device_id(parent_host_device_id) if parent_host_device_id else ""
+    eff_app_pkg = str(app_package or "").strip()[:160]
+
     peer: Dict[str, Any] = {
         "user_id": uid,
         "username": uname,
@@ -1558,6 +1749,9 @@ async def screen_stream_ws(
         "platform": plat,
         "role": eff_role,
         "target_kind": eff_target_kind,
+        "display_mode": eff_display_mode,
+        "parent_host_device_id": eff_parent_host,
+        "app_package": eff_app_pkg,
         "host_ready": eff_role in ("host", "both"),
         "pubkey_b64": "",
         "turbo_mode": False,
@@ -1658,10 +1852,21 @@ async def screen_stream_ws(
                 "monitor_select",
                 "quality_select",
                 "privacy_pause",
+                "display_resize",
             ):
                 await _handle_relay_message(ws, peer, msg_type, msg)
             elif msg_type == "session_kick":
                 await _handle_session_kick(ws, peer, msg)
+            elif msg_type in (
+                "virtual_display_request",
+                "virtual_display_ready",
+                "virtual_display_error",
+                "virtual_display_close",
+                "virtual_display_closed",
+                "app_catalog_request",
+                "app_catalog_response",
+            ):
+                await _handle_virtual_display_signal(ws, peer, msg_type, msg)
             else:
                 await _send_ws_json(
                     ws,

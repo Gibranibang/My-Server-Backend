@@ -37,6 +37,21 @@
   var _feedback = { text: '', tone: '' };
   var _guestWaiting = false;
 
+  // Multi-Window App Picker state (Remote Phone Turbo Mode)
+  var _appsPhoneId = '';
+  var _appsPhoneName = '';
+  var _appsList = [];
+  var _appsIcons = {}; // packageName -> base64 PNG
+  var _appsSearch = '';
+  var _appsLoading = false;
+  var _appsError = '';
+  var _appsRequestId = '';
+  var _appsIconQueue = [];
+  var _appsIconInFlight = false;
+  var _appsLaunchingPkg = '';
+  var _appsLaunchStreamId = '';
+  var _appsLaunchTimer = null;
+
   // Viewer WebRTC state
   var _viewerPc = null;
   var _viewerWs = null;
@@ -47,6 +62,15 @@
   var _viewerPendingIce = [];
   var _viewerStream = null;
   var _viewerAutoMuted = false;
+  var _viewerAudioEnabled = true;
+  var _viewerErrorBanner = '';
+  var _viewerResizeMode = 'flex'; // 'flex' (send display_resize) | 'fit' (window follows app aspect)
+  var _viewerResizeObserver = null;
+  var _viewerResizeWindowListener = null;
+  var _viewerResizeDebounceTimer = null;
+  var _viewerInitialAutoFitDone = false;
+  var _viewerSuppressResizeUntil = 0;
+  var _viewerLastSentResizeKey = '';
   var _viewerStatsTimer = null;
   var _viewerHeartbeatTimer = null;
   var _viewerSeq = 1;
@@ -333,7 +357,51 @@
     if (kind === 'shield') {
       return '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>';
     }
+    if (kind === 'apps') {
+      return '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>';
+    }
+    if (kind === 'search') {
+      return '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>';
+    }
     return '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
+  }
+
+  function hashShort(str) {
+    var h = 2166136261 >>> 0;
+    var s = String(str || '');
+    for (var i = 0; i < s.length; i++) {
+      h ^= s.charCodeAt(i);
+      h = Math.imul(h, 16777619) >>> 0;
+    }
+    return h.toString(36).slice(0, 7);
+  }
+
+  function buildAppStreamId(pkg) {
+    var clean = String(pkg || '').replace(/[^A-Za-z0-9]/g, '').slice(-10).toLowerCase() || 'app';
+    return 'app_' + clean + '_' + hashShort(pkg).slice(0, 5);
+  }
+
+  function buildAppWindowLabel(pkg) {
+    var slug = String(pkg || '').replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 22) || 'app';
+    var full = 'screen-viewer-app-' + slug + '_' + hashShort(pkg).slice(0, 5);
+    return full.slice(0, 48);
+  }
+
+  function formatVirtualError(code, reason) {
+    var c = String(code || '').toLowerCase();
+    if (c === 'max_streams_reached') {
+      return t('Maximum 2 concurrent screens reached. Close an open app window first.', 'Batas maksimal 2 layar bersamaan tercapai. Tutup jendela aplikasi yang terbuka terlebih dahulu.');
+    }
+    if (c === 'encoder_init_failed') {
+      return t('Phone hardware encoder is full or unavailable for another window.', 'Encoder video ponsel penuh atau tidak tersedia untuk jendela tambahan.');
+    }
+    if (c === 'turbo_required') {
+      return t('Multi-window virtual display requires Turbo Mode (Shizuku or Root).', 'Multi-window virtual display memerlukan Mode Turbo (Shizuku atau Root).');
+    }
+    if (c === 'invalid_package') {
+      return t('This app cannot be launched in a virtual display.', 'Aplikasi ini tidak dapat dibuka di layar virtual.');
+    }
+    return reason ? String(reason) : t('Failed to start virtual app display.', 'Gagal membuka layar virtual aplikasi.');
   }
 
   // Binary codec matching Rust crate myserver-stream-proto v1
@@ -452,7 +520,15 @@
       Home: [0x47, true], End: [0x4F, true], PageUp: [0x49, true], PageDown: [0x51, true],
       Insert: [0x52, true], Delete: [0x53, true],
       ControlRight: [0x1D, true], AltRight: [0x38, true],
-      MetaLeft: [0x5B, true], MetaRight: [0x5C, true]
+      MetaLeft: [0x5B, true], MetaRight: [0x5C, true],
+      ContextMenu: [0x5D, true],
+      PrintScreen: [0x37, true], ScrollLock: [0x46, false], Pause: [0x45, true],
+      NumLock: [0x45, false], NumpadDivide: [0x35, true], NumpadMultiply: [0x37, false],
+      NumpadSubtract: [0x4A, false], NumpadAdd: [0x4E, false], NumpadEnter: [0x1C, true],
+      Numpad7: [0x47, false], Numpad8: [0x48, false], Numpad9: [0x49, false],
+      Numpad4: [0x4B, false], Numpad5: [0x4C, false], Numpad6: [0x4D, false],
+      Numpad1: [0x4F, false], Numpad2: [0x50, false], Numpad3: [0x51, false],
+      Numpad0: [0x52, false], NumpadDecimal: [0x53, false]
     };
     return table[code] || null;
   }
@@ -501,6 +577,7 @@
           '</div>' +
           '<div id="ssHostConfirmSlot" hidden></div>' +
           '<div id="ssActiveSessionSlot" hidden></div>' +
+          '<div id="ssAppsPanelSlot" hidden></div>' +
           '<div class="ss-main-grid">' +
             '<div class="ss-col">' +
               '<div id="ssDesktopHostSlot" hidden></div>' +
@@ -599,6 +676,10 @@
           '</div>' +
         '</div>' +
         '<div class="ss-viewer-stage" id="ssViewerStage">' +
+          '<div class="ss-viewer-error-banner" id="ssViewerErrorBanner" role="alert" hidden>' +
+            '<span id="ssViewerErrorText"></span>' +
+            '<button type="button" class="ss-viewer-err-close" id="btnSsViewerErrDismiss" aria-label="Dismiss">&times;</button>' +
+          '</div>' +
           '<video id="ssViewerVideo" autoplay playsinline></video>' +
           '<div class="ss-viewer-placeholder" id="ssViewerPlaceholder">' +
             '<strong id="ssViewerStateText">Connecting WebRTC...</strong>' +
@@ -742,6 +823,12 @@
           '</div>'
         : '';
 
+      var appsBtnHtml = (!isPc && item.turbo_mode)
+        ? '<button type="button" class="ss-btn-secondary' + (_appsPhoneId === item.device_id ? ' is-active' : '') + '" data-ss-apps-open="' + esc(item.device_id) + '"' + (online ? '' : ' disabled') + '>' +
+            iconSvg('apps') + '<span>' + esc(t('Apps', 'Aplikasi')) + '</span>' +
+          '</button>'
+        : '';
+
       return '<div class="ss-device-card">' +
         '<div class="ss-device-head">' +
           '<span class="ss-row-icon ' + (online ? (isPc ? '' : 'is-blue') : 'is-offline') + '">' + iconSvg(isPc ? 'pc' : 'phone') + '</span>' +
@@ -753,6 +840,7 @@
         '</div>' +
         inlinePinHtml +
         '<div class="settings-btn-flex-row">' +
+          appsBtnHtml +
           '<button type="button" class="ss-btn-primary" data-ss-connect="' + esc(item.device_id) + '"' + (online ? '' : ' disabled') + '>' +
             esc(t('Connect', 'Sambung')) +
           '</button>' +
@@ -1028,6 +1116,302 @@
     el.className = 'ss-feedback' + (_feedback.tone ? ' is-' + _feedback.tone : '');
   }
 
+  function filteredApps() {
+    var q = String(_appsSearch || '').trim().toLowerCase();
+    if (!q) return _appsList;
+    return _appsList.filter(function (a) {
+      if (!a) return false;
+      var lbl = String(a.label || '').toLowerCase();
+      var pkg = String(a.packageName || '').toLowerCase();
+      return lbl.indexOf(q) !== -1 || pkg.indexOf(q) !== -1;
+    });
+  }
+
+  function renderAppsGridOnly() {
+    var grid = document.getElementById('ssAppsGrid');
+    var countEl = document.getElementById('ssAppsCountPill');
+    var errEl = document.getElementById('ssAppsErrorBanner');
+    var statusEl = document.getElementById('ssAppsStatusText');
+    if (errEl) {
+      errEl.hidden = !_appsError;
+      errEl.textContent = _appsError || '';
+    }
+    var items = filteredApps();
+    if (countEl) popCountPill('ssAppsCountPill', items.length);
+    if (statusEl) {
+      statusEl.textContent = _appsLoading
+        ? t('Loading installed apps...', 'Memuat aplikasi terpasang...')
+        : (_appsLaunchingPkg
+            ? t('Opening virtual display...', 'Membuka layar virtual...')
+            : t('Open an app in a separate Remote Phone window', 'Buka aplikasi di jendela Remote Phone terpisah'));
+    }
+    if (!grid) return;
+    if (_appsLoading && !_appsList.length) {
+      grid.innerHTML = '<div class="ss-apps-empty">' + esc(t('Loading apps from phone...', 'Memuat daftar aplikasi dari ponsel...')) + '</div>';
+      return;
+    }
+    if (!items.length) {
+      grid.innerHTML = '<div class="ss-apps-empty">' + esc(_appsSearch ? t('No matching apps found.', 'Tidak ada aplikasi yang cocok.') : t('No launchable apps returned yet.', 'Belum ada aplikasi yang dapat dibuka.')) + '</div>';
+      return;
+    }
+    grid.innerHTML = items.map(function (app) {
+      var pkg = String(app.packageName || '');
+      var lbl = String(app.label || pkg);
+      var iconB64 = _appsIcons[pkg] || '';
+      var isBusy = _appsLaunchingPkg === pkg;
+      var mono = (lbl.trim().charAt(0) || '?').toUpperCase();
+      var iconHtml = iconB64
+        ? '<img class="ss-app-icon" src="data:image/png;base64,' + esc(iconB64) + '" alt="" width="44" height="44" decoding="async">'
+        : '<span class="ss-app-icon ss-app-monogram" aria-hidden="true">' + esc(mono) + '</span>';
+      return '<button type="button" class="ss-app-tile' + (isBusy ? ' is-launching' : '') + '" data-ss-launch-app="' + esc(pkg) + '" data-ss-launch-label="' + esc(lbl) + '"' + (_appsLaunchingPkg && !isBusy ? ' disabled' : '') + ' title="' + esc(lbl + ' (' + pkg + ')') + '">' +
+        iconHtml +
+        '<span class="ss-app-label">' + esc(lbl) + '</span>' +
+        (isBusy ? '<span class="ss-app-busy">' + esc(t('Opening...', 'Membuka...')) + '</span>' : '') +
+      '</button>';
+    }).join('');
+  }
+
+  function renderAppsPanel() {
+    var slot = document.getElementById('ssAppsPanelSlot');
+    if (!slot) return;
+    if (_activeSubTab !== 'mirror_hp' || !_appsPhoneId) {
+      slot.hidden = true;
+      slot.innerHTML = '';
+      return;
+    }
+    slot.hidden = false;
+    var existingCard = document.getElementById('ssAppsCard');
+    var existingSearch = document.getElementById('ssAppsSearchInput');
+    if (existingCard && existingSearch && existingCard.getAttribute('data-phone-id') === _appsPhoneId) {
+      var subEl = document.getElementById('ssAppsSub');
+      if (subEl) subEl.textContent = _appsPhoneName || _appsPhoneId;
+      renderAppsGridOnly();
+      return;
+    }
+    slot.innerHTML =
+      '<div class="ss-card ss-apps-card" id="ssAppsCard" data-phone-id="' + esc(_appsPhoneId) + '">' +
+        '<div class="ss-apps-head">' +
+          '<div class="ss-apps-title-wrap">' +
+            '<div class="ss-hero-title-row">' +
+              '<span class="ss-apps-title">' + esc(t('Remote Phone Apps', 'Aplikasi Remote Phone')) + '</span>' +
+              '<span class="ss-count-pill" id="ssAppsCountPill">0</span>' +
+            '</div>' +
+            '<span class="ss-row-sub" id="ssAppsSub">' + esc(_appsPhoneName || _appsPhoneId) + '</span>' +
+          '</div>' +
+          '<div class="ss-apps-head-actions">' +
+            '<button type="button" class="ss-row-action ss-btn-secondary" id="btnSsAppsRefresh">' + esc(t('Refresh', 'Segarkan')) + '</button>' +
+            '<button type="button" class="ss-row-action ss-btn-secondary" id="btnSsAppsClose">' + esc(t('Close', 'Tutup')) + '</button>' +
+          '</div>' +
+        '</div>' +
+        '<div class="ss-apps-search-wrap">' +
+          '<span class="ss-apps-search-ico" aria-hidden="true">' + iconSvg('search') + '</span>' +
+          '<input type="search" class="ss-input ss-apps-search-input" id="ssAppsSearchInput" value="' + esc(_appsSearch) + '" placeholder="' + esc(t('Search apps...', 'Cari aplikasi...')) + '" aria-label="' + esc(t('Search Remote Phone apps', 'Cari aplikasi Remote Phone')) + '">' +
+        '</div>' +
+        '<div class="ss-apps-error-banner" id="ssAppsErrorBanner" role="alert" hidden></div>' +
+        '<p class="ss-feedback" id="ssAppsStatusText"></p>' +
+        '<div class="ss-apps-grid" id="ssAppsGrid"></div>' +
+      '</div>';
+    var searchEl = document.getElementById('ssAppsSearchInput');
+    if (searchEl) {
+      searchEl.addEventListener('input', function () {
+        _appsSearch = this.value;
+        renderAppsGridOnly();
+        scheduleAppsIconBatch();
+      });
+    }
+    renderAppsGridOnly();
+  }
+
+  function clearAppsLaunchTimer() {
+    if (_appsLaunchTimer) {
+      clearTimeout(_appsLaunchTimer);
+      _appsLaunchTimer = null;
+    }
+  }
+
+  function ensureHubWsReady(cb) {
+    if (_hubWs && _hubWs.readyState === 1) {
+      cb(_hubWs);
+      return;
+    }
+    connectHubWs();
+    var deadline = Date.now() + 5000;
+    var wait = function () {
+      if (_hubWs && _hubWs.readyState === 1) {
+        cb(_hubWs);
+        return;
+      }
+      if (Date.now() >= deadline) {
+        _appsLoading = false;
+        _appsError = t('Signaling connection unavailable. Please refresh.', 'Koneksi signaling tidak tersedia. Silakan segarkan.');
+        renderAppsGridOnly();
+        return;
+      }
+      setTimeout(wait, 120);
+    };
+    wait();
+  }
+
+  function scheduleAppsIconBatch() {
+    if (_appsIconInFlight || !_appsPhoneId) return;
+    var want = filteredApps()
+      .map(function (a) { return a && a.packageName; })
+      .filter(function (pkg) { return pkg && !_appsIcons[pkg] && _appsIconQueue.indexOf(pkg) === -1; });
+    if (want.length) {
+      _appsIconQueue = _appsIconQueue.concat(want.slice(0, 60));
+    }
+    if (!_appsIconQueue.length) return;
+    var batch = _appsIconQueue.splice(0, 10);
+    _appsIconInFlight = true;
+    var reqId = _appsRequestId;
+    var phoneId = _appsPhoneId;
+    ensureHubWsReady(function (ws) {
+      if (!phoneId || phoneId !== _appsPhoneId) {
+        _appsIconInFlight = false;
+        return;
+      }
+      try {
+        ws.send(JSON.stringify({
+          type: 'app_catalog_request',
+          target_device_id: phoneId,
+          host_device_id: phoneId,
+          request_id: reqId,
+          include_icons: true,
+          packages: batch
+        }));
+      } catch (_) {
+        _appsIconInFlight = false;
+      }
+    });
+  }
+
+  function requestAppCatalog(phoneId, forceRefresh) {
+    if (!phoneId) return;
+    _appsLoading = true;
+    _appsError = '';
+    _appsIconQueue = [];
+    _appsIconInFlight = false;
+    _appsRequestId = 'cat_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6);
+    if (forceRefresh) {
+      _appsList = [];
+      _appsIcons = {};
+    }
+    renderAppsPanel();
+    var reqId = _appsRequestId;
+    ensureHubWsReady(function (ws) {
+      try {
+        ws.send(JSON.stringify({
+          type: 'app_catalog_request',
+          target_device_id: phoneId,
+          host_device_id: phoneId,
+          request_id: reqId,
+          include_icons: false,
+          force_refresh: Boolean(forceRefresh),
+          offset: 0,
+          limit: 200
+        }));
+      } catch (_) {
+        _appsLoading = false;
+        _appsError = t('Failed to request app list from phone.', 'Gagal meminta daftar aplikasi dari ponsel.');
+        renderAppsGridOnly();
+      }
+    });
+    setTimeout(function () {
+      if (_appsRequestId === reqId && _appsLoading && !_appsList.length) {
+        _appsLoading = false;
+        _appsError = t('Phone did not return app list. Make sure Remote Phone host is running in Turbo Mode.', 'Ponsel tidak merespons daftar aplikasi. Pastikan Host Remote Phone aktif dalam Mode Turbo.');
+        renderAppsGridOnly();
+      }
+    }, 10000);
+  }
+
+  function openAppsPicker(phoneId) {
+    var phone = _targets.find(function (x) { return x && x.device_id === phoneId; });
+    if (!phone) return;
+    if (_appsPhoneId === phoneId) {
+      closeAppsPicker();
+      return;
+    }
+    _appsPhoneId = phoneId;
+    _appsPhoneName = phone.device_name || phoneId;
+    _appsSearch = '';
+    _appsList = [];
+    _appsIcons = {};
+    _appsError = '';
+    renderTargets();
+    requestAppCatalog(phoneId, false);
+  }
+
+  function closeAppsPicker() {
+    clearAppsLaunchTimer();
+    _appsPhoneId = '';
+    _appsPhoneName = '';
+    _appsList = [];
+    _appsIcons = {};
+    _appsSearch = '';
+    _appsLoading = false;
+    _appsError = '';
+    _appsLaunchingPkg = '';
+    _appsLaunchStreamId = '';
+    _appsIconQueue = [];
+    _appsIconInFlight = false;
+    renderAppsPanel();
+    renderTargets();
+  }
+
+  function launchVirtualApp(pkg, label) {
+    if (!pkg || !_appsPhoneId) return;
+    if (_appsLaunchingPkg) return;
+    var streamId = buildAppStreamId(pkg);
+    var phoneId = _appsPhoneId;
+    _appsError = '';
+    _appsLaunchingPkg = pkg;
+    _appsLaunchStreamId = streamId;
+    renderAppsGridOnly();
+    clearAppsLaunchTimer();
+    _appsLaunchTimer = setTimeout(function () {
+      if (_appsLaunchingPkg === pkg) {
+        _appsLaunchingPkg = '';
+        _appsLaunchStreamId = '';
+        _appsError = t('Timed out waiting for virtual display. Check Shizuku/Root permission on your phone.', 'Waktu habis menunggu layar virtual. Periksa izin Shizuku/Root di ponsel.');
+        renderAppsGridOnly();
+      }
+    }, 15000);
+    ensureHubWsReady(function (ws) {
+      try {
+        ws.send(JSON.stringify({
+          type: 'virtual_display_request',
+          target_device_id: phoneId,
+          host_device_id: phoneId,
+          stream_id: streamId,
+          app_package: pkg,
+          app_label: label || pkg,
+          width: 720,
+          height: 1280,
+          dpi: 320,
+          audio_enabled: false,
+          force_stop: true,
+          system_decorations: false,
+          ime_policy: 'local'
+        }));
+      } catch (_) {
+        clearAppsLaunchTimer();
+        _appsLaunchingPkg = '';
+        _appsLaunchStreamId = '';
+        _appsError = t('Failed to send app launch request.', 'Gagal mengirim permintaan buka aplikasi.');
+        renderAppsGridOnly();
+      }
+    });
+  }
+
+  function renderViewerErrorBanner() {
+    var banner = document.getElementById('ssViewerErrorBanner');
+    var textEl = document.getElementById('ssViewerErrorText');
+    if (!banner || !textEl) return;
+    banner.hidden = !_viewerErrorBanner;
+    textEl.textContent = _viewerErrorBanner || '';
+  }
+
   function renderAll() {
     var segBar = document.getElementById('ssSegBar');
     var btnPc = document.getElementById('btnSsTabPc');
@@ -1044,6 +1428,7 @@
     applyStaticLabels();
     renderHostConfirm();
     renderActiveSession();
+    renderAppsPanel();
     renderDesktopHostCard();
     renderAndroidHostCard();
     renderTargets();
@@ -1053,6 +1438,10 @@
 
   function setSubTab(tab) {
     _activeSubTab = tab === 'mirror_hp' ? 'mirror_hp' : 'remote_pc';
+    if (_activeSubTab !== 'mirror_hp' && _appsPhoneId) {
+      closeAppsPicker();
+      return;
+    }
     renderAll();
   }
 
@@ -1326,6 +1715,8 @@
       if (!btn) return;
       var id = btn.id;
       if (id === 'btnSsRefresh') { fetchData(); return; }
+      if (id === 'btnSsAppsRefresh') { requestAppCatalog(_appsPhoneId, true); return; }
+      if (id === 'btnSsAppsClose') { closeAppsPicker(); return; }
       if (id === 'btnSsGeneratePin') { handleGeneratePin(); return; }
       if (id === 'btnSsResolvePin') { handleResolveGuestPin(); return; }
       if (id === 'btnSsCopyPin') {
@@ -1452,6 +1843,18 @@
         return;
       }
 
+      var appsOpenId = btn.getAttribute('data-ss-apps-open');
+      if (appsOpenId) {
+        openAppsPicker(appsOpenId);
+        return;
+      }
+
+      var launchPkg = btn.getAttribute('data-ss-launch-app');
+      if (launchPkg) {
+        launchVirtualApp(launchPkg, btn.getAttribute('data-ss-launch-label') || launchPkg);
+        return;
+      }
+
       var connectId = btn.getAttribute('data-ss-connect');
       if (connectId) {
         var found = _targets.find(function (x) { return x && x.device_id === connectId; });
@@ -1538,14 +1941,25 @@
     var bar = document.getElementById('ssViewerBottomBar');
     if (!bar) return;
     var isAndroidHost = _viewerTarget && (_viewerTarget.target_kind === 'android_host' || _viewerTarget.platform === 'android');
+    var isVirtual = Boolean(_viewerTarget && _viewerTarget.display_mode === 'virtual');
     var html = '';
     if (isAndroidHost) {
+      var audioBtn = isVirtual
+        ? '<button type="button" class="ss-viewer-btn' + (_viewerAudioEnabled ? ' is-active' : '') + '" id="btnSsViewerAudioToggle" aria-pressed="' + (_viewerAudioEnabled ? 'true' : 'false') + '">' + esc(_viewerAudioEnabled ? t('Audio On', 'Audio Nyala') : t('Audio Off', 'Audio Mati')) + '</button>'
+        : '';
+      var resizeBtn = isVirtual
+        ? '<button type="button" class="ss-viewer-btn' + (_viewerResizeMode === 'flex' ? ' is-active' : '') + '" id="btnSsViewerResizeMode" aria-pressed="' + (_viewerResizeMode === 'flex' ? 'true' : 'false') + '" title="' + esc(t('Flex: app layout follows window size · Fit: window follows app size', 'Flex: tata letak aplikasi ikut ukuran jendela · Fit: jendela ikut rasio aplikasi')) + '">' + esc(_viewerResizeMode === 'flex' ? 'Flex' : 'Fit') + '</button>'
+        : '';
+      var volBtns = isVirtual
+        ? ''
+        : '<button type="button" class="ss-viewer-btn" data-ss-nav="4">Vol-</button><button type="button" class="ss-viewer-btn" data-ss-nav="3">Vol+</button>';
       html =
         '<button type="button" class="ss-viewer-btn" data-ss-nav="0">Back</button>' +
         '<button type="button" class="ss-viewer-btn" data-ss-nav="1">Home</button>' +
         '<button type="button" class="ss-viewer-btn" data-ss-nav="2">Recents</button>' +
-        '<button type="button" class="ss-viewer-btn" data-ss-nav="4">Vol-</button>' +
-        '<button type="button" class="ss-viewer-btn" data-ss-nav="3">Vol+</button>' +
+        audioBtn +
+        resizeBtn +
+        volBtns +
         '<button type="button" class="ss-viewer-btn' + (_viewerPrivacyPaused ? ' is-active' : '') + '" id="btnSsPrivacyPause" title="' + esc(t('Toggle Host Privacy Pause (blackout phone screen, mute audio, and pause control on both devices)', 'Aktifkan/matikan Jeda Privasi Host (gelapkan layar HP, bisukan audio, dan jeda kontrol di kedua perangkat)')) + '" aria-label="' + esc(t('Toggle Host Privacy Pause', 'Aktifkan atau matikan Jeda Privasi Host')) + '">' + esc(_viewerPrivacyPaused ? t('Resume Screen', 'Lanjutkan Layar') : t('Privacy Pause', 'Jeda Privasi')) + '</button>';
     } else {
       var monOpts = _viewerMonitors.length
@@ -1593,6 +2007,40 @@
       if (!btn) return;
       if (btn.id === 'btnSsViewerBack' || btn.id === 'btnSsViewerStop') {
         closeViewer();
+        return;
+      }
+      if (btn.id === 'btnSsViewerErrDismiss') {
+        _viewerErrorBanner = '';
+        renderViewerErrorBanner();
+        return;
+      }
+      if (btn.id === 'btnSsViewerAudioToggle') {
+        _viewerAudioEnabled = !_viewerAudioEnabled;
+        var av = document.getElementById('ssViewerVideo');
+        if (av) {
+          av.muted = !_viewerAudioEnabled;
+          if (_viewerAudioEnabled) av.play().catch(function () {});
+        }
+        renderViewerBottomBar();
+        return;
+      }
+      if (btn.id === 'btnSsViewerResizeMode') {
+        _viewerResizeMode = _viewerResizeMode === 'flex' ? 'fit' : 'flex';
+        if (_viewerResizeMode === 'fit') {
+          if (_viewerResizeDebounceTimer) {
+            clearTimeout(_viewerResizeDebounceTimer);
+            _viewerResizeDebounceTimer = null;
+          }
+          _viewerLastVideoAspectKey = '';
+          var fv = document.getElementById('ssViewerVideo');
+          if (fv && fv.videoWidth > 0 && fv.videoHeight > 0) {
+            fitDedicatedViewerWindowToVideo(fv);
+          }
+        } else {
+          _viewerLastSentResizeKey = '';
+          scheduleVirtualDisplayResize();
+        }
+        renderViewerBottomBar();
         return;
       }
       if (btn.id === 'btnSsViewerUnmute') {
@@ -1819,7 +2267,89 @@
             showHostConfirm(msg);
           } else if (msg.type === 'devices_update' && Array.isArray(msg.targets)) {
             _targets = msg.targets;
-            renderTargets();
+            if (_appsPhoneId && !_targets.some(function (x) { return x && x.device_id === _appsPhoneId && x.online !== false; })) {
+              closeAppsPicker();
+            } else {
+              renderTargets();
+            }
+          } else if (msg.type === 'app_catalog_response') {
+            if (msg.request_id && _appsRequestId && msg.request_id !== _appsRequestId) return;
+            if (Array.isArray(msg.apps)) {
+              if (msg.icons_only) {
+                msg.apps.forEach(function (a) {
+                  if (a && a.packageName && a.iconBase64) _appsIcons[a.packageName] = a.iconBase64;
+                });
+                _appsIconInFlight = false;
+                renderAppsGridOnly();
+                if (_appsIconQueue.length) {
+                  setTimeout(scheduleAppsIconBatch, 40);
+                }
+              } else {
+                var offset = Number(msg.offset || 0);
+                if (offset === 0) {
+                  _appsList = msg.apps.slice();
+                } else {
+                  var seen = {};
+                  _appsList.forEach(function (x) { if (x && x.packageName) seen[x.packageName] = true; });
+                  msg.apps.forEach(function (x) {
+                    if (x && x.packageName && !seen[x.packageName]) {
+                      seen[x.packageName] = true;
+                      _appsList.push(x);
+                    }
+                  });
+                }
+                msg.apps.forEach(function (a) {
+                  if (a && a.packageName && a.iconBase64) _appsIcons[a.packageName] = a.iconBase64;
+                });
+                if (msg.done !== false) {
+                  _appsLoading = false;
+                }
+                renderAppsGridOnly();
+                setTimeout(scheduleAppsIconBatch, 30);
+              }
+            } else {
+              _appsLoading = false;
+              _appsIconInFlight = false;
+              renderAppsGridOnly();
+            }
+          } else if (msg.type === 'virtual_display_ready') {
+            clearAppsLaunchTimer();
+            var readyPkg = String(msg.app_package || _appsLaunchingPkg || '');
+            var readyLabel = String(msg.app_label || readyPkg || 'App');
+            var readyPhoneId = String(msg.parent_host_device_id || _appsPhoneId || '');
+            var readyPhoneName = _appsPhoneName || readyPhoneId || 'Remote Phone';
+            _appsLaunchingPkg = '';
+            _appsLaunchStreamId = '';
+            _appsError = '';
+            renderAppsGridOnly();
+            openViewer({
+              host_device_id: msg.host_device_id,
+              parent_host_device_id: readyPhoneId,
+              stream_id: msg.stream_id,
+              display_mode: 'virtual',
+              app_package: readyPkg,
+              app_label: readyLabel,
+              device_name: readyLabel + ' (' + readyPhoneName + ')',
+              platform: 'android',
+              target_kind: 'android_host',
+              audio_enabled: Boolean(msg.audio_enabled),
+              window_label: buildAppWindowLabel(readyPkg)
+            });
+          } else if (msg.type === 'virtual_display_error') {
+            clearAppsLaunchTimer();
+            _appsLaunchingPkg = '';
+            _appsLaunchStreamId = '';
+            var vdErr = formatVirtualError(msg.error, msg.reason);
+            _appsError = vdErr;
+            renderAppsGridOnly();
+            notifyToast(t('App Window Failed', 'Gagal Membuka Aplikasi'), vdErr, 'error');
+          } else if (msg.type === 'virtual_display_closed') {
+            if (_appsLaunchingPkg && msg.app_package === _appsLaunchingPkg) {
+              clearAppsLaunchTimer();
+              _appsLaunchingPkg = '';
+              _appsLaunchStreamId = '';
+              renderAppsGridOnly();
+            }
           } else if (msg.type === 'session_kick' || msg.type === 'session_revoked') {
             _activeSession = null;
             renderActiveSession();
@@ -1918,12 +2448,16 @@
         vid.onloadeddata = hidePlaceholderWhenReady;
         vid.onplaying = hidePlaceholderWhenReady;
         vid.onresize = hidePlaceholderWhenReady;
+        if (!_viewerAudioEnabled) {
+          vid.muted = true;
+          if (unmuteBtn) unmuteBtn.hidden = true;
+        }
         var playPromise = vid.play();
         if (playPromise && typeof playPromise.catch === 'function') {
           playPromise.catch(function () {
             vid.muted = true;
-            _viewerAutoMuted = true;
-            if (unmuteBtn) unmuteBtn.hidden = false;
+            _viewerAutoMuted = _viewerAudioEnabled;
+            if (unmuteBtn && _viewerAudioEnabled) unmuteBtn.hidden = false;
             vid.play().catch(function () {});
           });
         }
@@ -2084,8 +2618,17 @@
               renderViewerBottomBar();
             } else if (msg.type === 'host_confirm_request') {
               showHostConfirm(msg);
+            } else if (msg.type === 'virtual_display_error') {
+              var vErrText = formatVirtualError(msg.error, msg.reason);
+              _viewerErrorBanner = vErrText;
+              renderViewerErrorBanner();
+              if (stateText) stateText.textContent = vErrText;
+            } else if (msg.type === 'virtual_display_closed') {
+              closeViewer();
             } else if (msg.type === 'error') {
               var errMsg = msg.message || msg.detail || msg.code || t('Signaling error', 'Gangguan signaling');
+              _viewerErrorBanner = errMsg;
+              renderViewerErrorBanner();
               if (stateText) stateText.textContent = errMsg;
               notifyToast(t('Stream Error', 'Gangguan Stream'), errMsg, 'error');
             } else if (msg.type === 'session_revoked' || msg.type === 'session_kick') {
@@ -2178,7 +2721,92 @@
     });
   }
 
+  function detachVirtualResizeObserver() {
+    if (_viewerResizeDebounceTimer) {
+      clearTimeout(_viewerResizeDebounceTimer);
+      _viewerResizeDebounceTimer = null;
+    }
+    if (_viewerResizeObserver) {
+      try { _viewerResizeObserver.disconnect(); } catch (_) {}
+      _viewerResizeObserver = null;
+    }
+    if (_viewerResizeWindowListener) {
+      try { window.removeEventListener('resize', _viewerResizeWindowListener); } catch (_) {}
+      _viewerResizeWindowListener = null;
+    }
+  }
+
+  function computeVirtualResizeDimensions() {
+    var stage = document.getElementById('ssViewerStage');
+    var cssW = (stage && stage.clientWidth) || window.innerWidth || 0;
+    var cssH = (stage && stage.clientHeight) || 0;
+    if (cssW < 120 || cssH < 120) return null;
+    var dpr = Math.min(2, Math.max(1, window.devicePixelRatio || 1));
+    var w = cssW * dpr;
+    var h = cssH * dpr;
+    var maxSide = Math.max(w, h);
+    if (maxSide > 1280) {
+      var scale = 1280 / maxSide;
+      w *= scale;
+      h *= scale;
+    }
+    var safeW = Math.max(320, Math.min(1920, Math.round(w))) & ~1;
+    var safeH = Math.max(320, Math.min(1920, Math.round(h))) & ~1;
+    return { width: safeW, height: safeH };
+  }
+
+  function sendVirtualDisplayResizeNow() {
+    if (!isDedicatedViewerWindow()) return;
+    if (!_viewerTarget || _viewerTarget.display_mode !== 'virtual') return;
+    if (_viewerResizeMode !== 'flex') return;
+    if (Date.now() < _viewerSuppressResizeUntil) return;
+    if (!_viewerWs || _viewerWs.readyState !== 1 || !_viewerSessionId) return;
+    var dims = computeVirtualResizeDimensions();
+    if (!dims) return;
+    var key = dims.width + 'x' + dims.height;
+    if (key === _viewerLastSentResizeKey) return;
+    _viewerLastSentResizeKey = key;
+    try {
+      _viewerWs.send(JSON.stringify({
+        type: 'display_resize',
+        session_id: _viewerSessionId,
+        width: dims.width,
+        height: dims.height
+      }));
+    } catch (_) {}
+  }
+
+  function scheduleVirtualDisplayResize() {
+    if (!isDedicatedViewerWindow()) return;
+    if (!_viewerTarget || _viewerTarget.display_mode !== 'virtual') return;
+    if (_viewerResizeMode !== 'flex') return;
+    if (Date.now() < _viewerSuppressResizeUntil) return;
+    if (_viewerResizeDebounceTimer) clearTimeout(_viewerResizeDebounceTimer);
+    _viewerResizeDebounceTimer = setTimeout(function () {
+      _viewerResizeDebounceTimer = null;
+      sendVirtualDisplayResizeNow();
+    }, 400);
+  }
+
+  function attachVirtualResizeObserver() {
+    detachVirtualResizeObserver();
+    if (!isDedicatedViewerWindow()) return;
+    if (!_viewerTarget || _viewerTarget.display_mode !== 'virtual') return;
+    var stage = document.getElementById('ssViewerStage');
+    if (typeof ResizeObserver === 'function' && stage) {
+      _viewerResizeObserver = new ResizeObserver(function () {
+        scheduleVirtualDisplayResize();
+      });
+      _viewerResizeObserver.observe(stage);
+    }
+    _viewerResizeWindowListener = function () {
+      scheduleVirtualDisplayResize();
+    };
+    window.addEventListener('resize', _viewerResizeWindowListener);
+  }
+
   function teardownViewerWebRtc() {
+    detachVirtualResizeObserver();
     sendReleaseAll();
     if (_viewerStatsTimer) { clearInterval(_viewerStatsTimer); _viewerStatsTimer = null; }
     if (_viewerHeartbeatTimer) { clearInterval(_viewerHeartbeatTimer); _viewerHeartbeatTimer = null; }
@@ -2209,6 +2837,11 @@
     _viewerStream = null;
     _viewerAutoMuted = false;
     _viewerPrivacyPaused = false;
+    _viewerErrorBanner = '';
+    _viewerInitialAutoFitDone = false;
+    _viewerSuppressResizeUntil = 0;
+    _viewerLastSentResizeKey = '';
+    renderViewerErrorBanner();
     resetViewerStats();
     var vid = document.getElementById('ssViewerVideo');
     if (vid) vid.srcObject = null;
@@ -2217,9 +2850,12 @@
   function fitDedicatedViewerWindowToVideo(vid) {
     if (!isDedicatedViewerWindow() || !isDesktopTauri()) return;
     if (!vid || !vid.videoWidth || !vid.videoHeight) return;
+    var isVirtual = Boolean(_viewerTarget && _viewerTarget.display_mode === 'virtual');
+    if (isVirtual && _viewerResizeMode === 'flex' && _viewerInitialAutoFitDone) return;
     var key = vid.videoWidth + 'x' + vid.videoHeight;
     if (key === _viewerLastVideoAspectKey) return;
     _viewerLastVideoAspectKey = key;
+    if (isVirtual) _viewerInitialAutoFitDone = true;
     try {
       var tw = window.__TAURI__ && window.__TAURI__.window;
       if (!tw || typeof tw.getCurrentWindow !== 'function' || typeof tw.LogicalSize !== 'function') return;
@@ -2255,6 +2891,7 @@
       var minH = isPortrait ? 480 : 300;
       var targetW = Math.max(minW, Math.round(stageW));
       var targetH = Math.max(minH, Math.round(stageH + chromeH));
+      _viewerSuppressResizeUntil = Date.now() + 700;
       Promise.resolve(win.setMinSize(new tw.LogicalSize(minW, minH)))
         .catch(function () {})
         .then(function () {
@@ -2267,21 +2904,33 @@
   function openInlineViewer(target) {
     mountDom();
     _viewerTarget = target || { device_name: 'Remote Screen', target_kind: 'pc_host' };
-    var viewer = document.getElementById(VIEWER_ID);
     var titleEl = document.getElementById('ssViewerTitle');
     if (titleEl) titleEl.textContent = _viewerTarget.device_name || _viewerTarget.host_device_id || 'Remote Screen';
     _viewerHudVisible = true;
     _viewerPrivacyPaused = false;
+    _viewerErrorBanner = '';
+    _viewerResizeMode = 'flex';
+    _viewerInitialAutoFitDone = false;
+    _viewerSuppressResizeUntil = 0;
+    _viewerLastSentResizeKey = '';
+    _viewerAudioEnabled = _viewerTarget.display_mode === 'virtual'
+      ? Boolean(_viewerTarget.audio_enabled)
+      : true;
+    var vidEl = document.getElementById('ssViewerVideo');
+    if (vidEl) vidEl.muted = !_viewerAudioEnabled;
     resetViewerStats();
+    renderViewerErrorBanner();
     var hud = document.getElementById('ssViewerHud');
     if (hud) hud.hidden = false;
     renderViewerBottomBar();
     updateViewerHud();
+    var viewer = document.getElementById(VIEWER_ID);
     if (viewer) viewer.classList.add('active');
     var bootEl = document.getElementById('ssViewerBoot');
     if (bootEl && bootEl.parentNode) bootEl.parentNode.removeChild(bootEl);
     safeScrollLock();
     startViewerWebRtc(_viewerTarget);
+    attachVirtualResizeObserver();
   }
 
   function openViewer(target) {
@@ -2337,19 +2986,35 @@
   }
 
   function closeViewer() {
+    if (_viewerTarget && _viewerTarget.display_mode === 'virtual' && _viewerWs && _viewerWs.readyState === 1) {
+      var parentId = _viewerTarget.parent_host_device_id || '';
+      if (parentId) {
+        try {
+          _viewerWs.send(JSON.stringify({
+            type: 'virtual_display_close',
+            target_device_id: parentId,
+            host_device_id: parentId,
+            stream_id: _viewerTarget.stream_id || '',
+            app_package: _viewerTarget.app_package || '',
+            reason: 'viewer_closed'
+          }));
+        } catch (_) {}
+      }
+    }
     teardownViewerWebRtc();
     var viewer = document.getElementById(VIEWER_ID);
     if (viewer) viewer.classList.remove('active');
     _viewerTarget = null;
     safeScrollLock();
     if (isDedicatedViewerWindow() && isDesktopTauri()) {
-      tauriInvoke('plugin:window|close', { label: 'screen-viewer' }).catch(function () {
-        try {
-          if (window.__TAURI__ && window.__TAURI__.window && typeof window.__TAURI__.window.getCurrentWindow === 'function') {
-            window.__TAURI__.window.getCurrentWindow().close();
-            return;
-          }
-        } catch (_) {}
+      var ownLabel = (window.__MYSERVER_SCREEN_VIEWER_BOOTSTRAP__ && window.__MYSERVER_SCREEN_VIEWER_BOOTSTRAP__.windowLabel) || window.__MYSERVER_SCREEN_VIEWER_LABEL__ || 'screen-viewer';
+      try {
+        if (window.__TAURI__ && window.__TAURI__.window && typeof window.__TAURI__.window.getCurrentWindow === 'function') {
+          window.__TAURI__.window.getCurrentWindow().close();
+          return;
+        }
+      } catch (_) {}
+      tauriInvoke('plugin:window|close', { label: ownLabel }).catch(function () {
         try { window.close(); } catch (_) {}
       });
       return;
@@ -2492,6 +3157,23 @@
 
   // Auto-open viewer when launched inside dedicated Tauri screen-viewer window
   try {
+    window.addEventListener('pagehide', function () {
+      if (!isDedicatedViewerWindow()) return;
+      if (_viewerHeldCount > 0) sendReleaseAll();
+      if (_viewerTarget && _viewerTarget.display_mode === 'virtual' && _viewerWs && _viewerWs.readyState === 1 && _viewerTarget.parent_host_device_id) {
+        try {
+          _viewerWs.send(JSON.stringify({
+            type: 'virtual_display_close',
+            target_device_id: _viewerTarget.parent_host_device_id,
+            host_device_id: _viewerTarget.parent_host_device_id,
+            stream_id: _viewerTarget.stream_id || '',
+            app_package: _viewerTarget.app_package || '',
+            reason: 'window_unloaded'
+          }));
+        } catch (_) {}
+      }
+      teardownViewerWebRtc();
+    });
     if (isDedicatedViewerWindow()) {
       var bootDedicatedViewer = function () {
         try {

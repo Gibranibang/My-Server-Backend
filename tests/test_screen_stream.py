@@ -644,6 +644,225 @@ class TestScreenStreamFase0(unittest.TestCase):
         ci_src = (BACKEND_DIR / ".github" / "workflows" / "release-backend.yml").read_text(encoding="utf-8")
         self.assertIn("tests/test_screen_stream.py", ci_src)
 
+    def test_multi_window_virtual_streams_and_cascade_cleanup(self):
+        async def _run():
+            screen_stream.reset_runtime_state()
+            fake_main = object()
+            fake_virt = object()
+            fake_viewer1 = object()
+            fake_viewer2 = object()
+            screen_stream._PEERS[(1, "and_main")] = {
+                "user_id": 1,
+                "username": "alice",
+                "device_id": "and_main",
+                "device_name": "Phone",
+                "platform": "android",
+                "role": "both",
+                "target_kind": "android_host",
+                "display_mode": "main",
+                "parent_host_device_id": "",
+                "host_ready": True,
+                "ws": fake_main,
+            }
+            screen_stream._PEERS[(1, "and_main_s_app_wa")] = {
+                "user_id": 1,
+                "username": "alice",
+                "device_id": "and_main_s_app_wa",
+                "device_name": "Phone",
+                "platform": "android",
+                "role": "both",
+                "target_kind": "android_host",
+                "display_mode": "virtual",
+                "parent_host_device_id": "and_main",
+                "app_package": "com.whatsapp",
+                "host_ready": True,
+                "ws": fake_virt,
+            }
+            targets = screen_stream._list_targets_for_user(1, db_path=self.db_path)
+            self.assertEqual([t["device_id"] for t in targets], ["and_main"])
+
+            # Two concurrent forward sessions (`main` and `virtual`) with distinct viewer IDs
+            screen_stream._PEERS[(1, "pc_screen-viewer")] = {
+                "user_id": 1, "username": "alice", "device_id": "pc_screen-viewer",
+                "platform": "windows", "role": "client", "ws": fake_viewer1,
+            }
+            screen_stream._PEERS[(1, "pc_screen-viewer-app-wa")] = {
+                "user_id": 1, "username": "alice", "device_id": "pc_screen-viewer-app-wa",
+                "platform": "windows", "role": "client", "ws": fake_viewer2,
+            }
+            screen_stream._SESSIONS["s_main"] = screen_stream._build_session_dict(
+                session_id="s_main", host_user_id=1, host_username="alice",
+                host_device_id="and_main", host_device_name="Phone",
+                client_user_id=1, client_username="alice",
+                client_device_id="pc_screen-viewer", client_device_name="PC",
+                mode="control", cross_account=False, state="streaming",
+            )
+            screen_stream._SESSIONS["s_virt"] = screen_stream._build_session_dict(
+                session_id="s_virt", host_user_id=1, host_username="alice",
+                host_device_id="and_main_s_app_wa", host_device_name="Phone",
+                client_user_id=1, client_username="alice",
+                client_device_id="pc_screen-viewer-app-wa", client_device_name="PC",
+                mode="control", cross_account=False, state="streaming",
+            )
+            self.assertIsNone(screen_stream.check_self_mirror_loop(1, "and_main_s_app_wa", 1, "pc_screen-viewer-app-wa"))
+
+            # Cascade disconnect when parent host disconnects
+            await screen_stream._cleanup_disconnected_peer((1, "and_main"), fake_main)
+            self.assertNotIn((1, "and_main"), screen_stream._PEERS)
+            self.assertNotIn((1, "and_main_s_app_wa"), screen_stream._PEERS)
+            self.assertEqual(len(screen_stream._SESSIONS), 0)
+
+        asyncio.run(_run())
+
+    def test_fase2_app_catalog_and_virtual_display_signal_relay(self):
+        import json
+
+        class _FakeWs:
+            def __init__(self):
+                self.sent = []
+
+            async def send_text(self, text):
+                self.sent.append(json.loads(text))
+
+        async def _run():
+            hub_ws = _FakeWs()
+            phone_ws = _FakeWs()
+            screen_stream._PEERS[(1, "pc_hub")] = {
+                "user_id": 1, "username": "alice", "device_id": "pc_hub",
+                "platform": "windows", "role": "client", "ws": hub_ws,
+            }
+            screen_stream._PEERS[(1, "and_std")] = {
+                "user_id": 1, "username": "alice", "device_id": "and_std",
+                "platform": "android", "role": "both", "turbo_mode": False, "ws": phone_ws,
+            }
+            screen_stream._PEERS[(1, "and_turbo")] = {
+                "user_id": 1, "username": "alice", "device_id": "and_turbo",
+                "platform": "android", "role": "both", "turbo_mode": True, "ws": phone_ws,
+            }
+
+            # Standard mode Android phone rejects virtual_display_request
+            await screen_stream._handle_virtual_display_signal(
+                hub_ws,
+                screen_stream._PEERS[(1, "pc_hub")],
+                "virtual_display_request",
+                {"target_device_id": "and_std", "stream_id": "app_wa", "app_package": "com.whatsapp"},
+            )
+            self.assertEqual(len(hub_ws.sent), 1)
+            self.assertEqual(hub_ws.sent[-1]["type"], "virtual_display_error")
+            self.assertEqual(hub_ws.sent[-1]["error"], "turbo_required")
+
+            # Turbo mode Android phone receives app_catalog_request & replies with sanitized response
+            await screen_stream._handle_virtual_display_signal(
+                hub_ws,
+                screen_stream._PEERS[(1, "pc_hub")],
+                "app_catalog_request",
+                {"target_device_id": "and_turbo", "request_id": "r1", "packages": ["com.whatsapp", "com.android.settings"]},
+            )
+            self.assertEqual(phone_ws.sent[-1]["type"], "app_catalog_request")
+            self.assertEqual(phone_ws.sent[-1]["from_device_id"], "pc_hub")
+            self.assertEqual(phone_ws.sent[-1]["packages"], ["com.whatsapp", "com.android.settings"])
+
+            await screen_stream._handle_virtual_display_signal(
+                phone_ws,
+                screen_stream._PEERS[(1, "and_turbo")],
+                "app_catalog_response",
+                {
+                    "target_device_id": "pc_hub",
+                    "request_id": "r1",
+                    "icons_only": False,
+                    "done": True,
+                    "total": 1,
+                    "apps": [{"packageName": "com.whatsapp", "label": "WhatsApp", "extra": "drop_me"}],
+                },
+            )
+            self.assertEqual(hub_ws.sent[-1]["type"], "app_catalog_response")
+            self.assertEqual(hub_ws.sent[-1]["apps"], [{"packageName": "com.whatsapp", "label": "WhatsApp"}])
+
+            # Cross-account isolation: user 2 cannot request user 1 phone's apps
+            user2_ws = _FakeWs()
+            screen_stream._PEERS[(2, "evil_hub")] = {
+                "user_id": 2, "username": "mallory", "device_id": "evil_hub",
+                "platform": "web", "role": "client", "ws": user2_ws,
+            }
+            await screen_stream._handle_virtual_display_signal(
+                user2_ws,
+                screen_stream._PEERS[(2, "evil_hub")],
+                "app_catalog_request",
+                {"target_device_id": "and_turbo"},
+            )
+            self.assertEqual(user2_ws.sent[-1]["type"], "error")
+            self.assertEqual(user2_ws.sent[-1]["code"], "peer_offline")
+
+        asyncio.run(_run())
+
+    def test_fase3_display_resize_virtual_only_and_clamped(self):
+        import json
+
+        class _FakeWs:
+            def __init__(self):
+                self.sent = []
+
+            async def send_text(self, text):
+                self.sent.append(json.loads(text))
+
+        async def _run():
+            viewer_ws = _FakeWs()
+            main_ws = _FakeWs()
+            virt_ws = _FakeWs()
+            screen_stream._PEERS[(1, "pc_v")] = {
+                "user_id": 1, "username": "alice", "device_id": "pc_v",
+                "platform": "windows", "role": "client", "ws": viewer_ws,
+            }
+            screen_stream._PEERS[(1, "and_main")] = {
+                "user_id": 1, "username": "alice", "device_id": "and_main",
+                "platform": "android", "role": "both", "display_mode": "main", "ws": main_ws,
+            }
+            screen_stream._PEERS[(1, "and_virt")] = {
+                "user_id": 1, "username": "alice", "device_id": "and_virt",
+                "platform": "android", "role": "both", "display_mode": "virtual",
+                "parent_host_device_id": "and_main", "ws": virt_ws,
+            }
+            screen_stream._SESSIONS["s_main"] = screen_stream._build_session_dict(
+                session_id="s_main", host_user_id=1, host_username="alice",
+                host_device_id="and_main", host_device_name="Phone",
+                client_user_id=1, client_username="alice",
+                client_device_id="pc_v", client_device_name="PC",
+                mode="control", cross_account=False, state="streaming",
+            )
+            screen_stream._SESSIONS["s_virt"] = screen_stream._build_session_dict(
+                session_id="s_virt", host_user_id=1, host_username="alice",
+                host_device_id="and_virt", host_device_name="Phone",
+                client_user_id=1, client_username="alice",
+                client_device_id="pc_v", client_device_name="PC",
+                mode="control", cross_account=False, state="streaming",
+            )
+
+            # Reject display_resize on main session
+            await screen_stream._handle_relay_message(
+                viewer_ws, screen_stream._PEERS[(1, "pc_v")], "display_resize",
+                {"session_id": "s_main", "width": 900, "height": 700},
+            )
+            self.assertEqual(len(main_ws.sent), 0)
+            self.assertEqual(viewer_ws.sent[-1]["code"], "display_resize_virtual_only")
+
+            # Clamp and relay even dimensions on virtual session
+            await screen_stream._handle_relay_message(
+                viewer_ws, screen_stream._PEERS[(1, "pc_v")], "display_resize",
+                {"session_id": "s_virt", "width": 2501, "height": 120},
+            )
+            self.assertEqual(virt_ws.sent[-1]["type"], "display_resize")
+            self.assertEqual(virt_ws.sent[-1]["width"], 1920)
+            self.assertEqual(virt_ws.sent[-1]["height"], 320)
+
+            await screen_stream._handle_relay_message(
+                viewer_ws, screen_stream._PEERS[(1, "pc_v")], "display_resize",
+                {"session_id": "s_virt", "width": 721, "height": 1279},
+            )
+            self.assertEqual(virt_ws.sent[-1]["width"], 720)
+            self.assertEqual(virt_ws.sent[-1]["height"], 1278)
+
+        asyncio.run(_run())
+
 
 if __name__ == "__main__":
     unittest.main()
