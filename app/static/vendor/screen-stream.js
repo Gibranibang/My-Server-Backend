@@ -1121,9 +1121,13 @@
                       ? t('Signaling error', 'Gangguan signaling')
                       : t('Starting host: ', 'Menyalakan host: ') + hsState))))
       : t('Share this phone screen to PC or Web', 'Bagikan layar ponsel ini ke PC atau Web');
+    var audioErrStr = (running && String(st.audioStatus || '') === 'error' && st.audioError) ? String(st.audioError) : '';
     var warnHtml =
       (st.secureFlagWarning
         ? '<p class="ss-feedback is-error">' + esc(t('FLAG_SECURE app detected: screen may appear black in Standard Mode.', 'Aplikasi FLAG_SECURE terdeteksi: layar bisa hitam di Mode Standar.')) + '</p>'
+        : '') +
+      (audioErrStr
+        ? '<p class="ss-feedback is-warn">' + esc(t('Audio capture issue: ', 'Kendala audio stream: ') + audioErrStr) + '</p>'
         : '') +
       (hostErrStr
         ? (isUhidErrText
