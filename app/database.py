@@ -1154,6 +1154,21 @@ def _normalize_device_fingerprint(raw: Optional[str]) -> str:
     return ""
 
 
+_NATIVE_DEVICE_UUID_RE = re.compile(r"^[0-9a-f]{32}$", re.IGNORECASE)
+
+
+def _is_native_device_id(device_id: str) -> bool:
+    clean = str(device_id or "").strip().lower()
+    if not clean:
+        return False
+    return (
+        clean.startswith("desktop-")
+        or clean.startswith("android-")
+        or clean.startswith("and_")
+        or bool(_NATIVE_DEVICE_UUID_RE.fullmatch(clean))
+    )
+
+
 def _is_generic_web_device_name(name: str) -> bool:
     clean = str(name or "").strip()
     if not clean:
@@ -1353,6 +1368,11 @@ def deduplicate_devices_by_ip(db_path: str = DB_PATH) -> int:
             local_removed = 0
             for grp in groups.values():
                 if len(grp) <= 1:
+                    continue
+                # Never collapse distinct native device IDs (desktop-*, android-*, and_*, 32-hex UUIDs)
+                # into one another; keep each native row intact and only fold non-native duplicates.
+                native_rows = [r for r in grp if _is_native_device_id(str(r["device_id"] or ""))]
+                if len(native_rows) > 1:
                     continue
                 best = max(
                     grp,
@@ -1635,6 +1655,7 @@ def upsert_device(
         matched_by_identity = existing_row is not None
 
         # Candidate pool strictly scoped to caller's user_id (plus phantom passwordless admin rows)
+        incoming_is_native = _is_native_device_id(device_id)
         candidate_rows = conn.execute(
             """
             SELECT d.*
@@ -1647,17 +1668,25 @@ def upsert_device(
             (int(user_id), 1 if caller_is_phantom else 0, int(user_id)),
         ).fetchall()
 
-        # 2. Exact MAC match (same user or phantom admin)
+        def _is_distinct_native_pair(cand: sqlite3.Row) -> bool:
+            cand_id = str(cand["device_id"] or "").strip()
+            return bool(incoming_is_native and _is_native_device_id(cand_id) and cand_id != device_id)
+
+        # 2. Exact MAC match (same user or phantom admin; never collapse distinct native device IDs)
         if existing_row is None and mac_clean:
             for cand in candidate_rows:
+                if _is_distinct_native_pair(cand):
+                    continue
                 cmac = str(cand["mac_address"] or "").strip().upper()
                 if cmac and cmac == mac_clean:
                     existing_row = cand
                     break
 
-        # 3. Overlapping IP match (same user or phantom admin; never merge distinct non-empty fingerprints)
+        # 3. Overlapping IP match (same user or phantom admin; never merge distinct non-empty fingerprints or native IDs)
         if existing_row is None and (non_loop_ips or (is_loopback and ip_clean)):
             for cand in candidate_rows:
+                if _is_distinct_native_pair(cand):
+                    continue
                 cfp = _row_fp(cand)
                 if fp_clean and cfp and fp_clean != cfp:
                     continue
@@ -1669,19 +1698,23 @@ def upsert_device(
                     existing_row = cand
                     break
 
-        # 4. Exact cross-browser device_fingerprint + same device_type (unifies Chrome/Firefox/Edge across IPs!)
+        # 4. Exact cross-browser device_fingerprint + same device_type (unifies Chrome/Firefox/Edge; never merges 2 native phones!)
         if existing_row is None and fp_clean and dtype_lc:
             for cand in candidate_rows:
+                if _is_distinct_native_pair(cand):
+                    continue
                 cfp = _row_fp(cand)
                 ctype = str(cand["device_type"] or "").strip().lower()
                 if cfp and cfp == fp_clean and ctype == dtype_lc:
                     existing_row = cand
                     break
 
-        # 5. Same-user non-generic name match (or identical generic name when neither has fingerprint)
+        # 5. Same-user non-generic name match (never merges 2 distinct native device IDs!)
         if existing_row is None and dname_lc and dtype_lc and dname_lc != "device":
             incoming_generic = _is_generic_web_device_name(device_name)
             for cand in candidate_rows:
+                if _is_distinct_native_pair(cand):
+                    continue
                 if int(cand["user_id"] or 0) != int(user_id):
                     continue
                 cname = str(cand["device_name"] or "").strip().lower()
@@ -1791,11 +1824,22 @@ def upsert_device(
             """, (target_id, user_id, eff_name, eff_type, eff_ver, eff_ip, eff_mac, merged_ips_json, merged_ch_json))
 
         # Remove stale duplicates strictly within caller's user_id (or phantom passwordless admin rows),
-        # never deleting another real user's device or a device with a distinct non-empty fingerprint.
+        # never deleting another real user's device, a distinct non-empty fingerprint, or another native device ID.
+        target_is_native = _is_native_device_id(target_id)
+        def _delete_stale_if_non_native(sql: str, params: Tuple[Any, ...]) -> None:
+            cand_rows = conn.execute(sql, params).fetchall()
+            for cr in cand_rows:
+                cid = str(cr["device_id"] or "").strip()
+                if not cid or cid == target_id:
+                    continue
+                if target_is_native and _is_native_device_id(cid):
+                    continue
+                conn.execute("DELETE FROM devices WHERE device_id = ?", (cid,))
+
         if eff_fp and has_fp_col:
-            conn.execute(
+            _delete_stale_if_non_native(
                 """
-                DELETE FROM devices
+                SELECT device_id FROM devices
                 WHERE device_id != ?
                   AND LOWER(TRIM(device_type)) = ?
                   AND LOWER(TRIM(device_fingerprint)) = ?
@@ -1813,9 +1857,9 @@ def upsert_device(
             if fp_clause:
                 params.append(eff_fp)
             if is_loopback:
-                conn.execute(
+                _delete_stale_if_non_native(
                     f"""
-                    DELETE FROM devices
+                    SELECT device_id FROM devices
                     WHERE user_id = ?
                       AND LOWER(TRIM(REPLACE(ip_address, '::ffff:', ''))) = ?
                       AND device_id != ?
@@ -1825,9 +1869,9 @@ def upsert_device(
                     tuple(params),
                 )
             else:
-                conn.execute(
+                _delete_stale_if_non_native(
                     f"""
-                    DELETE FROM devices
+                    SELECT device_id FROM devices
                     WHERE (
                         user_id = ?
                         OR user_id IN (SELECT id FROM users WHERE LOWER(TRIM(username)) = 'admin' AND COALESCE(TRIM(password_hash), '') = '')

@@ -4680,16 +4680,47 @@ def _prune_cross_open_state(now: Optional[float] = None) -> None:
 @router.get("/desktop-targets")
 def get_desktop_targets(
     include_cross_account: bool = Query(default=False),
+    include_mobile: bool = Query(default=False),
+    exclude_device_id: str = Query(default=""),
     response: Response = None,
     current_user: Dict[str, Any] = Depends(get_current_user),
 ):
-    """Mengembalikan daftar PC Desktop online milik akun pemilik sesi (dan opsional akun lain yang opt-in)."""
+    """Mengembalikan daftar PC Desktop (dan opsional HP Android) online milik akun pemilik sesi atau akun lain yang opt-in."""
     if response is not None:
         response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate"
     user_rec = verify_active_jwt_user(current_user, allow_stream_scope=False)
     caller_user = str(user_rec.get("username") or "").strip().lower()
     inc_cross = bool(include_cross_account) if isinstance(include_cross_account, bool) else False
-    return list_grouped_sse_desktop_targets(caller_user, include_cross_account=inc_cross)
+    inc_mob = bool(include_mobile) if isinstance(include_mobile, bool) else False
+    excl_dev = str(exclude_device_id or "").strip()[:80]
+    return list_grouped_sse_desktop_targets(
+        caller_user,
+        include_cross_account=inc_cross,
+        include_mobile=inc_mob,
+        exclude_device_id=excl_dev,
+    )
+
+
+@router.get("/device-targets")
+def get_any_device_targets(
+    include_cross_account: bool = Query(default=True),
+    exclude_device_id: str = Query(default=""),
+    response: Response = None,
+    current_user: Dict[str, Any] = Depends(get_current_user),
+):
+    """Unified Any-to-Any Send to Device target registry (PC + Android phones)."""
+    if response is not None:
+        response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate"
+    user_rec = verify_active_jwt_user(current_user, allow_stream_scope=False)
+    caller_user = str(user_rec.get("username") or "").strip().lower()
+    inc_cross = bool(include_cross_account) if isinstance(include_cross_account, bool) else False
+    excl_dev = str(exclude_device_id or "").strip()[:80]
+    return list_grouped_sse_desktop_targets(
+        caller_user,
+        include_cross_account=inc_cross,
+        include_mobile=True,
+        exclude_device_id=excl_dev,
+    )
 
 
 @router.post("/desktop-cross-open-pref")

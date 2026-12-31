@@ -16437,10 +16437,10 @@
       color: var(--ink-muted);
     }
   </style>
-  <link rel="stylesheet" href="/static/vendor/music-player.css?v=3.8.22">
-  <link rel="stylesheet" href="/static/vendor/doc-scanner.css?v=3.8.22">
-  <link rel="stylesheet" href="/static/vendor/video-player.css?v=3.8.22">
-  <link rel="stylesheet" href="/static/vendor/screen-stream.css?v=3.8.22">
+  <link rel="stylesheet" href="/static/vendor/music-player.css?v=3.8.23">
+  <link rel="stylesheet" href="/static/vendor/doc-scanner.css?v=3.8.23">
+  <link rel="stylesheet" href="/static/vendor/video-player.css?v=3.8.23">
+  <link rel="stylesheet" href="/static/vendor/screen-stream.css?v=3.8.23">
 </head>
 <body>
   <canvas id="myserverAmbientBgCanvas" aria-hidden="true"></canvas>
@@ -18154,11 +18154,11 @@
                   <h2 id="hdrSetUpdates" class="t-heading" style="margin:0; font-size:15px;">Updates</h2>
                 </div>
               </div>
-              <span class="status-pill neutral mono" id="settingsBackendVersionChip">v3.8.22</span>
+              <span class="status-pill neutral mono" id="settingsBackendVersionChip">v3.8.23</span>
             </div>
             <div class="sheet-field-group">
               <div class="sheet-field-head">
-                <div class="switch-info"><strong>My-Server Backend</strong><span id="v3SettingsVerText">v3.8.22 · Running live</span></div>
+                <div class="switch-info"><strong>My-Server Backend</strong><span id="v3SettingsVerText">v3.8.23 · Running live</span></div>
               </div>
               <div id="settingsBackendUpdateBtns" class="settings-btn-flex-row">
                 <button type="button" class="btn-sm primary" id="btnSettingsCheckBackendUpdate" onclick="settingsCheckBackendUpdate()">Check Update</button>
@@ -18637,7 +18637,7 @@
               </span>
               <span class="share-send-tile-copy">
                 <strong id="lblShareSendDesktop">Send to Device</strong>
-                <span id="lblShareSendDesktopSub">Send to a connected PC</span>
+                <span id="lblShareSendDesktopSub">PC, Phone &amp; Inbox</span>
               </span>
             </button>
             <button type="button" class="share-send-tile" id="btnShareToApps" onclick="triggerShareToApps()">
@@ -23001,11 +23001,26 @@
       };
       let shouldReconnect = false;
       try {
+        const sseHeaders = {
+          'Authorization': `Bearer ${authToken}`,
+          'Accept': 'text/event-stream'
+        };
+        try {
+          let sseDevId = '';
+          let sseDevName = '';
+          let ssePlatform = '';
+          if (typeof getOrCreateWebDeviceInfo === 'function') {
+            const wi = getOrCreateWebDeviceInfo();
+            sseDevId = String(wi.device_id || '').trim();
+            sseDevName = String(wi.device_name || '').trim();
+            if (wi.device_type === 'android' || wi.device_type === 'ios') ssePlatform = wi.device_type;
+          }
+          if (sseDevId) sseHeaders['X-MyServer-Device-Id'] = sseDevId;
+          if (sseDevName) sseHeaders['X-MyServer-Device-Name'] = sseDevName;
+          if (ssePlatform) sseHeaders['X-MyServer-Platform'] = ssePlatform;
+        } catch (e) {}
         const res = await fetch(`${backendOrigin}/api/v1/events/stream`, {
-          headers: {
-            'Authorization': `Bearer ${authToken}`,
-            'Accept': 'text/event-stream'
-          },
+          headers: sseHeaders,
           signal
         });
         if (res.status === 401) {
@@ -27998,7 +28013,54 @@
         renderConfirmCrossOpen(dev, ownerUsername || dev.owner_username || '');
       }
 
-      function dispatchTarget(deviceId, deviceName, ownerUsername) {
+      async function dispatchShareItemToMobile(targetItem, targetDeviceId, targetDeviceName) {
+        if (!targetItem || !targetItem.relative_path) return;
+        const cleanTarget = targetDeviceId === '__mobile_inbox__' ? '' : String(targetDeviceId || '').trim();
+        let selfDevId = '';
+        let selfDevName = 'Device';
+        try {
+          if (typeof getOrCreateWebDeviceInfo === 'function') {
+            const wi = getOrCreateWebDeviceInfo();
+            selfDevId = String(wi.device_id || '').trim();
+            selfDevName = String(wi.device_name || '').trim() || 'Device';
+          }
+        } catch (e) {}
+        try {
+          const resp = await authFetch(`${backendOrigin}/api/v1/mobile-share/from-storage`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              path: targetItem.relative_path,
+              target_device_id: cleanTarget,
+              sender_device_id: selfDevId,
+              device_name: selfDevName
+            })
+          });
+          if (resp && resp.ok) {
+            showToast(
+              currentLang === 'id' ? 'Terkirim ke Perangkat' : 'Sent to Device',
+              `${targetItem.name || 'File'} → ${targetDeviceName || (currentLang === 'id' ? 'Inbox Android' : 'Mobile Inbox')}`,
+              'ok'
+            );
+          } else {
+            const err = resp ? await resp.json().catch(() => ({})) : {};
+            showToast(
+              currentLang === 'id' ? 'Gagal Mengirim' : 'Send Failed',
+              err.detail || (currentLang === 'id' ? 'Tidak dapat mengirim ke perangkat.' : 'Unable to send to device.'),
+              'err'
+            );
+          }
+        } catch (e) {
+          showToast(currentLang === 'id' ? 'Koneksi Gagal' : 'Connection Failed', String(e || ''), 'err');
+        }
+      }
+
+      function dispatchTarget(deviceId, deviceName, ownerUsername, platform = 'desktop') {
+        const isMob = platform === 'android' || platform === 'ios' || deviceId === '__mobile_inbox__';
+        if (isMob && isShareMode) {
+          dispatchShareItemToMobile(item, deviceId, deviceName);
+          return;
+        }
         if (isShareMode) {
           dispatchShareItemToDesktop(item, deviceId, deviceName, ownerUsername);
         } else {
@@ -28009,7 +28071,7 @@
       function renderPickerList() {
         if (titleEl) {
           titleEl.textContent = isShareMode
-            ? (currentLang === 'id' ? 'Bagikan ke Desktop' : 'Share to Desktop')
+            ? (currentLang === 'id' ? 'Kirim ke Perangkat' : 'Send to Device')
             : (currentLang === 'id' ? 'Buka di Desktop' : 'Open on Desktop');
         }
         if (!listEl) return;
@@ -28026,7 +28088,7 @@
         const bSub = document.createElement('span');
         bSub.className = 't-meta';
         bSub.textContent = isShareMode
-          ? (currentLang === 'id' ? 'Simpan ke folder MyServer Share di Desktop tujuan' : 'Save to MyServer Share folder on target Desktop')
+          ? (currentLang === 'id' ? 'Pilih PC, HP, atau Inbox Android tujuan' : 'Choose a target PC, phone, or Mobile Inbox')
           : (currentLang === 'id' ? 'Pilih Desktop tujuan' : 'Choose a target Desktop');
         bMeta.appendChild(bTitle);
         bMeta.appendChild(bSub);
@@ -28038,25 +28100,42 @@
         secOwnHdr.textContent = currentLang === 'id' ? 'Di perangkat saya' : 'On my device';
         listEl.appendChild(secOwnHdr);
 
-        if (!ownDevices.length) {
+        if (!ownDevices.length && !isShareMode) {
           const emptyOwn = document.createElement('div');
           emptyOwn.className = 'dtp-empty';
           emptyOwn.textContent = currentLang === 'id' ? 'Belum ada Desktop milik akun Anda yang terhubung.' : 'No Desktop on your account is currently online.';
           listEl.appendChild(emptyOwn);
         } else {
           ownDevices.forEach((tgt) => {
+            const plat = String(tgt.platform || 'desktop').toLowerCase();
+            const isMob = plat === 'android' || plat === 'ios' || tgt.is_inbox;
+            const prefix = isMob ? '📱 ' : '💻 ';
             const btn = createDeviceButton(
-              tgt.device_name || tgt.device_id,
-              isShareMode ? (currentLang === 'id' ? 'Simpan' : 'Save') : (currentLang === 'id' ? 'Buka langsung' : 'Open'),
-              true
+              prefix + (tgt.device_name || tgt.device_id),
+              isShareMode ? (isMob ? (currentLang === 'id' ? 'Kirim' : 'Send') : (currentLang === 'id' ? 'Simpan' : 'Save')) : (currentLang === 'id' ? 'Buka langsung' : 'Open'),
+              !tgt.is_inbox
             );
             btn.onclick = () => {
               modal.classList.remove('active');
               if (typeof syncOverlayScrollLock === 'function') syncOverlayScrollLock();
-              dispatchTarget(tgt.device_id, tgt.device_name || '', '');
+              dispatchTarget(tgt.device_id, tgt.device_name || '', '', tgt.is_inbox ? 'android' : plat);
             };
             listEl.appendChild(btn);
           });
+          if (isShareMode) {
+            const inboxLabel = currentLang === 'id' ? 'Inbox Android (Semua HP)' : 'Mobile Inbox (All Phones)';
+            const inboxBtn = createDeviceButton(
+              '📥 ' + inboxLabel,
+              currentLang === 'id' ? 'Antrean' : 'Queue',
+              false
+            );
+            inboxBtn.onclick = () => {
+              modal.classList.remove('active');
+              if (typeof syncOverlayScrollLock === 'function') syncOverlayScrollLock();
+              dispatchTarget('__mobile_inbox__', inboxLabel, '', 'android');
+            };
+            listEl.appendChild(inboxBtn);
+          }
         }
 
         const secOtherHdr = document.createElement('div');
@@ -28184,13 +28263,22 @@
         return;
       }
       try {
-        const tRes = await authFetch(`${backendOrigin}/api/v1/storage/desktop-targets?include_cross_account=1`, { cache: 'no-store' });
+        let selfDevId = '';
+        try { selfDevId = localStorage.getItem('myserver_desktop_device_id') || ''; } catch (e) {}
+        const isShareMode = pickerMode === 'share_save';
+        const targetUrl = isShareMode
+          ? `${backendOrigin}/api/v1/storage/device-targets?include_cross_account=1&exclude_device_id=${encodeURIComponent(selfDevId)}`
+          : `${backendOrigin}/api/v1/storage/desktop-targets?include_cross_account=1`;
+        let tRes = await authFetch(targetUrl, { cache: 'no-store' });
+        if (isShareMode && tRes && tRes.status === 404) {
+          tRes = await authFetch(`${backendOrigin}/api/v1/storage/desktop-targets?include_cross_account=1`, { cache: 'no-store' });
+        }
         if (tRes && tRes.ok) {
           const tData = await tRes.json().catch(() => ({}));
           const ownCount = Array.isArray(tData.own_devices) ? tData.own_devices.length : 0;
           const otherCount = Array.isArray(tData.other_accounts) ? tData.other_accounts.length : 0;
           const totalCount = Array.isArray(tData.targets) ? tData.targets.length : (ownCount + otherCount);
-          if (!totalCount && !ownCount && !otherCount) {
+          if (!isShareMode && !totalCount && !ownCount && !otherCount) {
             showToast(
               currentLang === 'id' ? 'Desktop Offline' : 'Desktop Offline',
               currentLang === 'id' ? 'Tidak ada Desktop yang terhubung.' : 'No Desktop connected.',
@@ -32957,7 +33045,7 @@
       const setEl = (id, text) => { const el = document.getElementById(id); if (el) el.textContent = text; };
       setEl('lblShareSendFile', isId ? 'Kirim Berkas' : 'Send File');
       setEl('lblShareSendDesktop', isId ? 'Kirim ke Perangkat' : 'Send to Device');
-      setEl('lblShareSendDesktopSub', isId ? 'Kirim ke PC terhubung' : 'Send to a connected PC');
+      setEl('lblShareSendDesktopSub', isId ? 'PC, HP & Inbox' : 'PC, Phone & Inbox');
       setEl('lblShareToApps', isId ? 'Bagikan ke Aplikasi' : 'Share to Apps');
       setEl('lblShareToAppsSub', isId ? 'WhatsApp, Telegram, Email' : 'WhatsApp, Telegram, Mail');
       setEl('lblShareLinkSection', isId ? 'Tautan Berbagi' : 'Share Link');
@@ -35311,7 +35399,7 @@
         : '';
       const srvVer = (typeof dashboardSummary !== 'undefined' && dashboardSummary && dashboardSummary.version)
         ? String(dashboardSummary.version)
-        : (document.getElementById('settingsBackendVersionChip')?.textContent || '3.8.22').replace(/^v/i, '');
+        : (document.getElementById('settingsBackendVersionChip')?.textContent || '3.8.23').replace(/^v/i, '');
       return {
         device_id: devId,
         device_name: desktopName || osLabel,
@@ -43852,7 +43940,7 @@
           if (res.status === 401) return;
           if (!res.ok) throw new Error(`HTTP ${res.status}`);
           const data = await res.json();
-          const curVer = data.current_version || (dashboardSummary && dashboardSummary.version) || '3.8.22';
+          const curVer = data.current_version || (dashboardSummary && dashboardSummary.version) || '3.8.23';
           if (chip) chip.textContent = `v${curVer}`;
           if (data.status !== 'ok') {
             if (!silent && detail) detail.textContent = `v${curVer} · Offline / check failed`;
@@ -43880,7 +43968,7 @@
         } else if (!silent) {
           const res = await authFetch(`${backendOrigin}/api/v1/dashboard/summary`);
           const data = res.ok ? await res.json() : null;
-          const curVer = (data && data.version) || (dashboardSummary && dashboardSummary.version) || '3.8.22';
+          const curVer = (data && data.version) || (dashboardSummary && dashboardSummary.version) || '3.8.23';
           if (chip) chip.textContent = `v${curVer}`;
           if (detail) detail.textContent = `v${curVer} · Running live (admin required for OTA)`;
           if (updBtn) updBtn.style.display = 'none';
@@ -47135,9 +47223,9 @@
 
     <div class="ms-toast-box" id="msToastBox" aria-live="polite"></div>
   </div>
-  <script src="/static/vendor/music-player.js?v=3.8.22"></script>
-  <script src="/static/vendor/doc-scanner.js?v=3.8.22"></script>
-  <script src="/static/vendor/video-player.js?v=3.8.22"></script>
-  <script src="/static/vendor/screen-stream.js?v=3.8.22"></script>
+  <script src="/static/vendor/music-player.js?v=3.8.23"></script>
+  <script src="/static/vendor/doc-scanner.js?v=3.8.23"></script>
+  <script src="/static/vendor/video-player.js?v=3.8.23"></script>
+  <script src="/static/vendor/screen-stream.js?v=3.8.23"></script>
 </body>
 </html>

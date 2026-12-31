@@ -7,6 +7,7 @@ import asyncio
 import json
 import logging
 import os
+import re
 import threading
 import time
 import uuid
@@ -309,12 +310,30 @@ async def stream_realtime_events(
     sub_user = str(current_user.get("username") or current_user.get("sub") or "").strip().lower()
     sub_dev_id = str(request.headers.get("X-MyServer-Device-Id") or "").strip()[:80]
     sub_dev_name = str(request.headers.get("X-MyServer-Device-Name") or "").strip()[:120]
-    sub_channel = "desktop_agent" if sub_dev_id.startswith("desktop-") else "web_session"
+    hdr_platform = str(request.headers.get("X-MyServer-Platform") or "").strip().lower()
+    hdr_channel = str(request.headers.get("X-MyServer-Channel") or "").strip().lower()
+    ua_lc = str(request.headers.get("User-Agent") or "").strip().lower()
+    is_mobile_agent = (
+        hdr_channel == "mobile_agent"
+        or hdr_platform in ("android", "ios")
+        or sub_dev_id.lower().startswith(("android-", "and_"))
+        or bool(re.fullmatch(r"[0-9a-f]{32}", sub_dev_id.lower()))
+        or "myserverandroid" in ua_lc
+    )
+    if sub_dev_id.startswith("desktop-"):
+        sub_channel = "desktop_agent"
+        sub_platform = "desktop"
+    elif is_mobile_agent:
+        sub_channel = "mobile_agent"
+        sub_platform = "ios" if hdr_platform == "ios" else "android"
+    else:
+        sub_channel = "web_session"
+        sub_platform = "web"
     allow_cross_open = (
         sub_channel == "desktop_agent"
         and str(request.headers.get("X-MyServer-Cross-Open") or "").strip().lower() in ("1", "true", "yes")
     )
-    if sub_channel == "desktop_agent" and not sub_dev_name and sub_dev_id:
+    if sub_channel in ("desktop_agent", "mobile_agent") and not sub_dev_name and sub_dev_id:
         try:
             with get_db(DB_PATH) as conn:
                 row = conn.execute(
@@ -334,6 +353,7 @@ async def stream_realtime_events(
             "device_id": sub_dev_id,
             "device_name": sub_dev_name or sub_dev_id,
             "channel": sub_channel,
+            "platform": sub_platform,
             "allow_cross_open": allow_cross_open,
             "connected_at": int(time.time()),
         },

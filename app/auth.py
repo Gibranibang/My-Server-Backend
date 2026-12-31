@@ -437,14 +437,14 @@ def subscribe_realtime_events(
     new_dev = str(meta_dict.get("device_id") or "").strip()
     stale_entries = []
     with _SSE_LOCK:
-        # Evict stale half-open desktop_agent SSE streams for the exact same (username, device_id)
-        if new_ch == "desktop_agent" and new_user and new_dev:
+        # Evict stale half-open agent SSE streams (desktop_agent / mobile_agent) for the exact same (username, device_id)
+        if new_ch in ("desktop_agent", "mobile_agent") and new_user and new_dev:
             for old_id, old_entry in list(_SSE_SUBSCRIBERS.items()):
                 if old_id == sub_id:
                     continue
                 old_meta = old_entry[2] if len(old_entry) >= 3 and isinstance(old_entry[2], dict) else {}
                 if (
-                    str(old_meta.get("channel") or "").strip().lower() == "desktop_agent"
+                    str(old_meta.get("channel") or "").strip().lower() == new_ch
                     and str(old_meta.get("username") or "").strip().lower() == new_user
                     and str(old_meta.get("device_id") or "").strip() == new_dev
                 ):
@@ -490,17 +490,26 @@ def disconnect_realtime_subscribers(
     return len(removed)
 
 
-def list_active_sse_desktop_targets(username: str, include_cross_account: bool = False) -> list:
-    """Mengembalikan daftar Desktop Agent SSE yang sedang online (akun sendiri, dan opsional akun lain yang opt-in)."""
+def list_active_sse_desktop_targets(
+    username: str,
+    include_cross_account: bool = False,
+    *,
+    include_mobile: bool = False,
+    exclude_device_id: str = "",
+) -> list:
+    """Mengembalikan daftar Agent SSE yang sedang online (desktop_agent, dan opsional mobile_agent)."""
     target_u = str(username or "").strip().lower()
     if not target_u:
         return []
+    excl_dev = str(exclude_device_id or "").strip()
+    allowed_channels = ("desktop_agent", "mobile_agent") if include_mobile else ("desktop_agent",)
     with _SSE_LOCK:
         entries = list(_SSE_SUBSCRIBERS.values())
     seen = {}
     for entry in entries:
         meta = entry[2] if len(entry) >= 3 and isinstance(entry[2], dict) else {}
-        if str(meta.get("channel") or "").strip().lower() != "desktop_agent":
+        ch = str(meta.get("channel") or "").strip().lower()
+        if ch not in allowed_channels:
             continue
         meta_user = str(meta.get("username") or "").strip().lower()
         if not meta_user:
@@ -508,26 +517,44 @@ def list_active_sse_desktop_targets(username: str, include_cross_account: bool =
         is_own = meta_user == target_u
         allow_cross = bool(meta.get("allow_cross_open", False))
         if not is_own:
-            if not include_cross_account or not allow_cross:
+            if ch != "desktop_agent" or not include_cross_account or not allow_cross:
                 continue
         dev_id = str(meta.get("device_id") or "").strip()
         if not dev_id:
             continue
+        if is_own and excl_dev and dev_id == excl_dev:
+            continue
+        plat = str(meta.get("platform") or ("android" if ch == "mobile_agent" else "desktop")).strip().lower()
+        if plat not in ("desktop", "android", "ios"):
+            plat = "android" if ch == "mobile_agent" else "desktop"
         seen[(meta_user, dev_id)] = {
             "device_id": dev_id,
             "device_name": str(meta.get("device_name") or dev_id).strip() or dev_id,
+            "platform": plat,
+            "channel": ch,
             "connected_at": int(meta.get("connected_at") or 0),
             "owner_username": meta_user,
             "is_own_account": is_own,
             "requires_approval": not is_own,
             "allow_cross_open": allow_cross,
         }
-    return sorted(seen.values(), key=lambda x: (not x["is_own_account"], x["device_name"].lower(), x["owner_username"]))
+    return sorted(seen.values(), key=lambda x: (not x["is_own_account"], x["platform"] != "desktop", x["device_name"].lower(), x["owner_username"]))
 
 
-def list_grouped_sse_desktop_targets(username: str, include_cross_account: bool = False) -> Dict[str, Any]:
-    """Mengembalikan target Desktop datar (compat) beserta kelompok own_devices dan other_accounts."""
-    all_targets = list_active_sse_desktop_targets(username, include_cross_account=include_cross_account)
+def list_grouped_sse_desktop_targets(
+    username: str,
+    include_cross_account: bool = False,
+    *,
+    include_mobile: bool = False,
+    exclude_device_id: str = "",
+) -> Dict[str, Any]:
+    """Mengembalikan target Desktop (dan opsional Mobile) datar (compat) beserta own_devices dan other_accounts."""
+    all_targets = list_active_sse_desktop_targets(
+        username,
+        include_cross_account=include_cross_account,
+        include_mobile=include_mobile,
+        exclude_device_id=exclude_device_id,
+    )
     own_devices = [t for t in all_targets if t.get("is_own_account", True)]
     grouped_other: Dict[str, list] = {}
     for t in all_targets:

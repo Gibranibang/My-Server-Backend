@@ -259,6 +259,7 @@ def _public_item(item: Dict[str, Any]) -> Dict[str, Any]:
         "size_bytes": int(item.get("size_bytes") or 0),
         "device_name": item.get("device_name") or "Desktop",
         "device_id": item.get("device_id") or "",
+        "target_device_id": item.get("target_device_id") or "",
         "content_hash": item.get("content_hash") or "",
         "created_at": int(item.get("created_at") or 0),
         "download_url": f"/api/v1/mobile-share/download/{tid}",
@@ -321,6 +322,7 @@ def init_mobile_share(
     )
     device_name = str(payload.get("device_name") or "Desktop").strip()[:64]
     device_id = str(payload.get("device_id") or "").strip()[:64]
+    target_device_id = str(payload.get("target_device_id") or "").strip()[:80]
 
     tid = uuid.uuid4().hex[:16]
     sess_dir = os.path.join(_CHUNKS_DIR, tid)
@@ -337,6 +339,7 @@ def init_mobile_share(
         "mime_type": mime,
         "device_name": device_name,
         "device_id": device_id,
+        "target_device_id": target_device_id,
         "created_at": now,
         "updated_at": now,
     }
@@ -487,6 +490,7 @@ def complete_mobile_share(
         "file_path": final_path,
         "device_name": sess_copy.get("device_name") or "Desktop",
         "device_id": sess_copy.get("device_id") or "",
+        "target_device_id": str(sess_copy.get("target_device_id") or "").strip()[:80],
         "content_hash": hasher.hexdigest(),
         "created_at": int(time.time()),
     }
@@ -497,7 +501,8 @@ def complete_mobile_share(
     _sweep_orphans(force=False)
 
     pub = _public_item(item)
-    publish_realtime_event("mobile_file_shared", {"user": user_k, "item": pub}, target_username=user_k)
+    target_dev = str(item.get("target_device_id") or "").strip() or None
+    publish_realtime_event("mobile_file_shared", {"user": user_k, "item": pub}, target_username=user_k, target_device_id=target_dev)
     try:
         from app.routers.notifications import emit_notification
         src = str(pub.get("device_name") or "Desktop")
@@ -537,6 +542,7 @@ async def direct_upload_mobile_share(
     mime = getattr(upload, "content_type", None) or (mimetypes.guess_type(fname)[0] or "application/octet-stream")
     device_name = str(form.get("device_name") or "Desktop").strip()[:64]
     device_id = str(form.get("device_id") or "").strip()[:64]
+    target_device_id = str(form.get("target_device_id") or "").strip()[:80]
 
     await asyncio.to_thread(os.makedirs, _STAGE_DIR, exist_ok=True)
     safe_user_tag = re.sub(r"[^a-z0-9_-]", "_", user_k)[:24] or "user"
@@ -582,6 +588,7 @@ async def direct_upload_mobile_share(
         "file_path": final_path,
         "device_name": device_name,
         "device_id": device_id,
+        "target_device_id": target_device_id,
         "content_hash": hasher.hexdigest(),
         "created_at": int(time.time()),
     }
@@ -590,7 +597,7 @@ async def direct_upload_mobile_share(
     _sweep_orphans(force=False)
 
     pub = _public_item(item)
-    publish_realtime_event("mobile_file_shared", {"user": user_k, "item": pub}, target_username=user_k)
+    publish_realtime_event("mobile_file_shared", {"user": user_k, "item": pub}, target_username=user_k, target_device_id=(target_device_id or None))
     try:
         from app.routers.notifications import emit_notification
         src = str(pub.get("device_name") or "Desktop")
@@ -610,16 +617,135 @@ async def direct_upload_mobile_share(
     return {"status": "ok", "item": pub}
 
 
+@router.post("/from-storage")
+def stage_mobile_share_from_storage(
+    payload: Dict[str, Any] = Body(...),
+    current_user: Dict[str, Any] = Depends(get_current_user),
+):
+    """Stage an existing server storage file directly into Mobile Share inbox (for HP->HP / PC->HP / Web->HP)."""
+    from app.routers.storage import (
+        _resolve_storage_or_400,
+        _storage_dir,
+        _resolve_authenticated_acl,
+        _resolve_caller_user_record,
+        _db_path,
+        resolve_effective_path_permission,
+    )
+
+    user_rec = verify_active_jwt_user(current_user, allow_stream_scope=False)
+    user_k = _user_key(current_user)
+    raw_path = str(payload.get("path") or "").strip()
+    if not raw_path:
+        raise HTTPException(status_code=400, detail="Path is required.")
+    storage_root = _storage_dir()
+    eff_user, allowed_list, is_admin = _resolve_authenticated_acl(current_user, None, None)
+    caller_rec = _resolve_caller_user_record(current_user, eff_user)
+    rel_p, abs_p = _resolve_storage_or_400(storage_root, raw_path)
+    if not rel_p:
+        raise HTTPException(status_code=400, detail="Invalid path.")
+    perm = resolve_effective_path_permission(rel_p, caller_rec, allowed_list, is_admin, db_path=_db_path())
+    if perm["level"] == "none":
+        raise HTTPException(status_code=403, detail="Access denied for this path.")
+    if not os.path.isfile(abs_p):
+        raise HTTPException(status_code=404, detail="File not found (only individual files are supported).")
+
+    target_device_id = str(payload.get("target_device_id") or "").strip()[:80]
+    sender_device_id = str(payload.get("sender_device_id") or payload.get("device_id") or "").strip()[:64]
+    device_name = str(payload.get("device_name") or "Device").strip()[:64]
+    tid = uuid.uuid4().hex[:16]
+    fname = _safe_filename(os.path.basename(abs_p), f"shared_{tid}.bin")
+    mime = mimetypes.guess_type(fname)[0] or "application/octet-stream"
+
+    os.makedirs(_STAGE_DIR, exist_ok=True)
+    safe_user_tag = re.sub(r"[^a-z0-9_-]", "_", user_k)[:24] or "user"
+    final_path = os.path.join(_STAGE_DIR, f"{safe_user_tag}_{tid}.bin")
+    tmp_final = f"{final_path}.tmp.{uuid.uuid4().hex[:6]}"
+    hasher = hashlib.sha256()
+    written = 0
+    try:
+        with open(abs_p, "rb") as f_in, open(tmp_final, "wb") as f_out:
+            while True:
+                buf = f_in.read(_STREAM_CHUNK_BYTES)
+                if not buf:
+                    break
+                hasher.update(buf)
+                f_out.write(buf)
+                written += len(buf)
+            f_out.flush()
+            os.fsync(f_out.fileno())
+        if written <= 0:
+            _remove_file_safe(tmp_final)
+            raise HTTPException(status_code=400, detail="File is empty.")
+        os.replace(tmp_final, final_path)
+    except HTTPException:
+        _remove_file_safe(tmp_final)
+        raise
+    except Exception as exc:
+        _remove_file_safe(tmp_final)
+        raise HTTPException(status_code=500, detail=str(exc))
+
+    item = {
+        "id": tid,
+        "kind": "file",
+        "mime_type": mime,
+        "filename": fname,
+        "original_name": fname,
+        "is_folder_archive": False,
+        "size_bytes": written,
+        "file_path": final_path,
+        "device_name": device_name,
+        "device_id": sender_device_id,
+        "target_device_id": target_device_id,
+        "content_hash": hasher.hexdigest(),
+        "created_at": int(time.time()),
+    }
+    with _LOCK:
+        _append_item_locked(user_k, item)
+    _sweep_orphans(force=False)
+
+    pub = _public_item(item)
+    publish_realtime_event("mobile_file_shared", {"user": user_k, "item": pub}, target_username=user_k, target_device_id=(target_device_id or None))
+    try:
+        from app.routers.notifications import emit_notification
+        emit_notification(
+            int(user_rec["id"]),
+            title=f"Shared from {device_name}",
+            message=fname,
+            variant="info",
+            category="share",
+            dedupe_key=f"share:{tid}",
+            action={"modal": "quickShare"},
+            target_username=user_k,
+        )
+    except Exception:
+        pass
+    return {"status": "ok", "item": pub}
+
+
 @router.get("/inbox")
-def get_mobile_share_inbox(current_user: Dict[str, Any] = Depends(get_current_user)):
-    """Return all staged Share to Mobile items for the authenticated user, newest-first."""
+def get_mobile_share_inbox(
+    device_id: str = "",
+    current_user: Dict[str, Any] = Depends(get_current_user),
+):
+    """Return staged Share to Mobile items for the authenticated user (optionally filtered by target_device_id)."""
     verify_active_jwt_user(current_user, allow_stream_scope=False)
     user_k = _user_key(current_user)
+    caller_dev = str(device_id or "").strip()
     with _LOCK:
         if _prune_expired_locked(user_k):
             _save_index_locked()
         bucket = _STORE.get(user_k) or []
-        items = [_public_item(it) for it in bucket]
+        filtered = []
+        for it in bucket:
+            if caller_dev:
+                t_dev = str(it.get("target_device_id") or "").strip()
+                s_dev = str(it.get("device_id") or "").strip()
+                if t_dev and t_dev != caller_dev:
+                    continue
+                if not t_dev and s_dev and s_dev == caller_dev:
+                    continue
+            filtered.append(_public_item(it))
+        items = filtered
     _sweep_orphans(force=False)
     return {"status": "ok", "items": items}
 

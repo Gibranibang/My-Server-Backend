@@ -323,7 +323,15 @@
       return String(window.__MYSERVER_SCREEN_VIEWER_BOOTSTRAP__.deviceName);
     }
     if (window.__MYSERVER_DESKTOP_SHELL__) return 'My-Server Desktop';
-    if (window.MyServerNativeAndroid) return 'My-Server Android';
+    if (window.MyServerNativeAndroid) {
+      try {
+        if (typeof window.MyServerNativeAndroid.getDeviceName === 'function') {
+          var n = String(window.MyServerNativeAndroid.getDeviceName() || '').trim();
+          if (n) return n;
+        }
+      } catch (_) {}
+      return 'My-Server Android';
+    }
     return 'Web Browser';
   }
 
@@ -1141,6 +1149,36 @@
         '</div>' +
         '<input type="checkbox" class="ss-toggle-check" id="chkSsAndroidAlwaysOn" data-ss-android-always-on="1"' + (androidAlwaysOn ? ' checked' : '') + (turbo ? '' : ' disabled') + '>' +
       '</label>';
+    var keyboardMode = String(st.keyboardMode || 'idle');
+    var uhidDisabled = Boolean(st.uhidDisabled);
+    var uhidError = String(st.uhidError || '');
+    var keyboardRowHtml = '';
+    if (turbo && ((running && (st.engine === 'shizuku' || st.engine === 'root')) || uhidDisabled)) {
+      var kbIsUhid = running && keyboardMode === 'uhid';
+      var kbBadge = kbIsUhid
+        ? '<span class="ss-badge is-online">' + esc(t('UHID Keyboard', 'Keyboard UHID')) + '</span>'
+        : (uhidDisabled
+            ? '<span class="ss-badge is-blue">' + esc(t('UHID Disabled', 'UHID Nonaktif')) + '</span>'
+            : '<span class="ss-badge is-blue">' + esc(t('Fallback Keyboard', 'Keyboard Fallback')) + '</span>');
+      var kbSub = kbIsUhid
+        ? t('External physical keyboard active (shortcuts enabled).', 'Keyboard fisik eksternal aktif (shortcut penuh).')
+        : (uhidError
+            ? uhidError
+            : t('Running in fallback mode. Retry UHID to re-probe /dev/uhid.', 'Berjalan di mode fallback. Coba ulang UHID untuk deteksi /dev/uhid.'));
+      var kbRetryBtn = (!kbIsUhid && typeof window.MyServerNativeAndroid.retryUhidKeyboard === 'function')
+        ? '<button type="button" class="ss-btn-secondary" id="btnSsAndroidRetryUhid">' + esc(t('Retry UHID', 'Coba Ulang UHID')) + '</button>'
+        : '';
+      keyboardRowHtml =
+        '<div class="ss-banner-main" style="gap:8px;align-items:center;">' +
+          '<div class="ss-row-text">' +
+            '<span class="ss-row-sub">' + esc(kbSub) + '</span>' +
+          '</div>' +
+          '<div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">' +
+            kbBadge +
+            kbRetryBtn +
+          '</div>' +
+        '</div>';
+    }
     slot.hidden = false;
     slot.innerHTML =
       '<div class="ss-card">' +
@@ -1151,6 +1189,7 @@
           '</div>' +
           engineBadge +
         '</div>' +
+        keyboardRowHtml +
         renderHostPinToggleHtml(getAndroidHostDeviceId(), 'chkSsAndroidRequirePin') +
         androidAlwaysOnHtml +
         warnHtml +
@@ -1908,6 +1947,17 @@
       if (id === 'btnSsAndroidShizuku') {
         if (isAndroidNative() && typeof window.MyServerNativeAndroid.requestShizukuForScreenHost === 'function') {
           window.MyServerNativeAndroid.requestShizukuForScreenHost();
+        }
+        return;
+      }
+      if (id === 'btnSsAndroidRetryUhid') {
+        if (isAndroidNative() && typeof window.MyServerNativeAndroid.retryUhidKeyboard === 'function') {
+          window.MyServerNativeAndroid.retryUhidKeyboard();
+          notifyToast(t('Retrying UHID', 'Mencoba ulang UHID'), t('Re-probing /dev/uhid for external keyboard mode.', 'Memeriksa ulang /dev/uhid untuk mode keyboard eksternal.'), 'info');
+          setTimeout(function () {
+            readAndroidHostStatus();
+            renderAndroidHostCard();
+          }, 350);
         }
         return;
       }
