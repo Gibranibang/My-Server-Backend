@@ -2173,9 +2173,7 @@
     var isVirtual = Boolean(_viewerTarget && _viewerTarget.display_mode === 'virtual');
     var html = '';
     if (isAndroidHost) {
-      var audioBtn = isVirtual
-        ? '<button type="button" class="ss-viewer-btn is-icon-only' + (_viewerAudioEnabled ? ' is-active' : '') + '" id="btnSsViewerAudioToggle" aria-pressed="' + (_viewerAudioEnabled ? 'true' : 'false') + '" aria-label="' + esc(_viewerAudioEnabled ? t('Audio On', 'Audio Nyala') : t('Audio Off', 'Audio Mati')) + '" title="' + esc(_viewerAudioEnabled ? t('Audio On', 'Audio Nyala') : t('Audio Off', 'Audio Mati')) + '">' + viewerIcon(_viewerAudioEnabled ? 'vol_up' : 'audio_off') + '</button>'
-        : '';
+      var audioBtn = '<button type="button" class="ss-viewer-btn is-icon-only' + (_viewerAudioEnabled ? ' is-active' : '') + '" id="btnSsViewerAudioToggle" aria-pressed="' + (_viewerAudioEnabled ? 'true' : 'false') + '" aria-label="' + esc(_viewerAudioEnabled ? t('Audio On', 'Audio Nyala') : t('Audio Off', 'Audio Mati')) + '" title="' + esc(_viewerAudioEnabled ? t('Audio On (focused window)', 'Audio Nyala (jendela aktif)') : t('Audio Off', 'Audio Mati')) + '">' + viewerIcon(_viewerAudioEnabled ? 'vol_up' : 'audio_off') + '</button>';
       var resizeBtn = isVirtual
         ? '<button type="button" class="ss-viewer-btn is-icon-only' + (_viewerResizeMode === 'flex' ? ' is-active' : '') + '" id="btnSsViewerResizeMode" aria-pressed="' + (_viewerResizeMode === 'flex' ? 'true' : 'false') + '" aria-label="' + esc(_viewerResizeMode === 'flex' ? 'Flex' : 'Fit') + '" title="' + esc(_viewerResizeMode === 'flex' ? t('Flex: app layout follows window size', 'Flex: tata letak aplikasi ikut ukuran jendela') : t('Fit: window follows app size', 'Fit: jendela ikut rasio aplikasi')) + '">' + viewerIcon(_viewerResizeMode === 'flex' ? 'flex' : 'fit') + '</button>'
         : '';
@@ -2256,6 +2254,7 @@
           av.muted = !_viewerAudioEnabled;
           if (_viewerAudioEnabled) av.play().catch(function () {});
         }
+        sendAudioFocus(_viewerAudioEnabled, true);
         renderViewerBottomBar();
         return;
       }
@@ -2279,6 +2278,7 @@
         return;
       }
       if (btn.id === 'btnSsViewerUnmute') {
+        _viewerAudioEnabled = true;
         var uv = document.getElementById('ssViewerVideo');
         if (uv) {
           uv.muted = false;
@@ -2286,6 +2286,8 @@
         }
         _viewerAutoMuted = false;
         btn.hidden = true;
+        sendAudioFocus(true, true);
+        renderViewerBottomBar();
         return;
       }
       if (btn.id === 'btnSsViewerHudToggle') {
@@ -2475,12 +2477,22 @@
         sendKeyScancode(mapped[0], false, mapped[1]);
       }
     });
+    window.addEventListener('focus', function () {
+      if (isViewerOpen() && _viewerAudioEnabled) sendAudioFocus(true, true);
+    });
     window.addEventListener('blur', function () {
       if (isViewerOpen() && _viewerHeldCount > 0) sendReleaseAll();
     });
+    window.addEventListener('pagehide', function () {
+      if (isViewerOpen()) sendAudioFocus(false, true);
+    });
     document.addEventListener('visibilitychange', function () {
       if (document.hidden && isViewerOpen() && _viewerHeldCount > 0) sendReleaseAll();
+      else if (!document.hidden && isViewerOpen() && _viewerAudioEnabled) sendAudioFocus(true, true);
     });
+    document.addEventListener('pointerdown', function () {
+      if (isViewerOpen() && _viewerAudioEnabled) sendAudioFocus(true, false);
+    }, true);
   }
 
   function buildSignalingWsUrl(tok, role, overrideDeviceId) {
@@ -2731,6 +2743,7 @@
           if (stateText) stateText.textContent = t('Checking peer connection (ICE)...', 'Memeriksa jalur P2P (ICE)...');
         } else if (iceState === 'connected' || iceState === 'completed') {
           if (!_viewerConnectedAt) _viewerConnectedAt = Date.now();
+          if (_viewerAudioEnabled) sendAudioFocus(true, true);
           if (!_viewerPrivacyPaused && stateText) {
             stateText.textContent = t('Connected — waiting for first frame...', 'Terhubung — menunggu frame pertama...');
           }
@@ -3194,9 +3207,7 @@
     _viewerInitialAutoFitDone = false;
     _viewerSuppressResizeUntil = 0;
     _viewerLastSentResizeKey = '';
-    _viewerAudioEnabled = _viewerTarget.display_mode === 'virtual'
-      ? Boolean(_viewerTarget.audio_enabled)
-      : true;
+    _viewerAudioEnabled = true;
     var vidEl = document.getElementById('ssViewerVideo');
     if (vidEl) vidEl.muted = !_viewerAudioEnabled;
     resetViewerStats();
@@ -3266,7 +3277,28 @@
     return Boolean(window.location && window.location.search && window.location.search.indexOf('window=screen-viewer') !== -1);
   }
 
+  var _lastAudioFocusSentAt = 0;
+
+  function sendAudioFocus(focused, force) {
+    if (!_viewerWs || _viewerWs.readyState !== 1 || !_viewerSessionId) return;
+    var isAndroidHost = _viewerTarget && (_viewerTarget.target_kind === 'android_host' || _viewerTarget.platform === 'android');
+    if (!isAndroidHost) return;
+    var nowMs = Date.now();
+    if (!force && nowMs - _lastAudioFocusSentAt < 800) return;
+    _lastAudioFocusSentAt = nowMs;
+    try {
+      _viewerWs.send(JSON.stringify({
+        type: 'audio_focus',
+        session_id: _viewerSessionId,
+        stream_id: (_viewerTarget && _viewerTarget.stream_id) || 'main',
+        focused: Boolean(focused),
+        muted: !_viewerAudioEnabled
+      }));
+    } catch (_) {}
+  }
+
   function closeViewer() {
+    sendAudioFocus(false, true);
     restorePhoneScreenIfOff();
     if (_viewerTarget && _viewerTarget.display_mode === 'virtual' && _viewerWs && _viewerWs.readyState === 1) {
       var parentId = _viewerTarget.parent_host_device_id || '';

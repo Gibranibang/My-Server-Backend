@@ -418,6 +418,28 @@ def commit_file(req: CommitFileRequest, current_user: Dict[str, Any] = Depends(g
                 raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sesi unggah tidak ditemukan")
 
         task = _assert_task_ownership_or_403(session["task_id"], user_rec)
+        if str(dict(session).get("status") or "").lower() == "completed":
+            with get_db(DB_PATH) as conn:
+                existing_file = conn.execute(
+                    "SELECT * FROM files WHERE task_id = ? AND relative_path = ? AND status = 'active'",
+                    (session["task_id"], session["relative_path"]),
+                ).fetchone()
+            if existing_file and str(existing_file["file_hash"] or "").lower() == str(session["file_hash"] or "").lower():
+                try:
+                    _, existing_full_path = resolve_safe_storage_target(STORAGE_DIR, existing_file["storage_path"])
+                    if os.path.isfile(existing_full_path):
+                        return CommitFileResponse(
+                            status="file_committed",
+                            file_id=existing_file["file_id"],
+                            task_id=existing_file["task_id"],
+                            relative_path=existing_file["relative_path"],
+                            file_size=existing_file["file_size"],
+                            file_hash=existing_file["file_hash"],
+                            storage_path=existing_file["storage_path"],
+                            version=existing_file["version"],
+                        )
+                except ValueError:
+                    pass
         total_chunks = int(session["total_chunks"])
         session_temp_dir = os.path.join(TEMP_DIR, clean_uid)
 
@@ -591,6 +613,59 @@ def download_file(file_id: int = Query(...), current_user: Dict[str, Any] = Depe
     return FileResponse(path=full_path, filename=filename, media_type="application/octet-stream")
 
 
+def _sync_task_status_from_progress(task_id: str, state_str: str, user_rec: Dict[str, Any]) -> None:
+    clean_tid = str(task_id or "").strip()[:80]
+    if not clean_tid:
+        return
+    if state_str in ("scanning", "hashing", "uploading"):
+        mapped = "syncing"
+        touch_last_run = False
+    elif state_str == "completed":
+        mapped = "completed"
+        touch_last_run = True
+    elif state_str == "partial":
+        mapped = "partial"
+        touch_last_run = True
+    elif state_str in ("error", "auth_required"):
+        mapped = "error"
+        touch_last_run = True
+    elif state_str in ("idle", "stopped", "paused", "waiting_wifi", "waiting_charging"):
+        mapped = "idle"
+        touch_last_run = False
+    else:
+        return
+
+    uname = str(user_rec.get("username") or "").strip().lower()
+    role = normalize_user_role(user_rec.get("role"))
+    is_admin = role in ("admin", "root") or is_admin_username(uname)
+    try:
+        with get_db(DB_PATH) as conn:
+            if is_admin:
+                if touch_last_run:
+                    conn.execute(
+                        "UPDATE backup_tasks SET status = ?, last_run = CURRENT_TIMESTAMP WHERE task_id = ?",
+                        (mapped, clean_tid),
+                    )
+                else:
+                    conn.execute(
+                        "UPDATE backup_tasks SET status = ? WHERE task_id = ? AND COALESCE(status, '') != ?",
+                        (mapped, clean_tid, mapped),
+                    )
+            else:
+                if touch_last_run:
+                    conn.execute(
+                        "UPDATE backup_tasks SET status = ?, last_run = CURRENT_TIMESTAMP WHERE task_id = ? AND LOWER(username) = LOWER(?)",
+                        (mapped, clean_tid, uname),
+                    )
+                else:
+                    conn.execute(
+                        "UPDATE backup_tasks SET status = ? WHERE task_id = ? AND LOWER(username) = LOWER(?) AND COALESCE(status, '') != ?",
+                        (mapped, clean_tid, uname, mapped),
+                    )
+    except Exception:
+        pass
+
+
 @router.post("/progress")
 def report_backup_progress(
     payload: Dict[str, Any] = Body(...),
@@ -607,12 +682,14 @@ def report_backup_progress(
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="device_id wajib diisi.")
 
     state_str = str(payload.get("state") or "idle").strip().lower()[:32]
+    task_id = str(payload.get("task_id") or "").strip()[:80]
     key = (uname, device_id)
     now_mono = time.monotonic()
 
     if state_str in ("idle", "stopped"):
         with _LIVE_BACKUP_LOCK:
             _LIVE_BACKUP_STATE.pop(key, None)
+        _sync_task_status_from_progress(task_id, state_str, user_rec)
         return {"status": "cleared"}
 
     try:
@@ -633,7 +710,7 @@ def report_backup_progress(
         "username": uname,
         "device_id": device_id,
         "device_name": (str(payload.get("device_name") or "").strip() or device_id)[:64],
-        "task_id": str(payload.get("task_id") or "").strip()[:80],
+        "task_id": task_id,
         "state": state_str,
         "progress_pct": pct,
         "files_uploaded": _safe_int(payload.get("files_uploaded")),
@@ -645,10 +722,11 @@ def report_backup_progress(
         "speed_bps": _safe_int(payload.get("speed_bps")),
         "current_file": cur_file,
         "updated_mono": now_mono,
-        "finished": state_str in ("completed", "error"),
+        "finished": state_str in ("completed", "partial", "error", "auth_required"),
     }
     with _LIVE_BACKUP_LOCK:
         _LIVE_BACKUP_STATE[key] = rec
+    _sync_task_status_from_progress(task_id, state_str, user_rec)
     return {"status": "ok"}
 
 

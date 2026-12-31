@@ -39,6 +39,8 @@
   var pages = [];
   var activePageIdx = 0;
   var toastTimer = null;
+  var liveToastTimer = null;
+  var liveFlashTimer = null;
   var liveStream = null;
   var liveDetectTimer = null;
   var liveRafId = 0;
@@ -46,12 +48,22 @@
   var liveLastVideoTime = -1;
   var liveCamSeq = 0;
   var liveScratchCanvas = null;
+  var liveCaptureCanvas = null;
+  var liveThumbCanvas = null;
   var liveDetectedQuad = null;
   var liveDisplayQuad = null;
   var liveMissCount = 0;
   var liveStableFrames = 0;
   var liveTracker = null;
   var liveLastViewport = null;
+  var isLiveCapturing = false;
+  var livePausedForCapture = false;
+  var liveCapturePromise = null;
+  var liveWorker = null;
+  var liveWorkerBlobUrl = null;
+  var liveWorkerBusy = false;
+  var liveWorkerFailed = false;
+  var liveWorkerSeq = 0;
   var liveFacing = 'environment';
   var liveTorchOn = false;
   var liveTorchSupported = false;
@@ -165,6 +177,20 @@
     return Boolean(navigator.mediaDevices && typeof navigator.mediaDevices.getUserMedia === 'function');
   }
 
+  function isNativeMlKitScannerAvailable() {
+    try {
+      return Boolean(
+        window.MyServerNativeAndroid &&
+        typeof window.MyServerNativeAndroid.isNativeDocScannerAvailable === 'function' &&
+        typeof window.MyServerNativeAndroid.startNativeDocScanner === 'function' &&
+        typeof window.MyServerNativeAndroid.readNativeDocScanFileBase64 === 'function' &&
+        window.MyServerNativeAndroid.isNativeDocScannerAvailable()
+      );
+    } catch (_) {
+      return false;
+    }
+  }
+
   function canCallBackend() {
     return Boolean(typeof authFetch === 'function' && typeof backendOrigin !== 'undefined' && backendOrigin);
   }
@@ -233,10 +259,24 @@
   }
 
   function toast(msg) {
+    var text = String(msg || '');
+    if (isLiveOpen) {
+      var liveToastEl = $('dsLiveToast');
+      if (liveToastEl) {
+        liveToastEl.textContent = text;
+        liveToastEl.classList.add('is-show');
+        if (liveToastTimer) clearTimeout(liveToastTimer);
+        liveToastTimer = setTimeout(function () {
+          var lt = $('dsLiveToast');
+          if (lt) lt.classList.remove('is-show');
+        }, 1600);
+        return;
+      }
+    }
     if (!rootEl) return;
     var el = $('dsToast');
     if (!el) return;
-    el.textContent = String(msg || '');
+    el.textContent = text;
     el.classList.add('is-show');
     if (toastTimer) clearTimeout(toastTimer);
     toastTimer = setTimeout(function () {
@@ -323,6 +363,14 @@
       '    </div>',
 
       '    <div class="ds-capture-grid" id="dsCaptureGrid">',
+      '      <button type="button" class="ds-action-card is-hero" id="btnDsNativeScan" hidden>',
+      '        <div class="ds-action-top">',
+      '          <span class="ds-action-ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7V5a2 2 0 0 1 2-2h2M20 7V5a2 2 0 0 0-2-2h-2M4 17v2a2 2 0 0 0 2 2h2M20 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 12h10"/></svg></span>',
+      '          <span class="ds-status-chip is-green">ML Kit</span>',
+      '        </div>',
+      '        <div><div class="ds-action-title">AI Scan</div><div class="ds-action-desc">Native auto-capture &amp; clean</div></div>',
+      '      </button>',
+
       '      <button type="button" class="ds-action-card is-hero" id="btnDsOsCamera">',
       '        <div class="ds-action-top">',
       '          <span class="ds-action-ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg></span>',
@@ -434,6 +482,7 @@
       '        <div class="ds-acc-panel" id="dsAddAccPanel">',
       '          <div class="ds-acc-inner">',
       '            <div class="ds-add-row">',
+      '              <button type="button" class="ds-pill-btn" id="btnDsAddNativeScan" hidden>AI Scan</button>',
       '              <button type="button" class="ds-pill-btn" id="btnDsAddOsCam">Camera</button>',
       '              <button type="button" class="ds-pill-btn" id="btnDsAddLiveCam" hidden>Live View</button>',
       '              <button type="button" class="ds-pill-btn" id="btnDsAddGallery">Gallery</button>',
@@ -588,8 +637,10 @@
         '  </div>',
         '</div>',
         '<div class="ds-live-focus-ring" id="dsLiveFocusRing" aria-hidden="true"><span></span></div>',
+        '<div class="ds-live-flash" id="dsLiveFlash" aria-hidden="true"></div>',
+        '<div class="ds-live-toast" id="dsLiveToast" role="status" aria-live="polite"></div>',
         '<div class="ds-live-bottom">',
-        '  <button type="button" class="ds-live-pill" id="btnDsLiveCount">0 pages</button>',
+        '  <button type="button" class="ds-live-pill ds-live-count-btn" id="btnDsLiveCount"><span class="ds-live-count-thumb" id="dsLiveThumbWrap" hidden><img id="dsLiveThumbImg" alt="" /></span><span id="dsLiveCountText">0 pages</span></button>',
         '  <button type="button" class="ds-shutter-btn" id="btnDsShutter" aria-label="Capture page"></button>',
         '  <button type="button" class="ds-live-pill is-primary" id="btnDsLiveDone">Done</button>',
         '</div>'
@@ -726,9 +777,16 @@
 
   function renderHome() {
     var hasLive = isLiveCameraSupported();
+    var hasNativeMl = isNativeMlKitScannerAvailable();
+    if ($('btnDsNativeScan')) $('btnDsNativeScan').hidden = !hasNativeMl;
+    if ($('btnDsAddNativeScan')) $('btnDsAddNativeScan').hidden = !hasNativeMl;
+    if ($('btnDsOsCamera')) $('btnDsOsCamera').classList.toggle('is-hero', !hasNativeMl);
     if ($('btnDsLiveCam')) $('btnDsLiveCam').hidden = !hasLive;
     if ($('btnDsAddLiveCam')) $('btnDsAddLiveCam').hidden = !hasLive;
-    if ($('dsCaptureGrid')) $('dsCaptureGrid').classList.toggle('has-live', hasLive);
+    if ($('dsCaptureGrid')) {
+      $('dsCaptureGrid').classList.toggle('has-live', hasLive);
+      $('dsCaptureGrid').classList.toggle('has-native', hasNativeMl);
+    }
 
     var modeLabel = state.saveMode === 'both' ? 'Server + Local' : (state.saveMode === 'local' ? 'Local Only' : 'Server Only');
     if ($('dsHomeSaveMode')) $('dsHomeSaveMode').textContent = modeLabel;
@@ -990,12 +1048,47 @@
     return q;
   }
 
+  function dsRdpClosed(pts, eps) {
+    if (!pts || pts.length <= 4) return pts ? pts.slice() : [];
+    var n = pts.length;
+    // Find two farthest points to split closed hull into two open chains
+    var aIdx = 0, bIdx = Math.floor(n * 0.5), maxD = -1;
+    for (var i = 0; i < n; i++) {
+      var opp = (i + Math.floor(n * 0.5)) % n;
+      var d = Math.hypot(pts[i].x - pts[opp].x, pts[i].y - pts[opp].y);
+      if (d > maxD) { maxD = d; aIdx = i; bIdx = opp; }
+    }
+    var rdpOpen = function (chain) {
+      if (chain.length <= 2) return chain;
+      var first = chain[0], last = chain[chain.length - 1];
+      var dx = last.x - first.x, dy = last.y - first.y;
+      var len = Math.hypot(dx, dy) || 1e-6;
+      var far = -1, fIdx = 0;
+      for (var k = 1; k < chain.length - 1; k++) {
+        var dist = Math.abs((chain[k].x - first.x) * dy - (chain[k].y - first.y) * dx) / len;
+        if (dist > far) { far = dist; fIdx = k; }
+      }
+      if (far > eps) {
+        var left = rdpOpen(chain.slice(0, fIdx + 1));
+        var right = rdpOpen(chain.slice(fIdx));
+        return left.slice(0, -1).concat(right);
+      }
+      return [first, last];
+    };
+    var c1 = [], c2 = [];
+    for (var p = aIdx; ; p = (p + 1) % n) { c1.push(pts[p]); if (p === bIdx) break; }
+    for (var q = bIdx; ; q = (q + 1) % n) { c2.push(pts[q]); if (q === aIdx) break; }
+    var s1 = rdpOpen(c1);
+    var s2 = rdpOpen(c2);
+    return s1.slice(0, -1).concat(s2.slice(0, -1));
+  }
+
   function dsSimplifyHullToQuads(hull, sw, sh) {
     var out = [];
     if (hull.length < 4) return out;
     var norm = hull.map(function (p) { return { x: p.x / sw, y: p.y / sh }; });
 
-    // Reduce tiny noise vertices down to max 10 first
+    // Reduce tiny noise vertices down to max 8 first
     var pruned = norm.slice();
     var pruneOnce = function (arr) {
       var minLoss = 1e9, minIdx = 0;
@@ -1032,6 +1125,18 @@
     var exact4 = pruned.slice();
     while (exact4.length > 4) pruneOnce(exact4);
     if (exact4.length === 4) out.push(exact4);
+
+    // Candidate 3: Ramer-Douglas-Peucker simplification (handles rounded-corner cards & curved receipts)
+    var perim = 0;
+    for (var pi = 0; pi < norm.length; pi++) {
+      var pa = norm[pi], pb = norm[(pi + 1) % norm.length];
+      perim += Math.hypot(pb.x - pa.x, pb.y - pa.y);
+    }
+    if (perim > 0.2) {
+      var rdp = dsRdpClosed(norm, perim * 0.035);
+      while (rdp.length > 4) pruneOnce(rdp);
+      if (rdp.length === 4) out.push(rdp);
+    }
     return out;
   }
 
@@ -1048,6 +1153,7 @@
     var stepBonus = 0;
     var deepSameEdges = 0;
     var shadowCutEdges = 0;
+    var shadowBandEdges = 0;
     var contPenalty = 0;
     var inLumSum = 0, inLumCnt = 0;
     var inSatSum = 0;
@@ -1071,6 +1177,11 @@
       var deepShadowSum = 0, deepShadowCnt = 0;
       var stepSamples = 0;
       var deepDiffs = [];
+      var shadowBandHits = 0;
+      var rimMismatchHits = 0;
+      var moatInOff = Math.max(2, Math.min(4, Math.round(Math.min(sw, sh) * 0.02)));
+      var moatDeepOff = Math.max(9, Math.min(18, Math.round(Math.min(sw, sh) * 0.095)));
+      var moatOutOff = Math.max(3, Math.min(6, Math.round(Math.min(sw, sh) * 0.03)));
       for (var s = 0; s < samplesPerEdge; s++) {
         var t = 0.07 + (s / (samplesPerEdge - 1)) * 0.86;
         var sx = p1.x * (sw - 1) + (p2.x - p1.x) * (sw - 1) * t;
@@ -1141,6 +1252,21 @@
                 deepShadowCnt++;
               }
             }
+            // Cue 5: Dark drop-shadow moat just inside the edge (kills snapping onto outer edge of paper shadow!)
+            var mix = Math.round(sx + inx * moatInOff), miy = Math.round(sy + iny * moatInOff);
+            var mdx = Math.round(sx + inx * moatDeepOff), mdy = Math.round(sy + iny * moatDeepOff);
+            var mox = Math.round(sx - inx * moatOutOff), moy = Math.round(sy - iny * moatOutOff);
+            if (mix >= 0 && mix < sw && miy >= 0 && miy < sh && mdx >= 0 && mdx < sw && mdy >= 0 && mdy < sh && mox >= 0 && mox < sw && moy >= 0 && moy < sh) {
+              var mio = (miy * sw + mix) * 4, mdo = (mdy * sw + mdx) * 4, moo = (moy * sw + mox) * 4;
+              var mNear = 0.299 * data[mio] + 0.587 * data[mio + 1] + 0.114 * data[mio + 2];
+              var mDeep = 0.299 * data[mdo] + 0.587 * data[mdo + 1] + 0.114 * data[mdo + 2];
+              var mOut = 0.299 * data[moo] + 0.587 * data[moo + 1] + 0.114 * data[moo + 2];
+              if (mOut > mNear + 25 && mDeep > mNear + 40 && mNear < 145) {
+                shadowBandHits++;
+              } else if (mDeep > mNear + 50 && mOut < mDeep - 45 && mNear < mDeep - 50) {
+                rimMismatchHits++;
+              }
+            }
           }
         }
       }
@@ -1172,6 +1298,7 @@
           deepSameEdges++;
         }
       }
+      if (shadowBandHits >= 4 || rimMismatchHits >= 7) shadowBandEdges++;
       // Cue 2: Corner edge-continuation penalty (grout/grid/plank lines run straight past corners!)
       var extAcc = 0, extCnt = 0;
       var extTs = [-0.18, -0.14, -0.10, -0.06, 1.06, 1.10, 1.14, 1.18];
@@ -1201,7 +1328,13 @@
     }
     var avgSupp = totalSupport * 0.25;
     var avgCov = totalCov * 0.25;
-    if (minEdgeCov < 0.25 || minEdgeSupport < 2.8) return -1;
+    var area = dsPolyArea(quad);
+    if (area < 0.10) {
+      // Stricter edge requirement for small cards/KTP/receipts so noise blobs never pass
+      if (minEdgeCov < 0.36 || minEdgeSupport < 3.8) return -1;
+    } else if (minEdgeCov < 0.25 || minEdgeSupport < 2.8) {
+      return -1;
+    }
     // Reject obvious interior tile / repeating-grid squares where inside matches outside on >= 3 edges
     if (deepSameEdges >= 3) return -1;
     var tilePenalty = (deepSameEdges === 2) ? 14 : 0;
@@ -1261,7 +1394,6 @@
     if (posStepCount === 4) polarityBonus = 14;
     else if (posStepCount === 3) polarityBonus = 6;
     else if (negStepCount === 4) polarityBonus = 1;
-    var area = dsPolyArea(quad);
     var borderHug = 0;
     for (var bi = 0; bi < 4; bi++) {
       var bp = quad[bi];
@@ -1280,7 +1412,8 @@
       - borderHug * 2.2
       - tilePenalty
       - contPenalty
-      - shadowCutEdges * 18;
+      - shadowCutEdges * 18
+      - shadowBandEdges * 22;
   }
 
   function dsFitLineTLS(pts) {
@@ -1412,7 +1545,7 @@
       if (Math.hypot(clamped.x - quad[pi].x, clamped.y - quad[pi].y) > 0.065) return quad;
       pts[pi] = clamped;
     }
-    var valid = dsValidateQuad(pts, 0.10, 0.96, 45, 145, 0.14);
+    var valid = dsValidateQuad(pts, 0.045, 0.96, 40, 148, 0.10);
     if (!valid) return quad;
     var refScore = dsScoreQuadEdges(valid, gx, gy, sw, sh, 0, 0, data, mag);
     if (refScore < 0) return quad;
@@ -1420,13 +1553,14 @@
     return refScore >= baseRaw * 0.95 ? valid : quad;
   }
 
-  function dsBlobCandidates(mask, sw, sh, gx, gy, mag, data, outCands, buf) {
-    var closed = dsMorphClose3x3(mask, sw, sh, buf);
+  function dsBlobCandidates(mask, sw, sh, gx, gy, mag, data, outCands, buf, useOpenFirst) {
+    var srcMask = useOpenFirst ? dsMorphOpen3x3(mask, sw, sh, buf) : mask;
+    var closed = dsMorphClose3x3(srcMask, sw, sh, buf);
     var n = sw * sh;
     var visited = (buf && buf.visited && buf.visited.length === n) ? buf.visited : new Uint8Array(n);
     visited.fill(0);
     var queue = (buf && buf.queue && buf.queue.length === n) ? buf.queue : new Int32Array(n);
-    var minArea = n * 0.10;
+    var minArea = n * 0.045;
     var maxArea = n * 0.95;
     var perimTotal = 2 * (sw + sh) - 4;
 
@@ -1452,11 +1586,11 @@
       var area = tail;
       if (area < minArea || area > maxArea) continue;
       if (borderTouch / perimTotal > 0.72) continue;
-      if (boundary.length < 22) continue;
+      if (boundary.length < 16) continue;
       var hull = dsConvexHull(boundary);
       var rawQuads = dsSimplifyHullToQuads(hull, sw, sh);
       for (var qIdx = 0; qIdx < rawQuads.length; qIdx++) {
-        var valid = dsValidateQuad(rawQuads[qIdx], 0.10, 0.96, 48, 142, 0.15);
+        var valid = dsValidateQuad(rawQuads[qIdx], 0.045, 0.96, 40, 148, 0.10);
         if (!valid) continue;
         var qArea = dsPolyArea(valid);
         var extent = (area / n) / Math.max(1e-4, qArea);
@@ -1592,7 +1726,7 @@
               pts[pk] = { x: Math.max(0, Math.min(1, pts[pk].x)), y: Math.max(0, Math.min(1, pts[pk].y)) };
             }
             if (!inBounds) continue;
-            var valid = dsValidateQuad(pts, 0.12, 0.95, 48, 140, 0.16);
+            var valid = dsValidateQuad(pts, 0.05, 0.95, 40, 148, 0.11);
             if (!valid) continue;
             var score = dsScoreQuadEdges(valid, gx, gy, sw, sh, 0, 0, data, mag);
             if (score > 0) outCands.push({ quad: valid, score: score });
@@ -1808,6 +1942,19 @@
     }
 
     var isBimodalBg = (bgLP75 - bgLP25 > 38);
+    var isBusyBg = isBimodalBg || (bgLP75 - bgLP25 > 22);
+    if (!isBusyBg) {
+      var bMagSum = 0, bMagCnt = 0;
+      for (var bmy = 2; bmy < sh - 2; bmy += 4) {
+        bMagSum += mag[bmy * sw + 3] + mag[bmy * sw + (sw - 4)];
+        bMagCnt += 2;
+      }
+      for (var bmx = 2; bmx < sw - 2; bmx += 4) {
+        bMagSum += mag[3 * sw + bmx] + mag[(sh - 4) * sw + bmx];
+        bMagCnt += 2;
+      }
+      if (bMagCnt > 0 && (bMagSum / bMagCnt) > 8.5) isBusyBg = true;
+    }
 
     // Fast-path: Mask 1 — Brighter-than-background paper prior FIRST (wins speed + defeats dark boxes)
     var bestBrightScore = 0;
@@ -1839,8 +1986,8 @@
       }
     }
 
-    // Two-tone / split-background rescue: isolate center paper color cleanly even when desk has light & dark halves
-    if (isBimodalBg && (bestBrightScore < 96 || bestBrightHugs)) {
+    // Two-tone / busy-background / drop-shadow rescue: isolate center paper color cleanly
+    if ((isBusyBg || bgL >= 135) && (bestBrightScore < 105 || bestBrightHugs)) {
       // Sample bright, low-saturation paper pixels in central 44% of frame
       var cLums = [], cSats = [];
       for (var cy0 = Math.floor(sh * 0.28); cy0 < Math.ceil(sh * 0.72); cy0 += 2) {
@@ -1861,7 +2008,7 @@
         cSats.sort(function (a, b) { return a - b; });
         var pRefL = cLums[Math.floor(cLums.length * 0.78)];
         var pRefSat = cSats[Math.floor(cSats.length * 0.65)];
-        var lumFloor = Math.max(155, pRefL - 16);
+        var lumFloor = Math.max(155, pRefL - 18);
         var satCeil = Math.max(11, Math.min(30, pRefSat + 6));
         var maskPaper = buf.maskBright;
         var paperPx = 0;
@@ -1874,8 +2021,8 @@
           maskPaper[mpi] = mpKeep;
           if (mpKeep) paperPx++;
         }
-        if (paperPx >= n * 0.08 && paperPx <= n * 0.85) {
-          dsBlobCandidates(maskPaper, sw, sh, gx, gy, mag, data, candidates, buf);
+        if (paperPx >= n * 0.045 && paperPx <= n * 0.85) {
+          dsBlobCandidates(maskPaper, sw, sh, gx, gy, mag, data, candidates, buf, isBusyBg);
           for (var bpi = 0; bpi < candidates.length; bpi++) {
             if (candidates[bpi].score > bestBrightScore) {
               bestBrightScore = candidates[bpi].score;
@@ -1893,9 +2040,11 @@
 
     // Shadow-invariant chromaticity paper mask (handles harsh diagonal shadow cutting across white/neutral paper)
     var bestHasShadowCut = false;
+    var bestHasDiagEdge = false;
     for (var sci = 0; sci < candidates.length; sci++) {
       var scq = candidates[sci].quad;
       var scCut = 0;
+      var diagCnt = 0;
       for (var sce = 0; sce < 4; sce++) {
         var sp1 = scq[sce], sp2 = scq[(sce + 1) % 4];
         var smx = (sp1.x + sp2.x) * 0.5, smy = (sp1.y + sp2.y) * 0.5;
@@ -1903,6 +2052,7 @@
         var scy = (scq[0].y + scq[1].y + scq[2].y + scq[3].y) * 0.25;
         var sdx = (sp2.x - sp1.x) * sw, sdy = (sp2.y - sp1.y) * sh;
         var slen = Math.hypot(sdx, sdy) || 1;
+        if (Math.abs(sdx) > slen * 0.26 && Math.abs(sdy) > slen * 0.26) diagCnt++;
         var snx = -sdy / slen, sny = sdx / slen;
         if ((scx - smx) * snx + (scy - smy) * sny < 0) { snx = -snx; sny = -sny; }
         var scMatch = 0;
@@ -1930,8 +2080,12 @@
         bestHasShadowCut = true;
         break;
       }
+      // Single skewed edge (trapezoid cut by cast shadow across a straight-on sheet)
+      if (diagCnt === 1 && candidates[sci].score >= bestBrightScore - 8 && dsPolyArea(scq) < 0.72) {
+        bestHasDiagEdge = true;
+      }
     }
-    if (bestHasShadowCut) {
+    if (bestHasShadowCut || bestHasDiagEdge) {
       // Build shadow-invariant neutral-paper mask compared to central background chromaticity
       var chMask = buf.tmpGrow;
       var chPx = 0;
@@ -2265,7 +2419,7 @@
       if (Math.hypot(cl.x - prevQuad[pi].x, cl.y - prevQuad[pi].y) > maxShift) return null;
       pts[pi] = cl;
     }
-    var valid = dsValidateQuad(pts, 0.08, 0.96, 44, 146, 0.12);
+    var valid = dsValidateQuad(pts, 0.045, 0.96, 40, 148, 0.10);
     if (!valid) return null;
     return {
       quad: valid,
@@ -2498,10 +2652,14 @@
     }
   }
 
+  function disposePage(p) {
+    if (!p) return;
+    try { if (p.objUrl) URL.revokeObjectURL(p.objUrl); } catch (_) {}
+    try { if (p.img && typeof p.img.close === 'function') p.img.close(); } catch (_) {}
+  }
+
   function clearDraftPages() {
-    pages.forEach(function (p) {
-      try { if (p.objUrl) URL.revokeObjectURL(p.objUrl); } catch (_) {}
-    });
+    pages.forEach(disposePage);
     pages = [];
     activePageIdx = 0;
     addMenuOpen = false;
@@ -2509,9 +2667,78 @@
   }
 
   // ===================== LIVE VIEWFINDER WITH REAL-TIME EDGE TRACKING =====================
-  function updateLiveCount() {
-    var el = $('btnDsLiveCount');
-    if (el) el.textContent = pages.length + (pages.length === 1 ? ' page' : ' pages');
+  function updateLiveCount(overrideCount, previewThumbUrl, popAnim) {
+    var count = typeof overrideCount === 'number' ? overrideCount : pages.length;
+    var textEl = $('dsLiveCountText');
+    var btnEl = $('btnDsLiveCount');
+    var thumbWrap = $('dsLiveThumbWrap');
+    var thumbImg = $('dsLiveThumbImg');
+    var label = count + (count === 1 ? ' page' : ' pages');
+    if (textEl) textEl.textContent = label;
+    else if (btnEl) btnEl.textContent = label;
+
+    var latestThumb = previewThumbUrl || (pages.length ? pages[pages.length - 1].thumbUrl : '');
+    if (thumbWrap && thumbImg) {
+      if (latestThumb) {
+        if (thumbImg.getAttribute('src') !== latestThumb) thumbImg.setAttribute('src', latestThumb);
+        thumbWrap.hidden = false;
+        if (btnEl) btnEl.classList.add('has-thumb');
+        if (popAnim) {
+          thumbWrap.classList.remove('is-pop');
+          void thumbWrap.offsetWidth;
+          thumbWrap.classList.add('is-pop');
+        }
+      } else {
+        thumbWrap.hidden = true;
+        thumbWrap.classList.remove('is-pop');
+        if (btnEl) btnEl.classList.remove('has-thumb');
+      }
+    }
+  }
+
+  function triggerLiveShutterFlash() {
+    var fl = $('dsLiveFlash');
+    if (!fl) return;
+    fl.classList.remove('is-flash');
+    void fl.offsetWidth;
+    fl.classList.add('is-flash');
+    if (liveFlashTimer) clearTimeout(liveFlashTimer);
+    liveFlashTimer = setTimeout(function () {
+      var f = $('dsLiveFlash');
+      if (f) f.classList.remove('is-flash');
+    }, 180);
+  }
+
+  function setLiveShutterBusy(busy) {
+    var btn = $('btnDsShutter');
+    if (!btn) return;
+    btn.disabled = Boolean(busy);
+    btn.classList.toggle('is-capturing', Boolean(busy));
+    btn.setAttribute('aria-busy', busy ? 'true' : 'false');
+  }
+
+  function makeLiveThumbFromSource(src, sx, sy, sw, sh) {
+    if (!liveThumbCanvas) liveThumbCanvas = document.createElement('canvas');
+    var scale = Math.min(1, 140 / Math.max(sw, sh, 1));
+    var tw = Math.max(1, Math.round(sw * scale));
+    var th = Math.max(1, Math.round(sh * scale));
+    if (liveThumbCanvas.width !== tw || liveThumbCanvas.height !== th) {
+      liveThumbCanvas.width = tw;
+      liveThumbCanvas.height = th;
+    }
+    var tCtx = liveThumbCanvas.getContext('2d');
+    tCtx.drawImage(src, sx, sy, sw, sh, 0, 0, tw, th);
+    return liveThumbCanvas.toDataURL('image/jpeg', 0.72);
+  }
+
+  function yieldToPaint() {
+    return new Promise(function (resolve) {
+      if (typeof requestAnimationFrame === 'function') {
+        requestAnimationFrame(function () { resolve(); });
+      } else {
+        setTimeout(resolve, 0);
+      }
+    });
   }
 
   function getActiveLiveTrack() {
@@ -2675,6 +2902,110 @@
     return md;
   }
 
+  function disposeLiveWorker() {
+    if (liveWorker) {
+      try { liveWorker.terminate(); } catch (_) {}
+      liveWorker = null;
+    }
+    if (liveWorkerBlobUrl) {
+      try { URL.revokeObjectURL(liveWorkerBlobUrl); } catch (_) {}
+      liveWorkerBlobUrl = null;
+    }
+    liveWorkerBusy = false;
+  }
+
+  function applyLiveTrackerResult(trRes, vp) {
+    if (!trRes) return;
+    liveDisplayQuad = trRes.quad;
+    liveMissCount = trRes.missCount;
+    liveStableFrames = trRes.steady ? 6 : (trRes.state === 'locked' ? 2 : 0);
+    if (trRes.quad && vp && vp.vw > 0 && vp.vh > 0) {
+      liveDetectedQuad = trRes.quad.map(function (pt) {
+        return {
+          x: Math.max(0, Math.min(1, (vp.x + pt.x * vp.w) / vp.vw)),
+          y: Math.max(0, Math.min(1, (vp.y + pt.y * vp.h) / vp.vh))
+        };
+      });
+    } else if (!trRes.quad) {
+      liveDetectedQuad = null;
+    }
+  }
+
+  function buildLiveScannerWorkerSource() {
+    return [
+      'var dsBufPool = { n: 0 };',
+      fullQuad.toString(),
+      dsMedian.toString(),
+      dsOtsuThreshold.toString(),
+      dsGetBuffers.toString(),
+      dsMorphOpen3x3.toString(),
+      dsMorphClose3x3.toString(),
+      dsConvexHull.toString(),
+      dsPolyArea.toString(),
+      dsLineIntersect.toString(),
+      dsOrderCorners.toString(),
+      dsValidateQuad.toString(),
+      dsRdpClosed.toString(),
+      dsSimplifyHullToQuads.toString(),
+      dsScoreQuadEdges.toString(),
+      dsFitLineTLS.toString(),
+      dsRefineQuadEdges.toString(),
+      dsBlobCandidates.toString(),
+      dsHoughCandidates.toString(),
+      dsGrowPaperMask.toString(),
+      detectQuadFromImageData.toString(),
+      quadMaxCornerDelta.toString(),
+      smoothQuad.toString(),
+      dsSampleLum.toString(),
+      trackQuadLocal.toString(),
+      cloneQuad.toString(),
+      applyDeadbandSmooth.toString(),
+      createLiveTracker.toString(),
+      'var _tracker = createLiveTracker();',
+      'self.onmessage = function (ev) {',
+      '  var msg = ev && ev.data;',
+      '  if (!msg) return;',
+      '  if (msg.type === "reset") { _tracker.reset(); return; }',
+      '  if (msg.type === "step") {',
+      '    var data = new Uint8ClampedArray(msg.buffer);',
+      '    var res = _tracker.step(data, msg.sw, msg.sh, msg.now);',
+      '    self.postMessage({ type: "result", seq: msg.seq, camSeq: msg.camSeq, vp: msg.vp, res: res });',
+      '  }',
+      '};'
+    ].join('\n');
+  }
+
+  function ensureLiveScannerWorker() {
+    if (liveWorker) return liveWorker;
+    if (liveWorkerFailed) return null;
+    if (typeof Worker !== 'function' || typeof Blob !== 'function' || typeof URL === 'undefined' || !URL.createObjectURL) {
+      return null;
+    }
+    try {
+      var src = buildLiveScannerWorkerSource();
+      var blob = new Blob([src], { type: 'application/javascript' });
+      liveWorkerBlobUrl = URL.createObjectURL(blob);
+      var w = new Worker(liveWorkerBlobUrl);
+      w.onmessage = function (ev) {
+        var msg = ev && ev.data;
+        if (!msg || msg.type !== 'result') return;
+        liveWorkerBusy = false;
+        if (!isLiveOpen || msg.camSeq !== liveCamSeq || livePausedForCapture) return;
+        applyLiveTrackerResult(msg.res, msg.vp || liveLastViewport);
+      };
+      w.onerror = function () {
+        liveWorkerFailed = true;
+        disposeLiveWorker();
+      };
+      liveWorker = w;
+      return w;
+    } catch (_) {
+      liveWorkerFailed = true;
+      disposeLiveWorker();
+      return null;
+    }
+  }
+
   function startLiveRenderLoop() {
     if (liveRafId) { cancelAnimationFrame(liveRafId); liveRafId = 0; }
     var step = function (now) {
@@ -2709,6 +3040,11 @@
     liveLastViewport = null;
     if (!liveTracker) liveTracker = createLiveTracker();
     else liveTracker.reset();
+    liveWorkerBusy = false;
+    var activeWorker = ensureLiveScannerWorker();
+    if (activeWorker) {
+      try { activeWorker.postMessage({ type: 'reset' }); } catch (_) {}
+    }
     liveTorchSupported = false;
     liveTorchOn = false;
     updateLiveFlashButton();
@@ -2758,6 +3094,8 @@
     if (liveRafId) { cancelAnimationFrame(liveRafId); liveRafId = 0; }
     if (liveFocusResumeTimer) { clearTimeout(liveFocusResumeTimer); liveFocusResumeTimer = null; }
     if (liveFocusHideTimer) { clearTimeout(liveFocusHideTimer); liveFocusHideTimer = null; }
+    if (liveToastTimer) { clearTimeout(liveToastTimer); liveToastTimer = null; }
+    if (liveFlashTimer) { clearTimeout(liveFlashTimer); liveFlashTimer = null; }
     var activeTrack = getActiveLiveTrack();
     if (liveTorchOn && activeTrack && typeof activeTrack.applyConstraints === 'function') {
       try { activeTrack.applyConstraints({ advanced: [{ torch: false }] }).catch(function () {}); } catch (_) {}
@@ -2773,12 +3111,24 @@
     if (vid) vid.srcObject = null;
     var ring = $('dsLiveFocusRing');
     if (ring) ring.classList.remove('is-show', 'is-locked');
+    var fl = $('dsLiveFlash');
+    if (fl) fl.classList.remove('is-flash');
+    var lt = $('dsLiveToast');
+    if (lt) lt.classList.remove('is-show');
+    isLiveCapturing = false;
+    livePausedForCapture = false;
+    liveCapturePromise = null;
+    setLiveShutterBusy(false);
     liveDetectedQuad = null;
     liveDisplayQuad = null;
     liveMissCount = 0;
     liveStableFrames = 0;
     liveLastViewport = null;
     if (liveTracker) liveTracker.reset();
+    liveWorkerBusy = false;
+    if (liveWorker) {
+      try { liveWorker.postMessage({ type: 'reset' }); } catch (_) {}
+    }
     isLiveOpen = false;
     if (liveEl) {
       liveEl.classList.remove('is-open');
@@ -2792,6 +3142,7 @@
     var vid = $('dsLiveVideo');
     var st = $('dsLiveStatus');
     if (!ov || !vid || !vid.videoWidth || !vid.videoHeight) return;
+    if (livePausedForCapture) return;
 
     var dispW = ov.clientWidth || 360;
     var dispH = ov.clientHeight || 640;
@@ -2816,7 +3167,7 @@
     var visY = Math.max(0, (vh - visH) * 0.5);
     liveLastViewport = { x: visX, y: visY, w: visW, h: visH, vw: vw, vh: vh };
 
-    if (shouldDetect) {
+    if (shouldDetect && !liveWorkerBusy) {
       liveLastDetectTs = now;
       liveLastVideoTime = curVidTime;
       if (!liveScratchCanvas) liveScratchCanvas = document.createElement('canvas');
@@ -2836,19 +3187,24 @@
       var sCtx = liveScratchCanvas.getContext('2d', { willReadFrequently: true });
       sCtx.drawImage(vid, visX, visY, visW, visH, 0, 0, sw, sh);
       var frameData = sCtx.getImageData(0, 0, sw, sh).data;
-      var trRes = liveTracker.step(frameData, sw, sh, now);
-      liveDisplayQuad = trRes.quad;
-      liveMissCount = trRes.missCount;
-      liveStableFrames = trRes.steady ? 6 : (trRes.state === 'locked' ? 2 : 0);
-      if (trRes.quad) {
-        liveDetectedQuad = trRes.quad.map(function (pt) {
-          return {
-            x: Math.max(0, Math.min(1, (visX + pt.x * visW) / vw)),
-            y: Math.max(0, Math.min(1, (visY + pt.y * visH) / vh))
-          };
-        });
+      var worker = ensureLiveScannerWorker();
+      if (worker) {
+        try {
+          liveWorkerBusy = true;
+          var seq = ++liveWorkerSeq;
+          var vpSnap = { x: visX, y: visY, w: visW, h: visH, vw: vw, vh: vh };
+          var bufCopy = frameData.buffer;
+          worker.postMessage({ type: 'step', buffer: bufCopy, sw: sw, sh: sh, now: now, seq: seq, camSeq: liveCamSeq, vp: vpSnap }, [bufCopy]);
+        } catch (_) {
+          liveWorkerBusy = false;
+          liveWorkerFailed = true;
+          disposeLiveWorker();
+          var trFallback = liveTracker.step(frameData, sw, sh, now);
+          applyLiveTrackerResult(trFallback, liveLastViewport);
+        }
       } else {
-        liveDetectedQuad = null;
+        var trRes = liveTracker.step(frameData, sw, sh, now);
+        applyLiveTrackerResult(trRes, liveLastViewport);
       }
     }
 
@@ -2912,22 +3268,135 @@
 
   async function captureLiveFrame() {
     var vid = $('dsLiveVideo');
-    if (!vid || !vid.videoWidth) return;
+    if (isLiveCapturing || !vid || !vid.videoWidth || !vid.videoHeight) return;
     if (pages.length >= MAX_PAGES) {
       toast('Maximum ' + MAX_PAGES + ' pages');
       return;
     }
-    var cv = document.createElement('canvas');
-    cv.width = vid.videoWidth;
-    cv.height = vid.videoHeight;
-    cv.getContext('2d').drawImage(vid, 0, 0, cv.width, cv.height);
-    var quadSnap = liveDetectedQuad ? liveDetectedQuad.map(function (p) { return { x: p.x, y: p.y }; }) : null;
-    var blob = await new Promise(function (resolve) { cv.toBlob(resolve, 'image/jpeg', 0.92); });
-    if (blob) {
-      await addPageFromBlob(blob, 'Scan_' + Date.now() + '.jpg', quadSnap);
-      updateLiveCount();
-      toast('Captured page ' + pages.length);
+
+    // Immediate t=0ms feedback BEFORE any full-resolution encoding work
+    isLiveCapturing = true;
+    livePausedForCapture = true;
+    setLiveShutterBusy(true);
+    triggerLiveShutterFlash();
+    try { if (navigator.vibrate) navigator.vibrate(18); } catch (_) {}
+
+    var vw = vid.videoWidth;
+    var vh = vid.videoHeight;
+    var vp = liveLastViewport;
+    var sx = 0, sy = 0, sw = vw, sh = vh;
+    var useViewportQuad = false;
+    if (vp && vp.vw === vw && vp.vh === vh && vp.w >= 64 && vp.h >= 64) {
+      sx = Math.max(0, Math.round(vp.x));
+      sy = Math.max(0, Math.round(vp.y));
+      sw = Math.max(1, Math.min(vw - sx, Math.round(vp.w)));
+      sh = Math.max(1, Math.min(vh - sy, Math.round(vp.h)));
+      useViewportQuad = true;
     }
+
+    var quadSnap = null;
+    if (useViewportQuad && liveDisplayQuad) {
+      quadSnap = liveDisplayQuad.map(function (p) { return { x: p.x, y: p.y }; });
+    } else if (liveDetectedQuad) {
+      quadSnap = liveDetectedQuad.map(function (p) { return { x: p.x, y: p.y }; });
+    }
+
+    var thumbUrl = '';
+    try {
+      thumbUrl = makeLiveThumbFromSource(vid, sx, sy, sw, sh);
+    } catch (_) {}
+    var optimisticCount = pages.length + 1;
+    updateLiveCount(optimisticCount, thumbUrl, true);
+    toast('Captured page ' + optimisticCount);
+
+    var work = (async function () {
+      var objUrl = null;
+      var bitmap = null;
+      try {
+        // Yield 1 frame so flash, button busy ring, haptic & mini thumbnail paint instantaneously
+        await yieldToPaint();
+        if (!vid || !vid.videoWidth || pages.length >= MAX_PAGES) return;
+
+        if (!liveCaptureCanvas) liveCaptureCanvas = document.createElement('canvas');
+        if (liveCaptureCanvas.width !== sw || liveCaptureCanvas.height !== sh) {
+          liveCaptureCanvas.width = sw;
+          liveCaptureCanvas.height = sh;
+        }
+        var cCtx = liveCaptureCanvas.getContext('2d');
+        cCtx.drawImage(vid, sx, sy, sw, sh, 0, 0, sw, sh);
+
+        if (!thumbUrl) {
+          try { thumbUrl = makeLiveThumbFromSource(liveCaptureCanvas, 0, 0, sw, sh); } catch (_) {}
+        }
+
+        // Start JPEG encode and zero-decode ImageBitmap snapshot concurrently (skips JPEG re-decode!)
+        var blobPromise = new Promise(function (resolve) {
+          liveCaptureCanvas.toBlob(resolve, 'image/jpeg', 0.90);
+        });
+        if (typeof createImageBitmap === 'function') {
+          try {
+            bitmap = await createImageBitmap(liveCaptureCanvas);
+          } catch (_) {
+            bitmap = null;
+          }
+        }
+        var blob = await blobPromise;
+        if (!blob) {
+          if (bitmap && typeof bitmap.close === 'function') { try { bitmap.close(); } catch (_) {} }
+          updateLiveCount();
+          toast('Failed to capture frame');
+          return;
+        }
+
+        var imgObj = bitmap;
+        if (!imgObj) {
+          objUrl = URL.createObjectURL(blob);
+          imgObj = await loadImageElementFromUrl(objUrl);
+        }
+
+        var finalQuad = quadSnap ? quadSnap : fullQuad();
+        pages.push({
+          id: 'pg_' + (pageSeq++),
+          file: blob,
+          name: 'Scan_' + Date.now() + '.jpg',
+          objUrl: objUrl,
+          img: imgObj,
+          width: imgObj.naturalWidth || imgObj.width || sw,
+          height: imgObj.naturalHeight || imgObj.height || sh,
+          thumbUrl: thumbUrl || makeThumbDataUrl(imgObj),
+          quad: finalQuad,
+          rotation: 0,
+          filter: state.defaultFilter || 'magic',
+          brightness: 0,
+          contrast: 0,
+          sharpness: 0
+        });
+        activePageIdx = pages.length - 1;
+        updateLiveCount(pages.length, pages[pages.length - 1].thumbUrl, false);
+      } catch (_) {
+        if (objUrl) { try { URL.revokeObjectURL(objUrl); } catch (__) {} }
+        if (bitmap && typeof bitmap.close === 'function') { try { bitmap.close(); } catch (__) {} }
+        updateLiveCount();
+        toast('Failed to capture frame');
+      } finally {
+        isLiveCapturing = false;
+        livePausedForCapture = false;
+        liveCapturePromise = null;
+        liveLastDetectTs = 0;
+        setLiveShutterBusy(false);
+      }
+    })();
+
+    liveCapturePromise = work;
+    await work;
+  }
+
+  async function finishLiveCaptureToEditor() {
+    if (liveCapturePromise) {
+      try { await liveCapturePromise; } catch (_) {}
+    }
+    stopLiveCamera();
+    if (pages.length) setPage('editor');
   }
 
   // ===================== PERSPECTIVE & HALO-FREE FILTER PREVIEW =====================
@@ -3634,6 +4103,99 @@
     list.innerHTML = rows.length ? rows.join('') : '<div class="ds-empty">No items in this folder</div>';
   }
 
+  async function handleNativeDocScanResult(payload) {
+    if (!payload || typeof payload !== 'object') return;
+    if (payload.status === 'cancelled') return;
+    if (payload.status === 'error') {
+      if (payload.fallback && isLiveCameraSupported()) {
+        toast('ML Kit unavailable — opening Live View');
+        startLiveCamera();
+      } else {
+        toast(payload.message || 'Native document scanner failed');
+      }
+      return;
+    }
+    if (payload.status !== 'ok' || !Array.isArray(payload.pages) || !payload.pages.length) return;
+    toast('Importing ' + payload.pages.length + (payload.pages.length === 1 ? ' scanned page...' : ' scanned pages...'));
+    var added = 0;
+    for (var i = 0; i < payload.pages.length; i++) {
+      if (pages.length >= MAX_PAGES) {
+        toast('Limit reached: ' + MAX_PAGES + ' pages max');
+        break;
+      }
+      var item = payload.pages[i];
+      if (!item || !item.path) continue;
+      var b64 = '';
+      try {
+        b64 = window.MyServerNativeAndroid.readNativeDocScanFileBase64(String(item.path));
+      } catch (_) {
+        b64 = '';
+      }
+      if (b64) {
+        var blob = base64ToBlob(b64, 'image/jpeg');
+        var ok = await addPageFromBlob(blob, item.name || ('Scan_' + Date.now() + '_' + (i + 1) + '.jpg'), fullQuad());
+        if (ok) {
+          // ML Kit already cropped, perspective-corrected, and enhanced each page; default to original to avoid double-filtering
+          var pg = pages[pages.length - 1];
+          if (pg) {
+            pg.filter = 'original';
+            pg.mlKitCleaned = true;
+          }
+          added++;
+        }
+      }
+      try {
+        if (typeof window.MyServerNativeAndroid.cleanupNativeDocScanFile === 'function') {
+          window.MyServerNativeAndroid.cleanupNativeDocScanFile(String(item.path));
+        }
+      } catch (_) {}
+    }
+    if (added > 0) {
+      addMenuOpen = false;
+      if ($('dsAddAccPanel')) $('dsAddAccPanel').classList.remove('open');
+      toast(added + (added === 1 ? ' page scanned (ML Kit)' : ' pages scanned (ML Kit)'));
+      if (curPage === 'home') setPage('editor');
+      else if (curPage === 'editor') renderEditor();
+      if (isLiveOpen) updateLiveCount();
+    } else {
+      toast('Could not import scanned pages');
+    }
+  }
+
+  function startNativeMlKitScan() {
+    if (pages.length >= MAX_PAGES) {
+      toast('Maximum ' + MAX_PAGES + ' pages per document');
+      return;
+    }
+    if (!isNativeMlKitScannerAvailable()) {
+      if (isLiveCameraSupported()) {
+        toast('ML Kit unavailable — opening Live View');
+        startLiveCamera();
+      } else {
+        $('dsCameraInput').click();
+      }
+      return;
+    }
+    window.__onNativeDocScanResult = function (payload) {
+      handleNativeDocScanResult(payload);
+    };
+    var remaining = Math.max(1, MAX_PAGES - pages.length);
+    try {
+      var launched = window.MyServerNativeAndroid.startNativeDocScanner(remaining);
+      if (!launched) {
+        if (isLiveCameraSupported()) {
+          toast('ML Kit unavailable — opening Live View');
+          startLiveCamera();
+        } else {
+          toast('Could not start native document scanner');
+        }
+      }
+    } catch (_) {
+      if (isLiveCameraSupported()) startLiveCamera();
+      else toast('Could not start native document scanner');
+    }
+  }
+
   function openPicker(mode, returnTo) {
     pickerMode = mode;
     pickerReturnPage = returnTo || curPage;
@@ -3678,11 +4240,13 @@
       }
     });
 
+    if ($('btnDsNativeScan')) $('btnDsNativeScan').addEventListener('click', startNativeMlKitScan);
     $('btnDsOsCamera').addEventListener('click', function () { $('dsCameraInput').click(); });
     $('btnDsGallery').addEventListener('click', function () { $('dsGalleryInput').click(); });
     $('btnDsLiveCam').addEventListener('click', startLiveCamera);
     $('btnDsServerImport').addEventListener('click', function () { openPicker('import', 'home'); });
 
+    if ($('btnDsAddNativeScan')) $('btnDsAddNativeScan').addEventListener('click', startNativeMlKitScan);
     $('btnDsAddOsCam').addEventListener('click', function () { $('dsCameraInput').click(); });
     $('btnDsAddLiveCam').addEventListener('click', startLiveCamera);
     $('btnDsAddGallery').addEventListener('click', function () { $('dsGalleryInput').click(); });
@@ -3697,16 +4261,22 @@
     if (liveEl) {
       liveEl.addEventListener('click', function (ev) { triggerLiveTapFocus(ev); });
     }
-    $('btnDsLiveCount').addEventListener('click', function () {
-      if (pages.length > 0) {
-        stopLiveCamera();
-        setPage('editor');
+    $('btnDsLiveCount').addEventListener('click', function (ev) {
+      if (ev) ev.stopPropagation();
+      if (pages.length > 0 || liveCapturePromise) {
+        finishLiveCaptureToEditor();
       } else {
         toast('Tap shutter to capture a page');
       }
     });
-    $('btnDsShutter').addEventListener('click', captureLiveFrame);
-    $('btnDsLiveDone').addEventListener('click', function () { stopLiveCamera(); if (pages.length) setPage('editor'); });
+    $('btnDsShutter').addEventListener('click', function (ev) {
+      if (ev) ev.stopPropagation();
+      captureLiveFrame();
+    });
+    $('btnDsLiveDone').addEventListener('click', function (ev) {
+      if (ev) ev.stopPropagation();
+      finishLiveCaptureToEditor();
+    });
 
     if ($('btnDsCloseDiscard')) $('btnDsCloseDiscard').addEventListener('click', function () { showDiscardModal(false); });
     $('btnDsCancelDiscard').addEventListener('click', function () { showDiscardModal(false); });
@@ -3761,7 +4331,7 @@
     $('btnDsDeletePage').addEventListener('click', function () {
       if (!pages.length) return;
       var rem = pages.splice(activePageIdx, 1)[0];
-      if (rem && rem.objUrl) URL.revokeObjectURL(rem.objUrl);
+      disposePage(rem);
       if (activePageIdx >= pages.length) activePageIdx = Math.max(0, pages.length - 1);
       if (!pages.length) setPage('home'); else renderEditor();
     });
@@ -4034,9 +4604,12 @@
     close: closeDocScanner,
     handleBack: handleBack,
     isOpen: function () { return typeof activeView !== 'undefined' && activeView === 'doc-scanner'; },
+    isNativeMlKitScannerAvailable: isNativeMlKitScannerAvailable,
+    startNativeMlKitScan: startNativeMlKitScan,
     detectQuadFromImageData: detectQuadFromImageData,
     trackQuadLocal: trackQuadLocal,
     createLiveTracker: createLiveTracker,
+    buildLiveScannerWorkerSource: buildLiveScannerWorkerSource,
     smoothQuad: smoothQuad,
     getState: function () { return Object.assign({}, state, { pageCount: pages.length, page: curPage, liveOpen: isLiveOpen }); }
   };

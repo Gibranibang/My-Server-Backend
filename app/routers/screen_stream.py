@@ -1440,6 +1440,11 @@ async def _handle_relay_message(
         out["paused"] = bool(msg.get("paused", False))
     elif msg_type == "display_power":
         out["on"] = bool(msg.get("on", True))
+    elif msg_type == "audio_focus":
+        out["focused"] = bool(msg.get("focused", True))
+        if "muted" in msg:
+            out["muted"] = bool(msg.get("muted", False))
+        out["stream_id"] = str(msg.get("stream_id") or "")[:64]
     elif msg_type == "display_resize":
         host_peer = _PEERS.get(host_key)
         if str((host_peer or {}).get("display_mode") or "main").lower() != "virtual":
@@ -1856,6 +1861,7 @@ async def screen_stream_ws(
                 "privacy_pause",
                 "display_power",
                 "display_resize",
+                "audio_focus",
             ):
                 await _handle_relay_message(ws, peer, msg_type, msg)
             elif msg_type == "session_kick":

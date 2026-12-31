@@ -344,8 +344,8 @@ def _query_backups_summary(db_path: str) -> Dict[str, int]:
                 """
                 SELECT
                     COUNT(*) AS total,
-                    SUM(CASE WHEN LOWER(COALESCE(status, '')) IN ('error', 'failed') THEN 1 ELSE 0 END) AS err_cnt,
-                    SUM(CASE WHEN LOWER(COALESCE(status, '')) NOT IN ('error', 'failed')
+                    SUM(CASE WHEN LOWER(COALESCE(status, '')) IN ('error', 'failed', 'partial') THEN 1 ELSE 0 END) AS err_cnt,
+                    SUM(CASE WHEN LOWER(COALESCE(status, '')) NOT IN ('error', 'failed', 'partial')
                               AND (LOWER(COALESCE(status, '')) IN ('completed', 'syncing')
                                    OR last_run IS NOT NULL
                                    OR COALESCE(total_files, 0) > 0)

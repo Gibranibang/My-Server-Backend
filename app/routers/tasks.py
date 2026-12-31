@@ -2,8 +2,10 @@
 Backup Tasks Router for MyServer Native Backend
 """
 
+import hashlib
 import json
 import os
+import re
 from typing import List, Optional, Dict, Any
 from fastapi import APIRouter, Depends, HTTPException, status, Query
 from app.auth import get_control_plane_user
@@ -77,7 +79,7 @@ def create_or_update_task(
 
     with get_db(DB_PATH) as conn:
         existing_task = conn.execute(
-            "SELECT username FROM backup_tasks WHERE task_id = ?",
+            "SELECT username, target_folder, total_files FROM backup_tasks WHERE task_id = ?",
             (req.task_id,),
         ).fetchone()
         if not is_admin and existing_task is not None:
@@ -154,6 +156,23 @@ def create_or_update_task(
     else:
         canonical_task_id = req.task_id
         dup_ids = []
+        if existing_task is not None:
+            existing_target_l = str(existing_task["target_folder"] or "").replace("\\", "/").strip("/").lower()
+            if existing_target_l and existing_target_l != norm_target_l:
+                existing_has_files = int(existing_task["total_files"] or 0) > 0
+                if not existing_has_files:
+                    with get_db(DB_PATH) as conn:
+                        existing_has_files = conn.execute(
+                            "SELECT 1 FROM files WHERE task_id = ? LIMIT 1",
+                            (req.task_id,),
+                        ).fetchone() is not None
+                if existing_has_files:
+                    folder_hash = hashlib.sha256(f"{eff_username}:{norm_target_l}".encode("utf-8")).hexdigest()[:8]
+                    if str(req.task_id or "").startswith("android_backup_"):
+                        dev_part = re.sub(r"[^A-Za-z0-9_-]", "", str(eff_device_id or "")).strip()[:16] or "android"
+                        canonical_task_id = f"android_backup_{dev_part}_{folder_hash}"
+                    else:
+                        canonical_task_id = f"{str(req.task_id or 'task').strip()[:48]}_{folder_hash}"
 
     task_data = upsert_task(
         task_id=canonical_task_id,
