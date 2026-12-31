@@ -1112,6 +1112,56 @@ html[data-theme="dark"] #screenStreamView .ss-pin-ttl {
   border-color: transparent;
 }
 
+#screenStreamViewer .ss-viewer-btn.is-icon-only {
+  width: 36px;
+  height: 36px;
+  min-width: 36px;
+  padding: 0;
+}
+
+#screenStreamViewer .ss-viewer-btn svg {
+  display: block;
+  flex-shrink: 0;
+}
+
+#screenStreamViewer .ss-viewer-restore-btn {
+  position: absolute;
+  top: calc(10px + env(safe-area-inset-top, 0px));
+  right: 10px;
+  z-index: 6;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(22, 25, 27, 0.72);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  color: #F4F6F8;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  opacity: 0.35;
+  transition: opacity 0.16s ease, transform 0.16s ease;
+}
+
+#screenStreamViewer .ss-viewer-restore-btn[hidden] {
+  display: none;
+}
+
+#screenStreamViewer .ss-viewer-restore-btn:hover,
+#screenStreamViewer .ss-viewer-restore-btn:focus-visible {
+  opacity: 0.96;
+  transform: scale(1.04);
+}
+
+#screenStreamViewer.is-chrome-hidden .ss-viewer-topbar,
+#screenStreamViewer.is-chrome-hidden .ss-viewer-bottombar,
+#screenStreamViewer.is-chrome-hidden .ss-viewer-hud {
+  display: none;
+}
+
 #screenStreamViewer .ss-viewer-stage {
   position: relative;
   flex: 1 1 auto;
@@ -1266,6 +1316,13 @@ html[data-theme="dark"] #screenStreamView .ss-pin-ttl {
     min-width: 32px;
     padding: 0 9px;
     font-size: 11px;
+  }
+
+  #screenStreamViewer .ss-viewer-btn.is-icon-only {
+    width: 32px;
+    height: 32px;
+    min-width: 32px;
+    padding: 0;
   }
 
   #screenStreamViewer .ss-viewer-route-badge {

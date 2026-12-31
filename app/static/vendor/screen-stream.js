@@ -76,6 +76,7 @@
   var _viewerSeq = 1;
   var _viewerTarget = null;
   var _viewerHudVisible = true;
+  var _viewerChromeHidden = false;
   var _viewerInputMode = 'abs'; // 'abs' | 'rel'
   var _viewerPrivacyPaused = false;
   var _viewerPhoneScreenOff = false;
@@ -115,12 +116,53 @@
     };
   }
 
+  function viewerIcon(kind) {
+    var s = 'width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"';
+    if (kind === 'back') return '<svg ' + s + '><path d="m15 18-6-6 6-6"/></svg>';
+    if (kind === 'home') return '<svg ' + s + '><circle cx="12" cy="12" r="7"/></svg>';
+    if (kind === 'recents') return '<svg ' + s + '><rect x="5" y="5" width="14" height="14" rx="2.5"/></svg>';
+    if (kind === 'vol_down') return '<svg ' + s + '><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/></svg>';
+    if (kind === 'vol_up') return '<svg ' + s + '><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19.1 5a10 10 0 0 1 0 14"/></svg>';
+    if (kind === 'audio_off') return '<svg ' + s + '><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="22" y1="9" x2="16" y2="15"/><line x1="16" y1="9" x2="22" y2="15"/></svg>';
+    if (kind === 'fit') return '<svg ' + s + '><polyline points="4 14 10 14 10 20"/><polyline points="20 10 14 10 14 4"/><line x1="14" y1="10" x2="21" y2="3"/><line x1="3" y1="21" x2="10" y2="14"/></svg>';
+    if (kind === 'flex') return '<svg ' + s + '><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>';
+    if (kind === 'screen_off') return '<svg ' + s + '><rect x="6.5" y="2.5" width="11" height="19" rx="2.5"/><line x1="12" y1="18" x2="12.01" y2="18"/><line x1="3" y1="3" x2="21" y2="21"/></svg>';
+    if (kind === 'screen_on') return '<svg ' + s + '><rect x="6.5" y="2.5" width="11" height="19" rx="2.5"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>';
+    if (kind === 'privacy_off') return '<svg ' + s + '><path d="M17.94 17.94A10.94 10.94 0 0 1 12 20C7 20 2.73 16.11 1 12c.74-1.76 1.91-3.36 3.38-4.62"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c5 0 9.27 3.89 11 8a18.5 18.5 0 0 1-2.16 3.19"/><path d="m1 1 22 22"/><path d="M14.12 14.12a3 3 0 1 1-4.24-4.24"/></svg>';
+    if (kind === 'privacy_on') return '<svg ' + s + '><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>';
+    if (kind === 'hud') return '<svg ' + s + '><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>';
+    if (kind === 'direct') return '<svg ' + s + '><path d="m4 4 7.07 17 2.51-7.39L21 11.07z"/></svg>';
+    if (kind === 'trackpad') return '<svg ' + s + '><rect x="3" y="4" width="18" height="16" rx="2.5"/><line x1="3" y1="15" x2="21" y2="15"/><line x1="12" y1="15" x2="12" y2="20"/></svg>';
+    if (kind === 'stop') return '<svg ' + s + '><rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor" stroke="none"/></svg>';
+    if (kind === 'chrome_hide') return '<svg ' + s + '><path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/></svg>';
+    if (kind === 'chrome_show') return '<svg ' + s + '><rect x="3" y="4" width="18" height="16" rx="2.5"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="3" y1="15" x2="21" y2="15"/></svg>';
+    return '';
+  }
+
+  function applyViewerChromeHidden() {
+    var viewer = document.getElementById(VIEWER_ID);
+    if (viewer) viewer.classList.toggle('is-chrome-hidden', _viewerChromeHidden);
+    var restoreBtn = document.getElementById('btnSsViewerChromeRestore');
+    if (restoreBtn) restoreBtn.hidden = !_viewerChromeHidden;
+    var hideBtn = document.getElementById('btnSsViewerChromeToggle');
+    if (hideBtn) {
+      hideBtn.setAttribute('aria-pressed', _viewerChromeHidden ? 'true' : 'false');
+      var cLabel = _viewerChromeHidden ? t('Show controls (Alt+H)', 'Tampilkan tombol kontrol (Alt+H)') : t('Hide controls (Alt+H)', 'Sembunyikan tombol kontrol (Alt+H)');
+      hideBtn.title = cLabel;
+      hideBtn.setAttribute('aria-label', cLabel);
+      hideBtn.innerHTML = viewerIcon(_viewerChromeHidden ? 'chrome_show' : 'chrome_hide');
+    }
+  }
+
   function applyViewerDisplayPowerUi() {
     var btn = document.getElementById('btnSsDisplayPower');
     if (!btn) return;
     btn.classList.toggle('is-active', _viewerPhoneScreenOff);
     btn.setAttribute('aria-pressed', _viewerPhoneScreenOff ? 'true' : 'false');
-    btn.textContent = _viewerPhoneScreenOff ? t('Screen On', 'Nyalakan Layar') : t('Screen Off', 'Matikan Layar');
+    var label = _viewerPhoneScreenOff ? t('Screen On (Alt+O)', 'Nyalakan Layar (Alt+O)') : t('Screen Off (Alt+O)', 'Matikan Layar (Alt+O)');
+    btn.title = label;
+    btn.setAttribute('aria-label', label);
+    btn.innerHTML = viewerIcon(_viewerPhoneScreenOff ? 'screen_on' : 'screen_off');
   }
 
   function setViewerPhoneScreenOff(off) {
@@ -162,7 +204,11 @@
     var pBtn = document.getElementById('btnSsPrivacyPause');
     if (pBtn) {
       pBtn.classList.toggle('is-active', _viewerPrivacyPaused);
-      pBtn.textContent = _viewerPrivacyPaused ? t('Resume Screen', 'Lanjutkan Layar') : t('Privacy Pause', 'Jeda Privasi');
+      pBtn.setAttribute('aria-pressed', _viewerPrivacyPaused ? 'true' : 'false');
+      var pLabel = _viewerPrivacyPaused ? t('Resume Screen', 'Lanjutkan Layar') : t('Privacy Pause', 'Jeda Privasi');
+      pBtn.title = pLabel;
+      pBtn.setAttribute('aria-label', pLabel);
+      pBtn.innerHTML = viewerIcon(_viewerPrivacyPaused ? 'privacy_on' : 'privacy_off');
     }
     if (_viewerPrivacyPaused) {
       if (placeholder) placeholder.hidden = false;
@@ -430,7 +476,7 @@
   function formatVirtualError(code, reason) {
     var c = String(code || '').toLowerCase();
     if (c === 'max_streams_reached') {
-      return t('Maximum 2 concurrent screens reached. Close an open app window first.', 'Batas maksimal 2 layar bersamaan tercapai. Tutup jendela aplikasi yang terbuka terlebih dahulu.');
+      return t('Maximum 3 concurrent screens reached. Close an open app window first.', 'Batas maksimal 3 layar bersamaan tercapai. Tutup jendela aplikasi yang terbuka terlebih dahulu.');
     }
     if (c === 'encoder_init_failed') {
       return t('Phone hardware encoder is full or unavailable for another window.', 'Encoder video ponsel penuh atau tidak tersedia untuk jendela tambahan.');
@@ -704,18 +750,19 @@
       viewer.innerHTML =
         '<div class="ss-viewer-topbar">' +
           '<div class="ss-viewer-top-left">' +
-            '<button type="button" class="ss-viewer-btn" id="btnSsViewerBack" aria-label="Back">Back</button>' +
             '<span class="ss-viewer-title" id="ssViewerTitle">Remote Screen</span>' +
             '<span class="ss-viewer-route-badge" id="ssViewerRouteBadge">LAN</span>' +
           '</div>' +
           '<div class="ss-viewer-top-right">' +
-            '<button type="button" class="ss-viewer-btn" id="btnSsViewerUnmute" hidden>Unmute</button>' +
-            '<button type="button" class="ss-viewer-btn is-active" id="btnSsViewerHudToggle">HUD</button>' +
-            '<button type="button" class="ss-viewer-btn" id="btnSsViewerInputMode">Direct</button>' +
-            '<button type="button" class="ss-viewer-btn is-danger" id="btnSsViewerStop">Stop</button>' +
+            '<button type="button" class="ss-viewer-btn is-icon-only" id="btnSsViewerUnmute" aria-label="Unmute" title="Unmute" hidden>' + viewerIcon('audio_off') + '</button>' +
+            '<button type="button" class="ss-viewer-btn is-icon-only is-active" id="btnSsViewerHudToggle" aria-label="Toggle HUD" title="Toggle HUD">' + viewerIcon('hud') + '</button>' +
+            '<button type="button" class="ss-viewer-btn is-icon-only" id="btnSsViewerInputMode" aria-label="Input mode: Direct" title="Direct / Trackpad input">' + viewerIcon('direct') + '</button>' +
+            '<button type="button" class="ss-viewer-btn is-icon-only" id="btnSsViewerChromeToggle" aria-label="Hide controls (Alt+H)" title="Hide controls (Alt+H)">' + viewerIcon('chrome_hide') + '</button>' +
+            '<button type="button" class="ss-viewer-btn is-icon-only is-danger" id="btnSsViewerStop" aria-label="Stop" title="Stop">' + viewerIcon('stop') + '</button>' +
           '</div>' +
         '</div>' +
         '<div class="ss-viewer-stage" id="ssViewerStage">' +
+          '<button type="button" class="ss-viewer-restore-btn" id="btnSsViewerChromeRestore" aria-label="Show controls (Alt+H)" title="Show controls (Alt+H)" hidden>' + viewerIcon('chrome_show') + '</button>' +
           '<div class="ss-viewer-error-banner" id="ssViewerErrorBanner" role="alert" hidden>' +
             '<span id="ssViewerErrorText"></span>' +
             '<button type="button" class="ss-viewer-err-close" id="btnSsViewerErrDismiss" aria-label="Dismiss">&times;</button>' +
@@ -764,8 +811,14 @@
     setText('btnSsGeneratePin', t('Generate PIN', 'Buat PIN'));
     setText('btnSsCopyPin', t('Copy PIN', 'Salin PIN'));
     setText('lblSsTrustedHeading', t('Trusted Devices', 'Perangkat Tepercaya'));
-    setText('btnSsViewerBack', t('Back', 'Kembali'));
-    setText('btnSsViewerStop', t('Stop', 'Berhenti'));
+    var setAriaTitle = function (id, text) {
+      var el = document.getElementById(id);
+      if (el) {
+        el.setAttribute('aria-label', text);
+        el.title = text;
+      }
+    };
+    setAriaTitle('btnSsViewerStop', t('Stop', 'Berhenti'));
   }
 
   function armDanger(key, rerenderFn) {
@@ -2059,25 +2112,28 @@
     var html = '';
     if (isAndroidHost) {
       var audioBtn = isVirtual
-        ? '<button type="button" class="ss-viewer-btn' + (_viewerAudioEnabled ? ' is-active' : '') + '" id="btnSsViewerAudioToggle" aria-pressed="' + (_viewerAudioEnabled ? 'true' : 'false') + '">' + esc(_viewerAudioEnabled ? t('Audio On', 'Audio Nyala') : t('Audio Off', 'Audio Mati')) + '</button>'
+        ? '<button type="button" class="ss-viewer-btn is-icon-only' + (_viewerAudioEnabled ? ' is-active' : '') + '" id="btnSsViewerAudioToggle" aria-pressed="' + (_viewerAudioEnabled ? 'true' : 'false') + '" aria-label="' + esc(_viewerAudioEnabled ? t('Audio On', 'Audio Nyala') : t('Audio Off', 'Audio Mati')) + '" title="' + esc(_viewerAudioEnabled ? t('Audio On', 'Audio Nyala') : t('Audio Off', 'Audio Mati')) + '">' + viewerIcon(_viewerAudioEnabled ? 'vol_up' : 'audio_off') + '</button>'
         : '';
       var resizeBtn = isVirtual
-        ? '<button type="button" class="ss-viewer-btn' + (_viewerResizeMode === 'flex' ? ' is-active' : '') + '" id="btnSsViewerResizeMode" aria-pressed="' + (_viewerResizeMode === 'flex' ? 'true' : 'false') + '" title="' + esc(t('Flex: app layout follows window size · Fit: window follows app size', 'Flex: tata letak aplikasi ikut ukuran jendela · Fit: jendela ikut rasio aplikasi')) + '">' + esc(_viewerResizeMode === 'flex' ? 'Flex' : 'Fit') + '</button>'
+        ? '<button type="button" class="ss-viewer-btn is-icon-only' + (_viewerResizeMode === 'flex' ? ' is-active' : '') + '" id="btnSsViewerResizeMode" aria-pressed="' + (_viewerResizeMode === 'flex' ? 'true' : 'false') + '" aria-label="' + esc(_viewerResizeMode === 'flex' ? 'Flex' : 'Fit') + '" title="' + esc(_viewerResizeMode === 'flex' ? t('Flex: app layout follows window size', 'Flex: tata letak aplikasi ikut ukuran jendela') : t('Fit: window follows app size', 'Fit: jendela ikut rasio aplikasi')) + '">' + viewerIcon(_viewerResizeMode === 'flex' ? 'flex' : 'fit') + '</button>'
         : '';
       var volBtns = isVirtual
         ? ''
-        : '<button type="button" class="ss-viewer-btn" data-ss-nav="4">Vol-</button><button type="button" class="ss-viewer-btn" data-ss-nav="3">Vol+</button>';
+        : '<button type="button" class="ss-viewer-btn is-icon-only" data-ss-nav="4" aria-label="Volume Down" title="Volume Down">' + viewerIcon('vol_down') + '</button>' +
+          '<button type="button" class="ss-viewer-btn is-icon-only" data-ss-nav="3" aria-label="Volume Up" title="Volume Up">' + viewerIcon('vol_up') + '</button>';
+      var screenOffLabel = _viewerPhoneScreenOff ? t('Screen On (Alt+O)', 'Nyalakan Layar (Alt+O)') : t('Screen Off (Alt+O)', 'Matikan Layar (Alt+O)');
       var screenOffBtn =
-        '<button type="button" class="ss-viewer-btn' + (_viewerPhoneScreenOff ? ' is-active' : '') + '" id="btnSsDisplayPower" aria-pressed="' + (_viewerPhoneScreenOff ? 'true' : 'false') + '" title="' + esc(t('Turn physical phone screen off/on while keeping remote control active (Alt+O)', 'Matikan/nyalakan layar fisik ponsel sambil kontrol jarak jauh tetap aktif (Alt+O)')) + '">' + esc(_viewerPhoneScreenOff ? t('Screen On', 'Nyalakan Layar') : t('Screen Off', 'Matikan Layar')) + '</button>';
+        '<button type="button" class="ss-viewer-btn is-icon-only' + (_viewerPhoneScreenOff ? ' is-active' : '') + '" id="btnSsDisplayPower" aria-pressed="' + (_viewerPhoneScreenOff ? 'true' : 'false') + '" aria-label="' + esc(screenOffLabel) + '" title="' + esc(screenOffLabel) + '">' + viewerIcon(_viewerPhoneScreenOff ? 'screen_on' : 'screen_off') + '</button>';
+      var privacyLabel = _viewerPrivacyPaused ? t('Resume Screen', 'Lanjutkan Layar') : t('Privacy Pause', 'Jeda Privasi');
       html =
-        '<button type="button" class="ss-viewer-btn" data-ss-nav="0">Back</button>' +
-        '<button type="button" class="ss-viewer-btn" data-ss-nav="1">Home</button>' +
-        '<button type="button" class="ss-viewer-btn" data-ss-nav="2">Recents</button>' +
+        '<button type="button" class="ss-viewer-btn is-icon-only" data-ss-nav="0" aria-label="Back" title="Back">' + viewerIcon('back') + '</button>' +
+        '<button type="button" class="ss-viewer-btn is-icon-only" data-ss-nav="1" aria-label="Home" title="Home">' + viewerIcon('home') + '</button>' +
+        '<button type="button" class="ss-viewer-btn is-icon-only" data-ss-nav="2" aria-label="Recents" title="Recents">' + viewerIcon('recents') + '</button>' +
         audioBtn +
         resizeBtn +
         volBtns +
         screenOffBtn +
-        '<button type="button" class="ss-viewer-btn' + (_viewerPrivacyPaused ? ' is-active' : '') + '" id="btnSsPrivacyPause" title="' + esc(t('Toggle Host Privacy Pause (blackout phone screen, mute audio, and pause control on both devices)', 'Aktifkan/matikan Jeda Privasi Host (gelapkan layar HP, bisukan audio, dan jeda kontrol di kedua perangkat)')) + '" aria-label="' + esc(t('Toggle Host Privacy Pause', 'Aktifkan atau matikan Jeda Privasi Host')) + '">' + esc(_viewerPrivacyPaused ? t('Resume Screen', 'Lanjutkan Layar') : t('Privacy Pause', 'Jeda Privasi')) + '</button>';
+        '<button type="button" class="ss-viewer-btn is-icon-only' + (_viewerPrivacyPaused ? ' is-active' : '') + '" id="btnSsPrivacyPause" aria-pressed="' + (_viewerPrivacyPaused ? 'true' : 'false') + '" title="' + esc(privacyLabel) + '" aria-label="' + esc(privacyLabel) + '">' + viewerIcon(_viewerPrivacyPaused ? 'privacy_on' : 'privacy_off') + '</button>';
     } else {
       var monOpts = _viewerMonitors.length
         ? _viewerMonitors.map(function (m) {
@@ -2122,7 +2178,7 @@
     viewer.addEventListener('click', function (ev) {
       var btn = ev.target && ev.target.closest ? ev.target.closest('button') : null;
       if (!btn) return;
-      if (btn.id === 'btnSsViewerBack' || btn.id === 'btnSsViewerStop') {
+      if (btn.id === 'btnSsViewerStop') {
         closeViewer();
         return;
       }
@@ -2177,9 +2233,17 @@
         btn.classList.toggle('is-active', _viewerHudVisible);
         return;
       }
+      if (btn.id === 'btnSsViewerChromeToggle' || btn.id === 'btnSsViewerChromeRestore') {
+        _viewerChromeHidden = !_viewerChromeHidden;
+        applyViewerChromeHidden();
+        return;
+      }
       if (btn.id === 'btnSsViewerInputMode') {
         _viewerInputMode = _viewerInputMode === 'abs' ? 'rel' : 'abs';
-        btn.textContent = _viewerInputMode === 'abs' ? 'Direct' : 'Trackpad';
+        btn.innerHTML = viewerIcon(_viewerInputMode === 'abs' ? 'direct' : 'trackpad');
+        var mLabel = _viewerInputMode === 'abs' ? t('Input mode: Direct', 'Mode input: Langsung') : t('Input mode: Trackpad', 'Mode input: Trackpad');
+        btn.setAttribute('aria-label', mLabel);
+        btn.title = mLabel;
         btn.classList.toggle('is-active', _viewerInputMode === 'rel');
         return;
       }
@@ -2316,6 +2380,13 @@
     window.addEventListener('keydown', function (ev) {
       if (!isViewerOpen()) return;
       if (isTypingTarget(document.activeElement)) return;
+      if (ev.altKey && !ev.ctrlKey && !ev.metaKey && !ev.shiftKey && !ev.repeat &&
+          (ev.code === 'KeyH' || (ev.key && ev.key.toLowerCase() === 'h'))) {
+        ev.preventDefault();
+        _viewerChromeHidden = !_viewerChromeHidden;
+        applyViewerChromeHidden();
+        return;
+      }
       var isAndroidViewer = Boolean(_viewerTarget && (_viewerTarget.target_kind === 'android_host' || _viewerTarget.platform === 'android'));
       if (isAndroidViewer && ev.altKey && !ev.ctrlKey && !ev.metaKey && !ev.shiftKey && !ev.repeat &&
           (ev.code === 'KeyO' || (ev.key && ev.key.toLowerCase() === 'o'))) {
@@ -2980,6 +3051,8 @@
     _viewerAutoMuted = false;
     _viewerPrivacyPaused = false;
     _viewerPhoneScreenOff = false;
+    _viewerChromeHidden = false;
+    applyViewerChromeHidden();
     _viewerErrorBanner = '';
     _viewerInitialAutoFitDone = false;
     _viewerSuppressResizeUntil = 0;
@@ -3050,8 +3123,10 @@
     var titleEl = document.getElementById('ssViewerTitle');
     if (titleEl) titleEl.textContent = _viewerTarget.device_name || _viewerTarget.host_device_id || 'Remote Screen';
     _viewerHudVisible = true;
+    _viewerChromeHidden = false;
     _viewerPrivacyPaused = false;
     _viewerPhoneScreenOff = false;
+    applyViewerChromeHidden();
     _viewerErrorBanner = '';
     _viewerResizeMode = 'fit';
     _viewerInitialAutoFitDone = false;
