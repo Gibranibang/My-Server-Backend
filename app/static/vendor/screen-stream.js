@@ -82,6 +82,57 @@
   var _viewerPhoneScreenOff = false;
   var _viewerMonitors = [];
   var _viewerHeldCount = 0;
+  var _jsLogs = [];
+  var JS_LOG_MAX = 150;
+
+  function pushClientLog(tag, msg) {
+    try {
+      var d = new Date();
+      var pad = function (n, w) {
+        var s = String(n);
+        while (s.length < w) s = '0' + s;
+        return s;
+      };
+      var ts = pad(d.getHours(), 2) + ':' + pad(d.getMinutes(), 2) + ':' + pad(d.getSeconds(), 2) + '.' + pad(d.getMilliseconds(), 3);
+      var clean = String(msg == null ? '' : msg).replace(/[\r\n]+/g, ' ').trim().slice(0, 420);
+      if (!clean) return;
+      _jsLogs.push('[' + ts + '] [js:' + tag + '] ' + clean);
+      if (_jsLogs.length > JS_LOG_MAX) _jsLogs.splice(0, _jsLogs.length - JS_LOG_MAX);
+    } catch (_) {}
+  }
+
+  function getRemotePhoneShortcuts() {
+    return [
+      { keys: 'Alt + H', label: t('Home', 'Beranda (Home)') },
+      { keys: 'Alt + B', label: t('Back', 'Kembali (Back)') },
+      { keys: 'Alt + S', label: t('App Switch / Recents', 'Aplikasi Terbaru') },
+      { keys: 'Alt + M', label: t('Menu Key', 'Tombol Menu') },
+      { keys: 'Alt + ↑', label: t('Volume Up', 'Volume Naik') },
+      { keys: 'Alt + ↓', label: t('Volume Down', 'Volume Turun') },
+      { keys: 'Alt + Shift + M', label: t('Mute / Unmute Volume', 'Bisukan Volume') },
+      { keys: 'Alt + Space', label: t('Play / Pause Media', 'Putar / Jeda Media') },
+      { keys: 'Alt + P', label: t('Power Button', 'Tombol Daya') },
+      { keys: 'Alt + O', label: t('Screen Off / On', 'Matikan / Nyalakan Layar') },
+      { keys: 'Alt + N', label: t('Expand Notifications', 'Buka Notifikasi') },
+      { keys: 'Alt + Shift + N', label: t('Quick Settings Panel', 'Panel Pengaturan Cepat') },
+      { keys: 'Alt + Shift + C', label: t('Collapse Panels', 'Tutup Panel') },
+      { keys: 'Alt + R', label: t('Rotate Device', 'Putar Layar') },
+      { keys: 'Alt + Shift + P', label: t('Privacy Pause', 'Jeda Privasi') },
+      { keys: 'Alt + Shift + A', label: t('Audio Stream On/Off', 'Audio Stream Nyala/Mati') },
+      { keys: 'Alt + F / F11', label: t('Hide / Show Controls', 'Sembunyikan / Tampilkan Kontrol') },
+      { keys: 'Alt + Shift + H', label: t('Toggle HUD Stats', 'Tampilkan / Sembunyikan HUD') },
+      { keys: 'Alt + /', label: t('Shortcuts Help', 'Daftar Shortcut') }
+    ];
+  }
+
+  function getRemotePcShortcuts() {
+    return [
+      { keys: 'Alt + F / F11', label: t('Hide / Show Controls', 'Sembunyikan / Tampilkan Kontrol') },
+      { keys: 'Alt + Shift + H', label: t('Toggle HUD Stats', 'Tampilkan / Sembunyikan HUD') },
+      { keys: 'Alt + /', label: t('Shortcuts Help', 'Daftar Shortcut') },
+      { keys: 'Esc / Win / Alt+Tab', label: t('Forwarded directly to PC', 'Diteruskan langsung ke PC') }
+    ];
+  }
   var _viewerPrevBytes = 0;
   var _viewerPrevStatsTs = 0;
   var _viewerPrevFrames = 0;
@@ -136,6 +187,15 @@
     if (kind === 'stop') return '<svg ' + s + '><rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor" stroke="none"/></svg>';
     if (kind === 'chrome_hide') return '<svg ' + s + '><path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/></svg>';
     if (kind === 'chrome_show') return '<svg ' + s + '><rect x="3" y="4" width="18" height="16" rx="2.5"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="3" y1="15" x2="21" y2="15"/></svg>';
+    if (kind === 'menu') return '<svg ' + s + '><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/></svg>';
+    if (kind === 'bell') return '<svg ' + s + '><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>';
+    if (kind === 'rotate') return '<svg ' + s + '><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>';
+    if (kind === 'power') return '<svg ' + s + '><path d="M12 2v10"/><path d="M18.36 6.64a9 9 0 1 1-12.73 0"/></svg>';
+    if (kind === 'keyboard') return '<svg ' + s + '><rect x="2" y="5" width="20" height="14" rx="2.5"/><line x1="6" y1="9" x2="6.01" y2="9"/><line x1="10" y1="9" x2="10.01" y2="9"/><line x1="14" y1="9" x2="14.01" y2="9"/><line x1="18" y1="9" x2="18.01" y2="9"/><line x1="6" y1="13" x2="6.01" y2="13"/><line x1="18" y1="13" x2="18.01" y2="13"/><line x1="8" y1="15" x2="16" y2="15"/></svg>';
+    if (kind === 'esc') return '<svg ' + s + '><rect x="2" y="5" width="20" height="14" rx="3"/><text x="12" y="14.6" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="6.8" font-weight="800" text-anchor="middle" fill="currentColor" stroke="none" letter-spacing="0.2">ESC</text></svg>';
+    if (kind === 'win') return '<svg ' + s + '><rect x="3" y="3" width="8" height="8" rx="1.5"/><rect x="13" y="3" width="8" height="8" rx="1.5"/><rect x="3" y="13" width="8" height="8" rx="1.5"/><rect x="13" y="13" width="8" height="8" rx="1.5"/></svg>';
+    if (kind === 'alttab') return '<svg ' + s + '><rect x="3" y="7" width="13" height="11" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-3"/></svg>';
+    if (kind === 'release') return '<svg ' + s + '><rect x="3" y="11" width="18" height="10" rx="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/></svg>';
     return '';
   }
 
@@ -147,10 +207,15 @@
     var hideBtn = document.getElementById('btnSsViewerChromeToggle');
     if (hideBtn) {
       hideBtn.setAttribute('aria-pressed', _viewerChromeHidden ? 'true' : 'false');
-      var cLabel = _viewerChromeHidden ? t('Show controls (Alt+H)', 'Tampilkan tombol kontrol (Alt+H)') : t('Hide controls (Alt+H)', 'Sembunyikan tombol kontrol (Alt+H)');
+      var cLabel = _viewerChromeHidden ? t('Show controls (Alt+F)', 'Tampilkan tombol kontrol (Alt+F)') : t('Hide controls (Alt+F)', 'Sembunyikan tombol kontrol (Alt+F)');
       hideBtn.title = cLabel;
       hideBtn.setAttribute('aria-label', cLabel);
       hideBtn.innerHTML = viewerIcon(_viewerChromeHidden ? 'chrome_show' : 'chrome_hide');
+    }
+    var restoreTitle = t('Show controls (Alt+F)', 'Tampilkan tombol kontrol (Alt+F)');
+    if (restoreBtn) {
+      restoreBtn.title = restoreTitle;
+      restoreBtn.setAttribute('aria-label', restoreTitle);
     }
   }
 
@@ -457,6 +522,12 @@
     if (kind === 'search') {
       return '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>';
     }
+    if (kind === 'log') {
+      return '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>';
+    }
+    if (kind === 'close') {
+      return '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>';
+    }
     return '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
   }
 
@@ -662,7 +733,10 @@
               '</div>' +
               '<p class="hero-sub" id="ssPageSub">Remote PC &amp; Remote Phone</p>' +
             '</div>' +
-            '<button type="button" class="hero-pill" id="btnSsRefresh">Refresh</button>' +
+            '<div class="ss-hero-actions">' +
+              '<button type="button" class="hero-pill ss-hero-log-btn" id="btnSsOpenLogs" aria-label="Logs">' + iconSvg('log') + '<span id="lblSsOpenLogs">Logs</span></button>' +
+              '<button type="button" class="hero-pill" id="btnSsRefresh">Refresh</button>' +
+            '</div>' +
           '</div>' +
           '<div class="ss-seg-bar" id="ssSegBar" role="tablist" aria-label="Screen Stream mode">' +
             '<span class="ss-seg-pill" aria-hidden="true"></span>' +
@@ -763,14 +837,15 @@
           '</div>' +
           '<div class="ss-viewer-top-right">' +
             '<button type="button" class="ss-viewer-btn is-icon-only" id="btnSsViewerUnmute" aria-label="Unmute" title="Unmute" hidden>' + viewerIcon('audio_off') + '</button>' +
-            '<button type="button" class="ss-viewer-btn is-icon-only is-active" id="btnSsViewerHudToggle" aria-label="Toggle HUD" title="Toggle HUD">' + viewerIcon('hud') + '</button>' +
+            '<button type="button" class="ss-viewer-btn is-icon-only is-active" id="btnSsViewerHudToggle" aria-label="Toggle HUD (Alt+Shift+H)" title="Toggle HUD (Alt+Shift+H)">' + viewerIcon('hud') + '</button>' +
             '<button type="button" class="ss-viewer-btn is-icon-only" id="btnSsViewerInputMode" aria-label="Input mode: Direct" title="Direct / Trackpad input">' + viewerIcon('direct') + '</button>' +
-            '<button type="button" class="ss-viewer-btn is-icon-only" id="btnSsViewerChromeToggle" aria-label="Hide controls (Alt+H)" title="Hide controls (Alt+H)">' + viewerIcon('chrome_hide') + '</button>' +
+            '<button type="button" class="ss-viewer-btn is-icon-only" id="btnSsViewerShortcuts" aria-label="Shortcuts (Alt+/)" title="Shortcuts (Alt+/)">' + viewerIcon('keyboard') + '</button>' +
+            '<button type="button" class="ss-viewer-btn is-icon-only" id="btnSsViewerChromeToggle" aria-label="Hide controls (Alt+F)" title="Hide controls (Alt+F)">' + viewerIcon('chrome_hide') + '</button>' +
             '<button type="button" class="ss-viewer-btn is-icon-only is-danger" id="btnSsViewerStop" aria-label="Stop" title="Stop">' + viewerIcon('stop') + '</button>' +
           '</div>' +
         '</div>' +
         '<div class="ss-viewer-stage" id="ssViewerStage">' +
-          '<button type="button" class="ss-viewer-restore-btn" id="btnSsViewerChromeRestore" aria-label="Show controls (Alt+H)" title="Show controls (Alt+H)" hidden>' + viewerIcon('chrome_show') + '</button>' +
+          '<button type="button" class="ss-viewer-restore-btn" id="btnSsViewerChromeRestore" aria-label="Show controls (Alt+F)" title="Show controls (Alt+F)" hidden>' + viewerIcon('chrome_show') + '</button>' +
           '<div class="ss-viewer-error-banner" id="ssViewerErrorBanner" role="alert" hidden>' +
             '<span id="ssViewerErrorText"></span>' +
             '<button type="button" class="ss-viewer-err-close" id="btnSsViewerErrDismiss" aria-label="Dismiss">&times;</button>' +
@@ -809,6 +884,7 @@
     setText('lblSsTabPhone', t('Remote Phone', 'Remote Phone'));
     setText('lblSsTargetsHeading', _activeSubTab === 'remote_pc' ? t('Available PCs', 'Perangkat PC') : t('Available Phones', 'Perangkat Ponsel'));
     setText('btnSsRefresh', t('Refresh', 'Segarkan'));
+    setText('lblSsOpenLogs', t('Logs', 'Log'));
     setText('lblSsGuestHeading', t('Redeem One-Time PIN', 'Masukkan PIN Sekali Pakai'));
     setText('lblSsGuestMeta', t('Zero Enumeration', 'Tanpa Enumerasi'));
     setText('lblSsGuestDesc', t('Enter the 6 to 8 character one-time PIN generated on the host device (characters 0, 1, I, O are excluded).', 'Masukkan PIN sekali pakai 6 sampai 8 karakter dari perangkat Host (tanpa huruf/angka 0, 1, I, O).'));
@@ -865,10 +941,44 @@
     }
   }
 
+  function normalizeBaseDeviceId(raw) {
+    var val = String(raw || '').trim();
+    if (!val) return '';
+    if (val.endsWith('_screen-viewer')) val = val.slice(0, -'_screen-viewer'.length);
+    if (val.endsWith('_hub')) val = val.slice(0, -'_hub'.length);
+    var sIdx = val.indexOf('_s_');
+    if (sIdx > 0) val = val.slice(0, sIdx);
+    return val;
+  }
+
+  function getSelfDeviceIds() {
+    var ids = [];
+    var push = function (raw) {
+      var v = String(raw || '').trim();
+      var b = normalizeBaseDeviceId(v);
+      if (v && ids.indexOf(v) === -1) ids.push(v);
+      if (b && ids.indexOf(b) === -1) ids.push(b);
+    };
+    push(getDeviceId());
+    if (isAndroidNative()) push(getAndroidHostDeviceId());
+    if (_hostStatus && _hostStatus.device_id) push(_hostStatus.device_id);
+    try {
+      var savedPcId = localStorage.getItem('myserver_desktop_host_device_id');
+      if (savedPcId) push(savedPcId);
+    } catch (_) {}
+    return ids;
+  }
+
   function filteredTargets() {
     var want = _activeSubTab === 'remote_pc' ? 'pc_host' : 'android_host';
+    var selfIds = getSelfDeviceIds();
     return _targets.filter(function (item) {
       if (!item) return false;
+      var devId = String(item.device_id || '').trim();
+      var baseId = normalizeBaseDeviceId(devId);
+      if (devId && (selfIds.indexOf(devId) !== -1 || (baseId && selfIds.indexOf(baseId) !== -1))) {
+        return false;
+      }
       var kind = String(item.target_kind || '').toLowerCase();
       if (kind === want) return true;
       var plat = String(item.platform || '').toLowerCase();
@@ -1060,6 +1170,7 @@
           (running
             ? '<button type="button" class="ss-btn-danger" id="btnSsHostStop">' + esc(t('Stop Host', 'Stop Host')) + '</button>'
             : '<button type="button" class="ss-btn-primary" id="btnSsHostStart">' + esc(t('Start Host', 'Mulai Host')) + '</button>') +
+          '<button type="button" class="ss-btn-secondary ss-btn-icon-label" id="btnSsDesktopLogs">' + iconSvg('log') + '<span>' + esc(t('Logs', 'Log')) + '</span></button>' +
         '</div>' +
       '</div>';
   }
@@ -1159,22 +1270,30 @@
       '</label>';
     var keyboardMode = String(st.keyboardMode || 'idle');
     var uhidDisabled = Boolean(st.uhidDisabled);
+    var uhidDisabledShizuku = Boolean(st.uhidDisabledShizuku);
+    var uhidDisabledRoot = Boolean(st.uhidDisabledRoot);
     var hasRootAvail = Boolean(st.rootAvailable);
+    var uhidErrText = String(st.uhidError || '').trim();
+    var activeIsRoot = String(st.engine || '') === 'root';
     var keyboardRowHtml = '';
-    if (turbo && ((running && (st.engine === 'shizuku' || st.engine === 'root')) || uhidDisabled)) {
+    if (turbo && ((running && (st.engine === 'shizuku' || st.engine === 'root')) || uhidDisabled || uhidDisabledShizuku || uhidDisabledRoot)) {
       var kbIsUhid = running && keyboardMode === 'uhid';
       var kbBadge = kbIsUhid
         ? '<span class="ss-badge is-online">' + esc(t('UHID Active', 'UHID Aktif')) + '</span>'
-        : (uhidDisabled
+        : ((uhidDisabled || uhidDisabledRoot)
             ? '<span class="ss-badge is-warn">' + esc(t('Fallback', 'Fallback')) + '</span>'
             : '<span class="ss-badge is-blue">' + esc(t('Fallback', 'Fallback')) + '</span>');
       var kbSub = kbIsUhid
         ? t('External physical keyboard active with full shortcuts.', 'Keyboard fisik eksternal aktif dengan shortcut penuh.')
-        : (uhidDisabled
-            ? (hasRootAvail
-                ? t('Blocked on Shizuku. Tap Retry UHID to probe with Root.', 'Diblokir di Shizuku. Tekan Coba Ulang UHID untuk mencoba via Root.')
-                : t('UHID denied by ROM SELinux. Using Fallback Keyboard.', 'UHID diblokir SELinux ROM. Menggunakan Keyboard Fallback.'))
-            : t('Using Fallback Keyboard. Tap Retry UHID to re-probe /dev/uhid.', 'Memakai Keyboard Fallback. Tekan Coba Ulang UHID untuk deteksi /dev/uhid.'));
+        : ((activeIsRoot || uhidDisabledRoot)
+            ? (uhidErrText
+                ? t('UHID unavailable on Root: ', 'UHID tidak tersedia di Root: ') + uhidErrText
+                : t('UHID unavailable on Root (needs supplementary group uhid). Using Fallback Keyboard.', 'UHID tidak tersedia di Root (butuh grup tambahan uhid). Menggunakan Keyboard Fallback.'))
+            : (uhidDisabled || uhidDisabledShizuku)
+                ? (hasRootAvail && !uhidDisabledRoot
+                    ? t('Blocked on Shizuku. Tap Retry UHID to probe with Root.', 'Diblokir di Shizuku. Tekan Coba Ulang UHID untuk mencoba via Root.')
+                    : t('UHID denied by ROM SELinux. Using Fallback Keyboard.', 'UHID diblokir SELinux ROM. Menggunakan Keyboard Fallback.'))
+                : t('Using Fallback Keyboard. Tap Retry UHID to re-probe /dev/uhid.', 'Memakai Keyboard Fallback. Tekan Coba Ulang UHID untuk deteksi /dev/uhid.'));
       var kbRetryBtn = (!kbIsUhid && typeof window.MyServerNativeAndroid.retryUhidKeyboard === 'function')
         ? '<div class="settings-btn-flex-row">' +
             '<button type="button" class="ss-btn-secondary" id="btnSsAndroidRetryUhid">' +
@@ -1216,6 +1335,9 @@
             : '<button type="button" class="ss-btn-primary" id="btnSsAndroidHostStart">' + esc(t('Start Sharing', 'Mulai Berbagi')) + '</button>') +
         '</div>' +
         setupBtns +
+        '<div class="settings-btn-flex-row">' +
+          '<button type="button" class="ss-btn-secondary ss-btn-icon-label" id="btnSsAndroidLogs">' + iconSvg('log') + '<span>' + esc(t('Logs', 'Log')) + '</span></button>' +
+        '</div>' +
       '</div>';
   }
 
@@ -1577,9 +1699,223 @@
   function renderViewerErrorBanner() {
     var banner = document.getElementById('ssViewerErrorBanner');
     var textEl = document.getElementById('ssViewerErrorText');
+    if (_viewerErrorBanner) pushClientLog('viewer-err', _viewerErrorBanner);
     if (!banner || !textEl) return;
     banner.hidden = !_viewerErrorBanner;
     textEl.textContent = _viewerErrorBanner || '';
+  }
+
+  function buildCombinedLogsPayload() {
+    var nativeObj = null;
+    if (isAndroidNative() && typeof window.MyServerNativeAndroid.getScreenHostLogsJson === 'function') {
+      try {
+        var raw = window.MyServerNativeAndroid.getScreenHostLogsJson();
+        nativeObj = raw ? JSON.parse(raw) : null;
+      } catch (_) {
+        nativeObj = null;
+      }
+    }
+    var lines = [];
+    if (nativeObj && Array.isArray(nativeObj.lines)) {
+      lines = lines.concat(nativeObj.lines);
+    }
+    if (_jsLogs.length) {
+      lines = lines.concat(_jsLogs);
+    }
+    return {
+      native: nativeObj,
+      lines: lines,
+      text: lines.join('\n')
+    };
+  }
+
+  function ensureLogsModal() {
+    var existing = document.getElementById('ssLogsModal');
+    if (existing) return existing;
+    var wrap = document.createElement('div');
+    wrap.id = 'ssLogsModal';
+    wrap.className = 'ss-sheet-overlay';
+    wrap.hidden = true;
+    wrap.setAttribute('role', 'dialog');
+    wrap.setAttribute('aria-modal', 'true');
+    wrap.setAttribute('aria-labelledby', 'ssLogsModalTitle');
+    wrap.innerHTML =
+      '<div class="ss-sheet-panel">' +
+        '<span class="ss-sheet-handle" aria-hidden="true"></span>' +
+        '<div class="ss-sheet-head">' +
+          '<div class="ss-sheet-title-wrap">' +
+            '<h2 class="ss-sheet-title" id="ssLogsModalTitle">' + esc(t('Host & Stream Logs', 'Log Host & Stream')) + '</h2>' +
+            '<span class="ss-sheet-count-pill" id="ssLogsCountPill">0</span>' +
+          '</div>' +
+          '<button type="button" class="ss-sheet-close" id="btnSsLogsClose" aria-label="' + esc(t('Close', 'Tutup')) + '">' + iconSvg('close') + '</button>' +
+        '</div>' +
+        '<div class="ss-sheet-body">' +
+          '<div class="ss-log-summary" id="ssLogsSummary"></div>' +
+          '<div class="ss-log-card">' +
+            '<pre class="ss-log-pre" id="ssLogsPre"></pre>' +
+          '</div>' +
+          '<div class="ss-sheet-actions">' +
+            '<button type="button" class="ss-sheet-btn is-secondary" id="btnSsLogsRefresh">' + esc(t('Refresh', 'Segarkan')) + '</button>' +
+            '<button type="button" class="ss-sheet-btn is-primary" id="btnSsLogsCopy">' + esc(t('Copy Logs', 'Salin Log')) + '</button>' +
+            '<button type="button" class="ss-sheet-btn is-danger" id="btnSsLogsClear">' + esc(t('Clear', 'Hapus')) + '</button>' +
+          '</div>' +
+        '</div>' +
+      '</div>';
+    document.body.appendChild(wrap);
+    wrap.addEventListener('click', function (ev) {
+      if (ev.target === wrap) { closeLogsModal(); return; }
+      var btn = ev.target && ev.target.closest ? ev.target.closest('button') : null;
+      if (!btn) return;
+      if (btn.id === 'btnSsLogsClose') { closeLogsModal(); return; }
+      if (btn.id === 'btnSsLogsRefresh') { renderLogsModalContent(); return; }
+      if (btn.id === 'btnSsLogsCopy') {
+        var payload = buildCombinedLogsPayload();
+        var txt = payload.text || t('No logs recorded yet.', 'Belum ada log yang tercatat.');
+        if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+          navigator.clipboard.writeText(txt).then(function () {
+            notifyToast(t('Copied', 'Disalin'), t('Logs copied to clipboard.', 'Log disalin ke clipboard.'), 'ok');
+          }).catch(function () {});
+        }
+        return;
+      }
+      if (btn.id === 'btnSsLogsClear') {
+        if (_armedKey !== 'clear_logs') {
+          armDanger('clear_logs', renderLogsModalContent);
+          return;
+        }
+        clearArmed();
+        _jsLogs = [];
+        if (isAndroidNative() && typeof window.MyServerNativeAndroid.clearScreenHostLogs === 'function') {
+          try { window.MyServerNativeAndroid.clearScreenHostLogs(); } catch (_) {}
+        }
+        renderLogsModalContent();
+      }
+    });
+    return wrap;
+  }
+
+  function renderLogsModalContent() {
+    var payload = buildCombinedLogsPayload();
+    var countEl = document.getElementById('ssLogsCountPill');
+    if (countEl) countEl.textContent = String(payload.lines.length);
+    var sumEl = document.getElementById('ssLogsSummary');
+    if (sumEl) {
+      var n = payload.native || {};
+      var chips = [];
+      if (n.engine) chips.push('<span class="ss-log-chip is-accent">' + esc('Engine: ' + n.engine) + '</span>');
+      if (n.keyboardMode) chips.push('<span class="ss-log-chip">' + esc('KB: ' + n.keyboardMode) + '</span>');
+      if (n.audioStatus) chips.push('<span class="ss-log-chip' + (n.audioStatus === 'error' ? ' is-err' : '') + '">' + esc('Audio: ' + n.audioStatus) + '</span>');
+      if (n.controlStatus) chips.push('<span class="ss-log-chip' + (n.controlStatus === 'error' ? ' is-err' : '') + '">' + esc('Ctrl: ' + n.controlStatus) + '</span>');
+      if (n.lastStopReason) chips.push('<span class="ss-log-chip">' + esc('Stop: ' + n.lastStopReason) + '</span>');
+      if (n.lastError) chips.push('<span class="ss-log-chip is-err">' + esc(String(n.lastError).slice(0, 120)) + '</span>');
+      if (n.uhidError) chips.push('<span class="ss-log-chip is-warn">' + esc('UHID: ' + String(n.uhidError).slice(0, 120)) + '</span>');
+      if (!chips.length && _hostStatus && _hostStatus.last_error) {
+        chips.push('<span class="ss-log-chip is-err">' + esc(String(_hostStatus.last_error).slice(0, 120)) + '</span>');
+      }
+      if (!chips.length) {
+        chips.push('<span class="ss-log-chip">' + esc(isAndroidNative() ? t('Android Host Ready', 'Host Android Siap') : t('Client Event Log', 'Log Event Klien')) + '</span>');
+      }
+      sumEl.innerHTML = chips.join('');
+    }
+    var preEl = document.getElementById('ssLogsPre');
+    if (preEl) {
+      preEl.textContent = payload.lines.length
+        ? payload.text
+        : t('No logs yet. Start Remote Phone Host or connect a viewer to capture events.', 'Belum ada log. Mulai Host Remote Phone atau sambungkan viewer untuk merekam log.');
+      preEl.scrollTop = preEl.scrollHeight;
+    }
+    var clrBtn = document.getElementById('btnSsLogsClear');
+    if (clrBtn) {
+      var armed = _armedKey === 'clear_logs';
+      clrBtn.classList.toggle('is-armed', armed);
+      clrBtn.textContent = armed ? t('Confirm Clear', 'Yakin Hapus?') : t('Clear', 'Hapus');
+    }
+  }
+
+  function openLogsModal() {
+    var modal = ensureLogsModal();
+    renderLogsModalContent();
+    modal.hidden = false;
+    requestAnimationFrame(function () {
+      requestAnimationFrame(function () {
+        modal.classList.add('is-open');
+      });
+    });
+  }
+
+  function closeLogsModal() {
+    var modal = document.getElementById('ssLogsModal');
+    if (!modal) return;
+    if (_armedKey === 'clear_logs') clearArmed();
+    modal.classList.remove('is-open');
+    setTimeout(function () {
+      if (!modal.classList.contains('is-open')) modal.hidden = true;
+    }, prefersReducedMotion() ? 0 : 280);
+  }
+
+  function ensureShortcutsModal() {
+    var existing = document.getElementById('ssShortcutsModal');
+    if (existing) return existing;
+    var wrap = document.createElement('div');
+    wrap.id = 'ssShortcutsModal';
+    wrap.className = 'ss-sheet-overlay is-dark-stage';
+    wrap.hidden = true;
+    wrap.setAttribute('role', 'dialog');
+    wrap.setAttribute('aria-modal', 'true');
+    wrap.setAttribute('aria-labelledby', 'ssShortcutsTitle');
+    wrap.innerHTML =
+      '<div class="ss-sheet-panel">' +
+        '<span class="ss-sheet-handle" aria-hidden="true"></span>' +
+        '<div class="ss-sheet-head">' +
+          '<div class="ss-sheet-title-wrap">' +
+            '<h2 class="ss-sheet-title" id="ssShortcutsTitle">' + esc(t('Keyboard Shortcuts', 'Pintasan Keyboard')) + '</h2>' +
+            '<span class="ss-sheet-count-pill" id="ssShortcutsCountPill">0</span>' +
+          '</div>' +
+          '<button type="button" class="ss-sheet-close" id="btnSsShortcutsClose" aria-label="' + esc(t('Close', 'Tutup')) + '">' + iconSvg('close') + '</button>' +
+        '</div>' +
+        '<div class="ss-sheet-body">' +
+          '<div class="ss-shortcut-list" id="ssShortcutsList"></div>' +
+        '</div>' +
+      '</div>';
+    document.body.appendChild(wrap);
+    wrap.addEventListener('click', function (ev) {
+      if (ev.target === wrap) { closeShortcutsModal(); return; }
+      var btn = ev.target && ev.target.closest ? ev.target.closest('button') : null;
+      if (btn && btn.id === 'btnSsShortcutsClose') closeShortcutsModal();
+    });
+    return wrap;
+  }
+
+  function openShortcutsModal() {
+    var modal = ensureShortcutsModal();
+    var isAndroidHost = Boolean(_viewerTarget && (_viewerTarget.target_kind === 'android_host' || _viewerTarget.platform === 'android'));
+    var items = isAndroidHost ? getRemotePhoneShortcuts() : getRemotePcShortcuts();
+    var countEl = document.getElementById('ssShortcutsCountPill');
+    if (countEl) countEl.textContent = String(items.length);
+    var listEl = document.getElementById('ssShortcutsList');
+    if (listEl) {
+      listEl.innerHTML = items.map(function (it) {
+        return '<div class="ss-shortcut-row">' +
+          '<span class="ss-shortcut-label">' + esc(it.label) + '</span>' +
+          '<kbd class="ss-kbd">' + esc(it.keys) + '</kbd>' +
+        '</div>';
+      }).join('');
+    }
+    modal.hidden = false;
+    requestAnimationFrame(function () {
+      requestAnimationFrame(function () {
+        modal.classList.add('is-open');
+      });
+    });
+  }
+
+  function closeShortcutsModal() {
+    var modal = document.getElementById('ssShortcutsModal');
+    if (!modal) return;
+    modal.classList.remove('is-open');
+    setTimeout(function () {
+      if (!modal.classList.contains('is-open')) modal.hidden = true;
+    }, prefersReducedMotion() ? 0 : 280);
   }
 
   function renderAll() {
@@ -1640,6 +1976,7 @@
         tauriInvoke('screen_host_status').then(function (st) {
           _hostStatus = st;
           if (st && st.device_id) {
+            try { localStorage.setItem('myserver_desktop_host_device_id', String(st.device_id)); } catch (_) {}
             return loadHostSettingsFor(String(st.device_id));
           }
         }).catch(function () {})
@@ -1885,6 +2222,7 @@
       if (!btn) return;
       var id = btn.id;
       if (id === 'btnSsRefresh') { fetchData(); return; }
+      if (id === 'btnSsOpenLogs' || id === 'btnSsAndroidLogs' || id === 'btnSsDesktopLogs') { openLogsModal(); return; }
       if (id === 'btnSsAppsRefresh') { requestAppCatalog(_appsPhoneId, true); return; }
       if (id === 'btnSsAppsClose') { closeAppsPicker(); return; }
       if (id === 'btnSsGeneratePin') { handleGeneratePin(); return; }
@@ -1932,6 +2270,7 @@
             platform: 'android'
           }));
           if (!ok) notifyToast(t('Start Failed', 'Gagal Memulai Host'), '', 'error');
+          pushClientLog('android-host', 'startScreenHost -> ' + ok);
           readAndroidHostStatus();
           renderAndroidHostCard();
         }
@@ -1940,6 +2279,7 @@
       if (id === 'btnSsAndroidHostStop') {
         if (isAndroidNative() && typeof window.MyServerNativeAndroid.stopScreenHost === 'function') {
           window.MyServerNativeAndroid.stopScreenHost();
+          pushClientLog('android-host', 'stopScreenHost');
           readAndroidHostStatus();
           renderAndroidHostCard();
         }
@@ -1969,6 +2309,7 @@
       if (id === 'btnSsAndroidRetryUhid') {
         if (isAndroidNative() && typeof window.MyServerNativeAndroid.retryUhidKeyboard === 'function') {
           window.MyServerNativeAndroid.retryUhidKeyboard();
+          pushClientLog('android-host', 'retryUhidKeyboard');
           notifyToast(t('Retrying UHID', 'Mencoba ulang UHID'), t('Re-probing /dev/uhid for external keyboard mode.', 'Memeriksa ulang /dev/uhid untuk mode keyboard eksternal.'), 'info');
           setTimeout(function () {
             readAndroidHostStatus();
@@ -2190,13 +2531,16 @@
         '<button type="button" class="ss-viewer-btn is-icon-only' + (_viewerPhoneScreenOff ? ' is-active' : '') + '" id="btnSsDisplayPower" aria-pressed="' + (_viewerPhoneScreenOff ? 'true' : 'false') + '" aria-label="' + esc(screenOffLabel) + '" title="' + esc(screenOffLabel) + '">' + viewerIcon(_viewerPhoneScreenOff ? 'screen_on' : 'screen_off') + '</button>';
       var privacyLabel = _viewerPrivacyPaused ? t('Resume Screen', 'Lanjutkan Layar') : t('Privacy Pause', 'Jeda Privasi');
       html =
-        '<button type="button" class="ss-viewer-btn is-icon-only" data-ss-nav="0" aria-label="Back" title="Back">' + viewerIcon('back') + '</button>' +
-        '<button type="button" class="ss-viewer-btn is-icon-only" data-ss-nav="1" aria-label="Home" title="Home">' + viewerIcon('home') + '</button>' +
-        '<button type="button" class="ss-viewer-btn is-icon-only" data-ss-nav="2" aria-label="Recents" title="Recents">' + viewerIcon('recents') + '</button>' +
+        '<button type="button" class="ss-viewer-btn is-icon-only" data-ss-nav="0" aria-label="Back (Alt+B)" title="Back (Alt+B)">' + viewerIcon('back') + '</button>' +
+        '<button type="button" class="ss-viewer-btn is-icon-only" data-ss-nav="1" aria-label="Home (Alt+H)" title="Home (Alt+H)">' + viewerIcon('home') + '</button>' +
+        '<button type="button" class="ss-viewer-btn is-icon-only" data-ss-nav="2" aria-label="Recents (Alt+S)" title="Recents (Alt+S)">' + viewerIcon('recents') + '</button>' +
+        '<button type="button" class="ss-viewer-btn is-icon-only" data-ss-nav="7" aria-label="Notifications (Alt+N)" title="Notifications (Alt+N)">' + viewerIcon('bell') + '</button>' +
+        '<button type="button" class="ss-viewer-btn is-icon-only" data-ss-nav="10" aria-label="Rotate (Alt+R)" title="Rotate (Alt+R)">' + viewerIcon('rotate') + '</button>' +
         audioBtn +
         resizeBtn +
         volBtns +
         screenOffBtn +
+        '<button type="button" class="ss-viewer-btn is-icon-only" data-ss-nav="5" aria-label="Power (Alt+P)" title="Power (Alt+P)">' + viewerIcon('power') + '</button>' +
         '<button type="button" class="ss-viewer-btn is-icon-only' + (_viewerPrivacyPaused ? ' is-active' : '') + '" id="btnSsPrivacyPause" aria-pressed="' + (_viewerPrivacyPaused ? 'true' : 'false') + '" title="' + esc(privacyLabel) + '" aria-label="' + esc(privacyLabel) + '">' + viewerIcon(_viewerPrivacyPaused ? 'privacy_on' : 'privacy_off') + '</button>';
     } else {
       var monOpts = _viewerMonitors.length
@@ -2205,17 +2549,23 @@
           }).join('')
         : '<option value="PRIMARY">Display 1</option>';
       html =
-        '<select class="ss-viewer-select" id="selSsMonitor" aria-label="Monitor">' + monOpts + '</select>' +
-        '<select class="ss-viewer-select" id="selSsQuality" aria-label="Quality">' +
-          '<option value="auto">Auto</option>' +
-          '<option value="1080p60">1080p 60</option>' +
-          '<option value="720p60">720p 60</option>' +
-          '<option value="1440p60">1440p 60</option>' +
-        '</select>' +
-        '<button type="button" class="ss-viewer-btn" data-ss-sc="1">Esc</button>' +
-        '<button type="button" class="ss-viewer-btn" data-ss-sc="91">Win</button>' +
-        '<button type="button" class="ss-viewer-btn" id="btnSsAltTab">Alt+Tab</button>' +
-        '<button type="button" class="ss-viewer-btn" id="btnSsReleaseAll">Release Keys</button>';
+        '<div class="ss-viewer-select-wrap">' +
+          '<select class="ss-viewer-select" id="selSsMonitor" aria-label="Monitor">' + monOpts + '</select>' +
+          '<span class="ss-viewer-select-chevron" aria-hidden="true">' + iconSvg('chevron') + '</span>' +
+        '</div>' +
+        '<div class="ss-viewer-select-wrap">' +
+          '<select class="ss-viewer-select" id="selSsQuality" aria-label="Quality">' +
+            '<option value="auto">Auto</option>' +
+            '<option value="1080p60">1080p 60</option>' +
+            '<option value="720p60">720p 60</option>' +
+            '<option value="1440p60">1440p 60</option>' +
+          '</select>' +
+          '<span class="ss-viewer-select-chevron" aria-hidden="true">' + iconSvg('chevron') + '</span>' +
+        '</div>' +
+        '<button type="button" class="ss-viewer-btn is-icon-only" data-ss-sc="1" aria-label="Esc" title="Esc">' + viewerIcon('esc') + '</button>' +
+        '<button type="button" class="ss-viewer-btn is-icon-only" data-ss-sc="91" aria-label="Win / Start" title="Win / Start">' + viewerIcon('win') + '</button>' +
+        '<button type="button" class="ss-viewer-btn is-icon-only" id="btnSsAltTab" aria-label="Alt+Tab" title="Alt+Tab">' + viewerIcon('alttab') + '</button>' +
+        '<button type="button" class="ss-viewer-btn is-icon-only" id="btnSsReleaseAll" aria-label="' + esc(t('Release stuck keys', 'Lepas semua tombol')) + '" title="' + esc(t('Release stuck keys', 'Lepas semua tombol')) + '">' + viewerIcon('release') + '</button>';
     }
     bar.innerHTML = html;
   }
@@ -2304,6 +2654,10 @@
       if (btn.id === 'btnSsViewerChromeToggle' || btn.id === 'btnSsViewerChromeRestore') {
         _viewerChromeHidden = !_viewerChromeHidden;
         applyViewerChromeHidden();
+        return;
+      }
+      if (btn.id === 'btnSsViewerShortcuts') {
+        openShortcutsModal();
         return;
       }
       if (btn.id === 'btnSsViewerInputMode') {
@@ -2446,21 +2800,93 @@
       return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || el.isContentEditable;
     };
     window.addEventListener('keydown', function (ev) {
+      var logsModal = document.getElementById('ssLogsModal');
+      var scModal = document.getElementById('ssShortcutsModal');
+      if (ev.key === 'Escape') {
+        if (scModal && scModal.classList.contains('is-open')) {
+          ev.preventDefault();
+          closeShortcutsModal();
+          return;
+        }
+        if (logsModal && logsModal.classList.contains('is-open')) {
+          ev.preventDefault();
+          closeLogsModal();
+          return;
+        }
+      }
       if (!isViewerOpen()) return;
       if (isTypingTarget(document.activeElement)) return;
-      if (ev.altKey && !ev.ctrlKey && !ev.metaKey && !ev.shiftKey && !ev.repeat &&
-          (ev.code === 'KeyH' || (ev.key && ev.key.toLowerCase() === 'h'))) {
+      var kLow = ev.key ? ev.key.toLowerCase() : '';
+      // Global shortcuts (both Remote PC and Remote Phone)
+      if (!ev.repeat && (
+        (ev.code === 'F11' && !ev.ctrlKey && !ev.altKey && !ev.metaKey) ||
+        (ev.altKey && !ev.ctrlKey && !ev.metaKey && !ev.shiftKey && (ev.code === 'KeyF' || kLow === 'f'))
+      )) {
         ev.preventDefault();
         _viewerChromeHidden = !_viewerChromeHidden;
         applyViewerChromeHidden();
         return;
       }
-      var isAndroidViewer = Boolean(_viewerTarget && (_viewerTarget.target_kind === 'android_host' || _viewerTarget.platform === 'android'));
-      if (isAndroidViewer && ev.altKey && !ev.ctrlKey && !ev.metaKey && !ev.shiftKey && !ev.repeat &&
-          (ev.code === 'KeyO' || (ev.key && ev.key.toLowerCase() === 'o'))) {
+      if (ev.altKey && ev.shiftKey && !ev.ctrlKey && !ev.metaKey && !ev.repeat && (ev.code === 'KeyH' || kLow === 'h')) {
         ev.preventDefault();
-        setViewerPhoneScreenOff(!_viewerPhoneScreenOff);
+        _viewerHudVisible = !_viewerHudVisible;
+        var hudEl = document.getElementById('ssViewerHud');
+        if (hudEl) hudEl.hidden = !_viewerHudVisible;
+        var hudBtn = document.getElementById('btnSsViewerHudToggle');
+        if (hudBtn) hudBtn.classList.toggle('is-active', _viewerHudVisible);
         return;
+      }
+      if (ev.altKey && !ev.ctrlKey && !ev.metaKey && !ev.repeat && (ev.code === 'Slash' || ev.key === '?' || ev.key === '/')) {
+        ev.preventDefault();
+        if (scModal && scModal.classList.contains('is-open')) closeShortcutsModal();
+        else openShortcutsModal();
+        return;
+      }
+      var isAndroidViewer = Boolean(_viewerTarget && (_viewerTarget.target_kind === 'android_host' || _viewerTarget.platform === 'android'));
+      if (isAndroidViewer && ev.altKey && !ev.ctrlKey && !ev.metaKey && !ev.repeat) {
+        if (!ev.shiftKey) {
+          if (ev.code === 'KeyO' || kLow === 'o') {
+            ev.preventDefault();
+            setViewerPhoneScreenOff(!_viewerPhoneScreenOff);
+            return;
+          }
+          if (ev.code === 'KeyH' || kLow === 'h') { ev.preventDefault(); sendAndroidNav(1); return; }
+          if (ev.code === 'KeyB' || kLow === 'b') { ev.preventDefault(); sendAndroidNav(0); return; }
+          if (ev.code === 'KeyS' || kLow === 's') { ev.preventDefault(); sendAndroidNav(2); return; }
+          if (ev.code === 'KeyM' || kLow === 'm') { ev.preventDefault(); sendAndroidNav(6); return; }
+          if (ev.code === 'ArrowUp' || ev.key === 'ArrowUp') { ev.preventDefault(); sendAndroidNav(3); return; }
+          if (ev.code === 'ArrowDown' || ev.key === 'ArrowDown') { ev.preventDefault(); sendAndroidNav(4); return; }
+          if (ev.code === 'KeyP' || kLow === 'p') { ev.preventDefault(); sendAndroidNav(5); return; }
+          if (ev.code === 'KeyN' || kLow === 'n') { ev.preventDefault(); sendAndroidNav(7); return; }
+          if (ev.code === 'KeyR' || kLow === 'r') { ev.preventDefault(); sendAndroidNav(10); return; }
+          if (ev.code === 'Space' || ev.key === ' ') { ev.preventDefault(); sendAndroidNav(12); return; }
+        } else {
+          if (ev.code === 'KeyN' || kLow === 'n') { ev.preventDefault(); sendAndroidNav(8); return; }
+          if (ev.code === 'KeyC' || kLow === 'c') { ev.preventDefault(); sendAndroidNav(9); return; }
+          if (ev.code === 'KeyM' || kLow === 'm') { ev.preventDefault(); sendAndroidNav(11); return; }
+          if (ev.code === 'KeyP' || kLow === 'p') {
+            ev.preventDefault();
+            _viewerPrivacyPaused = !_viewerPrivacyPaused;
+            applyViewerPrivacyCurtain();
+            var pSid = _viewerSessionId || (_activeSession && _activeSession.session_id) || '';
+            if (_viewerWs && _viewerWs.readyState === 1 && pSid) {
+              _viewerWs.send(JSON.stringify({ type: 'privacy_pause', session_id: pSid, paused: _viewerPrivacyPaused }));
+            }
+            return;
+          }
+          if (ev.code === 'KeyA' || kLow === 'a') {
+            ev.preventDefault();
+            _viewerAudioEnabled = !_viewerAudioEnabled;
+            var aVid = document.getElementById('ssViewerVideo');
+            if (aVid) {
+              aVid.muted = !_viewerAudioEnabled;
+              if (_viewerAudioEnabled) aVid.play().catch(function () {});
+            }
+            sendAudioFocus(_viewerAudioEnabled, true);
+            renderViewerBottomBar();
+            return;
+          }
+        }
       }
       if (!_viewerInputDc || _viewerInputDc.readyState !== 'open') return;
       var mapped = mapKeyboardCodeToScancode(ev.code);
@@ -3198,7 +3624,8 @@
 
   function openInlineViewer(target) {
     mountDom();
-    _viewerTarget = target || { device_name: 'Remote Screen', target_kind: 'pc_host' };
+      _viewerTarget = target || { device_name: 'Remote Screen', target_kind: 'pc_host' };
+    pushClientLog('viewer', 'open ' + (_viewerTarget.target_kind || _viewerTarget.platform || 'pc') + ' id=' + (_viewerTarget.device_id || _viewerTarget.host_device_id || ''));
     var titleEl = document.getElementById('ssViewerTitle');
     if (titleEl) titleEl.textContent = _viewerTarget.device_name || _viewerTarget.host_device_id || 'Remote Screen';
     _viewerHudVisible = true;
@@ -3302,6 +3729,7 @@
   }
 
   function closeViewer() {
+    pushClientLog('viewer', 'close');
     sendAudioFocus(false, true);
     restorePhoneScreenIfOff();
     if (_viewerTarget && _viewerTarget.display_mode === 'virtual' && _viewerWs && _viewerWs.readyState === 1) {
@@ -3397,6 +3825,16 @@
   }
 
   function handleBack() {
+    var scModal = document.getElementById('ssShortcutsModal');
+    if (scModal && scModal.classList.contains('is-open')) {
+      closeShortcutsModal();
+      return true;
+    }
+    var logsModal = document.getElementById('ssLogsModal');
+    if (logsModal && logsModal.classList.contains('is-open')) {
+      closeLogsModal();
+      return true;
+    }
     if (isViewerOpen()) {
       closeViewer();
       return true;
@@ -3465,6 +3903,10 @@
     setSubTab: setSubTab,
     openViewer: openViewer,
     closeViewer: closeViewer,
+    openLogsModal: openLogsModal,
+    closeLogsModal: closeLogsModal,
+    openShortcutsModal: openShortcutsModal,
+    closeShortcutsModal: closeShortcutsModal,
     showHostConfirm: showHostConfirm,
     setActiveSession: setActiveSession,
     encodeInputPacket: encodeInputPacket,

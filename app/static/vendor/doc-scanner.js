@@ -2193,9 +2193,9 @@
               var pa2 = q[(ai2 + 3) % 4], pb2 = q[ai2], pc2 = q[(ai2 + 1) % 4];
               var v1x = (pa2.x - pb2.x) * w, v1y = (pa2.y - pb2.y) * h;
               var v2x = (pc2.x - pb2.x) * w, v2y = (pc2.y - pb2.y) * h;
-              var l1 = Math.sqrt(v1x * v1x + v1y * v1y), l2 = Math.sqrt(v2x * v2x + v2y * v2y);
-              if (l1 < 22 || l2 < 22) { badAng = true; break; }
-              var deg = Math.acos(Math.max(-1, Math.min(1, (v1x * v2x + v1y * v2y) / (l1 * l2)))) * RAD2DEG;
+              var l1sq = v1x * v1x + v1y * v1y, l2sq = v2x * v2x + v2y * v2y;
+              if (l1sq < 484 || l2sq < 484) { badAng = true; break; }
+              var deg = Math.acos(Math.max(-1, Math.min(1, (v1x * v2x + v1y * v2y) / Math.sqrt(l1sq * l2sq)))) * RAD2DEG;
               if (deg < 68 || deg > 112) { badAng = true; break; }
             }
             if (badAng) continue;
@@ -2208,6 +2208,8 @@
             var score = paraBonus + houghBonus;
             var bad = false, posPol = 0, contHits = 0;
             for (var e = 0; e < 4; e++) {
+              // Exact branch-and-bound: max edge gain <= 138.2 (incl. oSat-mSat<=63.75), interior <= 54
+              if (best && score + (4 - e) * 140 + 55 < bestS) { bad = true; break; }
               var p1 = q[e], p2 = q[(e + 1) % 4];
               var dx = (p2.x - p1.x) * w, dy = (p2.y - p1.y) * h;
               var elen = Math.sqrt(dx * dx + dy * dy);
@@ -2226,6 +2228,7 @@
                 }
                 sup += bm > 14 ? 14 : bm;
                 if (bm >= 2.8) cov++;
+                if (cov + (S - 1 - s) < 11) { bad = true; break; }
                 var ix = Math.round(ex0 + enx * 3), iy = Math.round(ey0 + eny * 3);
                 var ox = Math.round(ex0 - enx * 5), oy = Math.round(ey0 - eny * 5);
                 if (ix >= 0 && ix < w && iy >= 0 && iy < h && ox >= 0 && ox < w && oy >= 0 && oy < h) {
@@ -2238,7 +2241,7 @@
                   if (lum[ii] >= 70 && sat[ii] <= 34) rimClean++;
                 }
               }
-              if (cov / S < 0.55) { bad = true; break; }
+              if (bad || cov / S < 0.55) { bad = true; break; }
               var dL = sc ? (inLumS - outLumS) / sc : 0;
               var dLog = sc ? (inLogS - outLogS) / sc : 0;
               var mSat = sc ? inSatS / sc : 0, oSat = sc ? outSatS / sc : 0;
@@ -2294,6 +2297,554 @@
     }
     if (!best || bestS < 145) return null;
     return { quad: best, score: bestS };
+  }
+
+  function dsSalientCardQuad(data, sw, sh) {
+    // Color-agnostic center-object detector for small ID cards, banknotes, & portrait photos
+    // (area ~3%-24% of frame) even when handheld over clutter, keyboards, white mats, or glare.
+    var scale = 1, src = data, w = sw, h = sh;
+    if (Math.max(sw, sh) > 160) {
+      scale = 160 / Math.max(sw, sh);
+      w = Math.round(sw * scale);
+      h = Math.round(sh * scale);
+      src = new Uint8Array(w * h * 4);
+      var xr = sw / w, yr = sh / h;
+      for (var dy0 = 0; dy0 < h; dy0++) {
+        var ys0 = Math.floor(dy0 * yr), ys1 = Math.min(sh, Math.ceil((dy0 + 1) * yr));
+        for (var dx0 = 0; dx0 < w; dx0++) {
+          var xs0 = Math.floor(dx0 * xr), xs1 = Math.min(sw, Math.ceil((dx0 + 1) * xr));
+          var sr = 0, sg = 0, sb = 0, sc0 = 0;
+          for (var yy0 = ys0; yy0 < ys1; yy0++) {
+            var yro = yy0 * sw;
+            for (var xx0 = xs0; xx0 < xs1; xx0++) {
+              var sio0 = (yro + xx0) * 4;
+              sr += data[sio0]; sg += data[sio0 + 1]; sb += data[sio0 + 2]; sc0++;
+            }
+          }
+          var dio0 = (dy0 * w + dx0) * 4;
+          var invC = sc0 > 0 ? 1 / sc0 : 1;
+          src[dio0] = sr * invC; src[dio0 + 1] = sg * invC; src[dio0 + 2] = sb * invC; src[dio0 + 3] = 255;
+        }
+      }
+    }
+    var n = w * h, hw = w * 0.5, hh = h * 0.5;
+    var L = new Float32Array(n), A = new Float32Array(n), B = new Float32Array(n), sat = new Float32Array(n);
+    var nA = new Float32Array(n), nB = new Float32Array(n);
+    for (var i = 0; i < n; i++) {
+      var o = i * 4, r = src[o], g = src[o + 1], b = src[o + 2];
+      L[i] = 0.299 * r + 0.587 * g + 0.114 * b;
+      A[i] = r - g;
+      B[i] = 0.5 * (r + g) - b;
+      var sum = r + g + b + 40;
+      nA[i] = ((r - g) / sum) * 200;
+      nB[i] = ((0.5 * (r + g) - b) / sum) * 200;
+      var mx = r > g ? (r > b ? r : b) : (g > b ? g : b);
+      var mn = r < g ? (r < b ? r : b) : (g < b ? g : b);
+      sat[i] = mx - mn;
+    }
+    var bL = new Float32Array(n), bA = new Float32Array(n), bB = new Float32Array(n);
+    var bnA = new Float32Array(n), bnB = new Float32Array(n);
+    for (var by = 0; by < h; by++) {
+      var y0 = by > 0 ? by - 1 : 0, y1 = by < h - 1 ? by + 1 : h - 1;
+      var rU = y0 * w, rM = by * w, rD = y1 * w;
+      for (var bx = 0; bx < w; bx++) {
+        var x0 = bx > 0 ? bx - 1 : 0, x1 = bx < w - 1 ? bx + 1 : w - 1, k = rM + bx;
+        bL[k] = (L[rU + x0] + 2 * L[rU + bx] + L[rU + x1] + 2 * L[rM + x0] + 4 * L[k] + 2 * L[rM + x1] + L[rD + x0] + 2 * L[rD + bx] + L[rD + x1]) * 0.0625;
+        bA[k] = (A[rU + x0] + 2 * A[rU + bx] + A[rU + x1] + 2 * A[rM + x0] + 4 * A[k] + 2 * A[rM + x1] + A[rD + x0] + 2 * A[rD + bx] + A[rD + x1]) * 0.0625;
+        bB[k] = (B[rU + x0] + 2 * B[rU + bx] + B[rU + x1] + 2 * B[rM + x0] + 4 * B[k] + 2 * B[rM + x1] + B[rD + x0] + 2 * B[rD + bx] + B[rD + x1]) * 0.0625;
+        bnA[k] = (nA[rU + x0] + 2 * nA[rU + bx] + nA[rU + x1] + 2 * nA[rM + x0] + 4 * nA[k] + 2 * nA[rM + x1] + nA[rD + x0] + 2 * nA[rD + bx] + nA[rD + x1]) * 0.0625;
+        bnB[k] = (nB[rU + x0] + 2 * nB[rU + bx] + nB[rU + x1] + 2 * nB[rM + x0] + 4 * nB[k] + 2 * nB[rM + x1] + nB[rD + x0] + 2 * nB[rD + bx] + nB[rD + x1]) * 0.0625;
+      }
+    }
+    var gx = new Float32Array(n), gy = new Float32Array(n), mag = new Float32Array(n), nms = new Float32Array(n);
+    for (var sy = 1; sy < h - 1; sy++) {
+      var r0 = (sy - 1) * w, r1 = sy * w, r2 = (sy + 1) * w;
+      for (var sx = 1; sx < w - 1; sx++) {
+        var si = r1 + sx;
+        var lX = (-bL[r0 + sx - 1] + bL[r0 + sx + 1] - 2 * bL[r1 + sx - 1] + 2 * bL[r1 + sx + 1] - bL[r2 + sx - 1] + bL[r2 + sx + 1]) * 0.25;
+        var lY = (-bL[r0 + sx - 1] - 2 * bL[r0 + sx] - bL[r0 + sx + 1] + bL[r2 + sx - 1] + 2 * bL[r2 + sx] + bL[r2 + sx + 1]) * 0.25;
+        var aX = (-bA[r0 + sx - 1] + bA[r0 + sx + 1] - 2 * bA[r1 + sx - 1] + 2 * bA[r1 + sx + 1] - bA[r2 + sx - 1] + bA[r2 + sx + 1]) * 0.25;
+        var aY = (-bA[r0 + sx - 1] - 2 * bA[r0 + sx] - bA[r0 + sx + 1] + bA[r2 + sx - 1] + 2 * bA[r2 + sx] + bA[r2 + sx + 1]) * 0.25;
+        var bX = (-bB[r0 + sx - 1] + bB[r0 + sx + 1] - 2 * bB[r1 + sx - 1] + 2 * bB[r1 + sx + 1] - bB[r2 + sx - 1] + bB[r2 + sx + 1]) * 0.25;
+        var bY = (-bB[r0 + sx - 1] - 2 * bB[r0 + sx] - bB[r0 + sx + 1] + bB[r2 + sx - 1] + 2 * bB[r2 + sx] + bB[r2 + sx + 1]) * 0.25;
+        var sA = (aX * lX + aY * lY >= 0) ? 1 : -1;
+        var sB = (bX * lX + bY * lY >= 0) ? 1 : -1;
+        gx[si] = lX * 0.55 + (aX * sA + bX * sB) * 0.9;
+        gy[si] = lY * 0.55 + (aY * sA + bY * sB) * 0.9;
+        mag[si] = Math.hypot(lX, lY) * 0.55 + (Math.hypot(aX, aY) + Math.hypot(bX, bY)) * 0.9;
+      }
+    }
+    var R2D = 180 / Math.PI;
+    for (var ny = 2; ny < h - 2; ny++) {
+      var nr = ny * w;
+      for (var nx = 2; nx < w - 2; nx++) {
+        var ni = nr + nx, m = mag[ni];
+        if (m < 5) continue;
+        var ang = Math.atan2(gy[ni], gx[ni]) * R2D;
+        if (ang < 0) ang += 180;
+        var m1, m2;
+        if (ang < 22.5 || ang >= 157.5) { m1 = mag[ni - 1]; m2 = mag[ni + 1]; }
+        else if (ang < 67.5) { m1 = mag[ni - w + 1]; m2 = mag[ni + w - 1]; }
+        else if (ang < 112.5) { m1 = mag[ni - w]; m2 = mag[ni + w]; }
+        else { m1 = mag[ni - w - 1]; m2 = mag[ni + w + 1]; }
+        if (m >= m1 && m >= m2) nms[ni] = m;
+      }
+    }
+    var mTmp1 = new Uint8Array(n), mTmp2 = new Uint8Array(n);
+    var dilate = function (srcM, r, outM) {
+      for (var y = 0; y < h; y++) {
+        var ro = y * w;
+        for (var x = 0; x < w; x++) {
+          var on = 0, x0 = x - r < 0 ? 0 : x - r, x1 = x + r >= w ? w - 1 : x + r;
+          for (var xx = x0; xx <= x1; xx++) if (srcM[ro + xx]) { on = 1; break; }
+          mTmp1[ro + x] = on;
+        }
+      }
+      for (var y2 = 0; y2 < h; y2++) {
+        var y0 = y2 - r < 0 ? 0 : y2 - r, y1 = y2 + r >= h ? h - 1 : y2 + r;
+        for (var x2 = 0; x2 < w; x2++) {
+          var on2 = 0;
+          for (var yy = y0; yy <= y1; yy++) if (mTmp1[yy * w + x2]) { on2 = 1; break; }
+          outM[y2 * w + x2] = on2;
+        }
+      }
+    };
+    var erode = function (srcM, r, outM) {
+      for (var y = 0; y < h; y++) {
+        var ro = y * w;
+        for (var x = 0; x < w; x++) {
+          var all = 1, x0 = x - r < 0 ? 0 : x - r, x1 = x + r >= w ? w - 1 : x + r;
+          for (var xx = x0; xx <= x1; xx++) if (!srcM[ro + xx]) { all = 0; break; }
+          mTmp1[ro + x] = all;
+        }
+      }
+      for (var y2 = 0; y2 < h; y2++) {
+        var y0 = y2 - r < 0 ? 0 : y2 - r, y1 = y2 + r >= h ? h - 1 : y2 + r;
+        for (var x2 = 0; x2 < w; x2++) {
+          var all2 = 1;
+          for (var yy = y0; yy <= y1; yy++) if (!mTmp1[yy * w + x2]) { all2 = 0; break; }
+          outM[y2 * w + x2] = all2;
+        }
+      }
+    };
+    var closeM = function (srcM, r, outM) { dilate(srcM, r, mTmp2); erode(mTmp2, r, outM); return outM; };
+    var openM = function (srcM, r, outM) { erode(srcM, r, mTmp2); dilate(mTmp2, r, outM); return outM; };
+    var minAreaQuad = function (pts) {
+      var H = dsConvexHull(pts);
+      if (!H || H.length < 4) return null;
+      var bestA = 1e18, bestQ = null;
+      for (var i = 0; i < H.length; i++) {
+        var a = H[i], b = H[(i + 1) % H.length];
+        var dx = b.x - a.x, dy = b.y - a.y, l = Math.hypot(dx, dy);
+        if (l < 1e-4) continue;
+        var ux = dx / l, uy = dy / l, vx = -uy, vy = ux;
+        var mnU = 1e9, mxU = -1e9, mnV = 1e9, mxV = -1e9;
+        for (var j = 0; j < H.length; j++) {
+          var u = H[j].x * ux + H[j].y * uy, v = H[j].x * vx + H[j].y * vy;
+          if (u < mnU) mnU = u; if (u > mxU) mxU = u;
+          if (v < mnV) mnV = v; if (v > mxV) mxV = v;
+        }
+        var area = (mxU - mnU) * (mxV - mnV);
+        if (area < bestA) {
+          bestA = area;
+          bestQ = [
+            { x: mnU * ux + mnV * vx, y: mnU * uy + mnV * vy },
+            { x: mxU * ux + mnV * vx, y: mxU * uy + mnV * vy },
+            { x: mxU * ux + mxV * vx, y: mxU * uy + mxV * vy },
+            { x: mnU * ux + mxV * vx, y: mnU * uy + mxV * vy }
+          ];
+        }
+      }
+      if (!bestQ) return null;
+      return dsOrderCorners(bestQ.map(function (p) {
+        return { x: Math.max(0, Math.min(1, p.x / w)), y: Math.max(0, Math.min(1, p.y / h)) };
+      }));
+    };
+
+    var bgLS = [], bgNAS = [], bgNBS = [];
+    for (var gy0 = 0; gy0 < h; gy0 += 2) {
+      for (var gx0 = 0; gx0 < w; gx0 += 2) {
+        if (gy0 >= 6 && gy0 < h - 6 && gx0 >= 6 && gx0 < w - 6) continue;
+        var gk = gy0 * w + gx0;
+        bgLS.push(bL[gk]); bgNAS.push(bnA[gk]); bgNBS.push(bnB[gk]);
+      }
+    }
+    var bgL = dsMedian(bgLS), bgNA = dsMedian(bgNAS), bgNB = dsMedian(bgNBS);
+    var visited = new Uint8Array(n), queue = new Int32Array(n);
+    var best = null, bestSolid = null, solidList = [];
+
+    var scoreQuad = function (q, kind, fill) {
+      var qArea = dsPolyArea(q);
+      if (qArea < 0.025 || qArea > 0.56) return null;
+      var w1 = Math.hypot((q[1].x - q[0].x) * w, (q[1].y - q[0].y) * h);
+      var h1 = Math.hypot((q[2].x - q[1].x) * w, (q[2].y - q[1].y) * h);
+      var ar = Math.max(w1, h1) / Math.max(1, Math.min(w1, h1));
+      if (ar > 3.1) return null;
+      var hug = 0;
+      for (var i = 0; i < 4; i++) {
+        if (q[i].x < 0.02 || q[i].x > 0.98 || q[i].y < 0.02 || q[i].y > 0.98) hug++;
+      }
+      if (hug >= 2) return null;
+      var qcx = (q[0].x + q[1].x + q[2].x + q[3].x) * 0.25;
+      var qcy = (q[0].y + q[1].y + q[2].y + q[3].y) * 0.25;
+      var centerDist = Math.hypot(qcx - 0.5, qcy - 0.5);
+      if (centerDist > 0.24) return null;
+      var eCov = 0, minECov = 1, eSup = 0, dColSum = 0, tileSame = 0, extHits = 0;
+      for (var e = 0; e < 4; e++) {
+        var p1 = q[e], p2 = q[(e + 1) % 4];
+        var dx = (p2.x - p1.x) * w, dy = (p2.y - p1.y) * h, el = Math.hypot(dx, dy) || 1;
+        var nx = -dy / el, ny = dx / el;
+        if ((qcx - (p1.x + p2.x) * 0.5) * nx + (qcy - (p1.y + p2.y) * 0.5) * ny < 0) { nx = -nx; ny = -ny; }
+        var c = 0, same = 0, tot = 0, edgeDc = 0, es = 0;
+        for (var s = 0; s < 16; s++) {
+          var t = 0.08 + (s / 15) * 0.84;
+          var px0 = (p1.x + (p2.x - p1.x) * t) * (w - 1), py0 = (p1.y + (p2.y - p1.y) * t) * (h - 1);
+          var bm = 0;
+          for (var d = -2; d <= 2; d++) {
+            var px = Math.round(px0 + nx * d), py = Math.round(py0 + ny * d);
+            if (px >= 1 && px < w - 1 && py >= 1 && py < h - 1 && mag[py * w + px] > bm) bm = mag[py * w + px];
+          }
+          es += bm > 24 ? 24 : bm;
+          if (bm >= 7) c++;
+          if (c + (15 - s) < 8) return null;
+          var ix = Math.round(px0 + nx * 3), iy = Math.round(py0 + ny * 3);
+          var ox = Math.round(px0 - nx * 4), oy = Math.round(py0 - ny * 4);
+          if (ix >= 0 && ix < w && iy >= 0 && iy < h && ox >= 0 && ox < w && oy >= 0 && oy < h) {
+            var ii = iy * w + ix, oi = oy * w + ox;
+            var dc = Math.abs(bL[ii] - bL[oi]) * 0.5 + Math.abs(bA[ii] - bA[oi]) + Math.abs(bB[ii] - bB[oi]);
+            edgeDc += dc;
+            if (dc < 12) same++;
+            tot++;
+          }
+        }
+        var ec = c / 16;
+        if (ec < minECov) minECov = ec;
+        eCov += ec; eSup += es / 16;
+        if (tot) dColSum += edgeDc / tot;
+        if (tot >= 8 && same >= tot * 0.5) tileSame++;
+        var extSum = 0, extC = 0, extTs = [-0.20, -0.12, 1.12, 1.20];
+        for (var xi = 0; xi < extTs.length; xi++) {
+          var xt = extTs[xi];
+          var xx = (p1.x + (p2.x - p1.x) * xt) * (w - 1), yy = (p1.y + (p2.y - p1.y) * xt) * (h - 1);
+          if (xx < 2 || xx >= w - 2 || yy < 2 || yy >= h - 2) continue;
+          var eb = 0;
+          for (var ed = -1; ed <= 1; ed++) {
+            var epx = Math.round(xx + nx * ed), epy = Math.round(yy + ny * ed);
+            if (epx >= 1 && epx < w - 1 && epy >= 1 && epy < h - 1 && mag[epy * w + epx] > eb) eb = mag[epy * w + epx];
+          }
+          extSum += eb > 24 ? 24 : eb; extC++;
+        }
+        if (extC >= 2 && (es / 16) > 5 && (extSum / extC) / (es / 16) > 0.72) extHits++;
+      }
+      eCov /= 4; eSup /= 4; dColSum /= 4;
+      if (tileSame >= 3 || eCov < 0.72 || minECov < 0.48) return null;
+      var dSum = 0, lumSum = 0, lumSq = 0, satSum = 0, dCnt = 0;
+      for (var gu = 1; gu <= 4; gu++) {
+        for (var gv = 1; gv <= 4; gv++) {
+          var u = gu * 0.2, v = gv * 0.2;
+          var qx = Math.round(((q[0].x * (1 - u) + q[1].x * u) * (1 - v) + (q[3].x * (1 - u) + q[2].x * u) * v) * (w - 1));
+          var qy = Math.round(((q[0].y * (1 - u) + q[1].y * u) * (1 - v) + (q[3].y * (1 - u) + q[2].y * u) * v) * (h - 1));
+          if (qx >= 1 && qx < w - 1 && qy >= 1 && qy < h - 1) {
+            var qk = qy * w + qx;
+            dSum += mag[qk]; lumSum += bL[qk]; lumSq += bL[qk] * bL[qk]; satSum += sat[qk]; dCnt++;
+          }
+        }
+      }
+      var detail = dCnt ? dSum / dCnt : 0;
+      var avgLum = dCnt ? lumSum / dCnt : 0;
+      var avgSat = dCnt ? satSum / dCnt : 0;
+      var stdL = dCnt ? Math.sqrt(Math.max(0, lumSq / dCnt - avgLum * avgLum)) : 0;
+      // Reject featureless dark boxes/mousepads & blank glare spots
+      if (avgLum < 78 && avgSat < 18 && detail < 6) return null;
+      if (detail < 6.0) return null;
+      var score = fill * 38 + eCov * 32 + minECov * 14 + Math.min(1, eSup / 18) * 16 +
+        Math.min(1, dColSum / 38) * 14 + Math.min(1, detail / 14) * 14 -
+        centerDist * 58 + Math.min(1, qArea / 0.11) * 10 - extHits * 10 - Math.max(0, stdL - 48) * 0.25;
+      var res = { kind: kind, quad: q, score: score, fill: fill, eCov: eCov, dColSum: dColSum, detail: detail, qArea: qArea, centerDist: centerDist };
+      if (kind !== 'houghCard') {
+        if (res.fill >= 0.68 && res.eCov >= 0.96 && res.score >= 76 && res.qArea <= 0.14) solidList.push(res);
+        if (res.fill >= 0.82 && res.eCov >= 0.94 && (!bestSolid || res.score > bestSolid.score)) bestSolid = res;
+        if (!best || res.score > best.score) best = res;
+      }
+      return res;
+    };
+
+    var evalMask = function (mask, kind) {
+      visited.fill(0);
+      for (var y = Math.floor(h * 0.22); y < Math.ceil(h * 0.78); y += 3) {
+        for (var x = Math.floor(w * 0.20); x < Math.ceil(w * 0.80); x += 3) {
+          var sIdx = y * w + x;
+          if (!mask[sIdx] || visited[sIdx]) continue;
+          var head = 0, tail = 0;
+          visited[sIdx] = 1; queue[tail++] = sIdx;
+          var hug = 0;
+          while (head < tail) {
+            var cur = queue[head++], cy = (cur / w) | 0, cx = cur - cy * w;
+            if (cx <= 1 || cx >= w - 2 || cy <= 1 || cy >= h - 2) hug++;
+            if (cx > 0 && mask[cur - 1] && !visited[cur - 1]) { visited[cur - 1] = 1; queue[tail++] = cur - 1; }
+            if (cx < w - 1 && mask[cur + 1] && !visited[cur + 1]) { visited[cur + 1] = 1; queue[tail++] = cur + 1; }
+            if (cy > 0 && mask[cur - w] && !visited[cur - w]) { visited[cur - w] = 1; queue[tail++] = cur - w; }
+            if (cy < h - 1 && mask[cur + w] && !visited[cur + w]) { visited[cur + w] = 1; queue[tail++] = cur + w; }
+          }
+          var frac = tail / n;
+          if (frac < 0.024 || frac > 0.56 || hug > 10) continue;
+          var pts = [];
+          for (var qi = 0; qi < tail; qi++) {
+            var qcur = queue[qi], qy0 = (qcur / w) | 0, qx0 = qcur - qy0 * w;
+            if (((qx0 + qy0) & 1) === 0) pts.push({ x: qx0, y: qy0 });
+          }
+          if (pts.length < 18) continue;
+          var q = minAreaQuad(pts);
+          if (!q) continue;
+          var fill = tail / Math.max(1, dsPolyArea(q) * n);
+          if (fill < 0.58) continue;
+          scoreQuad(q, kind, fill);
+        }
+      }
+    };
+
+    var mWork = new Uint8Array(n), mOut = new Uint8Array(n);
+    // Cue 1: General illumination-invariant chroma-distinct object mask (any color vs border)
+    for (var i1 = 0; i1 < n; i1++) {
+      var dN1 = Math.abs(bnA[i1] - bgNA) + Math.abs(bnB[i1] - bgNB);
+      mWork[i1] = (dN1 > 20 && sat[i1] >= 18 && bL[i1] >= 40 && bL[i1] <= 238) ? 1 : 0;
+    }
+    evalMask(closeM(mWork, 2, mOut), 'chroma');
+
+    // Cue 2: Center-seeded illumination-invariant chromaticity clusters (ZERO hardcoded colors)
+    var seeds = [];
+    for (var sgy = 0; sgy < 5; sgy++) {
+      for (var sgx = 0; sgx < 5; sgx++) {
+        var scx = Math.round(w * (0.30 + sgx * 0.10)), scy = Math.round(h * (0.30 + sgy * 0.10));
+        var sL = 0, sNA = 0, sNB = 0, sSat = 0, sMag = 0, scnt = 0;
+        for (var sdy = -2; sdy <= 2; sdy++) {
+          for (var sdx = -2; sdx <= 2; sdx++) {
+            var spx = scx + sdx, spy = scy + sdy;
+            if (spx < 1 || spx >= w - 1 || spy < 1 || spy >= h - 1) continue;
+            var sk = spy * w + spx;
+            sL += bL[sk]; sNA += bnA[sk]; sNB += bnB[sk]; sSat += sat[sk]; sMag += mag[sk]; scnt++;
+          }
+        }
+        if (scnt < 9) continue;
+        sL /= scnt; sNA /= scnt; sNB /= scnt; sSat /= scnt; sMag /= scnt;
+        var dBg = Math.abs(sNA - bgNA) + Math.abs(sNB - bgNB);
+        var cd = Math.hypot(scx / w - 0.5, scy / h - 0.5);
+        if (sSat >= 16 && sL >= 42 && sL <= 235) {
+          seeds.push({ sL: sL, sNA: sNA, sNB: sNB, pri: dBg * 0.65 + sSat * 0.4 + Math.min(20, sMag) * 0.65 - cd * 42 });
+        }
+      }
+    }
+    seeds.sort(function (u, v) { return v.pri - u.pri; });
+    var chosen = [];
+    for (var si0 = 0; si0 < seeds.length && chosen.length < 3; si0++) {
+      var candS = seeds[si0], dup = false;
+      for (var ci0 = 0; ci0 < chosen.length; ci0++) {
+        if (Math.abs(candS.sNA - chosen[ci0].sNA) + Math.abs(candS.sNB - chosen[ci0].sNB) < 16) { dup = true; break; }
+      }
+      if (!dup) chosen.push(candS);
+    }
+    for (var sci = 0; sci < chosen.length; sci++) {
+      var sd = chosen[sci];
+      for (var i2 = 0; i2 < n; i2++) {
+        var dN2 = Math.abs(bnA[i2] - sd.sNA) + Math.abs(bnB[i2] - sd.sNB);
+        mWork[i2] = (dN2 <= 22 && Math.abs(bL[i2] - sd.sL) <= 68 && sat[i2] >= 12 && bL[i2] >= 40 && bL[i2] <= 236) ? 1 : 0;
+      }
+      evalMask(closeM(mWork, 2, mOut), 'seed');
+      openM(mWork, 1, mOut);
+      evalMask(closeM(mOut, 3, mWork), 'seed');
+      // Tight Euclidean perceptual radius passes sever bridges into touching hands/wood
+      for (var i2t = 0; i2t < n; i2t++) {
+        var daT = bnA[i2t] - sd.sNA, dbT = bnB[i2t] - sd.sNB;
+        mWork[i2t] = (daT * daT + dbT * dbT <= 100 && Math.abs(bL[i2t] - sd.sL) <= 44 && sat[i2t] >= 12 && bL[i2t] >= 40 && bL[i2t] <= 236) ? 1 : 0;
+      }
+      openM(mWork, 1, mOut);
+      evalMask(closeM(mOut, 3, mWork), 'seed');
+      for (var i2t2 = 0; i2t2 < n; i2t2++) {
+        var daT2 = bnA[i2t2] - sd.sNA, dbT2 = bnB[i2t2] - sd.sNB;
+        mWork[i2t2] = (daT2 * daT2 + dbT2 * dbT2 <= 144 && Math.abs(bL[i2t2] - sd.sL) <= 50 && sat[i2t2] >= 12 && bL[i2t2] >= 40 && bL[i2t2] <= 236) ? 1 : 0;
+      }
+      evalMask(closeM(mWork, 2, mOut), 'seed');
+    }
+
+    // Cue 3: Neutral bright card/photo rescue on dark/textured bg (open removes stripes, close fills portrait)
+    if (bgL < 145) {
+      var thrN = Math.max(138, bgL + 38);
+      for (var i3 = 0; i3 < n; i3++) mWork[i3] = (bL[i3] >= thrN && sat[i3] <= 32) ? 1 : 0;
+      openM(mWork, 2, mOut);
+      evalMask(closeM(mOut, 3, mWork), 'neutral');
+    }
+
+    // Cue 3b: Touching two-tone / folded card union (e.g. dark portrait suit + bright frame, or folded banknote halves)
+    if (solidList.length >= 2) {
+      solidList.sort(function (u, v) { return v.score - u.score; });
+      var uLim = Math.min(solidList.length, 16);
+      for (var ua = 0; ua < uLim; ua++) {
+        var sa = solidList[ua], qa = sa.quad;
+        var aMinX = Math.min(qa[0].x, qa[1].x, qa[2].x, qa[3].x), aMaxX = Math.max(qa[0].x, qa[1].x, qa[2].x, qa[3].x);
+        var aMinY = Math.min(qa[0].y, qa[1].y, qa[2].y, qa[3].y), aMaxY = Math.max(qa[0].y, qa[1].y, qa[2].y, qa[3].y);
+        var aW = aMaxX - aMinX, aH = aMaxY - aMinY;
+        for (var ub = ua + 1; ub < uLim; ub++) {
+          var sb = solidList[ub], qb = sb.quad;
+          var bMinX = Math.min(qb[0].x, qb[1].x, qb[2].x, qb[3].x), bMaxX = Math.max(qb[0].x, qb[1].x, qb[2].x, qb[3].x);
+          var bMinY = Math.min(qb[0].y, qb[1].y, qb[2].y, qb[3].y), bMaxY = Math.max(qb[0].y, qb[1].y, qb[2].y, qb[3].y);
+          var bW = bMaxX - bMinX, bH = bMaxY - bMinY;
+          var ox = Math.max(0, Math.min(aMaxX, bMaxX) - Math.max(aMinX, bMinX));
+          var oy = Math.max(0, Math.min(aMaxY, bMaxY) - Math.max(aMinY, bMinY));
+          var xOv = ox / Math.max(1e-4, Math.min(aW, bW));
+          var yOv = oy / Math.max(1e-4, Math.min(aH, bH));
+          var yGap = Math.max(aMinY - bMaxY, bMinY - aMaxY);
+          var xGap = Math.max(aMinX - bMaxX, bMinX - aMaxX);
+          var vTouch = (xOv >= 0.72 && Math.max(aW, bW) / Math.max(1e-4, Math.min(aW, bW)) <= 1.38 && yGap <= 0.035 && yGap >= -0.07);
+          var hTouch = (yOv >= 0.72 && Math.max(aH, bH) / Math.max(1e-4, Math.min(aH, bH)) <= 1.38 && xGap <= 0.035 && xGap >= -0.07);
+          if (!vTouch && !hTouch) continue;
+          var uPts = [];
+          for (var up = 0; up < 4; up++) {
+            uPts.push({ x: qa[up].x * w, y: qa[up].y * h });
+            uPts.push({ x: qb[up].x * w, y: qb[up].y * h });
+          }
+          var uq = minAreaQuad(uPts);
+          if (!uq) continue;
+          var uArea = dsPolyArea(uq);
+          if (uArea > 0.22 || uArea < Math.max(sa.qArea, sb.qArea) * 1.18) continue;
+          var uFill = Math.min(0.95, (sa.qArea * sa.fill + sb.qArea * sb.fill) / Math.max(1e-4, uArea));
+          var uAreaCov = (sa.qArea + sb.qArea) / Math.max(1e-4, uArea);
+          var uOk = (sa.kind === sb.kind) ? (uAreaCov >= 0.62) : (uFill >= 0.68);
+          if (uOk) {
+            var uRes = scoreQuad(uq, 'union', Math.min(0.95, Math.max(0.76, uFill + 0.06)));
+            if (uRes && uRes.eCov >= 0.96 && uRes.dColSum >= 36) {
+              uRes.score += (uRes.eCov >= 0.98 && uRes.centerDist <= 0.14 && uRes.qArea >= 0.06 ? 26 : 12);
+              if (!best || uRes.score > best.score) best = uRes;
+              if (uRes.eCov >= 0.96 && uRes.dColSum >= 44 && (!bestSolid || uRes.score > bestSolid.score)) bestSolid = uRes;
+            }
+          }
+        }
+      }
+    }
+
+    // Cue 4: Small-centered rectangle Hough (catches pas foto, folded banknotes, cards in cluttered scenes)
+    var maxR = Math.ceil(Math.hypot(hw, hh)) + 2, rhoStep = 2, rhoBins = Math.ceil((2 * maxR) / rhoStep) + 1, midRho = maxR;
+    var sharedGrid = new Float32Array(24 * rhoBins);
+    var fam = function (d0, d1, isH) {
+      var nA2 = Math.floor((d1 - d0) / 2) + 1;
+      var cT = new Float32Array(nA2), sT = new Float32Array(nA2);
+      for (var a = 0; a < nA2; a++) {
+        var rd = (d0 + a * 2) * Math.PI / 180;
+        cT[a] = Math.cos(rd); sT[a] = Math.sin(rd);
+      }
+      var gNeed = nA2 * rhoBins;
+      if (sharedGrid.length < gNeed) sharedGrid = new Float32Array(gNeed);
+      else sharedGrid.fill(0, 0, gNeed);
+      var grid = sharedGrid;
+      for (var y = 3; y < h - 3; y++) {
+        var ro = y * w, yc = y - hh;
+        for (var x = 3; x < w - 3; x++) {
+          var idx = ro + x, nv = nms[idx];
+          if (nv < 7) continue;
+          var gxi = gx[idx], gyi = gy[idx], ax = gxi < 0 ? -gxi : gxi, ay = gyi < 0 ? -gyi : gyi;
+          if (isH ? (ay < ax * 0.7) : (ax < ay * 0.7)) continue;
+          var degN = Math.atan2(gyi, gxi) * R2D;
+          if (isH) { if (degN < 0) degN += 180; }
+          else { if (degN > 90) degN -= 180; else if (degN < -90) degN += 180; }
+          var cA = ((degN - d0) * 0.5 + 0.5) | 0;
+          var a0 = cA - 4; if (a0 < 0) a0 = 0;
+          var a1 = cA + 4; if (a1 >= nA2) a1 = nA2 - 1;
+          if (a0 > a1) continue;
+          var wt = nv > 20 ? 20 : nv, xc = x - hw;
+          for (var ai = a0; ai <= a1; ai++) {
+            var rb = ((xc * cT[ai] + yc * sT[ai] + midRho) * 0.5 + 0.5) | 0;
+            if (rb >= 0 && rb < rhoBins) grid[ai * rhoBins + rb] += wt;
+          }
+        }
+      }
+      var peaks = [];
+      for (var pa = 0; pa < nA2; pa++) {
+        var base = pa * rhoBins;
+        for (var pr = 2; pr < rhoBins - 2; pr++) {
+          var val = grid[base + pr];
+          if (val < 180) continue;
+          var ok = true;
+          for (var da = -2; da <= 2 && ok; da++) {
+            var aa = pa + da; if (aa < 0 || aa >= nA2) continue;
+            var ab = aa * rhoBins;
+            for (var dr = -2; dr <= 2; dr++) {
+              if (!da && !dr) continue;
+              var rr = pr + dr;
+              if (rr >= 0 && rr < rhoBins && grid[ab + rr] > val) { ok = false; break; }
+            }
+          }
+          if (ok) peaks.push({ deg: d0 + pa * 2, c: cT[pa], s: sT[pa], rho: pr * rhoStep - midRho, val: val });
+        }
+      }
+      peaks.sort(function (u, v) { return v.val - u.val; });
+      return peaks.slice(0, 26);
+    };
+    var hp = fam(68, 112, true), vp = fam(-22, 22, false);
+    var tL = [], bL2 = [], lL = [], rL = [];
+    for (var hi = 0; hi < hp.length; hi++) {
+      var hl = hp[hi], yn = (hh + hl.rho / (Math.abs(hl.s) > 1e-4 ? hl.s : 1e-4)) / h;
+      if (yn > 0.14 && yn < 0.50 && tL.length < 7) tL.push(hl);
+      if (yn > 0.50 && yn < 0.86 && bL2.length < 7) bL2.push(hl);
+    }
+    for (var vi = 0; vi < vp.length; vi++) {
+      var vl = vp[vi], xn = (hw + vl.rho / (Math.abs(vl.c) > 1e-4 ? vl.c : 1e-4)) / w;
+      if (xn > 0.12 && xn < 0.50 && lL.length < 7) lL.push(vl);
+      if (xn > 0.50 && xn < 0.88 && rL.length < 7) rL.push(vl);
+    }
+    var inter = function (l1, l2) {
+      var det = l1.c * l2.s - l2.c * l1.s;
+      return Math.abs(det) < 0.35 ? null : {
+        x: (hw + (l1.rho * l2.s - l2.rho * l1.s) / det) / w,
+        y: (hh + (l1.c * l2.rho - l2.c * l1.rho) / det) / h
+      };
+    };
+    for (var ti = 0; ti < tL.length; ti++) {
+      var tl = tL[ti];
+      for (var bi = 0; bi < bL2.length; bi++) {
+        var bl = bL2[bi], hD = Math.abs(tl.deg - bl.deg);
+        if (hD > 10) continue;
+        for (var li = 0; li < lL.length; li++) {
+          var ll = lL[li];
+          for (var ri = 0; ri < rL.length; ri++) {
+            var rl = rL[ri], vD = Math.abs(ll.deg - rl.deg);
+            if (vD > 10) continue;
+            var q = [inter(tl, ll), inter(tl, rl), inter(bl, rl), inter(bl, ll)];
+            var qOk = true;
+            for (var pk = 0; pk < 4; pk++) {
+              if (!q[pk] || q[pk].x < 0.05 || q[pk].x > 0.95 || q[pk].y < 0.05 || q[pk].y > 0.95) { qOk = false; break; }
+            }
+            if (!qOk) continue;
+            var qa = dsPolyArea(q);
+            if (qa < 0.032 || qa > 0.20) continue;
+            if (bestSolid && bestSolid.score >= 104 && qa > bestSolid.qArea * 1.25) continue;
+            var hcx = (q[0].x + q[1].x + q[2].x + q[3].x) * 0.25;
+            var hcy = (q[0].y + q[1].y + q[2].y + q[3].y) * 0.25;
+            var hcd = Math.hypot(hcx - 0.5, hcy - 0.5);
+            if (hcd > 0.24) continue;
+            if (best && (122.1 + Math.min(1, qa / 0.11) * 10 - hcd * 58) <= best.score) continue;
+            var badC = false;
+            for (var ai2 = 0; ai2 < 4; ai2++) {
+              var pa2 = q[(ai2 + 3) % 4], pb2 = q[ai2], pc2 = q[(ai2 + 1) % 4];
+              var v1x = (pa2.x - pb2.x) * w, v1y = (pa2.y - pb2.y) * h;
+              var v2x = (pc2.x - pb2.x) * w, v2y = (pc2.y - pb2.y) * h;
+              var l1sq = v1x * v1x + v1y * v1y, l2sq = v2x * v2x + v2y * v2y;
+              if (l1sq < 324 || l2sq < 324) { badC = true; break; }
+              var cdeg = Math.acos(Math.max(-1, Math.min(1, (v1x * v2x + v1y * v2y) / Math.sqrt(l1sq * l2sq)))) * R2D;
+              if (cdeg < 76 || cdeg > 104) { badC = true; break; }
+            }
+            if (badC) continue;
+            // Use conservative synthetic fill=0.58 so tight measured chroma/seed cards beat loose multi-object Hough boxes
+            var hRes = scoreQuad(q, 'houghCard', 0.58);
+            var hBlockedBySolid = bestSolid && bestSolid.score >= 104 && hRes && (hRes.eCov < 0.94 || hRes.qArea > bestSolid.qArea * 1.25);
+            if (hRes && hRes.dColSum >= 24 && !hBlockedBySolid) {
+              var hPara = Math.max(0, 10 - (hD + vD) * 0.8);
+              hRes.score += (hRes.eCov >= 0.95 ? hPara : hPara * hRes.eCov * hRes.eCov * 0.5);
+              if (!best || hRes.score > best.score) best = hRes;
+            }
+          }
+        }
+      }
+    }
+    return best;
   }
 
   function detectQuadFromImageData(data, sw, sh, threshold) {
@@ -2717,6 +3268,8 @@
       var topCleanBright = (!topCornerSkew && topBorderHug === 0 && topMinDeg >= 82 && topMaxDeg <= 98 && topAvgIn >= 165 && topArea >= 0.24 && topC.score >= 44);
       var topStrongBright = (topBorderHug === 0 && topAvgIn >= 165 && topArea >= 0.24 && topC.score >= 105);
       var skipWeber = (topCleanBright && topArea >= 0.35 && topC.score >= 50);
+      var wcWin = null;
+      var wcValidConsensus = false;
       if (!skipWeber) {
         var wcRes = dsWeberChromaQuad(data, sw, sh, buf);
         if (wcRes && wcRes.quad) {
@@ -2759,11 +3312,34 @@
               : (topStrongBright
                 ? (wArea >= topArea * 1.25 && wcRes.score >= 270)
                 : (wcRes.score >= 245 && (wArea >= topArea * 1.05 || topC.score < 95 || topCornerSkew))));
-          if (wTileSame < 3 && !isDarkBox && beatsTop) {
-            return wcRes.quad;
+          if (wTileSame < 3 && !isDarkBox) {
+            if (beatsTop) {
+              wcWin = wcRes;
+            } else if (wcRes.score >= 290 && wArea >= 0.24 && topBorderHug === 0 && !topCornerSkew && topArea >= 0.24 && topC.score >= 95) {
+              wcValidConsensus = true;
+            }
           }
         }
       }
+      // Race weak/cluttered/small detections against the color-agnostic salient card/photo/banknote detector
+      var strongFullDoc = (wcWin && wcWin.score >= 290) || wcValidConsensus || topCleanBright || topStrongBright ||
+        (topBorderHug === 0 && !topCornerSkew && topArea < 0.12 && topC.score >= 104);
+      if (!strongFullDoc) {
+        var cardRes = dsSalientCardQuad(data, sw, sh);
+        if (cardRes && cardRes.quad) {
+          var wcArea = wcWin ? dsPolyArea(wcWin.quad) : 0;
+          var wcBigClean = (wcWin && wcWin.score >= 258 && wcArea >= 0.25);
+          var wcFullDoc = (wcWin && wcWin.score >= 258 && wcArea >= 0.32);
+          var cardStrong = (cardRes.score >= 106 || (cardRes.score >= 102 && cardRes.eCov >= 0.94 && cardRes.centerDist <= 0.12));
+          var cardBeatsWc = !wcBigClean ||
+            (cardRes.kind !== 'houghCard' && cardRes.eCov >= 0.92 && cardRes.centerDist <= 0.12) ||
+            (cardRes.qArea <= wcArea * (wcFullDoc ? 0.38 : 0.48));
+          if (cardStrong && cardBeatsWc && cardRes.centerDist <= 0.22 && cardRes.eCov >= 0.85) {
+            return cardRes.quad;
+          }
+        }
+      }
+      if (wcWin) return wcWin.quad;
     }
 
     if (candidates[0].score < 16) return null;
@@ -3546,6 +4122,7 @@
       dsHoughCandidates.toString(),
       dsGrowPaperMask.toString(),
       dsWeberChromaQuad.toString(),
+      dsSalientCardQuad.toString(),
       detectQuadFromImageData.toString(),
       quadMaxCornerDelta.toString(),
       smoothQuad.toString(),

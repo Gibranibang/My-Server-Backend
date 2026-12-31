@@ -498,12 +498,24 @@ def _kick_sessions_for_pair(
     return kicked
 
 
+def _strip_device_suffix(raw: str) -> str:
+    val = str(raw or "").strip()
+    for suf in ("_screen-viewer", "_hub"):
+        if val.endswith(suf):
+            val = val[: -len(suf)]
+    idx = val.find("_s_")
+    if idx > 0:
+        val = val[:idx]
+    return val
+
+
 def _list_targets_for_user(
     owner_user_id: int,
     client_device_id: str = "",
     db_path: Optional[str] = None,
 ) -> List[Dict[str, Any]]:
     targets: List[Dict[str, Any]] = []
+    client_base = _strip_device_suffix(client_device_id) if client_device_id else ""
     for (uid, dev_id), peer in list(_PEERS.items()):
         if uid != int(owner_user_id):
             continue
@@ -514,6 +526,9 @@ def _list_targets_for_user(
             continue
         # Secondary virtual app streams belong to a parent host and must not appear as duplicate phones.
         if str(peer.get("display_mode") or "main").lower() == "virtual" or str(peer.get("parent_host_device_id") or "").strip():
+            continue
+        # Hide self device when host is active on the requesting client.
+        if client_base and _strip_device_suffix(dev_id) == client_base:
             continue
         settings = _get_host_settings_row(uid, dev_id, db_path=db_path)
         if not settings["enabled"]:
