@@ -16093,11 +16093,354 @@
       background: var(--card) !important;
       color: var(--ink-muted) !important;
     }
+
+    /* Unified Bottom Sheets: Share (#shareModal) & Open With (#openWithModal) */
+    #shareModal,
+    #openWithModal {
+      touch-action: none;
+      overscroll-behavior: none;
+    }
+    #shareModal .modal-dialog,
+    #openWithModal .modal-dialog {
+      background: var(--canvas) !important;
+      border: none !important;
+      border-radius: 28px 28px 0 0 !important;
+      box-shadow: 0 -10px 40px rgba(0, 0, 0, 0.22) !important;
+      overflow: hidden !important;
+      max-height: min(88dvh, 760px) !important;
+      display: flex !important;
+      flex-direction: column !important;
+      transition: transform 320ms cubic-bezier(0.32, 0.72, 0, 1), opacity 220ms ease !important;
+    }
+    @media (max-width: 860px) {
+      #shareModal,
+      #openWithModal {
+        align-items: flex-end !important;
+        padding: 0 !important;
+      }
+      #shareModal .modal-dialog,
+      #openWithModal .modal-dialog {
+        width: 100% !important;
+        max-width: 100% !important;
+        border-radius: 28px 28px 0 0 !important;
+      }
+      #shareModal .sheet-handle,
+      #openWithModal .sheet-handle {
+        display: block !important;
+      }
+    }
+    @media (min-width: 861px) {
+      #shareModal .modal-dialog,
+      #openWithModal .modal-dialog {
+        width: min(480px, calc(100vw - 32px)) !important;
+        max-width: 480px !important;
+        border-radius: 26px !important;
+        box-shadow: 0 24px 60px rgba(0, 0, 0, 0.28) !important;
+      }
+      #shareModal .sheet-handle,
+      #openWithModal .sheet-handle {
+        display: none !important;
+      }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      #shareModal .modal-dialog,
+      #openWithModal .modal-dialog {
+        transition-duration: 0.01ms !important;
+      }
+    }
+    #shareModal .sheet-handle,
+    #openWithModal .sheet-handle {
+      width: 40px;
+      height: 4px;
+      border-radius: 999px;
+      background: rgba(20, 22, 25, 0.16);
+      margin: 10px auto 2px;
+      flex-shrink: 0;
+    }
+    html[data-theme="dark"] #shareModal .sheet-handle,
+    html[data-theme="dark"] #openWithModal .sheet-handle {
+      background: rgba(255, 255, 255, 0.2);
+    }
+    #shareModal .modal-header,
+    #openWithModal .modal-header {
+      background: var(--canvas) !important;
+      border-bottom: none !important;
+      padding: 12px 18px 10px !important;
+      display: flex !important;
+      align-items: center !important;
+      justify-content: space-between !important;
+      gap: 10px !important;
+    }
+    #shareModal .modal-header .t-heading,
+    #openWithModal .modal-header .t-heading {
+      font-family: var(--font-display) !important;
+      font-size: 22px !important;
+      font-weight: 800 !important;
+      color: var(--ink) !important;
+    }
+    #shareModal .modal-body,
+    #openWithModal .modal-body {
+      background: var(--canvas) !important;
+      padding: 4px 16px 14px !important;
+      display: flex !important;
+      flex-direction: column !important;
+      gap: 12px !important;
+      overflow-y: auto !important;
+      overscroll-behavior: contain !important;
+      touch-action: pan-y !important;
+      -webkit-overflow-scrolling: touch;
+      flex: 1 1 auto !important;
+      min-height: 0 !important;
+    }
+    #openWithModal .modal-body {
+      padding-bottom: calc(20px + env(safe-area-inset-bottom, 0px)) !important;
+    }
+    #shareModal .modal-footer,
+    #openWithModal .modal-footer {
+      background: var(--canvas) !important;
+      border-top: none !important;
+      padding: 8px 16px calc(16px + env(safe-area-inset-bottom, 0px)) !important;
+      display: flex !important;
+      gap: 10px !important;
+    }
+    #shareModal .modal-footer .btn,
+    #openWithModal .modal-footer .btn {
+      flex: 1 1 0 !important;
+      min-height: 44px !important;
+      border-radius: 999px !important;
+      font-weight: 700 !important;
+      box-shadow: none !important;
+      background: var(--card) !important;
+      color: var(--ink) !important;
+      border: none !important;
+    }
+    html[data-theme="dark"] #shareModal .modal-footer .btn,
+    html[data-theme="dark"] #openWithModal .modal-footer .btn {
+      background: var(--card-alt) !important;
+      border: 1px solid var(--line) !important;
+    }
+    #shareModal .share-target-card,
+    #openWithModal .ow-file-banner {
+      display: flex !important;
+      align-items: center !important;
+      gap: 12px !important;
+      padding: 12px 14px !important;
+      border-radius: 20px !important;
+      background: var(--card) !important;
+      border: none !important;
+      box-shadow: var(--shadow-card) !important;
+      min-width: 0 !important;
+    }
+    #shareModal .share-target-card .brand-mark,
+    #openWithModal .ow-file-icon {
+      width: 40px !important;
+      height: 40px !important;
+      border-radius: 13px !important;
+      background: var(--accent-card) !important;
+      color: var(--accent-card-ink) !important;
+      display: inline-flex !important;
+      align-items: center !important;
+      justify-content: center !important;
+      flex-shrink: 0 !important;
+    }
+    #shareModal .share-card-section {
+      padding: 14px 16px !important;
+      border-radius: 20px !important;
+      background: var(--card) !important;
+      border: none !important;
+      box-shadow: var(--shadow-card) !important;
+      display: flex !important;
+      flex-direction: column !important;
+      gap: 12px !important;
+    }
+    html[data-theme="dark"] #shareModal .share-target-card,
+    html[data-theme="dark"] #shareModal .share-card-section,
+    html[data-theme="dark"] #openWithModal .ow-file-banner,
+    html[data-theme="dark"] #shareModal .share-send-tile,
+    html[data-theme="dark"] #openWithModal .ow-option-btn {
+      border: 1px solid var(--line) !important;
+      box-shadow: none !important;
+    }
+    .share-sec-label {
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      color: var(--ink-muted);
+      padding: 2px 4px 0;
+    }
+    .share-send-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+    }
+    .share-send-tile {
+      appearance: none;
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 10px;
+      padding: 14px;
+      border-radius: 20px;
+      border: none;
+      background: var(--card);
+      box-shadow: var(--shadow-card);
+      color: var(--ink);
+      text-align: left;
+      cursor: pointer;
+      min-width: 0;
+      font-family: inherit;
+      transition: transform 140ms ease, background 140ms ease;
+    }
+    .share-send-tile:active { transform: scale(0.97); }
+    .share-send-tile-icon,
+    .ow-option-icon {
+      width: 38px;
+      height: 38px;
+      border-radius: 12px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .share-send-tile-icon.is-blue,
+    .ow-option-icon.is-blue {
+      background: color-mix(in srgb, var(--brand-blue) 12%, transparent);
+      color: var(--brand-blue);
+    }
+    .share-send-tile-icon.is-green,
+    .ow-option-icon.is-green {
+      background: var(--accent-card);
+      color: var(--accent-card-ink);
+    }
+    .share-send-tile-copy,
+    .ow-option-copy {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 0;
+      width: 100%;
+    }
+    .share-send-tile-copy strong,
+    .ow-option-copy strong {
+      font-size: 13.5px;
+      font-weight: 800;
+      color: var(--ink);
+      line-height: 1.25;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .share-send-tile-copy span,
+    .ow-option-copy span {
+      font-size: 11.5px;
+      color: var(--ink-muted);
+      line-height: 1.35;
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+      overflow: hidden;
+    }
+    #shareModal .seg-group {
+      background: var(--card) !important;
+      border: none !important;
+      border-radius: 999px !important;
+      padding: 4px !important;
+      box-shadow: var(--shadow-card) !important;
+    }
+    #shareModal .share-card-section .seg-group {
+      background: var(--card-alt) !important;
+      box-shadow: none !important;
+    }
+    html[data-theme="dark"] #shareModal .seg-group {
+      border: 1px solid var(--line) !important;
+      box-shadow: none !important;
+    }
+    html[data-theme="dark"] #shareModal .share-card-section .seg-group {
+      border: none !important;
+    }
+    #shareModal select.form-input {
+      appearance: none !important;
+      -webkit-appearance: none !important;
+      padding-right: 38px !important;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%235F6672' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") !important;
+      background-repeat: no-repeat !important;
+      background-position: right 12px center !important;
+      background-size: 16px 16px !important;
+    }
+    html[data-theme="dark"] #shareModal select.form-input {
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23A3AAB5' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") !important;
+    }
+    #shareModal .seg-btn {
+      border-radius: 999px !important;
+      min-height: 36px !important;
+      font-weight: 700 !important;
+    }
+    #shareModal .seg-btn.active {
+      background: var(--accent-card) !important;
+      color: var(--accent-card-ink) !important;
+      box-shadow: none !important;
+    }
+    #shareModal .form-input {
+      background: var(--card-alt) !important;
+      border: none !important;
+      border-radius: 14px !important;
+      min-height: 42px !important;
+      color: var(--ink) !important;
+      box-shadow: none !important;
+    }
+    #shareModal .form-input:focus {
+      outline: none !important;
+      box-shadow: inset 0 0 0 1.5px var(--brand-green) !important;
+    }
+    #shareModal #shareBtnSubmit,
+    #shareModal #shareGrantAccountBtn {
+      min-height: 44px !important;
+      border-radius: 999px !important;
+      border: none !important;
+      box-shadow: none !important;
+      font-weight: 700 !important;
+    }
+    #shareModal .share-item-row {
+      background: var(--card-alt) !important;
+      border: none !important;
+      border-radius: 14px !important;
+      padding: 10px 12px !important;
+    }
+    #openWithModal .ow-options-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    #openWithModal .ow-option-btn {
+      appearance: none;
+      width: 100%;
+      min-height: 64px;
+      padding: 12px 14px;
+      border-radius: 20px;
+      border: none;
+      background: var(--card);
+      box-shadow: var(--shadow-card);
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      text-align: left;
+      cursor: pointer;
+      color: var(--ink);
+      font-family: inherit;
+      transition: transform 140ms ease;
+    }
+    #openWithModal .ow-option-btn:active { transform: scale(0.98); }
+    #openWithModal .ow-option-chev {
+      flex-shrink: 0;
+      color: var(--ink-muted);
+    }
   </style>
-  <link rel="stylesheet" href="/static/vendor/music-player.css?v=3.8.21">
-  <link rel="stylesheet" href="/static/vendor/doc-scanner.css?v=3.8.21">
-  <link rel="stylesheet" href="/static/vendor/video-player.css?v=3.8.21">
-  <link rel="stylesheet" href="/static/vendor/screen-stream.css?v=3.8.21">
+  <link rel="stylesheet" href="/static/vendor/music-player.css?v=3.8.22">
+  <link rel="stylesheet" href="/static/vendor/doc-scanner.css?v=3.8.22">
+  <link rel="stylesheet" href="/static/vendor/video-player.css?v=3.8.22">
+  <link rel="stylesheet" href="/static/vendor/screen-stream.css?v=3.8.22">
 </head>
 <body>
   <canvas id="myserverAmbientBgCanvas" aria-hidden="true"></canvas>
@@ -17811,11 +18154,11 @@
                   <h2 id="hdrSetUpdates" class="t-heading" style="margin:0; font-size:15px;">Updates</h2>
                 </div>
               </div>
-              <span class="status-pill neutral mono" id="settingsBackendVersionChip">v3.8.21</span>
+              <span class="status-pill neutral mono" id="settingsBackendVersionChip">v3.8.22</span>
             </div>
             <div class="sheet-field-group">
               <div class="sheet-field-head">
-                <div class="switch-info"><strong>My-Server Backend</strong><span id="v3SettingsVerText">v3.8.21 · Running live</span></div>
+                <div class="switch-info"><strong>My-Server Backend</strong><span id="v3SettingsVerText">v3.8.22 · Running live</span></div>
               </div>
               <div id="settingsBackendUpdateBtns" class="settings-btn-flex-row">
                 <button type="button" class="btn-sm primary" id="btnSettingsCheckBackendUpdate" onclick="settingsCheckBackendUpdate()">Check Update</button>
@@ -18265,13 +18608,14 @@
     </div>
   </div>
 
-  <!-- Unified Dual-Tab Share Modal -->
-  <div class="modal-backdrop" id="shareModal" role="dialog" aria-modal="true">
+  <!-- Unified Bottom Sheet: Share (Send to Desktop, Share to Apps, Share Link) -->
+  <div class="modal-backdrop" id="shareModal" role="dialog" aria-modal="true" onclick="if (event.target === this) closeShareModal()">
     <div class="modal-dialog wide" onclick="stopSheetProp(event)">
+      <div class="sheet-handle" aria-hidden="true"></div>
       <div class="modal-header">
         <span class="t-heading" id="lblShareModalTitle">Share</span>
-        <button type="button" class="icon-btn" aria-label="Close" onclick="closeShareModal()">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        <button type="button" class="icon-sm-btn sheet-close-btn" aria-label="Close" onclick="closeShareModal()">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
         </button>
       </div>
 
@@ -18284,12 +18628,38 @@
           </div>
         </div>
 
-        <div class="seg-group" style="grid-template-columns: repeat(2, 1fr);" role="tablist">
-          <button type="button" class="seg-btn active" id="shareTabPublic" role="tab" aria-selected="true" aria-controls="sharePanelPublic" onclick="switchShareTab('public')">Public Link</button>
-          <button type="button" class="seg-btn" id="shareTabAccounts" role="tab" aria-selected="false" aria-controls="sharePanelAccounts" onclick="switchShareTab('accounts')">Backend Accounts</button>
+        <div id="shareSendFileSection" style="display: flex; flex-direction: column; gap: 8px;">
+          <span class="share-sec-label" id="lblShareSendFile">Send File</span>
+          <div class="share-send-grid">
+            <button type="button" class="share-send-tile" id="btnShareSendDesktop" onclick="triggerShareSendToDesktop()">
+              <span class="share-send-tile-icon is-blue" aria-hidden="true">
+                <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2.5"/><path d="M8 21h8"/><path d="M12 17v4"/></svg>
+              </span>
+              <span class="share-send-tile-copy">
+                <strong id="lblShareSendDesktop">Send to Device</strong>
+                <span id="lblShareSendDesktopSub">Send to a connected PC</span>
+              </span>
+            </button>
+            <button type="button" class="share-send-tile" id="btnShareToApps" onclick="triggerShareToApps()">
+              <span class="share-send-tile-icon is-green" aria-hidden="true">
+                <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
+              </span>
+              <span class="share-send-tile-copy">
+                <strong id="lblShareToApps">Share to Apps</strong>
+                <span id="lblShareToAppsSub">WhatsApp, Telegram, Mail</span>
+              </span>
+            </button>
+          </div>
         </div>
 
-        <div id="sharePanelPublic" role="tabpanel" style="display: flex; flex-direction: column; gap: 12px;">
+        <div id="shareLinkSection" style="display: flex; flex-direction: column; gap: 10px;">
+          <span class="share-sec-label" id="lblShareLinkSection">Share Link</span>
+          <div class="seg-group" style="grid-template-columns: repeat(2, 1fr);" role="tablist">
+            <button type="button" class="seg-btn active" id="shareTabPublic" role="tab" aria-selected="true" aria-controls="sharePanelPublic" onclick="switchShareTab('public')">Public Link</button>
+            <button type="button" class="seg-btn" id="shareTabAccounts" role="tab" aria-selected="false" aria-controls="sharePanelAccounts" onclick="switchShareTab('accounts')">Backend Accounts</button>
+          </div>
+
+          <div id="sharePanelPublic" role="tabpanel" style="display: flex; flex-direction: column; gap: 12px;">
           <div class="share-card-section">
             <div class="form-group">
               <span class="form-label" id="lblShareRole">Role</span>
@@ -18395,10 +18765,55 @@
             <div class="share-list-scroll" id="shareAccountList"></div>
           </div>
         </div>
+        </div>
       </div>
 
       <div class="modal-footer">
         <button type="button" class="btn btn-sec" id="btnCloseShareModal" onclick="closeShareModal()">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Unified Bottom Sheet: Open With (Desktop or 3rd-party App) -->
+  <div class="modal-backdrop" id="openWithModal" role="dialog" aria-modal="true" onclick="if (event.target === this) closeOpenWithSheet()">
+    <div class="modal-dialog" onclick="stopSheetProp(event)">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div class="modal-header">
+        <span class="t-heading" id="lblOpenWithTitle">Open with</span>
+        <button type="button" class="icon-sm-btn sheet-close-btn" aria-label="Close" onclick="closeOpenWithSheet()">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="modal-body">
+        <div class="ow-file-banner">
+          <span class="ow-file-icon" id="openWithTargetIcon" aria-hidden="true"></span>
+          <div style="min-width: 0; flex: 1;">
+            <div class="t-body-strong truncate" id="openWithTargetName"></div>
+            <div class="t-meta truncate" id="openWithTargetSub"></div>
+          </div>
+        </div>
+        <div class="ow-options-list">
+          <button type="button" class="ow-option-btn" id="btnOpenWithDesktop" onclick="triggerOpenWithDesktop()">
+            <span class="ow-option-icon is-blue" aria-hidden="true">
+              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2.5"/><path d="M8 21h8"/><path d="M12 17v4"/></svg>
+            </span>
+            <span class="ow-option-copy">
+              <strong id="lblOpenWithDesktop">Open on Desktop</strong>
+              <span id="lblOpenWithDesktopSub">Send and open on a connected PC</span>
+            </span>
+            <svg class="ow-option-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
+          </button>
+          <button type="button" class="ow-option-btn" id="btnOpenWithExternal" onclick="triggerOpenWithExternalApp()">
+            <span class="ow-option-icon is-green" aria-hidden="true">
+              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg>
+            </span>
+            <span class="ow-option-copy">
+              <strong id="lblOpenWithExternal">Open in Another App</strong>
+              <span id="lblOpenWithExternalSub">Open in browser tab or download file</span>
+            </span>
+            <svg class="ow-option-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
+          </button>
+        </div>
       </div>
     </div>
   </div>
@@ -26996,6 +27411,11 @@
       }
       const actions = [];
       if (!item.is_dir) {
+        actions.push({
+          id: 'open_with',
+          label: currentLang === 'id' ? 'Buka dengan...' : 'Open with...',
+          fn: () => openOpenWithSheet(item),
+        });
         actions.push({ id: 'download', label: t('downloadFile'), fn: () => downloadItem(item) });
       } else if (item.relative_path && currentPath !== '.trash') {
         const pinned = isFolderPinned(item.relative_path);
@@ -27033,8 +27453,12 @@
         actions.push({ id: 'open_laptop', label: t('openOnLaptop'), fn: () => openInLaptop(item) });
       }
       if ((activeView === 'explorer' || activeView === 'shared-with-me') && currentPath !== '.trash' && item && item.relative_path) {
-        actions.push({ id: 'copy_desktop', label: t('copyDesktop'), fn: () => copyItemToDesktopFolder(item) });
-        actions.push({ id: 'open_windows_explorer', label: t('openOnLaptop') || 'Open on Desktop', fn: () => openItemOnDesktop(item) });
+        if (!item.is_dir && !actions.some((a) => a.id === 'share')) {
+          actions.push({ id: 'share', label: t('share') || 'Share', fn: () => openShareModal(item) });
+        }
+        if (item.is_dir) {
+          actions.push({ id: 'open_windows_explorer', label: t('openOnLaptop') || 'Open on Desktop', fn: () => openItemOnDesktop(item) });
+        }
       }
       const canDelete = activeView === 'explorer' && (
         (canManage && !(currentEffectiveRole === 'administrator' && currentIsShareRoot && item.relative_path === currentPath)) ||
@@ -27057,7 +27481,8 @@
       const map = {
         open: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>',
         download: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0-4-4m4 4 4-4"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>',
-        share: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>',
+        share: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>',
+        open_with: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg>',
         open_laptop: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>',
         open_windows_explorer: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>',
         copy_desktop: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/></svg>',
@@ -30732,6 +31157,8 @@
         document.getElementById('actionSheetBackdrop')?.classList.contains('active') ||
         document.getElementById('sshTerminalModal')?.classList.contains('active') ||
         document.getElementById('accountSettingsModal')?.classList.contains('active') ||
+        document.getElementById('shareModal')?.classList.contains('active') ||
+        document.getElementById('openWithModal')?.classList.contains('active') ||
         document.getElementById('screenStreamViewer')?.classList.contains('active')
       );
       const nonInlineSearchOpen = Boolean(typeof dockSearchOpen !== 'undefined' && dockSearchOpen && !(typeof isInlineDockSearchView === 'function' && isInlineDockSearchView(activeView)));
@@ -32376,45 +32803,201 @@
       zoomPdfAtClientPoint(nextMult);
     }
 
-    // Dual-Tab Share Modal
+    // Dual-Tab Share Modal & Open With Sheet
+    let openWithTargetItem = null;
+
+    function openItemInExternalApp(item) {
+      if (!item || item.is_dir) return;
+      const dlUrl = withAuthToken(`${backendOrigin}/api/v1/storage/download?path=${encodeURIComponent(item.relative_path)}`);
+      if (window.MyServerNativeAndroid && typeof window.MyServerNativeAndroid.openWithExternalApp === 'function') {
+        window.MyServerNativeAndroid.openWithExternalApp(dlUrl, item.name || 'file', authToken || '');
+        return;
+      }
+      const ext = item.extension || '';
+      const previewable = isImageExtension(ext) || isVideoExtension(ext) || isAudioExtension(ext) || isPdfExtension(ext) || isTextExtension(ext);
+      if (previewable) {
+        const streamUrl = withAuthToken(`${backendOrigin}/api/v1/storage/stream?path=${encodeURIComponent(item.relative_path)}&inline=1`);
+        window.open(streamUrl, '_blank', 'noopener');
+        return;
+      }
+      downloadItem(item);
+    }
+
+    function openOpenWithSheet(item) {
+      if (!item || item.is_dir) return;
+      openWithTargetItem = item;
+      const ico = v3FileBadgeSpec(item, false);
+      const iconEl = document.getElementById('openWithTargetIcon');
+      const nameEl = document.getElementById('openWithTargetName');
+      const subEl = document.getElementById('openWithTargetSub');
+      const titleEl = document.getElementById('lblOpenWithTitle');
+      const dTitle = document.getElementById('lblOpenWithDesktop');
+      const dSub = document.getElementById('lblOpenWithDesktopSub');
+      const eTitle = document.getElementById('lblOpenWithExternal');
+      const eSub = document.getElementById('lblOpenWithExternalSub');
+      const isId = currentLang === 'id';
+      const hasNativeOpen = Boolean(window.MyServerNativeAndroid && typeof window.MyServerNativeAndroid.openWithExternalApp === 'function');
+      if (iconEl) iconEl.innerHTML = ico.svg;
+      if (nameEl) nameEl.textContent = item.name || item.relative_path || 'File';
+      if (subEl) subEl.textContent = item.is_local ? (item.path || '') : ('/' + (item.relative_path || ''));
+      if (titleEl) titleEl.textContent = isId ? 'Buka dengan' : 'Open with';
+      if (dTitle) dTitle.textContent = isId ? 'Buka di Desktop' : 'Open on Desktop';
+      if (dSub) dSub.textContent = isId ? 'Kirim dan buka langsung di PC Desktop' : 'Send and open on a connected PC';
+      if (eTitle) eTitle.textContent = isId ? 'Buka dengan Aplikasi Lain' : 'Open in Another App';
+      if (eSub) eSub.textContent = (hasNativeOpen || item.is_local)
+        ? (isId ? 'Pilih aplikasi pihak ke-3 di ponsel ini' : 'Choose a 3rd-party app on this phone')
+        : (isId ? 'Buka di tab browser atau unduh berkas' : 'Open in browser tab or download file');
+      const modal = document.getElementById('openWithModal');
+      if (modal) modal.classList.add('active');
+      if (typeof syncOverlayScrollLock === 'function') syncOverlayScrollLock();
+    }
+
+    function closeOpenWithSheet() {
+      const modal = document.getElementById('openWithModal');
+      if (modal) modal.classList.remove('active');
+      if (typeof syncOverlayScrollLock === 'function') syncOverlayScrollLock();
+    }
+
+    function triggerOpenWithDesktop() {
+      const item = openWithTargetItem;
+      closeOpenWithSheet();
+      if (!item) return;
+      if (item.is_local && typeof launchDesktopTargetFlow === 'function') launchDesktopTargetFlow(item, 0, 'open');
+      else openItemOnDesktop(item);
+    }
+
+    function triggerOpenWithExternalApp() {
+      const item = openWithTargetItem;
+      closeOpenWithSheet();
+      if (!item) return;
+      if (item.is_local && window.MyServerAndroidBridge?.localFiles?.openFile) {
+        window.MyServerAndroidBridge.localFiles.openFile(item.path);
+        return;
+      }
+      openItemInExternalApp(item);
+    }
+
+    function triggerShareSendToDesktop() {
+      const item = shareTargetItem;
+      closeShareModal();
+      if (!item || item.is_dir) return;
+      if (item.is_local && typeof launchDesktopTargetFlow === 'function') launchDesktopTargetFlow(item, 0, 'share_save');
+      else copyItemToDesktopFolder(item);
+    }
+
+    function triggerShareToApps() {
+      const item = shareTargetItem;
+      closeShareModal();
+      if (!item || item.is_dir) return;
+      shareItemToOtherApps(item);
+    }
+
+    async function shareItemToOtherApps(item) {
+      if (!item || item.is_dir) return;
+      if (item.is_local) {
+        window.MyServerAndroidBridge?.localFiles?.shareFile(item.path);
+        return;
+      }
+      const dlUrl = withAuthToken(`${backendOrigin}/api/v1/storage/download?path=${encodeURIComponent(item.relative_path)}`);
+      if (window.MyServerNativeAndroid && typeof window.MyServerNativeAndroid.shareWithExternalApp === 'function') {
+        window.MyServerNativeAndroid.shareWithExternalApp(dlUrl, item.name || 'file', authToken || '');
+        return;
+      }
+      // Web / Desktop fallback using Web Share API when supported, else download
+      if (navigator.share) {
+        try {
+          if (typeof navigator.canShare === 'function' && (!item.size || item.size <= 25 * 1024 * 1024)) {
+            const resp = await authFetch(`${backendOrigin}/api/v1/storage/download?path=${encodeURIComponent(item.relative_path)}`);
+            if (resp && resp.ok) {
+              const blob = await resp.blob();
+              const fileObj = new File([blob], item.name || 'file', { type: blob.type || 'application/octet-stream' });
+              if (navigator.canShare({ files: [fileObj] })) {
+                await navigator.share({ files: [fileObj], title: item.name || 'Share' });
+                return;
+              }
+            }
+          }
+        } catch (err) {
+          if (err && err.name === 'AbortError') return;
+        }
+      }
+      showToast(
+        currentLang === 'id' ? 'Mengunduh berkas...' : 'Downloading file...',
+        currentLang === 'id' ? 'Berbagi langsung ke aplikasi belum didukung di perangkat ini.' : 'Direct app sharing is unavailable here; downloading instead.',
+        'info'
+      );
+      downloadItem(item);
+    }
+
     function openShareModal(item) {
-      if (!authToken || !item) return;
+      if (!item) return;
+      const isLocal = Boolean(item.is_local);
+      if (!isLocal && !authToken) return;
       shareTargetItem = item;
-      syncAdminDomElements();
+      const isId = currentLang === 'id';
+      const isDir = Boolean(item.is_dir);
+      const canManageShareLink = !isLocal && (
+        (item.is_shared_entry && String(item.shared_role || '').toLowerCase() === 'administrator') ||
+        (activeView === 'explorer' && currentPath !== '.trash' && (
+          currentEffectiveRole === 'system_admin' ||
+          currentEffectiveRole === 'owner' ||
+          currentEffectiveRole === 'administrator'
+        ))
+      );
+
       document.getElementById('shareTargetNameBadge').textContent = item.name || '';
-      document.getElementById('shareTargetPathBadge').textContent = '/' + (item.relative_path || '');
+      document.getElementById('shareTargetPathBadge').textContent = isLocal ? (item.path || '') : ('/' + (item.relative_path || ''));
       document.getElementById('shareTargetIcon').innerHTML = categorySvg(item);
 
-      const isDir = Boolean(item.is_dir);
-      const editorBtn = document.getElementById('btnPublicRoleEditor');
-      editorBtn.disabled = !isDir;
-      editorBtn.setAttribute('aria-disabled', String(!isDir));
+      const sendSec = document.getElementById('shareSendFileSection');
+      if (sendSec) sendSec.style.display = isDir ? 'none' : 'flex';
+      const linkSec = document.getElementById('shareLinkSection');
+      if (linkSec) linkSec.style.display = canManageShareLink ? 'flex' : 'none';
 
-      const accEditorBtn = document.getElementById('btnAccRoleEditor');
-      const accAdminBtn = document.getElementById('btnAccRoleAdmin');
-      accEditorBtn.disabled = !isDir;
-      accAdminBtn.disabled = !isDir;
+      const setEl = (id, text) => { const el = document.getElementById(id); if (el) el.textContent = text; };
+      setEl('lblShareSendFile', isId ? 'Kirim Berkas' : 'Send File');
+      setEl('lblShareSendDesktop', isId ? 'Kirim ke Perangkat' : 'Send to Device');
+      setEl('lblShareSendDesktopSub', isId ? 'Kirim ke PC terhubung' : 'Send to a connected PC');
+      setEl('lblShareToApps', isId ? 'Bagikan ke Aplikasi' : 'Share to Apps');
+      setEl('lblShareToAppsSub', isId ? 'WhatsApp, Telegram, Email' : 'WhatsApp, Telegram, Mail');
+      setEl('lblShareLinkSection', isId ? 'Tautan Berbagi' : 'Share Link');
 
-      document.getElementById('sharePasswordInput').value = '';
-      document.getElementById('shareExpiresSelect').value = '0';
-      document.getElementById('shareCustomExpWrap').style.display = 'none';
-      document.getElementById('shareGeneratedBox').style.display = 'none';
-      document.getElementById('shareQrBox').innerHTML = '';
-      showAuthError('shareModalError', '');
-      showAuthError('shareAccountError', '');
+      if (canManageShareLink) {
+        syncAdminDomElements();
 
-      setPublicShareRole('viewer');
-      setAccountGrantRole('viewer');
-      switchShareTab('public');
-      if (shareBaseUrlInputEl) shareBaseUrlInputEl.value = cachedPublicBaseUrl;
+        const editorBtn = document.getElementById('btnPublicRoleEditor');
+        editorBtn.disabled = !isDir;
+        editorBtn.setAttribute('aria-disabled', String(!isDir));
+
+        const accEditorBtn = document.getElementById('btnAccRoleEditor');
+        const accAdminBtn = document.getElementById('btnAccRoleAdmin');
+        accEditorBtn.disabled = !isDir;
+        accAdminBtn.disabled = !isDir;
+
+        document.getElementById('sharePasswordInput').value = '';
+        document.getElementById('shareExpiresSelect').value = '0';
+        document.getElementById('shareCustomExpWrap').style.display = 'none';
+        document.getElementById('shareGeneratedBox').style.display = 'none';
+        document.getElementById('shareQrBox').innerHTML = '';
+        showAuthError('shareModalError', '');
+        showAuthError('shareAccountError', '');
+
+        setPublicShareRole('viewer');
+        setAccountGrantRole('viewer');
+        switchShareTab('public');
+        if (shareBaseUrlInputEl) shareBaseUrlInputEl.value = cachedPublicBaseUrl;
+
+        loadItemPublicShares();
+        loadItemAccountShares();
+      }
 
       document.getElementById('shareModal').classList.add('active');
-      loadItemPublicShares();
-      loadItemAccountShares();
+      if (typeof syncOverlayScrollLock === 'function') syncOverlayScrollLock();
     }
 
     function closeShareModal() {
       document.getElementById('shareModal').classList.remove('active');
+      if (typeof syncOverlayScrollLock === 'function') syncOverlayScrollLock();
     }
 
     function switchShareTab(tab) {
@@ -34728,7 +35311,7 @@
         : '';
       const srvVer = (typeof dashboardSummary !== 'undefined' && dashboardSummary && dashboardSummary.version)
         ? String(dashboardSummary.version)
-        : (document.getElementById('settingsBackendVersionChip')?.textContent || '3.8.21').replace(/^v/i, '');
+        : (document.getElementById('settingsBackendVersionChip')?.textContent || '3.8.22').replace(/^v/i, '');
       return {
         device_id: devId,
         device_name: desktopName || osLabel,
@@ -43269,7 +43852,7 @@
           if (res.status === 401) return;
           if (!res.ok) throw new Error(`HTTP ${res.status}`);
           const data = await res.json();
-          const curVer = data.current_version || (dashboardSummary && dashboardSummary.version) || '3.8.21';
+          const curVer = data.current_version || (dashboardSummary && dashboardSummary.version) || '3.8.22';
           if (chip) chip.textContent = `v${curVer}`;
           if (data.status !== 'ok') {
             if (!silent && detail) detail.textContent = `v${curVer} · Offline / check failed`;
@@ -43297,7 +43880,7 @@
         } else if (!silent) {
           const res = await authFetch(`${backendOrigin}/api/v1/dashboard/summary`);
           const data = res.ok ? await res.json() : null;
-          const curVer = (data && data.version) || (dashboardSummary && dashboardSummary.version) || '3.8.21';
+          const curVer = (data && data.version) || (dashboardSummary && dashboardSummary.version) || '3.8.22';
           if (chip) chip.textContent = `v${curVer}`;
           if (detail) detail.textContent = `v${curVer} · Running live (admin required for OTA)`;
           if (updBtn) updBtn.style.display = 'none';
@@ -46552,9 +47135,9 @@
 
     <div class="ms-toast-box" id="msToastBox" aria-live="polite"></div>
   </div>
-  <script src="/static/vendor/music-player.js?v=3.8.21"></script>
-  <script src="/static/vendor/doc-scanner.js?v=3.8.21"></script>
-  <script src="/static/vendor/video-player.js?v=3.8.21"></script>
-  <script src="/static/vendor/screen-stream.js?v=3.8.21"></script>
+  <script src="/static/vendor/music-player.js?v=3.8.22"></script>
+  <script src="/static/vendor/doc-scanner.js?v=3.8.22"></script>
+  <script src="/static/vendor/video-player.js?v=3.8.22"></script>
+  <script src="/static/vendor/screen-stream.js?v=3.8.22"></script>
 </body>
 </html>

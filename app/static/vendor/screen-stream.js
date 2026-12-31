@@ -1507,7 +1507,7 @@
           audio_enabled: false,
           force_stop: true,
           system_decorations: false,
-          ime_policy: 'local'
+          ime_policy: 'hide'
         }));
       } catch (_) {
         clearAppsLaunchTimer();
@@ -1856,7 +1856,7 @@
           if (st && st.device_id) loadHostSettingsFor(String(st.device_id)).then(renderDesktopHostCard);
           renderDesktopHostCard();
         }).catch(function (err) {
-          notifyToast(t('Start Failed', 'Gagal Memulai Host'), err.message, 'error');
+          notifyToast(t('Start Failed', 'Gagal Memulai Host'), (err && err.message) ? err.message : String(err || ''), 'error');
         });
         return;
       }
@@ -2033,7 +2033,7 @@
           );
         }).catch(function (err) {
           el.checked = !deskOn;
-          notifyToast(t('Update Failed', 'Gagal Memperbarui'), err.message, 'error');
+          notifyToast(t('Update Failed', 'Gagal Memperbarui'), (err && err.message) ? err.message : String(err || ''), 'error');
         });
         return;
       }
