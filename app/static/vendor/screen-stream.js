@@ -973,6 +973,15 @@
       ? '<p class="ss-feedback is-error">' + esc(lastErr) + '</p>'
       : '';
     var hostDevId = getLocalHostDeviceId();
+    var alwaysOn = Boolean(_hostStatus && _hostStatus.always_on);
+    var alwaysOnHtml =
+      '<label class="ss-toggle-row" for="chkSsDesktopAlwaysOn">' +
+        '<div class="ss-row-text">' +
+          '<span class="ss-toggle-title">' + esc(t('Always On (Background Host)', 'Selalu Aktif (Host Latar)')) + '</span>' +
+          '<span class="ss-row-sub">' + esc(t('Auto-start PC host silently in tray with My-Server so you can stream anytime.', 'Otomatis aktifkan host PC diam-diam di tray saat My-Server berjalan agar bisa di-stream kapan saja.')) + '</span>' +
+        '</div>' +
+        '<input type="checkbox" class="ss-toggle-check" id="chkSsDesktopAlwaysOn" data-ss-desktop-always-on="1"' + (alwaysOn ? ' checked' : '') + '>' +
+      '</label>';
     slot.hidden = false;
     slot.innerHTML =
       '<div class="ss-card">' +
@@ -984,6 +993,7 @@
           '<span class="ss-badge ' + (running && wsOnline ? 'is-online' : (running ? 'is-blue' : '')) + '">' + esc(running ? (wsOnline ? t('Online', 'Online') : t('Connecting', 'Konek')) : t('Idle', 'Mati')) + '</span>' +
         '</div>' +
         renderHostPinToggleHtml(hostDevId, 'chkSsDesktopRequirePin') +
+        alwaysOnHtml +
         errHtml +
         '<div class="settings-btn-flex-row">' +
           (running
@@ -1067,6 +1077,17 @@
             : '') +
         '</div>';
     }
+    var androidAlwaysOn = Boolean(st.alwaysOn);
+    var androidAlwaysOnHtml =
+      '<label class="ss-toggle-row" for="chkSsAndroidAlwaysOn">' +
+        '<div class="ss-row-text">' +
+          '<span class="ss-toggle-title">' + esc(t('Always On (Background Host)', 'Selalu Aktif (Host Latar)')) + '</span>' +
+          '<span class="ss-row-sub">' + esc(turbo
+            ? t('Auto-start phone host after reboot or app restart without opening My-Server.', 'Otomatis aktifkan host ponsel setelah reboot atau restart aplikasi tanpa perlu membuka My-Server.')
+            : t('Requires Turbo Mode (Shizuku or Root).', 'Memerlukan Mode Turbo (Shizuku atau Root).')) + '</span>' +
+        '</div>' +
+        '<input type="checkbox" class="ss-toggle-check" id="chkSsAndroidAlwaysOn" data-ss-android-always-on="1"' + (androidAlwaysOn ? ' checked' : '') + (turbo ? '' : ' disabled') + '>' +
+      '</label>';
     slot.hidden = false;
     slot.innerHTML =
       '<div class="ss-card">' +
@@ -1078,6 +1099,7 @@
           engineBadge +
         '</div>' +
         renderHostPinToggleHtml(getAndroidHostDeviceId(), 'chkSsAndroidRequirePin') +
+        androidAlwaysOnHtml +
         warnHtml +
         '<div class="settings-btn-flex-row">' +
           (running
@@ -1937,6 +1959,58 @@
     viewEl.addEventListener('change', function (ev) {
       var el = ev.target;
       if (!el || !el.getAttribute) return;
+      if (el.getAttribute('data-ss-desktop-always-on')) {
+        var deskOn = Boolean(el.checked);
+        var deskUrl = (typeof window.__MYSERVER_ACTIVE_SERVER_URL__ === 'string') ? window.__MYSERVER_ACTIVE_SERVER_URL__.trim() : '';
+        tauriInvoke('screen_host_set_always_on', {
+          enabled: deskOn,
+          options: {
+            bearer_token: getAuthToken(),
+            backend_base_url: deskUrl
+          }
+        }).then(function (st) {
+          _hostStatus = st;
+          renderDesktopHostCard();
+          notifyToast(
+            t('Always On Updated', 'Selalu Aktif Diperbarui'),
+            deskOn
+              ? t('PC host will run silently in background with My-Server.', 'Host PC akan aktif diam-diam di latar belakang bersama My-Server.')
+              : t('PC host will only start manually.', 'Host PC hanya akan aktif secara manual.'),
+            'ok'
+          );
+        }).catch(function (err) {
+          el.checked = !deskOn;
+          notifyToast(t('Update Failed', 'Gagal Memperbarui'), err.message, 'error');
+        });
+        return;
+      }
+      if (el.getAttribute('data-ss-android-always-on')) {
+        var phoneOn = Boolean(el.checked);
+        if (window.MyServerNativeAndroid && typeof window.MyServerNativeAndroid.setScreenHostAlwaysOn === 'function') {
+          var savedOk = window.MyServerNativeAndroid.setScreenHostAlwaysOn(phoneOn, JSON.stringify({
+            backendOrigin: getApiBase(),
+            authToken: getAuthToken(),
+            deviceId: getAndroidHostDeviceId(),
+            deviceName: getDeviceName(),
+            platform: 'android'
+          }));
+          if (!savedOk) {
+            el.checked = !phoneOn;
+            notifyToast(t('Update Failed', 'Gagal Memperbarui'), t('Requires Turbo Mode (Shizuku or Root).', 'Memerlukan Mode Turbo (Shizuku atau Root).'), 'error');
+            return;
+          }
+          readAndroidHostStatus();
+          renderAndroidHostCard();
+          notifyToast(
+            t('Always On Updated', 'Selalu Aktif Diperbarui'),
+            phoneOn
+              ? t('Phone host will auto-start silently without opening My-Server.', 'Host ponsel akan otomatis aktif diam-diam tanpa membuka My-Server.')
+              : t('Phone host will only start manually.', 'Host ponsel hanya akan aktif secara manual.'),
+            'ok'
+          );
+        }
+        return;
+      }
       var hostId = el.getAttribute('data-ss-host-pin-toggle');
       if (!hostId) return;
       var checked = Boolean(el.checked);
