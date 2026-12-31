@@ -16070,6 +16070,38 @@
       height: 38px !important;
       border-radius: 12px !important;
     }
+    #desktopTargetPickerModal .dtp-device-icon {
+      position: relative;
+      width: 36px;
+      height: 36px;
+      border-radius: 12px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      background: var(--sec-surface);
+      color: var(--ink);
+    }
+    #desktopTargetPickerModal .dtp-device-icon.is-inbox {
+      background: var(--accent-card);
+      color: var(--accent-card-ink);
+    }
+    #desktopTargetPickerModal .dtp-device-icon .dtp-icon-dot {
+      position: absolute;
+      right: -2px;
+      bottom: -2px;
+      width: 10px;
+      height: 10px;
+      border-radius: 999px;
+      background: var(--brand-green);
+      border: 2px solid var(--card);
+    }
+    #desktopTargetPickerModal .dtp-device-action {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--ink-muted);
+      flex-shrink: 0;
+    }
     #desktopTargetPickerModal .dtp-device-btn {
       border: none !important;
       border-radius: 18px !important;
@@ -16437,10 +16469,10 @@
       color: var(--ink-muted);
     }
   </style>
-  <link rel="stylesheet" href="/static/vendor/music-player.css?v=3.8.23">
-  <link rel="stylesheet" href="/static/vendor/doc-scanner.css?v=3.8.23">
-  <link rel="stylesheet" href="/static/vendor/video-player.css?v=3.8.23">
-  <link rel="stylesheet" href="/static/vendor/screen-stream.css?v=3.8.23">
+  <link rel="stylesheet" href="/static/vendor/music-player.css?v=3.8.24">
+  <link rel="stylesheet" href="/static/vendor/doc-scanner.css?v=3.8.24">
+  <link rel="stylesheet" href="/static/vendor/video-player.css?v=3.8.24">
+  <link rel="stylesheet" href="/static/vendor/screen-stream.css?v=3.8.24">
 </head>
 <body>
   <canvas id="myserverAmbientBgCanvas" aria-hidden="true"></canvas>
@@ -18154,11 +18186,11 @@
                   <h2 id="hdrSetUpdates" class="t-heading" style="margin:0; font-size:15px;">Updates</h2>
                 </div>
               </div>
-              <span class="status-pill neutral mono" id="settingsBackendVersionChip">v3.8.23</span>
+              <span class="status-pill neutral mono" id="settingsBackendVersionChip">v3.8.24</span>
             </div>
             <div class="sheet-field-group">
               <div class="sheet-field-head">
-                <div class="switch-info"><strong>My-Server Backend</strong><span id="v3SettingsVerText">v3.8.23 · Running live</span></div>
+                <div class="switch-info"><strong>My-Server Backend</strong><span id="v3SettingsVerText">v3.8.24 · Running live</span></div>
               </div>
               <div id="settingsBackendUpdateBtns" class="settings-btn-flex-row">
                 <button type="button" class="btn-sm primary" id="btnSettingsCheckBackendUpdate" onclick="settingsCheckBackendUpdate()">Check Update</button>
@@ -27973,27 +28005,39 @@
       }
       const expandedAccounts = new Set();
 
-      function createDeviceButton(primaryLabel, secondaryLabel, showOnlineDot) {
+      function createDeviceButton(primaryLabel, secondaryLabel, showOnlineDot, iconKind = 'desktop') {
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.className = 'dtp-device-btn';
 
         const main = document.createElement('span');
         main.className = 'dtp-device-main';
+
+        const iconWrap = document.createElement('span');
+        iconWrap.className = 'dtp-device-icon' + (iconKind === 'inbox' ? ' is-inbox' : '');
+        iconWrap.setAttribute('aria-hidden', 'true');
+        if (iconKind === 'mobile') {
+          iconWrap.innerHTML = '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2" width="14" height="20" rx="2.5"/><path d="M12 18h.01"/></svg>';
+        } else if (iconKind === 'inbox') {
+          iconWrap.innerHTML = '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 16 12 14 15 10 15 8 12 2 12"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></svg>';
+        } else {
+          iconWrap.innerHTML = '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>';
+        }
         if (showOnlineDot) {
           const dot = document.createElement('span');
-          dot.className = 'dtp-online-dot';
+          dot.className = 'dtp-icon-dot';
           dot.setAttribute('aria-hidden', 'true');
-          main.appendChild(dot);
+          iconWrap.appendChild(dot);
         }
+        main.appendChild(iconWrap);
+
         const labelEl = document.createElement('span');
         labelEl.className = 't-body-strong truncate';
         labelEl.textContent = primaryLabel;
         main.appendChild(labelEl);
 
         const rightEl = document.createElement('span');
-        rightEl.className = 't-meta';
-        rightEl.style.flexShrink = '0';
+        rightEl.className = 'dtp-device-action';
         rightEl.textContent = secondaryLabel;
 
         btn.appendChild(main);
@@ -28109,11 +28153,12 @@
           ownDevices.forEach((tgt) => {
             const plat = String(tgt.platform || 'desktop').toLowerCase();
             const isMob = plat === 'android' || plat === 'ios' || tgt.is_inbox;
-            const prefix = isMob ? '📱 ' : '💻 ';
+            const iconKind = tgt.is_inbox ? 'inbox' : (isMob ? 'mobile' : 'desktop');
             const btn = createDeviceButton(
-              prefix + (tgt.device_name || tgt.device_id),
+              tgt.device_name || tgt.device_id,
               isShareMode ? (isMob ? (currentLang === 'id' ? 'Kirim' : 'Send') : (currentLang === 'id' ? 'Simpan' : 'Save')) : (currentLang === 'id' ? 'Buka langsung' : 'Open'),
-              !tgt.is_inbox
+              !tgt.is_inbox,
+              iconKind
             );
             btn.onclick = () => {
               modal.classList.remove('active');
@@ -28125,9 +28170,10 @@
           if (isShareMode) {
             const inboxLabel = currentLang === 'id' ? 'Inbox Android (Semua HP)' : 'Mobile Inbox (All Phones)';
             const inboxBtn = createDeviceButton(
-              '📥 ' + inboxLabel,
+              inboxLabel,
               currentLang === 'id' ? 'Antrean' : 'Queue',
-              false
+              false,
+              'inbox'
             );
             inboxBtn.onclick = () => {
               modal.classList.remove('active');
@@ -35399,7 +35445,7 @@
         : '';
       const srvVer = (typeof dashboardSummary !== 'undefined' && dashboardSummary && dashboardSummary.version)
         ? String(dashboardSummary.version)
-        : (document.getElementById('settingsBackendVersionChip')?.textContent || '3.8.23').replace(/^v/i, '');
+        : (document.getElementById('settingsBackendVersionChip')?.textContent || '3.8.24').replace(/^v/i, '');
       return {
         device_id: devId,
         device_name: desktopName || osLabel,
@@ -43940,7 +43986,7 @@
           if (res.status === 401) return;
           if (!res.ok) throw new Error(`HTTP ${res.status}`);
           const data = await res.json();
-          const curVer = data.current_version || (dashboardSummary && dashboardSummary.version) || '3.8.23';
+          const curVer = data.current_version || (dashboardSummary && dashboardSummary.version) || '3.8.24';
           if (chip) chip.textContent = `v${curVer}`;
           if (data.status !== 'ok') {
             if (!silent && detail) detail.textContent = `v${curVer} · Offline / check failed`;
@@ -43968,7 +44014,7 @@
         } else if (!silent) {
           const res = await authFetch(`${backendOrigin}/api/v1/dashboard/summary`);
           const data = res.ok ? await res.json() : null;
-          const curVer = (data && data.version) || (dashboardSummary && dashboardSummary.version) || '3.8.23';
+          const curVer = (data && data.version) || (dashboardSummary && dashboardSummary.version) || '3.8.24';
           if (chip) chip.textContent = `v${curVer}`;
           if (detail) detail.textContent = `v${curVer} · Running live (admin required for OTA)`;
           if (updBtn) updBtn.style.display = 'none';
@@ -47223,9 +47269,9 @@
 
     <div class="ms-toast-box" id="msToastBox" aria-live="polite"></div>
   </div>
-  <script src="/static/vendor/music-player.js?v=3.8.23"></script>
-  <script src="/static/vendor/doc-scanner.js?v=3.8.23"></script>
-  <script src="/static/vendor/video-player.js?v=3.8.23"></script>
-  <script src="/static/vendor/screen-stream.js?v=3.8.23"></script>
+  <script src="/static/vendor/music-player.js?v=3.8.24"></script>
+  <script src="/static/vendor/doc-scanner.js?v=3.8.24"></script>
+  <script src="/static/vendor/video-player.js?v=3.8.24"></script>
+  <script src="/static/vendor/screen-stream.js?v=3.8.24"></script>
 </body>
 </html>

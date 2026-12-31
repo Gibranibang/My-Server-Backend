@@ -490,6 +490,66 @@ html[data-theme="dark"] #screenStreamView .ss-card-banner {
   color: var(--ss-blue);
 }
 
+#screenStreamView .ss-badge.is-warn {
+  background: rgba(245, 158, 11, 0.14);
+  color: #b45309;
+}
+
+html[data-theme="dark"] #screenStreamView .ss-badge.is-warn {
+  background: rgba(245, 158, 11, 0.18);
+  color: #fcd34d;
+}
+
+#screenStreamView .ss-kb-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: var(--ss-card-alt);
+}
+
+html[data-theme="dark"] #screenStreamView .ss-kb-card {
+  border: 1px solid var(--ss-line);
+}
+
+#screenStreamView .ss-kb-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+}
+
+#screenStreamView .ss-kb-title {
+  display: block;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ss-ink);
+  line-height: 1.3;
+}
+
+#screenStreamView .ss-kb-sub {
+  display: block;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ss-muted);
+  line-height: 1.38;
+  margin-top: 2px;
+}
+
+#screenStreamView .ss-kb-card .settings-btn-flex-row > .ss-btn-secondary {
+  background: var(--ss-card);
+  color: var(--ss-ink);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
+}
+
+html[data-theme="dark"] #screenStreamView .ss-kb-card .settings-btn-flex-row > .ss-btn-secondary {
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--ss-line);
+  box-shadow: none;
+}
+
 #screenStreamView .ss-row-action {
   flex-shrink: 0;
   min-height: 36px;
@@ -916,6 +976,20 @@ html[data-theme="dark"] #screenStreamView .ss-pin-ttl {
 
 #screenStreamView .ss-feedback.is-info {
   color: var(--ss-blue);
+}
+
+#screenStreamView .ss-feedback.is-warn {
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: rgba(245, 158, 11, 0.10);
+  color: #92400e;
+  line-height: 1.4;
+}
+
+html[data-theme="dark"] #screenStreamView .ss-feedback.is-warn {
+  background: rgba(245, 158, 11, 0.14);
+  color: #fde68a;
+  border: 1px solid rgba(245, 158, 11, 0.25);
 }
 
 #screenStreamView .ss-confirm-timer {

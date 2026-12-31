@@ -1108,6 +1108,8 @@
     var hs = (st.hostState && typeof st.hostState === 'object') ? st.hostState : {};
     var hsState = hs.state ? String(hs.state) : (running ? 'starting' : 'idle');
     var hostErr = hs.last_error || st.scrcpyLastError || '';
+    var hostErrStr = String(hostErr || '');
+    var isUhidErrText = /uhid|controller error|eacces|errnoexception/i.test(hostErrStr);
     var statusSub = running
       ? (paused
           ? t('Privacy pause active (blackout)', 'Jeda privasi aktif (layar gelap)')
@@ -1123,8 +1125,10 @@
       (st.secureFlagWarning
         ? '<p class="ss-feedback is-error">' + esc(t('FLAG_SECURE app detected: screen may appear black in Standard Mode.', 'Aplikasi FLAG_SECURE terdeteksi: layar bisa hitam di Mode Standar.')) + '</p>'
         : '') +
-      (hostErr
-        ? '<p class="ss-feedback is-error">' + esc(String(hostErr)) + '</p>'
+      (hostErrStr
+        ? (isUhidErrText
+            ? '<p class="ss-feedback is-warn">' + esc(t('External USB keyboard (UHID) was denied by Android SELinux on this mode. Screen mirroring & Fallback Keyboard still work.', 'Keyboard eksternal (UHID) ditolak SELinux Android pada mode ini. Mirroring layar & Keyboard Fallback tetap berjalan normal.')) + '</p>'
+            : '<p class="ss-feedback is-error">' + esc(hostErrStr) + '</p>')
         : '');
     var setupBtns = '';
     if (!turbo || !a11yOk) {
@@ -1151,32 +1155,40 @@
       '</label>';
     var keyboardMode = String(st.keyboardMode || 'idle');
     var uhidDisabled = Boolean(st.uhidDisabled);
-    var uhidError = String(st.uhidError || '');
+    var hasRootAvail = Boolean(st.rootAvailable);
     var keyboardRowHtml = '';
     if (turbo && ((running && (st.engine === 'shizuku' || st.engine === 'root')) || uhidDisabled)) {
       var kbIsUhid = running && keyboardMode === 'uhid';
       var kbBadge = kbIsUhid
-        ? '<span class="ss-badge is-online">' + esc(t('UHID Keyboard', 'Keyboard UHID')) + '</span>'
+        ? '<span class="ss-badge is-online">' + esc(t('UHID Active', 'UHID Aktif')) + '</span>'
         : (uhidDisabled
-            ? '<span class="ss-badge is-blue">' + esc(t('UHID Disabled', 'UHID Nonaktif')) + '</span>'
-            : '<span class="ss-badge is-blue">' + esc(t('Fallback Keyboard', 'Keyboard Fallback')) + '</span>');
+            ? '<span class="ss-badge is-warn">' + esc(t('Fallback', 'Fallback')) + '</span>'
+            : '<span class="ss-badge is-blue">' + esc(t('Fallback', 'Fallback')) + '</span>');
       var kbSub = kbIsUhid
-        ? t('External physical keyboard active (shortcuts enabled).', 'Keyboard fisik eksternal aktif (shortcut penuh).')
-        : (uhidError
-            ? uhidError
-            : t('Running in fallback mode. Retry UHID to re-probe /dev/uhid.', 'Berjalan di mode fallback. Coba ulang UHID untuk deteksi /dev/uhid.'));
+        ? t('External physical keyboard active with full shortcuts.', 'Keyboard fisik eksternal aktif dengan shortcut penuh.')
+        : (uhidDisabled
+            ? (hasRootAvail
+                ? t('Blocked on Shizuku. Tap Retry UHID to probe with Root.', 'Diblokir di Shizuku. Tekan Coba Ulang UHID untuk mencoba via Root.')
+                : t('UHID denied by ROM SELinux. Using Fallback Keyboard.', 'UHID diblokir SELinux ROM. Menggunakan Keyboard Fallback.'))
+            : t('Using Fallback Keyboard. Tap Retry UHID to re-probe /dev/uhid.', 'Memakai Keyboard Fallback. Tekan Coba Ulang UHID untuk deteksi /dev/uhid.'));
       var kbRetryBtn = (!kbIsUhid && typeof window.MyServerNativeAndroid.retryUhidKeyboard === 'function')
-        ? '<button type="button" class="ss-btn-secondary" id="btnSsAndroidRetryUhid">' + esc(t('Retry UHID', 'Coba Ulang UHID')) + '</button>'
+        ? '<div class="settings-btn-flex-row">' +
+            '<button type="button" class="ss-btn-secondary" id="btnSsAndroidRetryUhid">' +
+              '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>' +
+              '<span>' + esc(t('Retry UHID', 'Coba Ulang UHID')) + '</span>' +
+            '</button>' +
+          '</div>'
         : '';
       keyboardRowHtml =
-        '<div class="ss-banner-main" style="gap:8px;align-items:center;">' +
-          '<div class="ss-row-text">' +
-            '<span class="ss-row-sub">' + esc(kbSub) + '</span>' +
-          '</div>' +
-          '<div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">' +
+        '<div class="ss-kb-card">' +
+          '<div class="ss-kb-head">' +
+            '<div class="ss-row-text">' +
+              '<span class="ss-kb-title">' + esc(t('Keyboard Mode', 'Mode Keyboard')) + '</span>' +
+              '<span class="ss-kb-sub">' + esc(kbSub) + '</span>' +
+            '</div>' +
             kbBadge +
-            kbRetryBtn +
           '</div>' +
+          kbRetryBtn +
         '</div>';
     }
     slot.hidden = false;
