@@ -87,6 +87,7 @@
   var _viewerPrivacyPaused = false;
   var _viewerPhoneScreenOff = false;
   var _viewerMonitors = [];
+  var _viewerSelectedMonitorId = '';
   var _viewerHeldCount = 0;
   var _jsLogs = [];
   var JS_LOG_MAX = 150;
@@ -2553,14 +2554,30 @@
         '<button type="button" class="ss-viewer-btn is-icon-only" data-ss-nav="5" aria-label="Power (Alt+P)" title="Power (Alt+P)">' + viewerIcon('power') + '</button>' +
         '<button type="button" class="ss-viewer-btn is-icon-only' + (_viewerPrivacyPaused ? ' is-active' : '') + '" id="btnSsPrivacyPause" aria-pressed="' + (_viewerPrivacyPaused ? 'true' : 'false') + '" title="' + esc(privacyLabel) + '" aria-label="' + esc(privacyLabel) + '">' + viewerIcon(_viewerPrivacyPaused ? 'privacy_on' : 'privacy_off') + '</button>';
     } else {
-      var monOpts = _viewerMonitors.length
-        ? _viewerMonitors.map(function (m) {
-            return '<option value="' + esc(m.id) + '">' + esc(m.name || m.id) + '</option>';
-          }).join('')
-        : '<option value="PRIMARY">Display 1</option>';
+      var displays = [];
+      var appWindows = [];
+      _viewerMonitors.forEach(function (m) {
+        if (!m || !m.id) return;
+        if (String(m.id).indexOf('win:') === 0) appWindows.push(m);
+        else displays.push(m);
+      });
+      var renderOpt = function (m) {
+        var sel = _viewerSelectedMonitorId && m.id === _viewerSelectedMonitorId ? ' selected' : '';
+        return '<option value="' + esc(m.id) + '"' + sel + '>' + esc(m.name || m.id) + '</option>';
+      };
+      var monOpts = '';
+      if (displays.length && appWindows.length) {
+        monOpts =
+          '<optgroup label="' + esc(t('Displays', 'Layar')) + '">' + displays.map(renderOpt).join('') + '</optgroup>' +
+          '<optgroup label="' + esc(t('App Windows', 'Jendela Aplikasi')) + '">' + appWindows.map(renderOpt).join('') + '</optgroup>';
+      } else if (_viewerMonitors.length) {
+        monOpts = _viewerMonitors.map(renderOpt).join('');
+      } else {
+        monOpts = '<option value="PRIMARY">Display 1</option>';
+      }
       html =
         '<div class="ss-viewer-select-wrap">' +
-          '<select class="ss-viewer-select" id="selSsMonitor" aria-label="Monitor">' + monOpts + '</select>' +
+          '<select class="ss-viewer-select" id="selSsMonitor" aria-label="Monitor / Window">' + monOpts + '</select>' +
           '<span class="ss-viewer-select-chevron" aria-hidden="true">' + iconSvg('chevron') + '</span>' +
         '</div>' +
         '<div class="ss-viewer-select-wrap">' +
@@ -2723,6 +2740,7 @@
       if (!targetEl) return;
       var sid = _viewerSessionId || (_activeSession && _activeSession.session_id) || '';
       if (targetEl.id === 'selSsMonitor') {
+        _viewerSelectedMonitorId = targetEl.value;
         if (_viewerWs && _viewerWs.readyState === 1 && sid) {
           _viewerWs.send(JSON.stringify({
             type: 'monitor_select',
@@ -3634,6 +3652,7 @@
       try { closingWs.close(); } catch (_) {}
     }
     _viewerSessionId = '';
+    _viewerSelectedMonitorId = '';
     _viewerOfferSent = false;
     _viewerPendingIce = [];
     _viewerWsReconnectAttempts = 0;
