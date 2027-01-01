@@ -177,8 +177,38 @@ html[data-theme="dark"] #screenStreamView .hero-pill {
 }
 
 @media (max-width: 440px) {
+  #screenStreamView .hero-header {
+    gap: 8px;
+  }
+
+  #screenStreamView .ss-hero-title-row {
+    gap: 6px;
+  }
+
+  #screenStreamView .hero-title {
+    font-size: 15px;
+    letter-spacing: -0.04em;
+  }
+
+  #screenStreamView .ss-count-pill {
+    min-width: 24px;
+    height: 22px;
+    padding: 0 7px;
+    font-size: 11px;
+  }
+
+  #screenStreamView .ss-hero-actions {
+    gap: 6px;
+  }
+
+  #screenStreamView .hero-pill {
+    min-height: 34px;
+    padding: 0 11px;
+    font-size: 12px;
+  }
+
   #screenStreamView .ss-hero-log-btn {
-    width: 38px;
+    width: 34px;
     padding: 0;
   }
 

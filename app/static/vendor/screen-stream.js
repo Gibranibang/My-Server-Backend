@@ -57,9 +57,15 @@
   var _viewerWs = null;
   var _hubWs = null;
   var _viewerInputDc = null;
+  var _viewerInputReliableDc = null;
   var _viewerSessionId = '';
   var _viewerOfferSent = false;
   var _viewerPendingIce = [];
+  var _viewerWsReconnectTimer = null;
+  var _viewerWsReconnectAttempts = 0;
+  var _viewerIceRestartTimer = null;
+  var _viewerIceRestartAttempts = 0;
+  var _viewerLastIceRestartAt = 0;
   var _viewerStream = null;
   var _viewerAutoMuted = false;
   var _viewerAudioEnabled = true;
@@ -585,9 +591,13 @@
   }
 
   function sendInputPacket(kind, payload) {
-    if (!_viewerInputDc || _viewerInputDc.readyState !== 'open') return;
+    var isReliable = (kind === 0x03 || kind === 0x05 || kind === 0x06 || kind === 0x08 || kind === 0x0B);
+    var dc = (isReliable && _viewerInputReliableDc && _viewerInputReliableDc.readyState === 'open')
+      ? _viewerInputReliableDc
+      : _viewerInputDc;
+    if (!dc || dc.readyState !== 'open') return;
     try {
-      _viewerInputDc.send(encodeInputPacket(kind, payload));
+      dc.send(encodeInputPacket(kind, payload));
     } catch (_) {}
   }
 
@@ -3120,6 +3130,37 @@
       var inputDc = pc.createDataChannel('input', { ordered: false, maxRetransmits: 0 });
       inputDc.binaryType = 'arraybuffer';
       _viewerInputDc = inputDc;
+      var inputReliableDc = pc.createDataChannel('input_reliable', { ordered: true });
+      inputReliableDc.binaryType = 'arraybuffer';
+      _viewerInputReliableDc = inputReliableDc;
+
+      var requestViewerIceRestart = function (reason) {
+        if (pc !== _viewerPc || !_viewerWs || _viewerWs.readyState !== 1 || !_viewerSessionId) return;
+        var nowMs = Date.now();
+        if (nowMs - _viewerLastIceRestartAt < 4000 || _viewerIceRestartAttempts >= 3) return;
+        _viewerLastIceRestartAt = nowMs;
+        _viewerIceRestartAttempts++;
+        if (stateText) stateText.textContent = t('Recovering connection (ICE restart)...', 'Memulihkan koneksi (ICE restart)...');
+        try {
+          _viewerWs.send(JSON.stringify({
+            type: 'ice_restart',
+            session_id: _viewerSessionId,
+            reason: reason || 'ice_disconnected'
+          }));
+        } catch (_) {}
+        pc.createOffer({ iceRestart: true }).then(function (offer) {
+          if (pc !== _viewerPc) return null;
+          return pc.setLocalDescription(offer).then(function () {
+            if (pc === _viewerPc && _viewerWs && _viewerWs.readyState === 1 && _viewerSessionId) {
+              _viewerWs.send(JSON.stringify({
+                type: 'sdp_offer',
+                session_id: _viewerSessionId,
+                sdp: offer.sdp
+              }));
+            }
+          });
+        }).catch(function () {});
+      };
 
       var hidePlaceholderWhenReady = function () {
         var vid = document.getElementById('ssViewerVideo');
@@ -3168,10 +3209,13 @@
       };
 
       pc.oniceconnectionstatechange = function () {
+        if (pc !== _viewerPc) return;
         var iceState = pc.iceConnectionState;
         if (iceState === 'checking') {
           if (stateText) stateText.textContent = t('Checking peer connection (ICE)...', 'Memeriksa jalur P2P (ICE)...');
         } else if (iceState === 'connected' || iceState === 'completed') {
+          if (_viewerIceRestartTimer) { clearTimeout(_viewerIceRestartTimer); _viewerIceRestartTimer = null; }
+          _viewerIceRestartAttempts = 0;
           if (!_viewerConnectedAt) _viewerConnectedAt = Date.now();
           if (_viewerAudioEnabled) sendAudioFocus(true, true);
           if (!_viewerPrivacyPaused && stateText) {
@@ -3180,9 +3224,18 @@
         } else if (iceState === 'disconnected') {
           if (placeholder) placeholder.hidden = false;
           if (stateText) stateText.textContent = t('Connection interrupted — recovering...', 'Koneksi terganggu — memulihkan...');
+          if (_viewerIceRestartTimer) clearTimeout(_viewerIceRestartTimer);
+          _viewerIceRestartTimer = setTimeout(function () {
+            _viewerIceRestartTimer = null;
+            if (pc === _viewerPc && pc.iceConnectionState === 'disconnected') {
+              requestViewerIceRestart('ice_disconnected');
+            }
+          }, 3000);
         } else if (iceState === 'failed') {
+          if (_viewerIceRestartTimer) { clearTimeout(_viewerIceRestartTimer); _viewerIceRestartTimer = null; }
           if (placeholder) placeholder.hidden = false;
           if (stateText) stateText.textContent = t('ICE connection failed. Check LAN/ZeroTier/TURN.', 'Koneksi ICE gagal. Cek jaringan LAN/ZeroTier/TURN.');
+          requestViewerIceRestart('ice_failed');
         }
       };
 
@@ -3265,6 +3318,28 @@
         ws.onerror = function () {
           if (stateText) stateText.textContent = t('Signaling WebSocket error.', 'Gangguan WebSocket signaling.');
         };
+        ws.onclose = function () {
+          if (_viewerWs !== ws) return;
+          _viewerWs = null;
+          if (!isViewerOpen() || !_viewerTarget) return;
+          var delays = [1000, 2000, 4000, 6000, 8000];
+          if (_viewerWsReconnectAttempts >= delays.length) {
+            if (stateText) stateText.textContent = t('Signaling disconnected. Close and reconnect.', 'Signaling terputus. Tutup lalu sambungkan ulang.');
+            return;
+          }
+          var waitMs = delays[_viewerWsReconnectAttempts++];
+          if (stateText) stateText.textContent = t('Signaling lost — reconnecting...', 'Signaling terputus — menyambung ulang...');
+          if (_viewerWsReconnectTimer) clearTimeout(_viewerWsReconnectTimer);
+          _viewerWsReconnectTimer = setTimeout(function () {
+            _viewerWsReconnectTimer = null;
+            if (isViewerOpen() && _viewerTarget && !_viewerWs) {
+              var retryTarget = _viewerTarget;
+              var savedAttempts = _viewerWsReconnectAttempts;
+              startViewerWebRtc(retryTarget);
+              _viewerWsReconnectAttempts = savedAttempts;
+            }
+          }, waitMs);
+        };
         ws.onmessage = function (ev) {
           try {
             var msg = JSON.parse(ev.data);
@@ -3273,6 +3348,7 @@
               return;
             }
             if (msg.type === 'session_ready') {
+              _viewerWsReconnectAttempts = 0;
               if (msg.session_id) {
                 _viewerSessionId = String(msg.session_id);
                 _activeSession = {
@@ -3293,6 +3369,7 @@
               }
             } else if (msg.type === 'host_decision') {
               if (msg.accepted) {
+                _viewerWsReconnectAttempts = 0;
                 if (msg.session_id) {
                   _viewerSessionId = String(msg.session_id);
                   _activeSession = {
@@ -3526,8 +3603,14 @@
     detachVirtualResizeObserver();
     restorePhoneScreenIfOff();
     sendReleaseAll();
+    if (_viewerWsReconnectTimer) { clearTimeout(_viewerWsReconnectTimer); _viewerWsReconnectTimer = null; }
+    if (_viewerIceRestartTimer) { clearTimeout(_viewerIceRestartTimer); _viewerIceRestartTimer = null; }
     if (_viewerStatsTimer) { clearInterval(_viewerStatsTimer); _viewerStatsTimer = null; }
     if (_viewerHeartbeatTimer) { clearInterval(_viewerHeartbeatTimer); _viewerHeartbeatTimer = null; }
+    if (_viewerInputReliableDc) {
+      try { _viewerInputReliableDc.close(); } catch (_) {}
+      _viewerInputReliableDc = null;
+    }
     if (_viewerInputDc) {
       try { _viewerInputDc.close(); } catch (_) {}
       _viewerInputDc = null;
@@ -3537,21 +3620,25 @@
       _viewerPc = null;
     }
     if (_viewerWs) {
-      if (_viewerWs.readyState === 1 && _viewerSessionId) {
+      var closingWs = _viewerWs;
+      _viewerWs = null;
+      if (closingWs.readyState === 1 && _viewerSessionId) {
         try {
-          _viewerWs.send(JSON.stringify({
+          closingWs.send(JSON.stringify({
             type: 'session_kick',
             session_id: _viewerSessionId,
             reason: 'viewer_closed'
           }));
         } catch (_) {}
       }
-      try { _viewerWs.close(); } catch (_) {}
-      _viewerWs = null;
+      try { closingWs.close(); } catch (_) {}
     }
     _viewerSessionId = '';
     _viewerOfferSent = false;
     _viewerPendingIce = [];
+    _viewerWsReconnectAttempts = 0;
+    _viewerIceRestartAttempts = 0;
+    _viewerLastIceRestartAt = 0;
     _viewerStream = null;
     _viewerAutoMuted = false;
     _viewerPrivacyPaused = false;

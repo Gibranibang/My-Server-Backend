@@ -488,7 +488,7 @@ def _kick_sessions_for_pair(
         ):
             _SESSIONS.pop(sid, None)
             kicked += 1
-            msg = {"type": "session_revoked", "reason": reason, "session_id": sid}
+            msg = {"type": "session_kick", "reason": reason, "session_id": sid}
             host_peer = _PEERS.get((int(sess["host_user_id"]), str(sess["host_device_id"])))
             client_peer = _PEERS.get((int(sess["client_user_id"]), str(sess["client_device_id"])))
             if host_peer:
