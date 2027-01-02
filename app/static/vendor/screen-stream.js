@@ -58,6 +58,7 @@
   var _hubWs = null;
   var _viewerInputDc = null;
   var _viewerInputReliableDc = null;
+  var _viewerTelemetryDc = null;
   var _viewerSessionId = '';
   var _viewerOfferSent = false;
   var _viewerPendingIce = [];
@@ -162,6 +163,9 @@
     packet_loss_pct: 0,
     bitrate_kbps: 0,
     codec: 'H.264',
+    host_codec: '',
+    capture_ms: 0,
+    encode_ms: 0,
     gpu: ''
   };
 
@@ -179,6 +183,9 @@
       packet_loss_pct: 0,
       bitrate_kbps: 0,
       codec: 'H.264',
+      host_codec: '',
+      capture_ms: 0,
+      encode_ms: 0,
       gpu: ''
     };
   }
@@ -712,9 +719,22 @@
     }, 3500);
   }
 
+  function shouldCaptureDesktopInput() {
+    return Boolean(
+      isViewerOpen() &&
+      isPcViewer() &&
+      isDedicatedViewerWindow() &&
+      isDesktopTauri() &&
+      (_viewerPointerLocked || _viewerIsFullscreen)
+    );
+  }
+
   function syncDesktopInputCapture(enabled) {
     if (!isDedicatedViewerWindow() || !isDesktopTauri()) return;
-    tauriInvoke('screen_viewer_set_input_capture', { enabled: Boolean(enabled) }).catch(function () {});
+    var flag = Boolean(enabled);
+    tauriInvoke('screen_viewer_set_input_capture', { enabled: flag }).catch(function (err) {
+      pushClientLog('viewer', 'input capture(' + flag + ') failed: ' + (err && err.message ? err.message : String(err || 'unknown')));
+    });
   }
 
   function syncViewerPcControlsVisibility() {
@@ -756,20 +776,29 @@
     var targetFs = Boolean(wantFs);
     var viewer = document.getElementById(VIEWER_ID);
     if (isDedicatedViewerWindow() && isDesktopTauri()) {
+      _viewerIsFullscreen = targetFs;
+      _viewerChromeHidden = targetFs;
+      applyViewerChromeHidden();
+      syncViewerPcControlsVisibility();
+      if (targetFs && isPcViewer()) {
+        syncDesktopInputCapture(true);
+      } else if (!targetFs) {
+        syncDesktopInputCapture(shouldCaptureDesktopInput());
+        unlockBrowserKeyboard();
+      }
       try {
         var tw = window.__TAURI__ && window.__TAURI__.window;
         if (tw && typeof tw.getCurrentWindow === 'function') {
           var win = tw.getCurrentWindow();
           if (win && typeof win.setFullscreen === 'function') {
-            Promise.resolve(win.setFullscreen(targetFs)).catch(function () {});
+            Promise.resolve(win.setFullscreen(targetFs))
+              .then(function () {
+                if (isViewerOpen()) syncDesktopInputCapture(shouldCaptureDesktopInput());
+              })
+              .catch(function () {});
           }
         }
       } catch (_) {}
-      _viewerIsFullscreen = targetFs;
-      _viewerChromeHidden = targetFs;
-      applyViewerChromeHidden();
-      syncViewerPcControlsVisibility();
-      if (!targetFs) unlockBrowserKeyboard();
       return;
     }
     if (targetFs) {
@@ -1139,6 +1168,7 @@
             '<div class="ss-viewer-hud-row"><span class="ss-viewer-hud-label">LOSS</span><span id="ssHudLoss">0.0%</span></div>' +
             '<div class="ss-viewer-hud-row"><span class="ss-viewer-hud-label">BITRATE</span><span id="ssHudBitrate">0 kbps</span></div>' +
             '<div class="ss-viewer-hud-row"><span class="ss-viewer-hud-label">CODEC</span><span id="ssHudCodec">H.264</span></div>' +
+            '<div class="ss-viewer-hud-row" id="ssHudHostRow" hidden><span class="ss-viewer-hud-label">CAP/ENC</span><span id="ssHudHostMs">0 / 0 ms</span></div>' +
           '</div>' +
         '</div>' +
         '<div class="ss-viewer-bottombar" id="ssViewerBottomBar"></div>';
@@ -2879,7 +2909,12 @@
     set('ssHudRtt', Math.round(_viewerLastStats.net_rtt_ms || 0) + ' ms');
     set('ssHudLoss', Number(_viewerLastStats.packet_loss_pct || 0).toFixed(1) + '%');
     set('ssHudBitrate', Math.round(_viewerLastStats.bitrate_kbps || 0) + ' kbps');
-    set('ssHudCodec', String(_viewerLastStats.codec || 'H.264'));
+    set('ssHudCodec', String(_viewerLastStats.host_codec || _viewerLastStats.codec || 'H.264'));
+    var capMs = Number(_viewerLastStats.capture_ms || 0);
+    var encMs = Number(_viewerLastStats.encode_ms || 0);
+    var hostRow = document.getElementById('ssHudHostRow');
+    if (hostRow) hostRow.hidden = !(capMs > 0 || encMs > 0);
+    set('ssHudHostMs', capMs.toFixed(1) + ' / ' + encMs.toFixed(1) + ' ms');
   }
 
   function bindViewerEvents(viewer) {
@@ -3267,7 +3302,7 @@
         showViewerLockHint(t('Cursor locked · Ctrl+Alt+Shift+Z to unlock · Ctrl+Alt+Shift+Q to exit', 'Kursor terkunci · Ctrl+Alt+Shift+Z lepas · Ctrl+Alt+Shift+Q keluar'));
       } else {
         sendReleaseAll();
-        syncDesktopInputCapture(false);
+        syncDesktopInputCapture(shouldCaptureDesktopInput());
         unlockBrowserKeyboard();
       }
       syncViewerPcControlsVisibility();
@@ -3287,12 +3322,14 @@
     document.addEventListener('fullscreenchange', onBrowserFullscreenChange);
     document.addEventListener('webkitfullscreenchange', onBrowserFullscreenChange);
     window.addEventListener('focus', function () {
-      if (isViewerOpen() && _viewerAudioEnabled) sendAudioFocus(true, true);
+      if (isViewerOpen()) {
+        if (_viewerAudioEnabled) sendAudioFocus(true, true);
+        if (shouldCaptureDesktopInput()) syncDesktopInputCapture(true);
+      }
     });
     window.addEventListener('blur', function () {
-      if (isViewerOpen()) {
-        syncDesktopInputCapture(false);
-        if (hasAnyHeldInput()) sendReleaseAll();
+      if (isViewerOpen() && hasAnyHeldInput()) {
+        sendReleaseAll();
       }
     });
     window.addEventListener('pagehide', function () {
@@ -3300,9 +3337,11 @@
     });
     document.addEventListener('visibilitychange', function () {
       if (document.hidden && isViewerOpen()) {
-        syncDesktopInputCapture(false);
         if (hasAnyHeldInput()) sendReleaseAll();
-      } else if (!document.hidden && isViewerOpen() && _viewerAudioEnabled) sendAudioFocus(true, true);
+      } else if (!document.hidden && isViewerOpen()) {
+        if (_viewerAudioEnabled) sendAudioFocus(true, true);
+        if (shouldCaptureDesktopInput()) syncDesktopInputCapture(true);
+      }
     });
     document.addEventListener('pointerdown', function () {
       if (isViewerOpen() && _viewerAudioEnabled) sendAudioFocus(true, false);
@@ -3507,6 +3546,21 @@
       var inputReliableDc = pc.createDataChannel('input_reliable', { ordered: true });
       inputReliableDc.binaryType = 'arraybuffer';
       _viewerInputReliableDc = inputReliableDc;
+      var telemetryDc = pc.createDataChannel('telemetry', { ordered: false, maxRetransmits: 0 });
+      _viewerTelemetryDc = telemetryDc;
+      telemetryDc.onmessage = function (ev) {
+        if (!ev || typeof ev.data !== 'string') return;
+        try {
+          var snap = JSON.parse(ev.data);
+          if (snap && typeof snap === 'object') {
+            if (snap.active_codec) _viewerLastStats.host_codec = String(snap.active_codec);
+            if (typeof snap.capture_ms === 'number' && isFinite(snap.capture_ms)) _viewerLastStats.capture_ms = snap.capture_ms;
+            if (typeof snap.encode_ms === 'number' && isFinite(snap.encode_ms)) _viewerLastStats.encode_ms = snap.encode_ms;
+            if (snap.active_gpu) _viewerLastStats.gpu = String(snap.active_gpu);
+            updateViewerHud();
+          }
+        } catch (_) {}
+      };
 
       var requestViewerIceRestart = function (reason) {
         if (pc !== _viewerPc || !_viewerWs || _viewerWs.readyState !== 1 || !_viewerSessionId) return;
@@ -3550,12 +3604,20 @@
       pc.ontrack = function (ev) {
         var vid = document.getElementById('ssViewerVideo');
         if (!vid) return;
-        if (ev.track && ev.track.kind === 'video' && ev.receiver) {
+        if (ev.track && ev.receiver) {
           try {
-            if ('jitterBufferTarget' in ev.receiver) {
-              ev.receiver.jitterBufferTarget = 0;
-            } else if ('playoutDelayHint' in ev.receiver) {
-              ev.receiver.playoutDelayHint = 0;
+            if (ev.track.kind === 'video') {
+              if ('jitterBufferTarget' in ev.receiver) {
+                ev.receiver.jitterBufferTarget = 0;
+              } else if ('playoutDelayHint' in ev.receiver) {
+                ev.receiver.playoutDelayHint = 0;
+              }
+            } else if (ev.track.kind === 'audio') {
+              if ('jitterBufferTarget' in ev.receiver) {
+                ev.receiver.jitterBufferTarget = 20;
+              } else if ('playoutDelayHint' in ev.receiver) {
+                ev.receiver.playoutDelayHint = 0.02;
+              }
             }
           } catch (_) {}
         }
@@ -3995,6 +4057,10 @@
     if (_viewerInputReliableDc) {
       try { _viewerInputReliableDc.close(); } catch (_) {}
       _viewerInputReliableDc = null;
+    }
+    if (_viewerTelemetryDc) {
+      try { _viewerTelemetryDc.close(); } catch (_) {}
+      _viewerTelemetryDc = null;
     }
     if (_viewerInputDc) {
       try { _viewerInputDc.close(); } catch (_) {}
