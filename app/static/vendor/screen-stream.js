@@ -88,7 +88,12 @@
   var _viewerPhoneScreenOff = false;
   var _viewerMonitors = [];
   var _viewerSelectedMonitorId = '';
-  var _viewerHeldCount = 0;
+  var _viewerHeldMouse = {};
+  var _viewerHeldKeys = {};
+  var _viewerIsFullscreen = false;
+  var _viewerPointerLocked = false;
+  var _viewerPointerLockAt = 0;
+  var _viewerHintTimer = null;
   var _jsLogs = [];
   var JS_LOG_MAX = 150;
 
@@ -134,10 +139,14 @@
 
   function getRemotePcShortcuts() {
     return [
-      { keys: 'Alt + F / F11', label: t('Hide / Show Controls', 'Sembunyikan / Tampilkan Kontrol') },
+      { keys: 'Ctrl + Alt + Shift + Q', label: t('Exit stream & unlock cursor', 'Keluar stream & lepas kursor') },
+      { keys: 'Ctrl + Alt + Shift + Z', label: t('Lock / unlock cursor & keyboard', 'Kunci / lepas kursor & keyboard') },
+      { keys: 'Ctrl + Alt + Shift + F', label: t('Toggle true fullscreen', 'Mode layar penuh penuh') },
+      { keys: 'Ctrl + Alt + Shift + H', label: t('Toggle HUD stats', 'Tampilkan / sembunyikan HUD') },
+      { keys: 'Alt + F / F11', label: t('Controls toggle (when unlocked)', 'Tampil / sembunyi kontrol (saat tidak terkunci)') },
       { keys: 'Alt + Shift + H', label: t('Toggle HUD Stats', 'Tampilkan / Sembunyikan HUD') },
       { keys: 'Alt + /', label: t('Shortcuts Help', 'Daftar Shortcut') },
-      { keys: 'Esc / Win / Alt+Tab', label: t('Forwarded directly to PC', 'Diteruskan langsung ke PC') }
+      { keys: 'Esc / Win / Alt+Tab / Alt+F4', label: t('Forwarded to PC (Desktop app when locked)', 'Diteruskan ke PC (Desktop saat terkunci)') }
     ];
   }
   var _viewerPrevBytes = 0;
@@ -203,6 +212,10 @@
     if (kind === 'win') return '<svg ' + s + '><rect x="3" y="3" width="8" height="8" rx="1.5"/><rect x="13" y="3" width="8" height="8" rx="1.5"/><rect x="3" y="13" width="8" height="8" rx="1.5"/><rect x="13" y="13" width="8" height="8" rx="1.5"/></svg>';
     if (kind === 'alttab') return '<svg ' + s + '><rect x="3" y="7" width="13" height="11" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-3"/></svg>';
     if (kind === 'release') return '<svg ' + s + '><rect x="3" y="11" width="18" height="10" rx="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/></svg>';
+    if (kind === 'fullscreen_enter') return '<svg ' + s + '><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>';
+    if (kind === 'fullscreen_exit') return '<svg ' + s + '><polyline points="4 14 10 14 10 20"/><polyline points="20 10 14 10 14 4"/><line x1="14" y1="10" x2="21" y2="3"/><line x1="3" y1="21" x2="10" y2="14"/></svg>';
+    if (kind === 'lock') return '<svg ' + s + '><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
+    if (kind === 'unlock') return '<svg ' + s + '><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.9-1"/></svg>';
     return '';
   }
 
@@ -618,10 +631,260 @@
     sendInputPacket(0x01, p);
   }
 
+  function hasAnyHeldInput() {
+    for (var mk in _viewerHeldMouse) {
+      if (Object.prototype.hasOwnProperty.call(_viewerHeldMouse, mk)) return true;
+    }
+    for (var kk in _viewerHeldKeys) {
+      if (Object.prototype.hasOwnProperty.call(_viewerHeldKeys, kk)) return true;
+    }
+    return false;
+  }
+
+  function clearHeldInputsLocal() {
+    _viewerHeldMouse = {};
+    _viewerHeldKeys = {};
+  }
+
+  function releaseHeldMouseButtons() {
+    var keys = Object.keys(_viewerHeldMouse);
+    for (var i = 0; i < keys.length; i++) {
+      var btn = Number(keys[i]);
+      delete _viewerHeldMouse[keys[i]];
+      sendInputPacket(0x03, new Uint8Array([btn & 0xFF, 0]));
+    }
+  }
+
+  function mapMouseButton(btn) {
+    if (btn === 0) return 0;
+    if (btn === 2) return 1;
+    if (btn === 1) return 2;
+    if (btn === 3) return 3;
+    if (btn === 4) return 4;
+    return -1;
+  }
+
+  function isPcViewer() {
+    return Boolean(_viewerTarget && !(_viewerTarget.target_kind === 'android_host' || _viewerTarget.platform === 'android'));
+  }
+
+  function canUsePointerLock() {
+    return Boolean(typeof document !== 'undefined' && document.documentElement && typeof document.documentElement.requestPointerLock === 'function');
+  }
+
+  function isModifierCode(code) {
+    return code === 'ControlLeft' || code === 'ControlRight' ||
+      code === 'AltLeft' || code === 'AltRight' ||
+      code === 'ShiftLeft' || code === 'ShiftRight' ||
+      code === 'MetaLeft' || code === 'MetaRight';
+  }
+
+  function hideViewerLockHint() {
+    if (_viewerHintTimer) {
+      clearTimeout(_viewerHintTimer);
+      _viewerHintTimer = null;
+    }
+    var hintEl = document.getElementById('ssViewerLockHint');
+    if (hintEl) {
+      hintEl.classList.remove('is-visible');
+      hintEl.hidden = true;
+    }
+  }
+
+  function showViewerLockHint(msg) {
+    var hintEl = document.getElementById('ssViewerLockHint');
+    if (!hintEl) return;
+    if (_viewerHintTimer) {
+      clearTimeout(_viewerHintTimer);
+      _viewerHintTimer = null;
+    }
+    hintEl.textContent = msg;
+    hintEl.hidden = false;
+    requestAnimationFrame(function () {
+      hintEl.classList.add('is-visible');
+    });
+    _viewerHintTimer = setTimeout(function () {
+      _viewerHintTimer = null;
+      hintEl.classList.remove('is-visible');
+      setTimeout(function () {
+        if (!_viewerHintTimer && hintEl) hintEl.hidden = true;
+      }, prefersReducedMotion() ? 0 : 220);
+    }, 3500);
+  }
+
+  function syncDesktopInputCapture(enabled) {
+    if (!isDedicatedViewerWindow() || !isDesktopTauri()) return;
+    tauriInvoke('screen_viewer_set_input_capture', { enabled: Boolean(enabled) }).catch(function () {});
+  }
+
+  function syncViewerPcControlsVisibility() {
+    var lockBtn = document.getElementById('btnSsViewerPointerLock');
+    if (lockBtn) {
+      var showLock = isPcViewer() && canUsePointerLock();
+      lockBtn.hidden = !showLock;
+      lockBtn.classList.toggle('is-active', _viewerPointerLocked);
+      lockBtn.setAttribute('aria-pressed', _viewerPointerLocked ? 'true' : 'false');
+      var lLabel = _viewerPointerLocked
+        ? t('Unlock cursor (Ctrl+Alt+Shift+Z)', 'Lepas kursor (Ctrl+Alt+Shift+Z)')
+        : t('Lock cursor & keyboard (Ctrl+Alt+Shift+Z)', 'Kunci kursor & keyboard (Ctrl+Alt+Shift+Z)');
+      lockBtn.title = lLabel;
+      lockBtn.setAttribute('aria-label', lLabel);
+      lockBtn.innerHTML = viewerIcon(_viewerPointerLocked ? 'lock' : 'unlock');
+    }
+    var fsBtn = document.getElementById('btnSsViewerFullscreen');
+    if (fsBtn) {
+      fsBtn.classList.toggle('is-active', _viewerIsFullscreen);
+      fsBtn.setAttribute('aria-pressed', _viewerIsFullscreen ? 'true' : 'false');
+      var fLabel = _viewerIsFullscreen
+        ? t('Exit fullscreen (Ctrl+Alt+Shift+F)', 'Keluar layar penuh (Ctrl+Alt+Shift+F)')
+        : t('Fullscreen (Ctrl+Alt+Shift+F)', 'Layar penuh (Ctrl+Alt+Shift+F)');
+      fsBtn.title = fLabel;
+      fsBtn.setAttribute('aria-label', fLabel);
+      fsBtn.innerHTML = viewerIcon(_viewerIsFullscreen ? 'fullscreen_exit' : 'fullscreen_enter');
+    }
+  }
+
+  function unlockBrowserKeyboard() {
+    try {
+      if (navigator.keyboard && typeof navigator.keyboard.unlock === 'function') {
+        navigator.keyboard.unlock();
+      }
+    } catch (_) {}
+  }
+
+  function setViewerFullscreen(wantFs) {
+    var targetFs = Boolean(wantFs);
+    var viewer = document.getElementById(VIEWER_ID);
+    if (isDedicatedViewerWindow() && isDesktopTauri()) {
+      try {
+        var tw = window.__TAURI__ && window.__TAURI__.window;
+        if (tw && typeof tw.getCurrentWindow === 'function') {
+          var win = tw.getCurrentWindow();
+          if (win && typeof win.setFullscreen === 'function') {
+            Promise.resolve(win.setFullscreen(targetFs)).catch(function () {});
+          }
+        }
+      } catch (_) {}
+      _viewerIsFullscreen = targetFs;
+      _viewerChromeHidden = targetFs;
+      applyViewerChromeHidden();
+      syncViewerPcControlsVisibility();
+      if (!targetFs) unlockBrowserKeyboard();
+      return;
+    }
+    if (targetFs) {
+      var reqFs = viewer && (viewer.requestFullscreen || viewer.webkitRequestFullscreen);
+      if (typeof reqFs === 'function') {
+        try {
+          var fsRes = reqFs.call(viewer);
+          if (fsRes && typeof fsRes.catch === 'function') {
+            fsRes.catch(function () {
+              _viewerIsFullscreen = false;
+              _viewerChromeHidden = true;
+              applyViewerChromeHidden();
+              syncViewerPcControlsVisibility();
+            });
+          }
+          return;
+        } catch (_) {}
+      }
+      _viewerChromeHidden = true;
+      applyViewerChromeHidden();
+      syncViewerPcControlsVisibility();
+    } else {
+      var fsEl = document.fullscreenElement || document.webkitFullscreenElement;
+      if (fsEl) {
+        var exitFs = document.exitFullscreen || document.webkitExitFullscreen;
+        if (typeof exitFs === 'function') {
+          try {
+            var exRes = exitFs.call(document);
+            if (exRes && typeof exRes.catch === 'function') exRes.catch(function () {});
+          } catch (_) {}
+        }
+      } else if (_viewerIsFullscreen) {
+        _viewerIsFullscreen = false;
+        _viewerChromeHidden = false;
+        applyViewerChromeHidden();
+        syncViewerPcControlsVisibility();
+      }
+      unlockBrowserKeyboard();
+    }
+  }
+
+  function enterPointerLock() {
+    if (!isViewerOpen() || !isPcViewer() || !canUsePointerLock()) return;
+    var vid = document.getElementById('ssViewerVideo');
+    if (!vid || typeof vid.requestPointerLock !== 'function') return;
+    try {
+      var res = vid.requestPointerLock({ unadjustedMovement: true });
+      if (res && typeof res.catch === 'function') {
+        res.catch(function () {
+          try {
+            var fb = vid.requestPointerLock();
+            if (fb && typeof fb.catch === 'function') fb.catch(function () {});
+          } catch (_) {}
+        });
+      }
+    } catch (_) {
+      try {
+        var fb2 = vid.requestPointerLock();
+        if (fb2 && typeof fb2.catch === 'function') fb2.catch(function () {});
+      } catch (_) {}
+    }
+  }
+
+  function exitPointerLock(skipReleaseAll) {
+    if (!skipReleaseAll) sendReleaseAll();
+    syncDesktopInputCapture(false);
+    unlockBrowserKeyboard();
+    try {
+      if (document.pointerLockElement && typeof document.exitPointerLock === 'function') {
+        document.exitPointerLock();
+      }
+    } catch (_) {}
+    if (_viewerPointerLocked) {
+      _viewerPointerLocked = false;
+      var viewer = document.getElementById(VIEWER_ID);
+      if (viewer) viewer.classList.remove('is-pointer-locked');
+      syncViewerPcControlsVisibility();
+    }
+  }
+
+  function handleViewerShortcutAction(action) {
+    sendReleaseAll();
+    if (action === 'quit') {
+      exitPointerLock(true);
+      setViewerFullscreen(false);
+      closeViewer();
+      return;
+    }
+    if (action === 'toggle_lock') {
+      if (_viewerPointerLocked) {
+        exitPointerLock(true);
+        showViewerLockHint(t('Cursor unlocked · Click screen or Ctrl+Alt+Shift+Z to lock', 'Kursor dilepas · Klik layar atau Ctrl+Alt+Shift+Z untuk kunci lagi'));
+      } else {
+        enterPointerLock();
+      }
+      return;
+    }
+    if (action === 'toggle_fullscreen') {
+      setViewerFullscreen(!_viewerIsFullscreen);
+      return;
+    }
+    if (action === 'toggle_hud') {
+      _viewerHudVisible = !_viewerHudVisible;
+      var hudEl = document.getElementById('ssViewerHud');
+      if (hudEl) hudEl.hidden = !_viewerHudVisible;
+      var hudBtn = document.getElementById('btnSsViewerHudToggle');
+      if (hudBtn) hudBtn.classList.toggle('is-active', _viewerHudVisible);
+    }
+  }
+
   function sendMouseBtn(btn, pressed) {
+    if (btn < 0) return;
     var p = new Uint8Array([btn & 0xFF, pressed ? 1 : 0]);
-    if (pressed) _viewerHeldCount++;
-    else _viewerHeldCount = Math.max(0, _viewerHeldCount - 1);
+    if (pressed) _viewerHeldMouse[btn] = true;
+    else delete _viewerHeldMouse[btn];
     sendInputPacket(0x03, p);
   }
 
@@ -638,8 +901,9 @@
     var dv = new DataView(p.buffer);
     dv.setUint16(0, scancode & 0xFFFF, false);
     dv.setUint8(2, (pressed ? 1 : 0) | (extended ? 2 : 0));
-    if (pressed) _viewerHeldCount++;
-    else _viewerHeldCount = Math.max(0, _viewerHeldCount - 1);
+    var keyId = scancode + ':' + (extended ? 1 : 0);
+    if (pressed) _viewerHeldKeys[keyId] = true;
+    else delete _viewerHeldKeys[keyId];
     sendInputPacket(0x05, p);
   }
 
@@ -710,7 +974,7 @@
   }
 
   function sendReleaseAll() {
-    _viewerHeldCount = 0;
+    clearHeldInputsLocal();
     sendInputPacket(0x0B, null);
   }
 
@@ -850,6 +1114,8 @@
             '<button type="button" class="ss-viewer-btn is-icon-only" id="btnSsViewerUnmute" aria-label="Unmute" title="Unmute" hidden>' + viewerIcon('audio_off') + '</button>' +
             '<button type="button" class="ss-viewer-btn is-icon-only is-active" id="btnSsViewerHudToggle" aria-label="Toggle HUD (Alt+Shift+H)" title="Toggle HUD (Alt+Shift+H)">' + viewerIcon('hud') + '</button>' +
             '<button type="button" class="ss-viewer-btn is-icon-only" id="btnSsViewerInputMode" aria-label="Input mode: Direct" title="Direct / Trackpad input">' + viewerIcon('direct') + '</button>' +
+            '<button type="button" class="ss-viewer-btn is-icon-only" id="btnSsViewerPointerLock" aria-label="Lock cursor &amp; keyboard (Ctrl+Alt+Shift+Z)" title="Lock cursor &amp; keyboard (Ctrl+Alt+Shift+Z)" hidden>' + viewerIcon('unlock') + '</button>' +
+            '<button type="button" class="ss-viewer-btn is-icon-only" id="btnSsViewerFullscreen" aria-label="Fullscreen (Ctrl+Alt+Shift+F)" title="Fullscreen (Ctrl+Alt+Shift+F)">' + viewerIcon('fullscreen_enter') + '</button>' +
             '<button type="button" class="ss-viewer-btn is-icon-only" id="btnSsViewerShortcuts" aria-label="Shortcuts (Alt+/)" title="Shortcuts (Alt+/)">' + viewerIcon('keyboard') + '</button>' +
             '<button type="button" class="ss-viewer-btn is-icon-only" id="btnSsViewerChromeToggle" aria-label="Hide controls (Alt+F)" title="Hide controls (Alt+F)">' + viewerIcon('chrome_hide') + '</button>' +
             '<button type="button" class="ss-viewer-btn is-icon-only is-danger" id="btnSsViewerStop" aria-label="Stop" title="Stop">' + viewerIcon('stop') + '</button>' +
@@ -857,6 +1123,7 @@
         '</div>' +
         '<div class="ss-viewer-stage" id="ssViewerStage">' +
           '<button type="button" class="ss-viewer-restore-btn" id="btnSsViewerChromeRestore" aria-label="Show controls (Alt+F)" title="Show controls (Alt+F)" hidden>' + viewerIcon('chrome_show') + '</button>' +
+          '<div class="ss-viewer-lock-hint" id="ssViewerLockHint" role="status" aria-live="polite" hidden></div>' +
           '<div class="ss-viewer-error-banner" id="ssViewerErrorBanner" role="alert" hidden>' +
             '<span id="ssViewerErrorText"></span>' +
             '<button type="button" class="ss-viewer-err-close" id="btnSsViewerErrDismiss" aria-label="Dismiss">&times;</button>' +
@@ -2683,6 +2950,17 @@
         applyViewerChromeHidden();
         return;
       }
+      if (btn.id === 'btnSsViewerPointerLock') {
+        if (_viewerPointerLocked) exitPointerLock(false);
+        else enterPointerLock();
+        return;
+      }
+      if (btn.id === 'btnSsViewerFullscreen') {
+        var nextFs = !_viewerIsFullscreen;
+        if (nextFs && isPcViewer()) enterPointerLock();
+        setViewerFullscreen(nextFs);
+        return;
+      }
       if (btn.id === 'btnSsViewerShortcuts') {
         openShortcutsModal();
         return;
@@ -2786,10 +3064,16 @@
       };
       video.addEventListener('pointermove', function (ev) {
         if (!_viewerInputDc || _viewerInputDc.readyState !== 'open') return;
-        if (_viewerHeldCount > 0 && ev.pointerType === 'mouse' && ev.buttons === 0) {
-          sendReleaseAll();
+        if (ev.pointerType === 'mouse' && ev.buttons === 0) {
+          releaseHeldMouseButtons();
         }
-        if (_viewerInputMode === 'rel') {
+        if (_viewerPointerLocked) {
+          var dx = ev.movementX || 0;
+          var dy = ev.movementY || 0;
+          if (dx === 0 && dy === 0) return;
+          if ((Date.now() - _viewerPointerLockAt) < 100 && (Math.abs(dx) > 400 || Math.abs(dy) > 400)) return;
+          sendMoveRel(dx, dy);
+        } else if (_viewerInputMode === 'rel') {
           sendMoveRel(ev.movementX || 0, ev.movementY || 0);
         } else {
           var norm = resolveVideoNorm(ev);
@@ -2797,22 +3081,30 @@
         }
       });
       video.addEventListener('pointerdown', function (ev) {
-        if (_viewerInputMode === 'abs') {
+        if (ev.button === 3 || ev.button === 4) ev.preventDefault();
+        if (isPcViewer() && ev.pointerType === 'mouse' && _viewerIsFullscreen && !_viewerPointerLocked && ev.button === 0) {
+          enterPointerLock();
+        }
+        if (!_viewerPointerLocked && _viewerInputMode === 'abs') {
           var norm = resolveVideoNorm(ev);
           if (norm) sendMoveAbs(norm[0], norm[1]);
         }
-        var b = ev.button === 2 ? 1 : (ev.button === 1 ? 2 : 0);
-        sendMouseBtn(b, true);
+        var b = mapMouseButton(ev.button);
+        if (b >= 0) sendMouseBtn(b, true);
       });
       video.addEventListener('pointerup', function (ev) {
-        var b = ev.button === 2 ? 1 : (ev.button === 1 ? 2 : 0);
-        sendMouseBtn(b, false);
+        if (ev.button === 3 || ev.button === 4) ev.preventDefault();
+        var b = mapMouseButton(ev.button);
+        if (b >= 0) sendMouseBtn(b, false);
+      });
+      video.addEventListener('auxclick', function (ev) {
+        if (ev.button === 3 || ev.button === 4) ev.preventDefault();
       });
       video.addEventListener('pointercancel', function () {
-        if (_viewerHeldCount > 0) sendReleaseAll();
+        if (hasAnyHeldInput()) sendReleaseAll();
       });
       video.addEventListener('pointerleave', function () {
-        if (_viewerHeldCount > 0) sendReleaseAll();
+        if (hasAnyHeldInput() && !_viewerPointerLocked) releaseHeldMouseButtons();
       });
       video.addEventListener('wheel', function (ev) {
         if (!_viewerInputDc || _viewerInputDc.readyState !== 'open') return;
@@ -2845,30 +3137,39 @@
       if (!isViewerOpen()) return;
       if (isTypingTarget(document.activeElement)) return;
       var kLow = ev.key ? ev.key.toLowerCase() : '';
-      // Global shortcuts (both Remote PC and Remote Phone)
-      if (!ev.repeat && (
-        (ev.code === 'F11' && !ev.ctrlKey && !ev.altKey && !ev.metaKey) ||
-        (ev.altKey && !ev.ctrlKey && !ev.metaKey && !ev.shiftKey && (ev.code === 'KeyF' || kLow === 'f'))
-      )) {
-        ev.preventDefault();
-        _viewerChromeHidden = !_viewerChromeHidden;
-        applyViewerChromeHidden();
-        return;
+      // PC-to-PC & viewer control prefix (works even when pointer is locked)
+      if (!ev.repeat && ev.ctrlKey && ev.altKey && ev.shiftKey && !ev.metaKey) {
+        if (ev.code === 'KeyQ' || kLow === 'q') { ev.preventDefault(); handleViewerShortcutAction('quit'); return; }
+        if (ev.code === 'KeyZ' || kLow === 'z') { ev.preventDefault(); handleViewerShortcutAction('toggle_lock'); return; }
+        if (ev.code === 'KeyF' || kLow === 'f') { ev.preventDefault(); handleViewerShortcutAction('toggle_fullscreen'); return; }
+        if (ev.code === 'KeyH' || kLow === 'h') { ev.preventDefault(); handleViewerShortcutAction('toggle_hud'); return; }
       }
-      if (ev.altKey && ev.shiftKey && !ev.ctrlKey && !ev.metaKey && !ev.repeat && (ev.code === 'KeyH' || kLow === 'h')) {
-        ev.preventDefault();
-        _viewerHudVisible = !_viewerHudVisible;
-        var hudEl = document.getElementById('ssViewerHud');
-        if (hudEl) hudEl.hidden = !_viewerHudVisible;
-        var hudBtn = document.getElementById('btnSsViewerHudToggle');
-        if (hudBtn) hudBtn.classList.toggle('is-active', _viewerHudVisible);
-        return;
-      }
-      if (ev.altKey && !ev.ctrlKey && !ev.metaKey && !ev.repeat && (ev.code === 'Slash' || ev.key === '?' || ev.key === '/')) {
-        ev.preventDefault();
-        if (scModal && scModal.classList.contains('is-open')) closeShortcutsModal();
-        else openShortcutsModal();
-        return;
+      // Legacy viewer shortcuts (paused while locked so F11 / Alt+F forward to PC host)
+      if (!_viewerPointerLocked) {
+        if (!ev.repeat && (
+          (ev.code === 'F11' && !ev.ctrlKey && !ev.altKey && !ev.metaKey) ||
+          (ev.altKey && !ev.ctrlKey && !ev.metaKey && !ev.shiftKey && (ev.code === 'KeyF' || kLow === 'f'))
+        )) {
+          ev.preventDefault();
+          _viewerChromeHidden = !_viewerChromeHidden;
+          applyViewerChromeHidden();
+          return;
+        }
+        if (ev.altKey && ev.shiftKey && !ev.ctrlKey && !ev.metaKey && !ev.repeat && (ev.code === 'KeyH' || kLow === 'h')) {
+          ev.preventDefault();
+          _viewerHudVisible = !_viewerHudVisible;
+          var hudEl = document.getElementById('ssViewerHud');
+          if (hudEl) hudEl.hidden = !_viewerHudVisible;
+          var hudBtn = document.getElementById('btnSsViewerHudToggle');
+          if (hudBtn) hudBtn.classList.toggle('is-active', _viewerHudVisible);
+          return;
+        }
+        if (ev.altKey && !ev.ctrlKey && !ev.metaKey && !ev.repeat && (ev.code === 'Slash' || ev.key === '?' || ev.key === '/')) {
+          ev.preventDefault();
+          if (scModal && scModal.classList.contains('is-open')) closeShortcutsModal();
+          else openShortcutsModal();
+          return;
+        }
       }
       var isAndroidViewer = Boolean(_viewerTarget && (_viewerTarget.target_kind === 'android_host' || _viewerTarget.platform === 'android'));
       if (isAndroidViewer && ev.altKey && !ev.ctrlKey && !ev.metaKey && !ev.repeat) {
@@ -2920,6 +3221,7 @@
       var mapped = mapKeyboardCodeToScancode(ev.code);
       if (mapped) {
         ev.preventDefault();
+        if (ev.repeat && isModifierCode(ev.code)) return;
         sendKeyScancode(mapped[0], true, mapped[1]);
       } else if (ev.key && ev.key.length === 1 && !ev.ctrlKey && !ev.metaKey && !ev.altKey) {
         ev.preventDefault();
@@ -2935,18 +3237,72 @@
         sendKeyScancode(mapped[0], false, mapped[1]);
       }
     });
+    window.addEventListener('myserver:viewer-hook-event', function (ev) {
+      if (!isViewerOpen()) return;
+      var detail = ev && ev.detail;
+      if (!detail) return;
+      if (detail.kind === 'shortcut' && detail.action) {
+        handleViewerShortcutAction(String(detail.action));
+      } else if (detail.kind === 'key' && typeof detail.scancode === 'number') {
+        sendKeyScancode(detail.scancode, Boolean(detail.pressed), Boolean(detail.extended));
+      }
+    });
+    var onPointerLockChange = function () {
+      var vidEl = document.getElementById('ssViewerVideo');
+      var locked = Boolean(vidEl && document.pointerLockElement === vidEl);
+      if (locked === _viewerPointerLocked) return;
+      _viewerPointerLocked = locked;
+      var viewerEl = document.getElementById(VIEWER_ID);
+      if (viewerEl) viewerEl.classList.toggle('is-pointer-locked', locked);
+      if (locked) {
+        _viewerPointerLockAt = Date.now();
+        syncDesktopInputCapture(true);
+        if (!isDesktopTauri() && (document.fullscreenElement || document.webkitFullscreenElement) &&
+            navigator.keyboard && typeof navigator.keyboard.lock === 'function') {
+          try {
+            var kLock = navigator.keyboard.lock(['Escape']);
+            if (kLock && typeof kLock.catch === 'function') kLock.catch(function () {});
+          } catch (_) {}
+        }
+        showViewerLockHint(t('Cursor locked · Ctrl+Alt+Shift+Z to unlock · Ctrl+Alt+Shift+Q to exit', 'Kursor terkunci · Ctrl+Alt+Shift+Z lepas · Ctrl+Alt+Shift+Q keluar'));
+      } else {
+        sendReleaseAll();
+        syncDesktopInputCapture(false);
+        unlockBrowserKeyboard();
+      }
+      syncViewerPcControlsVisibility();
+    };
+    document.addEventListener('pointerlockchange', onPointerLockChange);
+    var onBrowserFullscreenChange = function () {
+      if (isDedicatedViewerWindow() && isDesktopTauri()) return;
+      var fsEl = document.fullscreenElement || document.webkitFullscreenElement;
+      var viewerEl = document.getElementById(VIEWER_ID);
+      var active = Boolean(fsEl && fsEl === viewerEl);
+      _viewerIsFullscreen = active;
+      _viewerChromeHidden = active;
+      applyViewerChromeHidden();
+      syncViewerPcControlsVisibility();
+      if (!active) unlockBrowserKeyboard();
+    };
+    document.addEventListener('fullscreenchange', onBrowserFullscreenChange);
+    document.addEventListener('webkitfullscreenchange', onBrowserFullscreenChange);
     window.addEventListener('focus', function () {
       if (isViewerOpen() && _viewerAudioEnabled) sendAudioFocus(true, true);
     });
     window.addEventListener('blur', function () {
-      if (isViewerOpen() && _viewerHeldCount > 0) sendReleaseAll();
+      if (isViewerOpen()) {
+        syncDesktopInputCapture(false);
+        if (hasAnyHeldInput()) sendReleaseAll();
+      }
     });
     window.addEventListener('pagehide', function () {
       if (isViewerOpen()) sendAudioFocus(false, true);
     });
     document.addEventListener('visibilitychange', function () {
-      if (document.hidden && isViewerOpen() && _viewerHeldCount > 0) sendReleaseAll();
-      else if (!document.hidden && isViewerOpen() && _viewerAudioEnabled) sendAudioFocus(true, true);
+      if (document.hidden && isViewerOpen()) {
+        syncDesktopInputCapture(false);
+        if (hasAnyHeldInput()) sendReleaseAll();
+      } else if (!document.hidden && isViewerOpen() && _viewerAudioEnabled) sendAudioFocus(true, true);
     });
     document.addEventListener('pointerdown', function () {
       if (isViewerOpen() && _viewerAudioEnabled) sendAudioFocus(true, false);
@@ -3194,6 +3550,15 @@
       pc.ontrack = function (ev) {
         var vid = document.getElementById('ssViewerVideo');
         if (!vid) return;
+        if (ev.track && ev.track.kind === 'video' && ev.receiver) {
+          try {
+            if ('jitterBufferTarget' in ev.receiver) {
+              ev.receiver.jitterBufferTarget = 0;
+            } else if ('playoutDelayHint' in ev.receiver) {
+              ev.receiver.playoutDelayHint = 0;
+            }
+          } catch (_) {}
+        }
         if (!_viewerStream) _viewerStream = new MediaStream();
         if (ev.track && _viewerStream.getTracks().indexOf(ev.track) === -1) {
           _viewerStream.addTrack(ev.track);
@@ -3442,7 +3807,7 @@
       } catch (_) {}
 
       _viewerHeartbeatTimer = setInterval(function () {
-        if (_viewerHeldCount > 0) sendInputPacket(0x0A, null);
+        if (hasAnyHeldInput()) sendInputPacket(0x0A, null);
       }, 150);
 
       _viewerStatsTimer = setInterval(function () {
@@ -3619,6 +3984,8 @@
 
   function teardownViewerWebRtc() {
     detachVirtualResizeObserver();
+    hideViewerLockHint();
+    exitPointerLock(true);
     restorePhoneScreenIfOff();
     sendReleaseAll();
     if (_viewerWsReconnectTimer) { clearTimeout(_viewerWsReconnectTimer); _viewerWsReconnectTimer = null; }
@@ -3675,6 +4042,7 @@
   }
 
   function fitDedicatedViewerWindowToVideo(vid) {
+    if (_viewerIsFullscreen) return;
     if (!isDedicatedViewerWindow() || !isDesktopTauri()) return;
     if (!vid || !vid.videoWidth || !vid.videoHeight) return;
     var isVirtual = Boolean(_viewerTarget && _viewerTarget.display_mode === 'virtual');
@@ -3753,6 +4121,7 @@
     if (hud) hud.hidden = false;
     renderViewerBottomBar();
     updateViewerHud();
+    syncViewerPcControlsVisibility();
     var viewer = document.getElementById(VIEWER_ID);
     if (viewer) viewer.classList.add('active');
     var bootEl = document.getElementById('ssViewerBoot');
@@ -3836,6 +4205,9 @@
 
   function closeViewer() {
     pushClientLog('viewer', 'close');
+    hideViewerLockHint();
+    exitPointerLock(false);
+    setViewerFullscreen(false);
     sendAudioFocus(false, true);
     restorePhoneScreenIfOff();
     if (_viewerTarget && _viewerTarget.display_mode === 'virtual' && _viewerWs && _viewerWs.readyState === 1) {
@@ -4025,8 +4397,10 @@
   try {
     window.addEventListener('pagehide', function () {
       if (!isDedicatedViewerWindow()) return;
+      hideViewerLockHint();
+      exitPointerLock(true);
       restorePhoneScreenIfOff();
-      if (_viewerHeldCount > 0) sendReleaseAll();
+      if (hasAnyHeldInput()) sendReleaseAll();
       if (_viewerTarget && _viewerTarget.display_mode === 'virtual' && _viewerWs && _viewerWs.readyState === 1 && _viewerTarget.parent_host_device_id) {
         try {
           _viewerWs.send(JSON.stringify({
