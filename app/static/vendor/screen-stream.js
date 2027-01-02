@@ -91,12 +91,42 @@
   var _viewerSelectedMonitorId = '';
   var _viewerHeldMouse = {};
   var _viewerHeldKeys = {};
+  var _viewerHeldTouches = {};
+  var MAX_VIEWER_TOUCHES = 10;
   var _viewerIsFullscreen = false;
   var _viewerPointerLocked = false;
+  var _viewerManualUnlock = false;
   var _viewerPointerLockAt = 0;
   var _viewerHintTimer = null;
-  var _jsLogs = [];
   var JS_LOG_MAX = 150;
+  var JS_LOG_STORAGE_KEY = 'myserver_screen_stream_logs_v1';
+  var _desktopClearedLogsSnapshot = [];
+  var _viewerLastCaptureLogged = null;
+
+  function loadPersistedClientLogs() {
+    try {
+      if (typeof window === 'undefined' || !window.localStorage) return [];
+      var raw = window.localStorage.getItem(JS_LOG_STORAGE_KEY);
+      if (!raw) return [];
+      var parsed = JSON.parse(raw);
+      if (!Array.isArray(parsed)) return [];
+      var out = parsed.filter(function (item) { return typeof item === 'string' && item.trim().length > 0; });
+      if (out.length > JS_LOG_MAX) out = out.slice(out.length - JS_LOG_MAX);
+      return out;
+    } catch (_) {
+      return [];
+    }
+  }
+
+  function savePersistedClientLogs(list) {
+    try {
+      if (typeof window === 'undefined' || !window.localStorage) return;
+      var trimmed = Array.isArray(list) ? list.slice(-JS_LOG_MAX) : [];
+      window.localStorage.setItem(JS_LOG_STORAGE_KEY, JSON.stringify(trimmed));
+    } catch (_) {}
+  }
+
+  var _jsLogs = loadPersistedClientLogs();
 
   function pushClientLog(tag, msg) {
     try {
@@ -109,8 +139,12 @@
       var ts = pad(d.getHours(), 2) + ':' + pad(d.getMinutes(), 2) + ':' + pad(d.getSeconds(), 2) + '.' + pad(d.getMilliseconds(), 3);
       var clean = String(msg == null ? '' : msg).replace(/[\r\n]+/g, ' ').trim().slice(0, 420);
       if (!clean) return;
-      _jsLogs.push('[' + ts + '] [js:' + tag + '] ' + clean);
-      if (_jsLogs.length > JS_LOG_MAX) _jsLogs.splice(0, _jsLogs.length - JS_LOG_MAX);
+      var merged = loadPersistedClientLogs();
+      if (!merged.length && _jsLogs.length) merged = _jsLogs.slice();
+      merged.push('[' + ts + '] [js:' + tag + '] ' + clean);
+      if (merged.length > JS_LOG_MAX) merged.splice(0, merged.length - JS_LOG_MAX);
+      _jsLogs = merged;
+      savePersistedClientLogs(_jsLogs);
     } catch (_) {}
   }
 
@@ -611,8 +645,15 @@
     return buf;
   }
 
+  function hasOpenInputChannel() {
+    return Boolean(
+      (_viewerInputDc && _viewerInputDc.readyState === 'open') ||
+      (_viewerInputReliableDc && _viewerInputReliableDc.readyState === 'open')
+    );
+  }
+
   function sendInputPacket(kind, payload) {
-    var isReliable = (kind === 0x03 || kind === 0x05 || kind === 0x06 || kind === 0x08 || kind === 0x0B);
+    var isReliable = (kind === 0x03 || kind === 0x05 || kind === 0x06 || kind === 0x07 || kind === 0x08 || kind === 0x0B);
     var dc = (isReliable && _viewerInputReliableDc && _viewerInputReliableDc.readyState === 'open')
       ? _viewerInputReliableDc
       : _viewerInputDc;
@@ -620,6 +661,56 @@
     try {
       dc.send(encodeInputPacket(kind, payload));
     } catch (_) {}
+  }
+
+  function sendTouchPoint(pointerId, action, xNorm, yNorm, pressure) {
+    var p = new Uint8Array(7);
+    var dv = new DataView(p.buffer);
+    var xn = (typeof xNorm === 'number' && !isNaN(xNorm)) ? xNorm : 0;
+    var yn = (typeof yNorm === 'number' && !isNaN(yNorm)) ? yNorm : 0;
+    var pb = (typeof pressure === 'number' && !isNaN(pressure) && pressure > 0)
+      ? Math.max(1, Math.min(255, Math.round(pressure * 255)))
+      : 0;
+    p[0] = pointerId & 0xFF;
+    p[1] = Math.max(0, Math.min(3, Math.round(action || 0)));
+    dv.setUint16(2, Math.max(0, Math.min(65535, Math.round(xn * 65535))), false);
+    dv.setUint16(4, Math.max(0, Math.min(65535, Math.round(yn * 65535))), false);
+    p[6] = pb;
+    sendInputPacket(0x07, p);
+  }
+
+  function allocateViewerTouchSlot() {
+    var used = {};
+    var keys = Object.keys(_viewerHeldTouches);
+    for (var i = 0; i < keys.length; i++) {
+      var entry = _viewerHeldTouches[keys[i]];
+      if (entry && typeof entry.slot === 'number') used[entry.slot] = true;
+    }
+    for (var slot = 0; slot < MAX_VIEWER_TOUCHES; slot++) {
+      if (!used[slot]) return slot;
+    }
+    return -1;
+  }
+
+  function isNativeTouchPointer(ev) {
+    return Boolean(
+      ev &&
+      (ev.pointerType === 'touch' || ev.pointerType === 'pen') &&
+      isPcViewer() &&
+      !_viewerPointerLocked &&
+      _viewerInputMode === 'abs'
+    );
+  }
+
+  function releaseHeldTouches() {
+    var keys = Object.keys(_viewerHeldTouches);
+    for (var i = 0; i < keys.length; i++) {
+      var entry = _viewerHeldTouches[keys[i]];
+      if (entry) {
+        sendTouchPoint(entry.slot, 3, entry.nx, entry.ny, 0);
+      }
+    }
+    _viewerHeldTouches = {};
   }
 
   function sendMoveAbs(xNorm, yNorm) {
@@ -645,12 +736,16 @@
     for (var kk in _viewerHeldKeys) {
       if (Object.prototype.hasOwnProperty.call(_viewerHeldKeys, kk)) return true;
     }
+    for (var tk in _viewerHeldTouches) {
+      if (Object.prototype.hasOwnProperty.call(_viewerHeldTouches, tk)) return true;
+    }
     return false;
   }
 
   function clearHeldInputsLocal() {
     _viewerHeldMouse = {};
     _viewerHeldKeys = {};
+    _viewerHeldTouches = {};
   }
 
   function releaseHeldMouseButtons() {
@@ -723,15 +818,20 @@
     return Boolean(
       isViewerOpen() &&
       isPcViewer() &&
+      (!_viewerTarget || _viewerTarget.mode !== 'view_only') &&
       isDedicatedViewerWindow() &&
       isDesktopTauri() &&
-      (_viewerPointerLocked || _viewerIsFullscreen)
+      !_viewerManualUnlock
     );
   }
 
   function syncDesktopInputCapture(enabled) {
     if (!isDedicatedViewerWindow() || !isDesktopTauri()) return;
     var flag = Boolean(enabled);
+    if (flag !== _viewerLastCaptureLogged) {
+      _viewerLastCaptureLogged = flag;
+      pushClientLog('viewer', 'input capture -> ' + flag);
+    }
     tauriInvoke('screen_viewer_set_input_capture', { enabled: flag }).catch(function (err) {
       pushClientLog('viewer', 'input capture(' + flag + ') failed: ' + (err && err.message ? err.message : String(err || 'unknown')));
     });
@@ -781,7 +881,14 @@
       applyViewerChromeHidden();
       syncViewerPcControlsVisibility();
       if (targetFs && isPcViewer()) {
-        syncDesktopInputCapture(true);
+        _viewerManualUnlock = false;
+        syncDesktopInputCapture(shouldCaptureDesktopInput());
+        try {
+          if (navigator.keyboard && typeof navigator.keyboard.lock === 'function') {
+            var fsKeyLock = navigator.keyboard.lock(['Escape']);
+            if (fsKeyLock && typeof fsKeyLock.catch === 'function') fsKeyLock.catch(function () {});
+          }
+        } catch (_) {}
       } else if (!targetFs) {
         syncDesktopInputCapture(shouldCaptureDesktopInput());
         unlockBrowserKeyboard();
@@ -842,6 +949,8 @@
 
   function enterPointerLock() {
     if (!isViewerOpen() || !isPcViewer() || !canUsePointerLock()) return;
+    _viewerManualUnlock = false;
+    if (shouldCaptureDesktopInput()) syncDesktopInputCapture(true);
     var vid = document.getElementById('ssViewerVideo');
     if (!vid || typeof vid.requestPointerLock !== 'function') return;
     try {
@@ -882,6 +991,7 @@
   function handleViewerShortcutAction(action) {
     sendReleaseAll();
     if (action === 'quit') {
+      _viewerManualUnlock = false;
       exitPointerLock(true);
       setViewerFullscreen(false);
       closeViewer();
@@ -889,9 +999,12 @@
     }
     if (action === 'toggle_lock') {
       if (_viewerPointerLocked) {
+        _viewerManualUnlock = true;
         exitPointerLock(true);
-        showViewerLockHint(t('Cursor unlocked · Click screen or Ctrl+Alt+Shift+Z to lock', 'Kursor dilepas · Klik layar atau Ctrl+Alt+Shift+Z untuk kunci lagi'));
+        showViewerLockHint(t('Cursor & shortcuts unlocked · Ctrl+Alt+Shift+Z to lock again', 'Kursor & shortcut dilepas · Ctrl+Alt+Shift+Z untuk kunci lagi'));
       } else {
+        _viewerManualUnlock = false;
+        if (shouldCaptureDesktopInput()) syncDesktopInputCapture(true);
         enterPointerLock();
       }
       return;
@@ -1003,6 +1116,7 @@
   }
 
   function sendReleaseAll() {
+    releaseHeldTouches();
     clearHeldInputsLocal();
     sendInputPacket(0x0B, null);
   }
@@ -2013,6 +2127,30 @@
     textEl.textContent = _viewerErrorBanner || '';
   }
 
+  function getVisibleDesktopLogs() {
+    var recent = (_hostStatus && Array.isArray(_hostStatus.recent_logs)) ? _hostStatus.recent_logs : [];
+    if (!recent.length) {
+      _desktopClearedLogsSnapshot = [];
+      return [];
+    }
+    if (_desktopClearedLogsSnapshot.length > 0) {
+      var isPrefix = recent.length >= _desktopClearedLogsSnapshot.length;
+      if (isPrefix) {
+        for (var i = 0; i < _desktopClearedLogsSnapshot.length; i++) {
+          if (recent[i] !== _desktopClearedLogsSnapshot[i]) {
+            isPrefix = false;
+            break;
+          }
+        }
+      }
+      if (isPrefix) {
+        return recent.slice(_desktopClearedLogsSnapshot.length);
+      }
+      _desktopClearedLogsSnapshot = [];
+    }
+    return recent;
+  }
+
   function buildCombinedLogsPayload() {
     var nativeObj = null;
     if (isAndroidNative() && typeof window.MyServerNativeAndroid.getScreenHostLogsJson === 'function') {
@@ -2023,9 +2161,19 @@
         nativeObj = null;
       }
     }
+    var persisted = loadPersistedClientLogs();
+    if (typeof window !== 'undefined' && window.localStorage) {
+      _jsLogs = persisted;
+    }
     var lines = [];
     if (nativeObj && Array.isArray(nativeObj.lines)) {
       lines = lines.concat(nativeObj.lines);
+    }
+    if (isDesktopTauri()) {
+      var desktopLines = getVisibleDesktopLogs();
+      if (desktopLines.length) {
+        lines = lines.concat(desktopLines);
+      }
     }
     if (_jsLogs.length) {
       lines = lines.concat(_jsLogs);
@@ -2075,7 +2223,19 @@
       var btn = ev.target && ev.target.closest ? ev.target.closest('button') : null;
       if (!btn) return;
       if (btn.id === 'btnSsLogsClose') { closeLogsModal(); return; }
-      if (btn.id === 'btnSsLogsRefresh') { renderLogsModalContent(); return; }
+      if (btn.id === 'btnSsLogsRefresh') {
+        if (isDesktopTauri()) {
+          tauriInvoke('screen_host_status').then(function (st) {
+            if (st) _hostStatus = st;
+            renderLogsModalContent();
+          }).catch(function () {
+            renderLogsModalContent();
+          });
+        } else {
+          renderLogsModalContent();
+        }
+        return;
+      }
       if (btn.id === 'btnSsLogsCopy') {
         var payload = buildCombinedLogsPayload();
         var txt = payload.text || t('No logs recorded yet.', 'Belum ada log yang tercatat.');
@@ -2093,6 +2253,14 @@
         }
         clearArmed();
         _jsLogs = [];
+        try {
+          if (typeof window !== 'undefined' && window.localStorage) {
+            window.localStorage.removeItem(JS_LOG_STORAGE_KEY);
+          }
+        } catch (_) {}
+        _desktopClearedLogsSnapshot = (_hostStatus && Array.isArray(_hostStatus.recent_logs))
+          ? _hostStatus.recent_logs.slice()
+          : [];
         if (isAndroidNative() && typeof window.MyServerNativeAndroid.clearScreenHostLogs === 'function') {
           try { window.MyServerNativeAndroid.clearScreenHostLogs(); } catch (_) {}
         }
@@ -2117,6 +2285,20 @@
       if (n.lastStopReason) chips.push('<span class="ss-log-chip">' + esc('Stop: ' + n.lastStopReason) + '</span>');
       if (n.lastError) chips.push('<span class="ss-log-chip is-err">' + esc(String(n.lastError).slice(0, 120)) + '</span>');
       if (n.uhidError) chips.push('<span class="ss-log-chip is-warn">' + esc('UHID: ' + String(n.uhidError).slice(0, 120)) + '</span>');
+      if (!chips.length && isDesktopTauri()) {
+        var hostRunning = Boolean(_hostStatus && _hostStatus.running);
+        chips.push('<span class="ss-log-chip' + (hostRunning ? ' is-accent' : '') + '">' + esc(hostRunning ? t('Desktop Host: Running', 'Host Desktop: Berjalan') : t('Desktop Host: Stopped', 'Host Desktop: Berhenti')) + '</span>');
+        if (_hostStatus && _hostStatus.latest_stats && _hostStatus.latest_stats.active_codec) {
+          var codecLabel = String(_hostStatus.latest_stats.active_codec);
+          if (_hostStatus.latest_stats.active_gpu) {
+            codecLabel += ' (' + String(_hostStatus.latest_stats.active_gpu).slice(0, 48) + ')';
+          }
+          chips.push('<span class="ss-log-chip">' + esc(codecLabel) + '</span>');
+        }
+        if (_hostStatus && _hostStatus.last_error) {
+          chips.push('<span class="ss-log-chip is-err">' + esc(String(_hostStatus.last_error).slice(0, 120)) + '</span>');
+        }
+      }
       if (!chips.length && _hostStatus && _hostStatus.last_error) {
         chips.push('<span class="ss-log-chip is-err">' + esc(String(_hostStatus.last_error).slice(0, 120)) + '</span>');
       }
@@ -2149,6 +2331,14 @@
         modal.classList.add('is-open');
       });
     });
+    if (isDesktopTauri()) {
+      tauriInvoke('screen_host_status').then(function (st) {
+        if (st) {
+          _hostStatus = st;
+          renderLogsModalContent();
+        }
+      }).catch(function () {});
+    }
   }
 
   function closeLogsModal() {
@@ -2986,8 +3176,13 @@
         return;
       }
       if (btn.id === 'btnSsViewerPointerLock') {
-        if (_viewerPointerLocked) exitPointerLock(false);
-        else enterPointerLock();
+        if (_viewerPointerLocked) {
+          _viewerManualUnlock = true;
+          exitPointerLock(false);
+        } else {
+          _viewerManualUnlock = false;
+          enterPointerLock();
+        }
         return;
       }
       if (btn.id === 'btnSsViewerFullscreen') {
@@ -3001,6 +3196,7 @@
         return;
       }
       if (btn.id === 'btnSsViewerInputMode') {
+        if (hasAnyHeldInput()) sendReleaseAll();
         _viewerInputMode = _viewerInputMode === 'abs' ? 'rel' : 'abs';
         btn.innerHTML = viewerIcon(_viewerInputMode === 'abs' ? 'direct' : 'trackpad');
         var mLabel = _viewerInputMode === 'abs' ? t('Input mode: Direct', 'Mode input: Langsung') : t('Input mode: Trackpad', 'Mode input: Trackpad');
@@ -3098,7 +3294,24 @@
         return [nx, ny];
       };
       video.addEventListener('pointermove', function (ev) {
-        if (!_viewerInputDc || _viewerInputDc.readyState !== 'open') return;
+        if (!hasOpenInputChannel()) return;
+        var pidKey = String(ev.pointerId);
+        var activeTouch = _viewerHeldTouches[pidKey];
+        if (activeTouch) {
+          ev.preventDefault();
+          var tNorm = resolveVideoNorm(ev);
+          if (!tNorm) return;
+          var qx = Math.max(0, Math.min(65535, Math.round(tNorm[0] * 65535)));
+          var qy = Math.max(0, Math.min(65535, Math.round(tNorm[1] * 65535)));
+          if (qx === activeTouch.qx && qy === activeTouch.qy) return;
+          activeTouch.nx = tNorm[0];
+          activeTouch.ny = tNorm[1];
+          activeTouch.qx = qx;
+          activeTouch.qy = qy;
+          sendTouchPoint(activeTouch.slot, 1, tNorm[0], tNorm[1], ev.pressure);
+          return;
+        }
+        if (isNativeTouchPointer(ev)) return;
         if (ev.pointerType === 'mouse' && ev.buttons === 0) {
           releaseHeldMouseButtons();
         }
@@ -3117,6 +3330,40 @@
       });
       video.addEventListener('pointerdown', function (ev) {
         if (ev.button === 3 || ev.button === 4) ev.preventDefault();
+        if (isNativeTouchPointer(ev)) {
+          ev.preventDefault();
+          if (!hasOpenInputChannel()) return;
+          var pidKey = String(ev.pointerId);
+          var tNorm = resolveVideoNorm(ev);
+          if (!tNorm) return;
+          var qx = Math.max(0, Math.min(65535, Math.round(tNorm[0] * 65535)));
+          var qy = Math.max(0, Math.min(65535, Math.round(tNorm[1] * 65535)));
+          var existingTouch = _viewerHeldTouches[pidKey];
+          if (existingTouch) {
+            existingTouch.nx = tNorm[0];
+            existingTouch.ny = tNorm[1];
+            existingTouch.qx = qx;
+            existingTouch.qy = qy;
+            sendTouchPoint(existingTouch.slot, 1, tNorm[0], tNorm[1], ev.pressure);
+            return;
+          }
+          var slot = allocateViewerTouchSlot();
+          if (slot < 0) return;
+          _viewerHeldTouches[pidKey] = {
+            slot: slot,
+            nx: tNorm[0],
+            ny: tNorm[1],
+            qx: qx,
+            qy: qy
+          };
+          try {
+            if (typeof video.setPointerCapture === 'function') {
+              video.setPointerCapture(ev.pointerId);
+            }
+          } catch (_) {}
+          sendTouchPoint(slot, 0, tNorm[0], tNorm[1], ev.pressure);
+          return;
+        }
         if (isPcViewer() && ev.pointerType === 'mouse' && _viewerIsFullscreen && !_viewerPointerLocked && ev.button === 0) {
           enterPointerLock();
         }
@@ -3129,18 +3376,48 @@
       });
       video.addEventListener('pointerup', function (ev) {
         if (ev.button === 3 || ev.button === 4) ev.preventDefault();
+        var pidKey = String(ev.pointerId);
+        var activeTouch = _viewerHeldTouches[pidKey];
+        if (activeTouch) {
+          ev.preventDefault();
+          delete _viewerHeldTouches[pidKey];
+          try {
+            if (typeof video.releasePointerCapture === 'function') {
+              video.releasePointerCapture(ev.pointerId);
+            }
+          } catch (_) {}
+          var upNorm = resolveVideoNorm(ev) || [activeTouch.nx, activeTouch.ny];
+          sendTouchPoint(activeTouch.slot, 2, upNorm[0], upNorm[1], 0);
+          return;
+        }
+        if (isNativeTouchPointer(ev)) return;
         var b = mapMouseButton(ev.button);
         if (b >= 0) sendMouseBtn(b, false);
       });
       video.addEventListener('auxclick', function (ev) {
         if (ev.button === 3 || ev.button === 4) ev.preventDefault();
       });
-      video.addEventListener('pointercancel', function () {
+      video.addEventListener('pointercancel', function (ev) {
+        var pidKey = ev ? String(ev.pointerId) : '';
+        var activeTouch = pidKey ? _viewerHeldTouches[pidKey] : null;
+        if (activeTouch) {
+          delete _viewerHeldTouches[pidKey];
+          try {
+            if (typeof video.releasePointerCapture === 'function') {
+              video.releasePointerCapture(ev.pointerId);
+            }
+          } catch (_) {}
+          sendTouchPoint(activeTouch.slot, 3, activeTouch.nx, activeTouch.ny, 0);
+          return;
+        }
         if (hasAnyHeldInput()) sendReleaseAll();
       });
-      video.addEventListener('pointerleave', function () {
-        if (hasAnyHeldInput() && !_viewerPointerLocked) releaseHeldMouseButtons();
+      video.addEventListener('pointerleave', function (ev) {
+        if (ev && ev.pointerType === 'mouse' && hasAnyHeldInput() && !_viewerPointerLocked) releaseHeldMouseButtons();
       });
+      video.addEventListener('gesturestart', function (ev) {
+        if (isPcViewer() && _viewerInputMode === 'abs') ev.preventDefault();
+      }, { passive: false });
       video.addEventListener('wheel', function (ev) {
         if (!_viewerInputDc || _viewerInputDc.readyState !== 'open') return;
         ev.preventDefault();
@@ -3279,6 +3556,12 @@
       if (detail.kind === 'shortcut' && detail.action) {
         handleViewerShortcutAction(String(detail.action));
       } else if (detail.kind === 'key' && typeof detail.scancode === 'number') {
+        if (detail.scancode === 1 && detail.pressed) {
+          var scModal = document.getElementById('ssShortcutsModal');
+          var logsModal = document.getElementById('ssLogsModal');
+          if (scModal && scModal.classList.contains('is-open')) { closeShortcutsModal(); return; }
+          if (logsModal && logsModal.classList.contains('is-open')) { closeLogsModal(); return; }
+        }
         sendKeyScancode(detail.scancode, Boolean(detail.pressed), Boolean(detail.extended));
       }
     });
@@ -3291,8 +3574,9 @@
       if (viewerEl) viewerEl.classList.toggle('is-pointer-locked', locked);
       if (locked) {
         _viewerPointerLockAt = Date.now();
-        syncDesktopInputCapture(true);
-        if (!isDesktopTauri() && (document.fullscreenElement || document.webkitFullscreenElement) &&
+        _viewerManualUnlock = false;
+        syncDesktopInputCapture(shouldCaptureDesktopInput());
+        if ((isDesktopTauri() || document.fullscreenElement || document.webkitFullscreenElement) &&
             navigator.keyboard && typeof navigator.keyboard.lock === 'function') {
           try {
             var kLock = navigator.keyboard.lock(['Escape']);
@@ -4170,8 +4454,10 @@
     if (titleEl) titleEl.textContent = _viewerTarget.device_name || _viewerTarget.host_device_id || 'Remote Screen';
     _viewerHudVisible = true;
     _viewerChromeHidden = false;
+    _viewerManualUnlock = false;
     _viewerPrivacyPaused = false;
     _viewerPhoneScreenOff = false;
+    clearHeldInputsLocal();
     applyViewerChromeHidden();
     _viewerErrorBanner = '';
     _viewerResizeMode = 'fit';
@@ -4194,6 +4480,7 @@
     if (bootEl && bootEl.parentNode) bootEl.parentNode.removeChild(bootEl);
     safeScrollLock();
     startViewerWebRtc(_viewerTarget);
+    if (shouldCaptureDesktopInput()) syncDesktopInputCapture(true);
     attachVirtualResizeObserver();
   }
 
